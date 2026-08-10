@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TRẠM KIỂM THỬ // sinh testcase biên · LLM giải thích lỗi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="scanlines" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6">
+        <polyline points="8 6 3 12 8 18"/><polyline points="16 6 21 12 16 18"/><line x1="13.5" y1="4" x2="10.5" y2="20"/>
+      </svg>
+    </div>
+    <div>
+      <h1 class="glitch" data-text="TRẠM KIỂM THỬ">TRẠM KIỂM THỬ</h1>
+      <p>// sinh testcase biên bằng thuật toán — LLM giải thích lỗi</p>
+    </div>
+  </div>
+  <div class="hud-status">
+    <span class="hud-item"><span class="led led-on"></span>SANDBOX</span>
+    <span class="hud-item"><span class="led led-on"></span>LLVM-COV</span>
+    <span class="hud-item"><span class="led led-idle"></span>LLM·API</span>
+    <span class="hud-item demo">DEMO // MOCK DATA</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- ======== 01 INPUT ======== -->
+  <section class="panel" id="panel-input">
+    <div class="panel-head">
+      <span class="panel-no">[01]</span>
+      <h2>MÃ NGUỒN MỤC TIÊU</h2>
+      <div class="lang-switch" role="tablist">
+        <button class="lang-btn active" data-lang="cpp" type="button">C++</button>
+        <button class="lang-btn" data-lang="python" type="button">PYTHON</button>
+      </div>
+    </div>
+
+    <div class="editors">
+      <div class="editor-card">
+        <div class="editor-title"><span class="tag tag-err">TARGET</span><span id="title-buggy">buggy.cpp — bản cần kiểm thử</span></div>
+        <div class="editor">
+          <pre class="gutter" id="gutter-buggy"></pre>
+          <textarea id="code-buggy" spellcheck="false"></textarea>
+        </div>
+      </div>
+      <div class="editor-card">
+        <div class="editor-title"><span class="tag tag-ok">ORACLE</span><span id="title-ref">reference.cpp — bản tham chiếu đúng</span></div>
+        <div class="editor">
+          <pre class="gutter" id="gutter-ref"></pre>
+          <textarea id="code-ref" spellcheck="false"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="constraints-row">
+      <div class="editor-card">
+        <div class="editor-title"><span class="tag tag-cfg">SPEC</span>constraints.yaml — ràng buộc input</div>
+        <textarea class="constraints-ta" id="code-constraints" spellcheck="false"></textarea>
+      </div>
+      <div class="run-panel">
+        <p class="run-desc">static_analysis &gt; generator &gt; sandbox &gt; oracle &gt; explainer</p>
+        <button id="btn-run" class="btn-run" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20"/></svg>
+          KHỞI CHẠY PIPELINE
+        </button>
+        <p class="hint">&gt; sinh test chạy cục bộ 100% — LLM chỉ gọi khi có bug</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======== 02 PIPELINE ======== -->
+  <section class="panel" id="panel-pipeline" hidden>
+    <div class="panel-head">
+      <span class="panel-no">[02]</span>
+      <h2>PIPELINE // GIÁM SÁT THỜI GIAN THỰC</h2>
+      <span class="note">kéo chuột để xoay đồ thị CFG — lăn chuột để zoom</span>
+    </div>
+
+    <div class="stages" id="stages">
+      <div class="stage" data-stage="0"><span class="st-dot"></span>STATIC</div>
+      <div class="stage" data-stage="1"><span class="st-dot"></span>GENERATOR</div>
+      <div class="stage" data-stage="2"><span class="st-dot"></span>SANDBOX</div>
+      <div class="stage" data-stage="3"><span class="st-dot"></span>ORACLE</div>
+      <div class="stage" data-stage="4"><span class="st-dot"></span>EXPLAINER</div>
+    </div>
+
+    <div class="run-grid">
+      <div class="console-wrap">
+        <div class="console-title">stdout — pipeline.log</div>
+        <div class="console" id="console"></div>
+      </div>
+      <div class="viz-col">
+        <div class="cov-card">
+          <span class="cov-label">BRANCH COVERAGE</span>
+          <div class="cov-num" id="cov-num">0%</div>
+          <div class="cov-bar"><div class="cov-fill" id="cov-fill"></div></div>
+        </div>
+        <div class="cfg-card">
+          <div class="cfg-title">CFG // 3D — <span class="c-err">đỏ: chưa phủ</span> · <span class="c-ok">xanh: đã phủ</span></div>
+          <div id="cfg3d"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======== 03 RESULTS ======== -->
+  <section class="panel" id="panel-results" hidden>
+    <div class="panel-head">
+      <span class="panel-no">[03]</span>
+      <h2>BUG REPORT // GIẢI THÍCH</h2>
+      <span class="note">mọi bug đều có bằng chứng thực thi — LLM chỉ diễn giải</span>
+    </div>
+
+    <div class="results-grid">
+      <aside id="bug-list"></aside>
+      <div class="bug-detail" id="bug-detail"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <span>ĐỒ ÁN TỐT NGHIỆP — PHAN TRỌNG TIẾN · VIỆN CÔNG NGHỆ SỐ · ĐH THỦ DẦU MỘT</span>
+  <span>GVHD: THS. TRẦN HỮU DUẬT</span>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

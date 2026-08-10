@@ -7,7 +7,7 @@
 
 ## Đề tài làm gì
 
-Hệ thống kiểm thử tự động cho mã nguồn C/C++, gồm 2 trọng tâm:
+Hệ thống kiểm thử tự động cho mã nguồn C/C++ (định hướng mở rộng Python), gồm 2 trọng tâm:
 
 1. **Sinh testcase giá trị biên hướng độ phủ nhánh — bằng thuật toán, không dùng LLM.**
    Phân tích tĩnh (Clang) trích hằng số/ngưỡng so sánh từ AST để sinh giá trị biên;
@@ -60,6 +60,7 @@ Code cần test ──> [static_analysis] Clang: AST/CFG, hằng số/ngưỡng,
 | `benchmarks/` | 20–30 bài: buggy.cpp + reference.cpp + constraints + bug_info | Tuần 1–2 |
 | `experiments/` | Cấu hình + kết quả thực nghiệm đối chứng | Tuần 13–14 |
 | `scripts/` | Điểm vào chạy pipeline | — |
+| `ui/` | Giao diện web (prototype tĩnh, mock data — sẽ nối FastAPI) | Tuần 3–4 |
 | `docs/` | Đề cương, ghi chú nghiên cứu | — |
 
 ## Cách chạy (sẽ hoàn thiện dần theo lộ trình)
