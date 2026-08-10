@@ -1,0 +1,11 @@
+# Ràng buộc input của bài — generator đọc file này để sinh test hợp lệ
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 100000
+  - name: a
+    type: int_array
+    length: n
+    min: -1000000000
+    max: 1000000000
