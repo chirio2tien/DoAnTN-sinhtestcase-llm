@@ -1,14 +1,23 @@
-# Benchmark
+# Benchmarks
 
-Mỗi bài là một thư mục `pNNN_ten_bai/` gồm:
+Mỗi bài phục vụ **sản phẩm** và **thực nghiệm** khác nhau:
 
-| File | Nội dung |
+## File bắt buộc (pipeline sản phẩm được đọc)
+
+| File | Vai trò |
 |---|---|
-| `problem.md` | Tóm tắt đề bài, nguồn (link Codeforces...), rating |
-| `buggy.cpp` | Lời giải CÓ LỖI cần hệ thống phát hiện |
-| `reference.cpp` | Bản cài đặt tham chiếu đúng (brute-force được, chỉ cần đúng) |
-| `constraints.yaml` | Ràng buộc input: số lượng, miền giá trị, format |
-| `bug_info.md` | Đáp án chấm: dòng lỗi, loại lỗi, nguyên nhân — dùng chấm Gate 5 |
+| `problem.md` | Đề bài + sample tests (như trên Codeforces) |
+| `buggy.cpp` / `buggy.py` | Submission sai cần kiểm thử |
+| `constraints.yaml` | Ràng buộc input (có thể trích từ đề) |
+| `bug_info.md` | “Đáp án chấm điểm” cho lớp explainer (dòng lỗi, loại lỗi) |
 
-Kế hoạch: 20–30 bài Codeforces rating 800–1800 + 2–3 bài ~2500 làm case study.
-`bug_info.md` không bao giờ được đưa vào prompt của LLM — nó chỉ dùng để chấm điểm.
+## File chỉ dùng trong harness thực nghiệm (pipeline KHÔNG được nhìn)
+
+| File | Vai trò |
+|---|---|
+| `reference.cpp` | Bản đúng — chỉ để đo **oracle accuracy** (brute-force tự sinh có thật sự đúng không) |
+
+## Vì sao không đưa reference vào sản phẩm
+
+Nếu người dùng đã có đáp án chuẩn thì họ không cần hệ thống này.
+Oracle của sản phẩm = brute-force do `src/solver` sinh từ đề, đã verify bằng sample.

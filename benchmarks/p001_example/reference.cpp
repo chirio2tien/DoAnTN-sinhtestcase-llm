@@ -1,15 +1,11 @@
 #include <bits/stdc++.h>
 using namespace std;
 
+// Chỉ dùng trong harness chấm oracle accuracy — pipeline sản phẩm không đọc file này.
 int main() {
-    int n;
-    scanf("%d", &n);
-    long long sum = 0;
-    for (int i = 0; i < n; i++) {
-        long long x;
-        scanf("%lld", &x);
-        sum += x;
-    }
-    printf("%lld\n", sum);
+    int w;
+    cin >> w;
+    if (w % 2 == 0 && w > 2) cout << "YES\n";
+    else cout << "NO\n";
     return 0;
 }

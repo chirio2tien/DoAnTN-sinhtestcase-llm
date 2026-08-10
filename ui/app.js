@@ -1,6 +1,30 @@
-/* TRẠM KIỂM THỬ — demo UI hacker style (mock data, chưa nối backend).
-   Khi pipeline Python hoàn thiện, các hàm mock sẽ được thay bằng
-   lời gọi API (FastAPI) tới orchestrator. */
+/* TRẠM KIỂM THỬ v3 — demo: code người dùng + đề CF, không cần đáp án.
+   Oracle = brute-force do hệ thống tự sinh từ đề, verify bằng sample. */
+
+const PROBLEM = {
+  title: '4A — Watermelon',
+  url: 'https://codeforces.com/problemset/problem/4/A',
+  body:
+`Một quả dưa hấu nặng w kg. Hai bạn muốn chia thành hai phần,
+mỗi phần có khối lượng chẵn dương.
+
+Input: một số nguyên w (1 ≤ w ≤ 100)
+Output: YES nếu chia được, ngược lại NO
+
+Ví dụ: w = 8 → YES (2 + 6); w = 7 → NO.`,
+  samples: [
+    { input: '8', output: 'YES' },
+    { input: '7', output: 'NO' }
+  ],
+  constraints:
+`input_format:
+  - name: w
+    type: int
+    min: 1
+    max: 100
+notes: |
+  Hai phần phải chẵn và > 0. w=2 là NO.`
+};
 
 const SAMPLES = {
   cpp: {
@@ -9,106 +33,62 @@ const SAMPLES = {
 using namespace std;
 
 int main() {
-    int n;
-    scanf("%d", &n);
-    vector<long long> a(n);
-    for (int i = 0; i < n; i++) scanf("%lld", &a[i]);
-
-    long long sum = 0;
-    // tính tổng mảng
-    for (int i = 0; i < n - 1; i++) sum += a[i];
-
-    printf("%lld\\n", sum);
+    int w;
+    cin >> w;
+    // sai: chấp nhận cả w=2 (1+1 nhưng 1 không chẵn)
+    if (w % 2 == 0) cout << "YES\\n";
+    else cout << "NO\\n";
     return 0;
 }`,
-    ref: `#include <bits/stdc++.h>
-using namespace std;
-
-int main() {
-    int n;
-    scanf("%d", &n);
-    long long sum = 0;
-    for (int i = 0; i < n; i++) {
-        long long x;
-        scanf("%lld", &x);
-        sum += x;
-    }
-    printf("%lld\\n", sum);
-    return 0;
-}`,
-    bugLine: 12,
-    bugSnippet: 'for (int i = 0; i < n - 1; i++)'
+    bugLine: 8,
+    bugSnippet: 'if (w % 2 == 0)'
   },
   python: {
     ext: 'py',
-    buggy: `import sys
-
-def main():
-    data = sys.stdin.read().split()
-    n = int(data[0])
-    a = [int(x) for x in data[1:1 + n]]
-
-    s = 0
-    for i in range(n - 1):  # tính tổng mảng
-        s += a[i]
-
-    print(s)
-
-main()`,
-    ref: `import sys
-
-def main():
-    data = sys.stdin.read().split()
-    n = int(data[0])
-    a = [int(x) for x in data[1:1 + n]]
-    print(sum(a))
-
-main()`,
-    bugLine: 9,
-    bugSnippet: 'for i in range(n - 1):'
+    buggy: `w = int(input())
+# sai: chấp nhận cả w=2
+print("YES" if w % 2 == 0 else "NO")`,
+    bugLine: 3,
+    bugSnippet: 'w % 2 == 0'
   }
 };
 
-const CONSTRAINTS = `input_format:
-  - name: n
-    type: int
-    min: 1
-    max: 100000
-  - name: a
-    type: int_array
-    length: n
-    min: -1000000000
-    max: 1000000000`;
-
 let lang = 'cpp';
 let running = false;
+let problemLoaded = true;
 
 const $ = (id) => document.getElementById(id);
 const buggyTa = $('code-buggy');
-const refTa = $('code-ref');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- Editor gutter ---------- */
 function renderGutter(ta, gutter) {
-  const n = ta.value.split('\n').length;
-  gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n');
+  const n = ta.value.split('\\n').length;
+  gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\\n');
 }
 function bindEditor(ta, gutter) {
   ta.addEventListener('input', () => renderGutter(ta, gutter));
   ta.addEventListener('scroll', () => { gutter.scrollTop = ta.scrollTop; });
 }
 bindEditor(buggyTa, $('gutter-buggy'));
-bindEditor(refTa, $('gutter-ref'));
 
-function loadSamples() {
+function renderProblem() {
+  $('problem-title').textContent = PROBLEM.title;
+  $('problem-body').textContent = PROBLEM.body;
+  $('code-constraints').value = PROBLEM.constraints;
+  $('samples').innerHTML = PROBLEM.samples.map((s, i) => `
+    <div class="sample-item">
+      <div class="lab">SAMPLE #${i + 1} · INPUT</div>
+      <pre>${s.input}</pre>
+      <div class="lab">OUTPUT</div>
+      <pre>${s.output}</pre>
+    </div>`).join('');
+}
+
+function loadCode() {
   const s = SAMPLES[lang];
   buggyTa.value = s.buggy;
-  refTa.value = s.ref;
-  $('code-constraints').value = CONSTRAINTS;
-  $('title-buggy').textContent = `buggy.${s.ext} — bản cần kiểm thử`;
-  $('title-ref').textContent = `reference.${s.ext} — bản tham chiếu đúng`;
+  $('title-buggy').textContent = `solution.${s.ext} — bản cần kiểm thử`;
   renderGutter(buggyTa, $('gutter-buggy'));
-  renderGutter(refTa, $('gutter-ref'));
 }
 
 document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -119,15 +99,27 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
     lang = btn.dataset.lang;
     $('panel-pipeline').hidden = true;
     $('panel-results').hidden = true;
-    loadSamples();
+    loadCode();
   });
 });
 
-loadSamples();
+$('btn-fetch').addEventListener('click', async () => {
+  const btn = $('btn-fetch');
+  btn.disabled = true;
+  btn.textContent = 'ĐANG TẢI...';
+  await sleep(700);
+  // Demo: luôn nạp đề mock 4A — backend thật sẽ scrape CF
+  renderProblem();
+  problemLoaded = true;
+  btn.textContent = 'TẢI ĐỀ';
+  btn.disabled = false;
+});
+
+renderProblem();
+loadCode();
 
 /* ==================================================================
-   CFG 3D — đồ thị luồng điều khiển bằng Three.js
-   Kéo chuột: xoay · Lăn chuột: zoom · Node đỏ (chưa phủ) -> xanh (đã phủ)
+   CFG 3D
    ================================================================== */
 const CFG = { nodes: [], group: null, renderer: null, camera: null, scene: null, started: false };
 const COL_UNCOVERED = 0xff4f5e;
@@ -160,7 +152,6 @@ function initCfg3d() {
   const group = new THREE.Group();
   scene.add(group);
 
-  /* Sinh CFG giả lập: 6 tầng như các mức rẽ nhánh, node nối tầng kế */
   const layers = [1, 3, 5, 5, 4, 2];
   const layerNodes = [];
   let seed = 7;
@@ -201,7 +192,6 @@ function initCfg3d() {
     });
   }
 
-  /* Tương tác: kéo xoay + lăn zoom */
   let dragging = false, px = 0, py = 0;
   box.addEventListener('mousedown', (e) => { dragging = true; px = e.clientX; py = e.clientY; });
   window.addEventListener('mouseup', () => { dragging = false; });
@@ -217,7 +207,6 @@ function initCfg3d() {
     camera.position.z = Math.max(4, Math.min(11, camera.position.z + e.deltaY * 0.004));
   }, { passive: false });
 
-  /* Chạm trên mobile */
   box.addEventListener('touchstart', (e) => { dragging = true; px = e.touches[0].clientX; py = e.touches[0].clientY; }, { passive: true });
   window.addEventListener('touchend', () => { dragging = false; });
   window.addEventListener('touchmove', (e) => {
@@ -243,7 +232,6 @@ function initCfg3d() {
   })();
 }
 
-/* Tô màu k% node đầu thành "đã phủ" */
 function coverCfg(percent) {
   const k = Math.round((percent / 100) * CFG.nodes.length);
   CFG.nodes.forEach((m, i) => {
@@ -254,7 +242,6 @@ function coverCfg(percent) {
   });
 }
 
-/* ---------- Mô phỏng pipeline ---------- */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function setStage(i, state) {
@@ -276,25 +263,29 @@ function log(cls, text) {
 
 function steps() {
   const s = SAMPLES[lang];
-  const file = `buggy.${s.ext}`;
+  const file = `solution.${s.ext}`;
   return [
-    { d: 500, st: 0, cls: 't-static',    t: `[static]    phân tích ${file} :: dựng AST/CFG — 14 nút, 3 nhánh điều kiện` },
-    { d: 800, st: 0, cls: 't-static',    t: '[static]    hằng số/ngưỡng trích được: {1, 100000, ±10^9}' },
-    { d: 700, st: 1, cls: 't-gen',       t: '[gen]       sinh 6 test biên :: n=1 | n=2 | n=100000 | a=±10^9 | a=[0...]' },
-    { d: 900, st: 2, cls: 't-sandbox',   t: '[sandbox]   compile + sanitizer + coverage ...... OK (1.2s)', cov: 0 },
-    { d: 900, st: 2, cls: 't-sandbox',   t: '[sandbox]   vòng 1 :: 6 test biên -> coverage 66%', cov: 66 },
-    { d: 900, st: 1, cls: 't-gen',       t: `[gen]       nhánh chưa phủ @ dòng ${s.bugLine} -> điều chỉnh tham số generator` },
-    { d: 900, st: 2, cls: 't-sandbox',   t: '[sandbox]   vòng 2 :: +8 test -> coverage 83%', cov: 83 },
-    { d: 900, st: 2, cls: 't-sandbox',   t: '[sandbox]   vòng 3 :: +5 test sát ngưỡng -> coverage 91%', cov: 91 },
-    { d: 800, st: 3, cls: 't-warn',      t: '[oracle]    !! OUTPUT MISMATCH @ test #4 (n=1) :: buggy=0 | reference=5' },
-    { d: 800, st: 3, cls: 't-oracle',    t: '[oracle]    thu nhỏ testcase ...... bản tối thiểu: n=1, a=[5]' },
-    { d: 900, st: 4, cls: 't-explainer', t: '[explainer] gửi bằng chứng cho LLM (1 lời gọi API) ...... nhận giải thích' },
-    { d: 500, st: 4, cls: 't-explainer', t: '[report]    1 BUG LOGIC — báo cáo sẵn sàng @ [03]' }
+    { d: 500, st: 0, cls: 't-static',    t: `[ingest]    parse đề ${PROBLEM.title} · 2 sample · constraints.yaml OK` },
+    { d: 800, st: 1, cls: 't-explainer', t: '[solver]    LLM sinh brute-force từ đề (bản #1)...' },
+    { d: 700, st: 1, cls: 't-explainer', t: '[solver]    verify sample #1 (8→YES) PASS · sample #2 (7→NO) PASS' },
+    { d: 700, st: 1, cls: 't-explainer', t: '[solver]    sinh bản #2 độc lập · cross-check khớp → ORACLE READY' },
+    { d: 600, st: 2, cls: 't-static',    t: `[static]    phân tích ${file} :: AST/CFG — hằng số {0, 2}` },
+    { d: 700, st: 3, cls: 't-gen',       t: '[gen]       test nhỏ (diff): w∈{1,2,3,4,8,99,100} · test lớn (crash): bỏ qua vì w≤100' },
+    { d: 800, st: 4, cls: 't-sandbox',   t: '[sandbox]   compile + chạy vs brute-force ...... OK', cov: 55 },
+    { d: 800, st: 4, cls: 't-sandbox',   t: '[sandbox]   vòng 2 :: + biên w=2 → coverage 88%', cov: 88 },
+    { d: 800, st: 5, cls: 't-warn',      t: '[oracle]    !! MISMATCH @ w=2 :: user=YES | brute-force=NO' },
+    { d: 700, st: 5, cls: 't-oracle',    t: '[oracle]    thu nhỏ ...... testcase tối thiểu: w=2' },
+    { d: 800, st: 6, cls: 't-explainer', t: '[explainer] gửi bằng chứng cho LLM ...... nhận giải thích' },
+    { d: 400, st: 6, cls: 't-explainer', t: '[report]    1 BUG LOGIC — báo cáo sẵn sàng @ [04]' }
   ];
 }
 
 $('btn-run').addEventListener('click', async () => {
   if (running) return;
+  if (!problemLoaded && !$('problem-paste').value.trim()) {
+    alert('Hãy tải đề từ URL hoặc dán tay đề bài trước.');
+    return;
+  }
   running = true;
   $('btn-run').disabled = true;
 
@@ -319,38 +310,37 @@ $('btn-run').addEventListener('click', async () => {
     }
   }
 
-  setStage(5, 'done');
+  setStage(7, 'done');
   showResults();
   running = false;
   $('btn-run').disabled = false;
 });
 
-/* ---------- Kết quả + hỏi đáp ---------- */
 function showResults() {
   const s = SAMPLES[lang];
-  const file = `buggy.${s.ext}`;
+  const file = `solution.${s.ext}`;
 
   $('bug-list').innerHTML = `
     <div class="bug-item active">
-      <span class="bug-kind">[LOGIC // OFF-BY-ONE]</span>
-      <h4>Bỏ sót phần tử cuối mảng</h4>
-      <p>${file} :: dòng ${s.bugLine} — test tối thiểu n=1</p>
+      <span class="bug-kind">[LOGIC // EDGE CASE]</span>
+      <h4>w=2 bị chấp nhận sai</h4>
+      <p>${file} :: dòng ${s.bugLine} — oracle = brute-force</p>
     </div>`;
 
   $('bug-detail').innerHTML = `
-    <h3>BUG #1 — BỎ SÓT PHẦN TỬ CUỐI KHI TÍNH TỔNG</h3>
-    <p class="sub">${file}, dòng ${s.bugLine}: <code>${s.bugSnippet}</code> — phát hiện bởi differential testing</p>
+    <h3>BUG #1 — ĐIỀU KIỆN CHẴN THIẾU RÀNG BUỘC w &gt; 2</h3>
+    <p class="sub">${file}, dòng ${s.bugLine}: <code>${s.bugSnippet}</code> — phát hiện bởi diff với brute-force (đã pass sample)</p>
 
     <div class="evidence">
       <div class="evi-card">
         <div class="evi-title">TESTCASE TÁI HIỆN (STDIN)</div>
-        <div class="evi-body">1
-5</div>
+        <div class="evi-body">2</div>
       </div>
       <div class="evi-card">
         <div class="evi-title">ĐỐI CHỨNG OUTPUT</div>
-        <div class="evi-body">buggy      -> <span class="bad">0</span>
-reference  -> <span class="good">5</span></div>
+        <div class="evi-body">user code   -&gt; <span class="bad">YES</span>
+brute-force -&gt; <span class="good">NO</span>
+(sample trong đề không có w=2)</div>
       </div>
     </div>
 
@@ -359,20 +349,19 @@ reference  -> <span class="good">5</span></div>
       <div id="chat-box">
         <div class="msg llm">
           <span class="who">LLM :: EXPLAINER</span>
-          Vòng lặp ở dòng ${s.bugLine} dừng sớm một bước (<code>${s.bugSnippet}</code>) nên phần tử
-          cuối của mảng không bao giờ được cộng vào tổng. Với testcase tối thiểu
-          <code>n=1, a=[5]</code>, vòng lặp không chạy lần nào — chương trình in 0 thay vì 5.
-          Cách sửa: cho vòng lặp chạy đủ n phần tử.
+          Code chỉ kiểm tra <code>w % 2 == 0</code> nên với <code>w=2</code> in YES.
+          Nhưng đề yêu cầu hai phần chẵn dương — 2 chỉ chia được thành 1+1, cả hai đều lẻ.
+          Điều kiện đúng: <code>w % 2 == 0 &amp;&amp; w &gt; 2</code>.
+          Sample trong đề không chứa w=2 nên submission có thể pass sample nhưng vẫn WA.
         </div>
       </div>
       <div class="chat-input">
-        <input id="chat-text" type="text" placeholder="hỏi thêm về bug này... (vd: vì sao test n=1 phát hiện được?)">
+        <input id="chat-text" type="text" placeholder="hỏi thêm về bug này... (vd: vì sao sample không bắt được?)">
         <button id="chat-send" type="button">GỬI</button>
       </div>
     </div>`;
 
   $('panel-results').hidden = false;
-
   $('chat-send').addEventListener('click', sendChat);
   $('chat-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
 }
@@ -390,8 +379,7 @@ async function sendChat() {
   await sleep(700);
   box.insertAdjacentHTML('beforeend',
     `<div class="msg llm"><span class="who">LLM :: EXPLAINER</span>
-     Đây là bản demo giao diện nên hỏi đáp chưa nối API. Khi lớp explainer hoàn thiện
-     (Tuần 11–12), câu hỏi sẽ được gửi kèm toàn bộ bằng chứng của bug
-     (testcase, diff output, nhánh CFG) tới LLM để trả lời đúng ngữ cảnh.</div>`);
+     Đây là bản demo giao diện. Khi lớp explainer hoàn thiện, câu hỏi sẽ được gửi
+     kèm bằng chứng bug (testcase, diff với brute-force, nhánh CFG) tới LLM.</div>`);
   box.parentElement.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'end' });
 }

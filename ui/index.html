@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TRẠM KIỂM THỬ // sinh testcase biên · LLM giải thích lỗi</title>
+  <title>TRẠM KIỂM THỬ // code + đề CF · LLM giải thích lỗi</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
@@ -21,7 +21,7 @@
     </div>
     <div>
       <h1 class="glitch" data-text="TRẠM KIỂM THỬ">TRẠM KIỂM THỬ</h1>
-      <p>// sinh testcase biên bằng thuật toán — LLM giải thích lỗi</p>
+      <p>// code người dùng + đề Codeforces — không cần đáp án</p>
     </div>
   </div>
   <div class="hud-status">
@@ -34,64 +34,98 @@
 
 <main>
 
-  <!-- ======== 01 INPUT ======== -->
-  <section class="panel" id="panel-input">
+  <!-- ======== 01 PROBLEM ======== -->
+  <section class="panel" id="panel-problem">
     <div class="panel-head">
       <span class="panel-no">[01]</span>
-      <h2>MÃ NGUỒN MỤC TIÊU</h2>
+      <h2>ĐỀ BÀI CODEFORCES</h2>
+      <span class="note">URL tự tải · hoặc dán tay khi CF chặn</span>
+    </div>
+
+    <div class="url-row">
+      <input id="cf-url" type="url" spellcheck="false"
+             placeholder="https://codeforces.com/problemset/problem/4/A"
+             value="https://codeforces.com/problemset/problem/4/A">
+      <button id="btn-fetch" class="btn-fetch" type="button">TẢI ĐỀ</button>
+    </div>
+
+    <div class="problem-grid">
+      <div class="editor-card problem-card">
+        <div class="editor-title">
+          <span class="tag tag-cfg">STATEMENT</span>
+          <span id="problem-title">4A — Watermelon</span>
+        </div>
+        <div class="problem-body" id="problem-body"></div>
+      </div>
+      <div class="samples-col">
+        <div class="editor-card">
+          <div class="editor-title"><span class="tag tag-ok">SAMPLES</span>input / output trong đề</div>
+          <div class="samples" id="samples"></div>
+        </div>
+        <div class="editor-card">
+          <div class="editor-title"><span class="tag tag-cfg">SPEC</span>constraints.yaml — trích từ đề</div>
+          <textarea class="constraints-ta" id="code-constraints" spellcheck="false"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <details class="paste-fallback">
+      <summary>Không tải được? Dán tay đề bài + sample tại đây</summary>
+      <textarea id="problem-paste" spellcheck="false" placeholder="Dán nguyên đề bài Codeforces (statement + sample)..."></textarea>
+    </details>
+  </section>
+
+  <!-- ======== 02 CODE ======== -->
+  <section class="panel" id="panel-input">
+    <div class="panel-head">
+      <span class="panel-no">[02]</span>
+      <h2>CODE NGƯỜI DÙNG</h2>
       <div class="lang-switch" role="tablist">
         <button class="lang-btn active" data-lang="cpp" type="button">C++</button>
         <button class="lang-btn" data-lang="python" type="button">PYTHON</button>
       </div>
     </div>
 
-    <div class="editors">
+    <div class="editors single">
       <div class="editor-card">
-        <div class="editor-title"><span class="tag tag-err">TARGET</span><span id="title-buggy">buggy.cpp — bản cần kiểm thử</span></div>
+        <div class="editor-title"><span class="tag tag-err">TARGET</span><span id="title-buggy">solution.cpp — bản cần kiểm thử</span></div>
         <div class="editor">
           <pre class="gutter" id="gutter-buggy"></pre>
           <textarea id="code-buggy" spellcheck="false"></textarea>
         </div>
       </div>
-      <div class="editor-card">
-        <div class="editor-title"><span class="tag tag-ok">ORACLE</span><span id="title-ref">reference.cpp — bản tham chiếu đúng</span></div>
-        <div class="editor">
-          <pre class="gutter" id="gutter-ref"></pre>
-          <textarea id="code-ref" spellcheck="false"></textarea>
-        </div>
-      </div>
-    </div>
-
-    <div class="constraints-row">
-      <div class="editor-card">
-        <div class="editor-title"><span class="tag tag-cfg">SPEC</span>constraints.yaml — ràng buộc input</div>
-        <textarea class="constraints-ta" id="code-constraints" spellcheck="false"></textarea>
-      </div>
       <div class="run-panel">
-        <p class="run-desc">static_analysis &gt; generator &gt; sandbox &gt; oracle &gt; explainer</p>
+        <p class="run-desc">ingest &gt; solver(brute) &gt; static &gt; gen &gt; sandbox &gt; oracle &gt; explainer</p>
+        <ul class="run-points">
+          <li>Không cần đáp án — hệ thống tự sinh code trâu từ đề</li>
+          <li>Brute-force phải pass sample mới được làm oracle</li>
+          <li>Sinh test biên chạy cục bộ — LLM chỉ giải thích khi có bug</li>
+        </ul>
         <button id="btn-run" class="btn-run" type="button">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20"/></svg>
           KHỞI CHẠY PIPELINE
         </button>
-        <p class="hint">&gt; sinh test chạy cục bộ 100% — LLM chỉ gọi khi có bug</p>
+        <p class="hint">&gt; nếu đã có đáp án chuẩn thì không cần hệ thống này</p>
       </div>
     </div>
   </section>
 
-  <!-- ======== 02 PIPELINE ======== -->
+  <!-- ======== 03 PIPELINE ======== -->
   <section class="panel" id="panel-pipeline" hidden>
     <div class="panel-head">
-      <span class="panel-no">[02]</span>
+      <span class="panel-no">[03]</span>
       <h2>PIPELINE // GIÁM SÁT THỜI GIAN THỰC</h2>
       <span class="note">kéo chuột để xoay đồ thị CFG — lăn chuột để zoom</span>
     </div>
 
     <div class="stages" id="stages">
-      <div class="stage" data-stage="0"><span class="st-dot"></span>STATIC</div>
-      <div class="stage" data-stage="1"><span class="st-dot"></span>GENERATOR</div>
-      <div class="stage" data-stage="2"><span class="st-dot"></span>SANDBOX</div>
-      <div class="stage" data-stage="3"><span class="st-dot"></span>ORACLE</div>
-      <div class="stage" data-stage="4"><span class="st-dot"></span>EXPLAINER</div>
+      <div class="stage" data-stage="0"><span class="st-dot"></span>INGEST</div>
+      <div class="stage" data-stage="1"><span class="st-dot"></span>SOLVER</div>
+      <div class="stage" data-stage="2"><span class="st-dot"></span>STATIC</div>
+      <div class="stage" data-stage="3"><span class="st-dot"></span>GENERATOR</div>
+      <div class="stage" data-stage="4"><span class="st-dot"></span>SANDBOX</div>
+      <div class="stage" data-stage="5"><span class="st-dot"></span>ORACLE</div>
+      <div class="stage" data-stage="6"><span class="st-dot"></span>EXPLAINER</div>
     </div>
 
     <div class="run-grid">
@@ -113,12 +147,12 @@
     </div>
   </section>
 
-  <!-- ======== 03 RESULTS ======== -->
+  <!-- ======== 04 RESULTS ======== -->
   <section class="panel" id="panel-results" hidden>
     <div class="panel-head">
-      <span class="panel-no">[03]</span>
+      <span class="panel-no">[04]</span>
       <h2>BUG REPORT // GIẢI THÍCH</h2>
-      <span class="note">mọi bug đều có bằng chứng thực thi — LLM chỉ diễn giải</span>
+      <span class="note">diff với brute-force đã verify bằng sample — LLM chỉ diễn giải</span>
     </div>
 
     <div class="results-grid">

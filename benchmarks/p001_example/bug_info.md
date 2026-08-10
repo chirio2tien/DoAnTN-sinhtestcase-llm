@@ -1,7 +1,6 @@
-# Đáp án chấm (KHÔNG đưa vào prompt LLM)
+# Bug answer key (chấm explainer)
 
-- **Dòng lỗi:** 12 (`for (int i = 0; i < n - 1; i++)`)
-- **Loại lỗi:** logic — off-by-one
-- **Nguyên nhân:** vòng lặp dừng ở `n-1` nên bỏ sót phần tử cuối `a[n-1]`
-- **Testcase kích hoạt tối thiểu:** `n=1, a=[5]` → buggy in `0`, reference in `5`
-  (mọi test có `a[n-1] != 0` đều kích hoạt)
+- **Loại:** logic / edge case
+- **Dòng:** điều kiện `w % 2 == 0` thiếu `w > 2`
+- **Test tối thiểu:** `2` → user YES, đúng NO
+- **Nguyên nhân:** sample trong đề không chứa w=2 nên dễ pass sample nhưng WA

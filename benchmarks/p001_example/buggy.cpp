@@ -2,15 +2,10 @@
 using namespace std;
 
 int main() {
-    int n;
-    scanf("%d", &n);
-    vector<long long> a(n);
-    for (int i = 0; i < n; i++) scanf("%lld", &a[i]);
-
-    long long sum = 0;
-    // BUG (cấy sẵn): off-by-one, bỏ sót phần tử cuối cùng
-    for (int i = 0; i < n - 1; i++) sum += a[i];
-
-    printf("%lld\n", sum);
+    int w;
+    cin >> w;
+    // Bug: accepts w=2 (1+1 are not both even positive halves in the intended sense)
+    if (w % 2 == 0) cout << "YES\n";
+    else cout << "NO\n";
     return 0;
 }

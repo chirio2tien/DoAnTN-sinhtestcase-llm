@@ -1,15 +1,24 @@
-# -*- coding: utf-8 -*-
-"""Phán quyết lỗi bằng bằng chứng thực thi — KHÔNG dùng LLM (Tuần 3-4).
+"""Oracle: so sánh output code người dùng với brute-force đã verify bằng sample.
 
-Hai lớp lỗi:
-    1. Lỗi bộ nhớ/vượt biên: ASan báo trong lúc chạy (đọc từ sandbox runner).
-    2. Lỗi logic: differential testing — cùng testcase chạy trên buggy và
-       reference; stdout khác nhau (sau chuẩn hóa whitespace) => bug logic.
+Không dùng reference do người dùng cung cấp — nếu đã có đáp án thì không cần hệ thống.
+Test chia 2 tầng: nhỏ (diff logic với brute-force), lớn (chỉ crash/ASan/TLE).
 
-Mỗi bug ghi nhận: loại lỗi, testcase tái hiện, output hai bản, ASan trace (nếu có).
+Tuần 3–4 (skeleton), hoàn thiện Tuần 9–10.
 """
 
+from __future__ import annotations
 
-def compare_outputs(buggy_result: dict, reference_result: dict, test_input: str) -> dict | None:
-    """Trả về bản ghi bug nếu phát hiện sai khác/crash/timeout, ngược lại None."""
-    raise NotImplementedError("Tuần 3-4")
+
+def compare_outputs(user_out: str, brute_out: str) -> bool:
+    """True nếu hai output khớp (sau normalize khoảng trắng)."""
+    raise NotImplementedError("oracle.compare_outputs — Tuần 3–4")
+
+
+def classify_failure(
+    user_exit: int,
+    user_out: str,
+    brute_out: str | None,
+    asan_log: str | None,
+) -> str:
+    """Phân loại: logic_mismatch | memory_error | tle | runtime_error | ok."""
+    raise NotImplementedError("oracle.classify_failure — Tuần 3–4")

@@ -1,10 +1,33 @@
-# p001 — Tổng các phần tử của mảng (bài mẫu làm khuôn)
+# 4A — Watermelon (ví dụ benchmark)
 
-**Đề:** Cho mảng n số nguyên, in ra tổng các phần tử.
+One hot summer day Pete and his friend Billy decided to buy a watermelon.
+They chose the biggest and the ripest one, and then weighed it. The scales
+showed w kilos. They want to divide the watermelon so that each of them gets
+a positive even number of kilos.
 
-**Input:** dòng 1: n (1 <= n <= 10^5); dòng 2: n số nguyên a_i (|a_i| <= 10^9).
+## Input
+The only line contains an integer w (1 ≤ w ≤ 100).
 
-**Output:** một số nguyên — tổng của mảng.
+## Output
+Print YES if they can divide, otherwise NO.
 
-Bài tự tạo, độ khó tương đương rating ~800. Dùng làm khuôn cho quy cách benchmark
-và làm bài chạy thử Gate 1–2.
+## Samples
+### Sample 1
+Input:
+```
+8
+```
+Output:
+```
+YES
+```
+
+### Sample 2
+Input:
+```
+7
+```
+Output:
+```
+NO
+```
