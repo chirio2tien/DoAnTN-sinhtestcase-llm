@@ -115,7 +115,7 @@
     <div class="panel-head">
       <span class="panel-no">[03]</span>
       <h2>PIPELINE // GIÁM SÁT THỜI GIAN THỰC</h2>
-      <span class="note">kéo chuột để xoay đồ thị CFG — lăn chuột để zoom</span>
+      <span class="note">kéo xoay · lăn zoom · click node để xem testcase của nhánh</span>
     </div>
 
     <div class="stages" id="stages">
@@ -140,8 +140,23 @@
           <div class="cov-bar"><div class="cov-fill" id="cov-fill"></div></div>
         </div>
         <div class="cfg-card">
-          <div class="cfg-title">CFG // 3D — <span class="c-err">đỏ: chưa phủ</span> · <span class="c-ok">xanh: đã phủ</span></div>
-          <div id="cfg3d"></div>
+          <div class="cfg-title">CFG // 3D — <span class="c-err">đỏ: chưa phủ</span> · <span class="c-ok">xanh: đã phủ</span> · <span class="c-click">click node = test</span></div>
+          <div class="cfg-stage">
+            <div id="cfg3d"></div>
+            <aside class="node-panel" id="node-panel" hidden>
+              <button type="button" class="node-close" id="node-close" aria-label="Đóng">×</button>
+              <div class="node-panel-label" id="node-label">NODE</div>
+              <div class="node-meta" id="node-meta"></div>
+              <div class="node-section">
+                <span class="lab">TESTCASE (STDIN)</span>
+                <pre id="node-test"></pre>
+              </div>
+              <div class="node-section">
+                <span class="lab">TRẠNG THÁI</span>
+                <p id="node-status"></p>
+              </div>
+            </aside>
+          </div>
         </div>
       </div>
     </div>

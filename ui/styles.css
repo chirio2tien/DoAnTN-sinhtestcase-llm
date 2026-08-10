@@ -549,3 +549,56 @@ footer {
   .problem-grid, .editors.single { grid-template-columns: 1fr; }
   .url-row { flex-direction: column; }
 }
+
+/* ---------- Node click panel (CFG 3D) ---------- */
+.c-click { color: var(--amber); }
+.cfg-stage { position: relative; flex: 1; min-height: 300px; }
+#cfg3d { height: 100%; min-height: 300px; cursor: grab; }
+.node-panel {
+  position: absolute;
+  right: 10px; top: 10px; bottom: 10px;
+  width: min(240px, 78%);
+  background: rgba(6, 10, 12, 0.94);
+  border: 1px solid var(--amber);
+  box-shadow: 0 0 22px rgba(255, 179, 71, 0.2);
+  padding: 14px 14px 12px;
+  z-index: 5;
+  overflow-y: auto;
+  animation: fadein 0.2s ease;
+}
+.node-close {
+  position: absolute; top: 6px; right: 8px;
+  background: transparent; border: none;
+  color: var(--muted); font-size: 20px; cursor: pointer;
+  line-height: 1; padding: 2px 6px;
+}
+.node-close:hover { color: var(--amber); }
+.node-panel-label {
+  font-family: var(--disp);
+  font-size: 16px;
+  letter-spacing: 0.1em;
+  color: var(--amber);
+  margin-bottom: 6px;
+  padding-right: 20px;
+}
+.node-meta { font-size: 11.5px; color: var(--muted); margin-bottom: 12px; line-height: 1.5; }
+.node-section { margin-bottom: 12px; }
+.node-section .lab {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.node-section pre {
+  background: #05090b;
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  color: #d7ffe9;
+  font-size: 13px;
+  white-space: pre-wrap;
+  min-height: 36px;
+}
+.node-section p { font-size: 12.5px; color: var(--text); line-height: 1.55; }
+.node-section p.covered { color: var(--neon); }
+.node-section p.uncovered { color: var(--err); }

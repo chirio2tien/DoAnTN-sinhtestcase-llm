@@ -119,12 +119,82 @@ renderProblem();
 loadCode();
 
 /* ==================================================================
-   CFG 3D
+   CFG 3D — click node → hiện testcase gắn với nhánh đó
    ================================================================== */
-const CFG = { nodes: [], group: null, renderer: null, camera: null, scene: null, started: false };
+const CFG = {
+  nodes: [], group: null, renderer: null, camera: null, scene: null,
+  started: false, selected: null, raycaster: null, pointer: null
+};
 const COL_UNCOVERED = 0xff4f5e;
 const COL_COVERED = 0x00ff9c;
+const COL_SELECT = 0xffb347;
 const COL_EDGE = 0x14483a;
+
+/* Mock: mỗi node = 1 nhánh CFG + testcase generator nhắm tới (hoặc đã phủ) */
+const BRANCH_TESTS = [
+  { branch: 'entry', line: 'main()', test: '8', note: 'điểm vào — sample #1' },
+  { branch: 'read_w', line: 'cin >> w', test: '7', note: 'đọc input — sample #2' },
+  { branch: 'cond_even', line: 'w % 2 == 0', test: '4', note: 'nhánh chẵn (true)' },
+  { branch: 'cond_odd', line: 'w % 2 != 0', test: '3', note: 'nhánh lẻ (false)' },
+  { branch: 'edge_w2', line: 'w == 2', test: '2', note: 'biên: hai nửa 1+1 — bug trigger' },
+  { branch: 'edge_w1', line: 'w == 1', test: '1', note: 'biên min' },
+  { branch: 'edge_max', line: 'w == 100', test: '100', note: 'biên max' },
+  { branch: 'yes_path', line: 'cout YES', test: '8', note: 'đường in YES' },
+  { branch: 'no_path', line: 'cout NO', test: '7', note: 'đường in NO' },
+  { branch: 'boundary_99', line: 'w == 99', test: '99', note: 'sát max, lẻ' },
+  { branch: 'boundary_98', line: 'w == 98', test: '98', note: 'sát max, chẵn hợp lệ' },
+  { branch: 'mid_50', line: 'w == 50', test: '50', note: 'giá trị giữa miền' },
+  { branch: 'mid_51', line: 'w == 51', test: '51', note: 'giá trị giữa, lẻ' },
+  { branch: 'after_yes', line: 'return 0 (YES)', test: '10', note: 'sau nhánh YES' },
+  { branch: 'after_no', line: 'return 0 (NO)', test: '9', note: 'sau nhánh NO' },
+  { branch: 'unreach_a', line: 'dead? A', test: '(chưa sinh)', note: 'nhánh chưa phủ — generator sẽ nhắm' },
+  { branch: 'unreach_b', line: 'dead? B', test: '(chưa sinh)', note: 'nhánh chưa phủ' },
+  { branch: 'unreach_c', line: 'dead? C', test: '(chưa sinh)', note: 'nhánh chưa phủ' },
+  { branch: 'exit', line: 'exit', test: '8', note: 'điểm thoát' },
+  { branch: 'fallback', line: '—', test: '6', note: 'nhánh phụ' }
+];
+
+function showNodePanel(info, covered) {
+  const panel = $('node-panel');
+  panel.hidden = false;
+  $('node-label').textContent = `NODE // ${info.branch}`;
+  $('node-meta').textContent = `dòng: ${info.line}\n${info.note}`;
+  $('node-test').textContent = info.test;
+  const st = $('node-status');
+  if (covered) {
+    st.className = 'covered';
+    st.textContent = 'ĐÃ PHỦ — testcase này đã kích hoạt nhánh trong sandbox.';
+  } else {
+    st.className = 'uncovered';
+    st.textContent = 'CHƯA PHỦ — generator sẽ ưu tiên sinh test nhắm nhánh này.';
+  }
+}
+
+function hideNodePanel() {
+  $('node-panel').hidden = true;
+  if (CFG.selected) {
+    const was = CFG.selected.userData.covered;
+    CFG.selected.material.color.setHex(was ? COL_COVERED : COL_UNCOVERED);
+    CFG.selected.material.emissive.setHex(was ? COL_COVERED : COL_UNCOVERED);
+    CFG.selected.scale.set(1, 1, 1);
+    CFG.selected = null;
+  }
+}
+
+function selectNode(mesh) {
+  if (CFG.selected && CFG.selected !== mesh) {
+    const was = CFG.selected.userData.covered;
+    CFG.selected.material.color.setHex(was ? COL_COVERED : COL_UNCOVERED);
+    CFG.selected.material.emissive.setHex(was ? COL_COVERED : COL_UNCOVERED);
+    CFG.selected.scale.set(1, 1, 1);
+  }
+  CFG.selected = mesh;
+  mesh.material.color.setHex(COL_SELECT);
+  mesh.material.emissive.setHex(COL_SELECT);
+  mesh.material.emissiveIntensity = 0.7;
+  mesh.scale.set(1.45, 1.45, 1.45);
+  showNodePanel(mesh.userData.info, mesh.userData.covered);
+}
 
 function initCfg3d() {
   if (CFG.started || typeof THREE === 'undefined') return;
@@ -155,6 +225,7 @@ function initCfg3d() {
   const layers = [1, 3, 5, 5, 4, 2];
   const layerNodes = [];
   let seed = 7;
+  let nodeIdx = 0;
   const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
   layers.forEach((count, li) => {
@@ -173,6 +244,9 @@ function initCfg3d() {
         2.1 - li * 0.85 + (rand() - 0.5) * 0.3,
         (rand() - 0.5) * 1.8
       );
+      const info = BRANCH_TESTS[nodeIdx % BRANCH_TESTS.length];
+      mesh.userData = { info, covered: false, idx: nodeIdx };
+      nodeIdx += 1;
       group.add(mesh);
       row.push(mesh);
       CFG.nodes.push(mesh);
@@ -192,11 +266,37 @@ function initCfg3d() {
     });
   }
 
-  let dragging = false, px = 0, py = 0;
-  box.addEventListener('mousedown', (e) => { dragging = true; px = e.clientX; py = e.clientY; });
-  window.addEventListener('mouseup', () => { dragging = false; });
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  CFG.raycaster = raycaster;
+  CFG.pointer = pointer;
+
+  let dragging = false, moved = false, px = 0, py = 0;
+
+  function setPointer(clientX, clientY) {
+    const rect = box.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  function pickNode(clientX, clientY) {
+    setPointer(clientX, clientY);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(CFG.nodes);
+    if (hits.length) selectNode(hits[0].object);
+    else hideNodePanel();
+  }
+
+  box.addEventListener('mousedown', (e) => {
+    dragging = true; moved = false; px = e.clientX; py = e.clientY;
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (dragging && !moved) pickNode(e.clientX, e.clientY);
+    dragging = false;
+  });
   window.addEventListener('mousemove', (e) => {
     if (!dragging) return;
+    if (Math.abs(e.clientX - px) + Math.abs(e.clientY - py) > 4) moved = true;
     group.rotation.y += (e.clientX - px) * 0.006;
     group.rotation.x += (e.clientY - py) * 0.004;
     group.rotation.x = Math.max(-0.9, Math.min(0.9, group.rotation.x));
@@ -207,13 +307,23 @@ function initCfg3d() {
     camera.position.z = Math.max(4, Math.min(11, camera.position.z + e.deltaY * 0.004));
   }, { passive: false });
 
-  box.addEventListener('touchstart', (e) => { dragging = true; px = e.touches[0].clientX; py = e.touches[0].clientY; }, { passive: true });
-  window.addEventListener('touchend', () => { dragging = false; });
+  box.addEventListener('touchstart', (e) => {
+    dragging = true; moved = false;
+    px = e.touches[0].clientX; py = e.touches[0].clientY;
+  }, { passive: true });
+  window.addEventListener('touchend', (e) => {
+    if (dragging && !moved && e.changedTouches[0]) {
+      pickNode(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+    }
+    dragging = false;
+  });
   window.addEventListener('touchmove', (e) => {
     if (!dragging) return;
-    group.rotation.y += (e.touches[0].clientX - px) * 0.006;
-    group.rotation.x += (e.touches[0].clientY - py) * 0.004;
-    px = e.touches[0].clientX; py = e.touches[0].clientY;
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - px) + Math.abs(t.clientY - py) > 4) moved = true;
+    group.rotation.y += (t.clientX - px) * 0.006;
+    group.rotation.x += (t.clientY - py) * 0.004;
+    px = t.clientX; py = t.clientY;
   }, { passive: true });
 
   window.addEventListener('resize', () => {
@@ -222,6 +332,8 @@ function initCfg3d() {
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
   });
+
+  $('node-close').addEventListener('click', hideNodePanel);
 
   CFG.group = group; CFG.renderer = renderer; CFG.camera = camera; CFG.scene = scene;
 
@@ -236,6 +348,8 @@ function coverCfg(percent) {
   const k = Math.round((percent / 100) * CFG.nodes.length);
   CFG.nodes.forEach((m, i) => {
     const covered = i < k;
+    m.userData.covered = covered;
+    if (CFG.selected === m) return;
     m.material.color.setHex(covered ? COL_COVERED : COL_UNCOVERED);
     m.material.emissive.setHex(covered ? COL_COVERED : COL_UNCOVERED);
     m.material.emissiveIntensity = covered ? 0.55 : 0.35;
@@ -294,6 +408,7 @@ $('btn-run').addEventListener('click', async () => {
   $('cov-fill').style.width = '0%';
   $('panel-results').hidden = true;
   $('panel-pipeline').hidden = false;
+  if (CFG.started) hideNodePanel();
   $('panel-pipeline').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
 
   initCfg3d();
