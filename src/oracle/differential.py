@@ -5,7 +5,9 @@ from __future__ import annotations
 
 
 def normalize(s: str) -> str:
-    return "\n".join(line.rstrip() for line in (s or "").strip().splitlines()).strip()
+    # Chuẩn hóa CRLF từ Docker Desktop / Windows volume
+    text = (s or "").replace("\r\n", "\n").replace("\r", "\n")
+    return "\n".join(line.rstrip() for line in text.strip().splitlines()).strip()
 
 
 def compare_outputs(user_out: str, brute_out: str) -> bool:

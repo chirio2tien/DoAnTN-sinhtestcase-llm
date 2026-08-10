@@ -1,0 +1,22 @@
+# Build & smoke-test sandbox
+#   docker compose -f docker/docker-compose.yml build
+#   docker compose -f docker/docker-compose.yml run --rm sandbox version
+services:
+  sandbox:
+    image: doantn-sandbox:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: none
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    read_only: false
+    tmpfs:
+      - /tmp:size=64m
+    volumes:
+      - ../:/host:ro
+    working_dir: /work
+    command: ["version"]

@@ -54,10 +54,12 @@ Người dùng chỉ đưa **code** + **đề CF**. Hệ thống:
 pip install -r requirements.txt
 cp .env.example .env   # DEEPSEEK_API_KEY (solver + explainer; không bắt buộc cho demo offline)
 
-# Build sandbox (cần Docker)
-docker build -t doantn-sandbox docker/
+# Build sandbox Docker (khuyến nghị — Windows: Docker Desktop đang chạy)
+.\scripts\build_sandbox.ps1
+# hoặc: docker build -t doantn-sandbox docker/
 
-# Một bài (offline: Watermelon dùng brute fallback có sẵn logic đúng)
+$env:DOANTN_USE_DOCKER="1"
+python scripts/docker_status.py
 python scripts/run_one.py benchmarks/p001_example
 
 # Thực nghiệm đối chứng
@@ -67,7 +69,8 @@ python scripts/run_experiments.py
 cd ui && python -m http.server 8765
 ```
 
-Biến môi trường: `DOANTN_USE_DOCKER=0` để chạy local (không Docker) khi dev.
+Chi tiết sandbox: [`docker/README.md`](docker/README.md).  
+`DOANTN_USE_DOCKER=0` = fallback local/Python khi không có Docker.
 
 ## Gates
 1 Docker+coverage · 2 bắt 1 bug không spoil · 3 oracle ≥80% · 4 BVA>random · 5 coverage tăng · 6 explainer đúng dòng · 7 oracle accuracy ≥85% · 8 quyển duyệt

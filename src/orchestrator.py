@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -87,8 +88,10 @@ def run_pipeline(
     user_src = work / "user.cpp"
     shutil.copy(buggy, user_src)
     user_runtime = "cpp"
+    # ASan bật khi DOANTN_ASAN=1 (mặc định tắt trên Docker Desktop để tránh flaky)
+    use_asan = os.environ.get("DOANTN_ASAN", "0") in ("1", "true", "True")
     try:
-        user_bin = sandbox.compile_program(str(user_src), instrumented=True, work_dir=str(work))
+        user_bin = sandbox.compile_program(str(user_src), instrumented=use_asan, work_dir=str(work))
     except Exception:
         from src.sandbox import py_fallback
         user_bin = str(work / "user.py")
@@ -144,12 +147,29 @@ def run_pipeline(
             br = _run_brute(inp)
             kind = classify_failure(ur["exit_code"], ur["stdout"], br["stdout"], ur.get("asan_report"), ur["timed_out"])
             if kind != "ok":
+                # Xác nhận lại (tránh flaky docker exec) trước khi ghi bug
+                ur_c = _run_user(inp)
+                br_c = _run_brute(inp)
+                kind2 = classify_failure(
+                    ur_c["exit_code"], ur_c["stdout"], br_c["stdout"],
+                    ur_c.get("asan_report"), ur_c["timed_out"],
+                )
+                if kind2 == "ok":
+                    covered_like += 1
+                    continue
                 mini = minimize_int_input(run_user, run_brute, inp)
                 ur2 = _run_user(mini)
                 br2 = _run_brute(mini)
+                kind_m = classify_failure(
+                    ur2["exit_code"], ur2["stdout"], br2["stdout"],
+                    ur2.get("asan_report"), ur2["timed_out"],
+                )
+                if kind_m == "ok":
+                    covered_like += 1
+                    continue
                 bugs.append({
                     "input": mini,
-                    "kind": kind,
+                    "kind": kind_m,
                     "user": ur2["stdout"],
                     "brute": br2["stdout"],
                 })
