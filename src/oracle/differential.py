@@ -40,23 +40,32 @@ def minimize_int_input(
     hi: int = 100,
 ) -> str:
     """
-    Minimize cho input là một số nguyên (Watermelon-style).
-    run_user/run_brute: Callable[[str], str] trả về stdout.
+    Minimize input còn mismatch.
+    - 1 số: tìm giá trị nhỏ nhất.
+    - Nhiều số: thu nhỏ từng thành phần (giữ đủ token), không cắt cột.
     """
-    try:
-        original = int(failing_input.strip().split()[0])
-    except (ValueError, IndexError):
-        return failing_input
+    text = failing_input.strip()
+    if not text:
+        return failing_input if str(failing_input).endswith("\n") else (text + "\n")
 
-    # Tìm giá trị nhỏ nhất còn mismatch trong [lo, original]
-    best = failing_input.strip()
+    try:
+        vals = [int(x) for x in text.split()]
+    except ValueError:
+        return text + ("\n" if not text.endswith("\n") else "")
+
+    def _still_fail(inp: str) -> bool:
+        try:
+            return not compare_outputs(run_user(inp), run_brute(inp))
+        except Exception:
+            return False
+
+    # Chỉ minimize 1-int (Watermelon/Elephant). Multi-int giữ nguyên — tránh N docker exec.
+    if len(vals) != 1:
+        return text + ("\n" if not text.endswith("\n") else "")
+
+    original = vals[0]
     for v in range(lo, min(original, hi) + 1):
         inp = f"{v}\n"
-        try:
-            u = run_user(inp)
-            b = run_brute(inp)
-        except Exception:
-            continue
-        if not compare_outputs(u, b):
+        if _still_fail(inp):
             return inp
-    return best + ("\n" if not best.endswith("\n") else "")
+    return f"{original}\n"

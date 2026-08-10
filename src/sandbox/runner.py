@@ -160,11 +160,25 @@ def has_local_cxx() -> bool:
         return False
 
 
-def compile_program(source_path: str, instrumented: bool = False, work_dir: str | None = None) -> str:
+def compile_program(
+    source_path: str,
+    instrumented: bool = False,
+    work_dir: str | None = None,
+    mode: str | None = None,
+) -> str:
+    """
+    mode: None | "cov" | "asan"
+    instrumented=True giữ tương thích cũ → asan.
+    """
+    if mode is None and instrumented:
+        mode = "asan"
+    suffix = {None: ".bin", "cov": ".cov", "asan": ".asan"}.get(mode, ".bin")
+    flag = {None: None, "cov": "--cov", "asan": "--asan"}.get(mode)
+
     src = Path(source_path).resolve()
     out_dir = Path(work_dir) if work_dir else src.parent
     out_dir.mkdir(parents=True, exist_ok=True)
-    binary = out_dir / (src.stem + (".asan" if instrumented else ".bin"))
+    binary = out_dir / (src.stem + suffix)
 
     work_src = out_dir / src.name
     if src.resolve() != work_src.resolve():
@@ -172,12 +186,10 @@ def compile_program(source_path: str, instrumented: bool = False, work_dir: str 
 
     if _docker_available():
         cid = _start_session(out_dir)
-        mode = ["--asan"] if instrumented else []
-        r = _exec(
-            cid,
-            ["compile", f"/work/{work_src.name}", f"/work/{binary.name}", *mode],
-            timeout=COMPILE_TIMEOUT,
-        )
+        args = ["compile", f"/work/{work_src.name}", f"/work/{binary.name}"]
+        if flag:
+            args.append(flag)
+        r = _exec(cid, args, timeout=COMPILE_TIMEOUT)
         if r.returncode != 0:
             raise RuntimeError(f"Compile failed (docker):\n{r.stderr or r.stdout}")
         if not binary.exists():
@@ -186,13 +198,16 @@ def compile_program(source_path: str, instrumented: bool = False, work_dir: str 
 
     cxx = _pick_compiler()
     flags = [cxx, "-O1", "-std=c++17", str(work_src), "-o", str(binary)]
-    if instrumented and "clang" in cxx:
-        flags[1:1] = [
-            "-fsanitize=address", "-fno-omit-frame-pointer",
-            "-fprofile-instr-generate", "-fcoverage-mapping",
-        ]
-    elif instrumented:
-        flags[1:1] = ["-fsanitize=address", "-fno-omit-frame-pointer"]
+    if mode == "asan":
+        if "clang" in cxx:
+            flags[1:1] = [
+                "-fsanitize=address", "-fno-omit-frame-pointer",
+                "-fprofile-instr-generate", "-fcoverage-mapping",
+            ]
+        else:
+            flags[1:1] = ["-fsanitize=address", "-fno-omit-frame-pointer"]
+    elif mode == "cov" and "clang" in cxx:
+        flags[1:1] = ["-fprofile-instr-generate", "-fcoverage-mapping"]
     r = subprocess.run(flags, capture_output=True, text=True, timeout=60)
     if r.returncode != 0:
         raise RuntimeError(f"Compile failed:\n{r.stderr or r.stdout}")

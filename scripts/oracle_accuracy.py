@@ -33,7 +33,13 @@ def main(bench: str):
             ref_bin = sandbox.compile_program(str(ref), work_dir=str(work))
             ref_runtime = "cpp"
         except Exception:
-            ref_bin = py_fallback.write_python_oracle(work)
+            from src.solver.brute import _offline_python_for_problem
+
+            py_code = _offline_python_for_problem(problem)
+            if not py_code:
+                print("no python oracle fallback — skip")
+                return
+            ref_bin = py_fallback.write_python_oracle(work, py_code)
             ref_runtime = "python"
 
         tests = generate_suite(constraints, n_random=20)

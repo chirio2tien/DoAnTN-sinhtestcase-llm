@@ -13,6 +13,8 @@ case "$cmd" in
     flags=(-O1 -std=c++17 -pipe)
     if [[ "$mode" == "--asan" ]]; then
       flags+=(-fsanitize=address -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping)
+    elif [[ "$mode" == "--cov" ]]; then
+      flags+=(-fprofile-instr-generate -fcoverage-mapping)
     fi
     exec clang++ "${flags[@]}" "$src" -o "$out"
     ;;
@@ -20,6 +22,8 @@ case "$cmd" in
   run)
     bin="${1:?binary required}"
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
+    # LLVM profile khi binary có instrumentation
+    export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/default_%p.profraw}"
     exec "$bin"
     ;;
 
@@ -28,14 +32,14 @@ case "$cmd" in
     ;;
 
   batch-run)
-    # batch-run <binary> <tests.txt> <results.txt>
-    # tests.txt: blocks separated by a line containing only ---
     bin="${1:?binary required}"
     tests="${2:?tests file required}"
     out="${3:?results file required}"
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
+    export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/batch_%p_%m.profraw}"
     : > "$out"
     block=""
+    idx=0
     while IFS= read -r line || [[ -n "$line" ]]; do
       if [[ "$line" == "---" ]]; then
         set +e
@@ -43,13 +47,12 @@ case "$cmd" in
         ec=$?
         set -e
         err=$(cat /tmp/doantn_err 2>/dev/null || true)
-        # one line JSON-ish: exit|stdout_b64|stderr_has_asan
         asan=0
         [[ "$err" == *AddressSanitizer* ]] && asan=1
-        # encode stdout with base64 to keep newlines safe
         b64=$(printf '%s' "$result" | base64 -w0 2>/dev/null || printf '%s' "$result" | base64)
         printf '%s|%s|%s\n' "$ec" "$b64" "$asan" >> "$out"
         block=""
+        idx=$((idx + 1))
       else
         block+="$line"$'\n'
       fi
@@ -79,7 +82,7 @@ case "$cmd" in
   help|*)
     cat <<'EOF'
 DoAnTN sandbox:
-  compile <src.cpp> <out> [--asan]
+  compile <src.cpp> <out> [--asan|--cov]
   run <binary>
   run-py <script.py>
   batch-run <binary> <tests.txt> <results.txt>

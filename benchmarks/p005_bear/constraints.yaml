@@ -1,0 +1,11 @@
+input_format:
+  - name: a
+    type: int
+    min: 1
+    max: 10
+  - name: b
+    type: int
+    min: 1
+    max: 10
+notes: |
+  While a<=b: a*=3, b*=2, years++. Bug uses a<b misses a==b.

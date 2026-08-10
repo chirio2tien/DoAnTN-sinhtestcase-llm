@@ -1,0 +1,11 @@
+input_format:
+  - name: m
+    type: int
+    min: 1
+    max: 16
+  - name: n
+    type: int
+    min: 1
+    max: 16
+notes: |
+  Answer is (m*n)/2. Odd area leaves one cell empty.

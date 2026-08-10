@@ -43,7 +43,7 @@ Người dùng chỉ đưa **code** + **đề CF**. Hệ thống:
 | `src/static_analysis/` | AST/CFG, trích ngưỡng |
 | `src/explainer/` | LLM giải thích + hỏi đáp |
 | `src/answer_gate/` | Khóa/mở đáp án & gợi ý |
-| `benchmarks/` | Đề + buggy (+ reference chỉ để chấm oracle) |
+| `benchmarks/` | 5 bài CF ≤1600 + buggy (+ reference chỉ chấm oracle) |
 | `experiments/` | Đối chứng random vs full |
 | `ui/` | Demo hacker + CFG 3D |
 | `docs/` | Đề cương, kịch bản bảo vệ |
@@ -59,11 +59,13 @@ cp .env.example .env   # DEEPSEEK_API_KEY (solver + explainer; không bắt bu�
 # hoặc: docker build -t doantn-sandbox docker/
 
 $env:DOANTN_USE_DOCKER="1"
+$env:DOANTN_COV="1"          # llvm-cov branch % (mặc định bật trong pipeline)
 python scripts/docker_status.py
 python scripts/run_one.py benchmarks/p001_example
 
-# Thực nghiệm đối chứng
+# Thực nghiệm đối chứng (5 bài × 4 mode)
 python scripts/run_experiments.py
+python scripts/oracle_accuracy.py benchmarks/p001_example
 
 # UI demo
 cd ui && python -m http.server 8765

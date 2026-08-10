@@ -4,24 +4,13 @@
 from __future__ import annotations
 
 import subprocess
-import tempfile
 from pathlib import Path
 
 
-WATERMELON_PY = '''
-w = int(input())
-print("YES" if (w % 2 == 0 and w > 2) else "NO")
-'''
-
-
-def write_python_oracle(work: Path, code: str | None = None) -> str:
+def write_python_oracle(work: Path, code: str) -> str:
     path = work / "brute.py"
-    path.write_text(code or WATERMELON_PY, encoding="utf-8")
+    path.write_text(code, encoding="utf-8")
     return str(path)
-
-
-def cpp_like_user_to_python_watermelon_buggy() -> str:
-    return 'w=int(input())\nprint("YES" if w%2==0 else "NO")\n'
 
 
 def run_python(path: str, stdin: str, timeout_s: float = 2.0) -> dict:
@@ -41,4 +30,10 @@ def run_python(path: str, stdin: str, timeout_s: float = 2.0) -> dict:
             "asan_report": None,
         }
     except subprocess.TimeoutExpired:
-        return {"stdout": "", "stderr": "TIMEOUT", "exit_code": -1, "timed_out": True, "asan_report": None}
+        return {
+            "stdout": "",
+            "stderr": "TIMEOUT",
+            "exit_code": -1,
+            "timed_out": True,
+            "asan_report": None,
+        }

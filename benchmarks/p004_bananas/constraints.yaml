@@ -1,0 +1,15 @@
+input_format:
+  - name: k
+    type: int
+    min: 1
+    max: 100
+  - name: n
+    type: int
+    min: 0
+    max: 10000
+  - name: w
+    type: int
+    min: 1
+    max: 100
+notes: |
+  need = k*w*(w+1)/2; answer = max(0, need-n).

@@ -90,17 +90,25 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
     shutil.copy(buggy, user_src)
     user_runtime = "cpp"
     use_asan = os.environ.get("DOANTN_ASAN", "0") in ("1", "true", "True")
+    use_cov = use_asan or os.environ.get("DOANTN_COV", "1") in ("1", "true", "True")
+    compile_mode = "asan" if use_asan else ("cov" if use_cov else None)
     try:
-        user_bin = sandbox.compile_program(str(user_src), instrumented=use_asan, work_dir=str(work))
-    except Exception:
-        from src.sandbox import py_fallback
-
-        user_bin = str(work / "user.py")
-        Path(user_bin).write_text(
-            py_fallback.cpp_like_user_to_python_watermelon_buggy(), encoding="utf-8"
+        user_bin = sandbox.compile_program(
+            str(user_src), work_dir=str(work), mode=compile_mode
         )
-        user_runtime = "python"
-        log("sandbox", "C++ compiler missing — user runner python fallback (demo)")
+    except Exception as exc:
+        alt = root / "buggy.py"
+        if alt.exists():
+            from src.sandbox import py_fallback
+
+            user_bin = str(work / "user.py")
+            shutil.copy(alt, user_bin)
+            user_runtime = "python"
+            use_cov = False
+            log("sandbox", "C++ compile failed — dùng buggy.py fallback")
+        else:
+            log("sandbox", f"C++ compile failed: {exc}")
+            raise
 
     def _run_user(inp: str) -> dict:
         if user_runtime == "python":
@@ -128,12 +136,14 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
     covered_like = 0
     total_runs = 0
     bugs: list[dict] = []
+    branch_cov: float | None = None
 
     tests_to_run = list(small_suite)
+    # Coverage-guided: sinh thêm sau khi có feedback (ước lượng trước vòng đo llvm-cov)
     for _ in range(3):
         params = next_params(
             {
-                "branch_percent": (covered_like / max(total_runs, 1)) * 100,
+                "branch_percent": branch_cov if branch_cov is not None else (covered_like / max(total_runs, 1)) * 100,
                 "uncovered_count": max(0, 5 - covered_like),
             },
             params,
@@ -168,7 +178,14 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
             if kind == "ok":
                 covered_like += 1
                 continue
-            # Confirm once (không double-confirm đầy đủ như trước — đã batch ổn định hơn)
+            # Đủ bằng chứng rồi → ghi nhận nhanh, không confirm/minimize thêm
+            if len(bugs) >= 3:
+                bugs.append({
+                    "input": inp, "kind": kind,
+                    "user": ur["stdout"], "brute": br["stdout"],
+                })
+                all_pass = False
+                continue
             ur_c = _run_user(inp)
             br_c = _run_brute(inp)
             kind2 = classify_failure(
@@ -250,9 +267,46 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
         if not compare_outputs(ur["stdout"], s.output_text):
             all_pass = False
 
-    cov_pct = round(100.0 * covered_like / max(total_runs, 1), 1)
+    if use_cov and user_runtime == "cpp":
+        try:
+            cov_info = sandbox.measure_coverage(str(work), user_bin)
+            branch_cov = cov_info.get("branch_percent")
+            result["coverage_llvm"] = cov_info
+            if branch_cov is not None:
+                # Vòng guided thêm với feedback llvm-cov thật
+                params = next_params(
+                    {"branch_percent": branch_cov, "uncovered_count": 0 if branch_cov >= 70 else 3},
+                    params,
+                )
+                extra = random_case(constraints, params)
+                ur = _run_user(extra)
+                total_runs += 1
+                if oracle.verified and oracle.binary_path and ur["exit_code"] == 0 and not ur["timed_out"]:
+                    br = _run_brute(extra)
+                    kind = classify_failure(
+                        ur["exit_code"], ur["stdout"], br["stdout"],
+                        ur.get("asan_report"), ur["timed_out"],
+                    )
+                    if kind == "ok":
+                        covered_like += 1
+                    else:
+                        bugs.append({
+                            "input": extra, "kind": kind,
+                            "user": ur["stdout"], "brute": br["stdout"],
+                        })
+                        all_pass = False
+                cov_info = sandbox.measure_coverage(str(work), user_bin)
+                branch_cov = cov_info.get("branch_percent")
+                result["coverage_llvm"] = cov_info
+        except Exception as exc:
+            log("sandbox", f"llvm-cov skip: {exc}")
+
+    cov_pct = round(branch_cov if branch_cov is not None else 100.0 * covered_like / max(total_runs, 1), 1)
     result["coverage_estimate"] = cov_pct
-    log("sandbox", f"runs={total_runs} coverage_estimate~{cov_pct}% bugs={len(bugs)}")
+    log(
+        "sandbox",
+        f"runs={total_runs} coverage~{cov_pct}%{' (llvm-cov)' if branch_cov is not None else ''} bugs={len(bugs)}",
+    )
 
     seen: set[str] = set()
     uniq = []
@@ -261,6 +315,8 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
         if k not in seen:
             seen.add(k)
             uniq.append(b)
+        if len(uniq) >= 5:  # đủ bằng chứng cho report/demo
+            break
     result["bugs"] = uniq
 
     if uniq:

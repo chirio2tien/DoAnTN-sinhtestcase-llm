@@ -13,6 +13,7 @@ venv/
 *.exe
 *.bin
 *.asan
+*.cov
 a.out
 build/
 *.profraw

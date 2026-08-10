@@ -43,10 +43,13 @@ def _eval(root, mode, problem, constraints, analysis, work) -> dict:
     try:
         user_src = work / "u.cpp"
         shutil.copy(root / "buggy.cpp", user_src)
-        user_bin = sandbox.compile_program(str(user_src), instrumented=False, work_dir=str(work))
+        user_bin = sandbox.compile_program(str(user_src), work_dir=str(work))
     except Exception:
+        alt = root / "buggy.py"
+        if not alt.exists():
+            raise
         user_bin = str(work / "u.py")
-        Path(user_bin).write_text(py_fallback.cpp_like_user_to_python_watermelon_buggy(), encoding="utf-8")
+        shutil.copy(alt, user_bin)
         user_runtime = "python"
 
     if mode == "random":

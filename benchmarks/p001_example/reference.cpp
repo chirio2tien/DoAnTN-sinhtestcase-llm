@@ -1,4 +1,4 @@
-#include <bits/stdc++.h>
+#include <iostream>
 using namespace std;
 
 // Chỉ dùng trong harness chấm oracle accuracy — pipeline sản phẩm không đọc file này.

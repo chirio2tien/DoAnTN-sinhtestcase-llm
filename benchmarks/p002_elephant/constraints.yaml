@@ -1,0 +1,7 @@
+input_format:
+  - name: x
+    type: int
+    min: 1
+    max: 1000
+notes: |
+  Answer is ceil(x/5). Bug often uses integer x/5 without ceiling.

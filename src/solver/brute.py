@@ -28,23 +28,76 @@ class BruteForceResult:
     source: str = ""  # llm | offline | python
 
 
-WATERMELON_BRUTE = r"""
+# Offline oracles cho benchmark demo (không cần API).
+_OFFLINE: list[tuple[re.Pattern[str], str, str]] = [
+    (
+        re.compile(r"watermelon|dưa hấu|\b4a\b", re.I),
+        r"""
 #include <iostream>
 using namespace std;
-int main() {
-    int w; if(!(cin>>w)) return 0;
-    if(w%2==0 && w>2) cout<<"YES\n";
-    else cout<<"NO\n";
-    return 0;
-}
-"""
+int main(){int w;if(!(cin>>w))return 0;cout<<((w%2==0&&w>2)?"YES":"NO")<<"\n";}
+""",
+        "w=int(input())\nprint('YES' if (w%2==0 and w>2) else 'NO')\n",
+    ),
+    (
+        re.compile(r"elephant|\b617a\b", re.I),
+        r"""
+#include <iostream>
+using namespace std;
+int main(){long long x;if(!(cin>>x))return 0;cout<<(x+4)/5<<"\n";}
+""",
+        "x=int(input())\nprint((x+4)//5)\n",
+    ),
+    (
+        re.compile(r"domino|\b50a\b", re.I),
+        r"""
+#include <iostream>
+using namespace std;
+int main(){int n,m;if(!(cin>>n>>m))return 0;cout<<(n*m)/2<<"\n";}
+""",
+        "n,m=map(int,input().split())\nprint((n*m)//2)\n",
+    ),
+    (
+        re.compile(r"soldier and bananas|\b546a\b", re.I),
+        r"""
+#include <iostream>
+using namespace std;
+int main(){long long k,n,w;if(!(cin>>k>>n>>w))return 0;
+long long need=k*w*(w+1)/2;cout<<max(0LL,need-n)<<"\n";}
+""",
+        "k,n,w=map(int,input().split())\nneed=k*w*(w+1)//2\nprint(max(0,need-n))\n",
+    ),
+    (
+        re.compile(r"bear and big brother|\b791a\b", re.I),
+        r"""
+#include <iostream>
+using namespace std;
+int main(){long long a,b;if(!(cin>>a>>b))return 0;int y=0;while(a<=b){a*=3;b*=2;y++;}cout<<y<<"\n";}
+""",
+        "a,b=map(int,input().split())\ny=0\nwhile a<=b:\n a*=3;b*=2;y+=1\nprint(y)\n",
+    ),
+]
+
+
+def _offline_pair(problem: Problem) -> tuple[str, str] | None:
+    blob = problem.title + "\n" + problem.statement
+    for pat, cpp, py in _OFFLINE:
+        if pat.search(blob):
+            return cpp.strip() + "\n", py
+    # heuristic watermelon YES/NO
+    if re.search(r"\bw\b.*yes.*no", blob, re.I | re.S):
+        return _OFFLINE[0][1].strip() + "\n", _OFFLINE[0][2]
+    return None
 
 
 def _offline_brute_for_problem(problem: Problem) -> str | None:
-    blob = (problem.title + "\n" + problem.statement).lower()
-    if "watermelon" in blob or "dưa hấu" in blob or re.search(r"\bw\b.*yes.*no", blob):
-        return WATERMELON_BRUTE
-    return None
+    pair = _offline_pair(problem)
+    return pair[0] if pair else None
+
+
+def _offline_python_for_problem(problem: Problem) -> str | None:
+    pair = _offline_pair(problem)
+    return pair[1] if pair else None
 
 
 def _have_api() -> bool:
@@ -65,7 +118,7 @@ def _call_llm_for_brute(problem: Problem, language: str = "cpp") -> str:
         "Write a correct but simple brute-force solution in "
         f"{language} for this competitive programming problem. "
         "Prefer O(n^2) or simpler correctness over speed. "
-        "Output ONLY code, no markdown.\n\n"
+        "Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\n"
         f"Title: {problem.title}\n\n{problem.statement}\n"
     )
     resp = client.chat.completions.create(
@@ -95,6 +148,25 @@ def _verify_samples(binary: str, samples: list[SampleTest], language: str = "cpp
     return True
 
 
+def _python_oracle_result(problem: Problem, work: Path, attempts: int, note: str) -> BruteForceResult | None:
+    py_code = _offline_python_for_problem(problem)
+    if not py_code:
+        return None
+    py_path = py_fallback.write_python_oracle(work, py_code)
+    if not _verify_samples(py_path, problem.samples, language="python"):
+        return None
+    return BruteForceResult(
+        code=py_code,
+        language="python",
+        verified=True,
+        attempts=attempts,
+        binary_path=py_path,
+        note=note,
+        runtime="python",
+        source="python",
+    )
+
+
 def generate_brute(
     problem: Problem,
     language: str = "cpp",
@@ -107,19 +179,10 @@ def generate_brute(
 
     have_cxx = sandbox.has_local_cxx() or sandbox.docker_status().get("active", False)
 
-    if not have_cxx and _offline_brute_for_problem(problem):
-        py_path = py_fallback.write_python_oracle(work)
-        if _verify_samples(py_path, problem.samples, language="python"):
-            return BruteForceResult(
-                code=py_fallback.WATERMELON_PY,
-                language="python",
-                verified=True,
-                attempts=1,
-                binary_path=py_path,
-                note="oracle verified (python fallback — no C++ compiler)",
-                runtime="python",
-                source="python",
-            )
+    if not have_cxx:
+        r = _python_oracle_result(problem, work, 1, "oracle verified (python fallback — no C++ compiler)")
+        if r:
+            return r
 
     attempts = 0
     last_code = ""
@@ -137,22 +200,13 @@ def generate_brute(
         src = work / f"brute_try{attempt}.cpp"
         src.write_text(code, encoding="utf-8")
         try:
-            binary = sandbox.compile_program(str(src), instrumented=False, work_dir=str(work))
+            binary = sandbox.compile_program(str(src), work_dir=str(work))
         except Exception:
-            offline = _offline_brute_for_problem(problem)
-            if offline:
-                py_path = py_fallback.write_python_oracle(work)
-                if _verify_samples(py_path, problem.samples, language="python"):
-                    return BruteForceResult(
-                        code=py_fallback.WATERMELON_PY,
-                        language="python",
-                        verified=True,
-                        attempts=attempts,
-                        binary_path=py_path,
-                        note="oracle verified (python fallback — no C++ compiler)",
-                        runtime="python",
-                        source="python",
-                    )
+            r = _python_oracle_result(
+                problem, work, attempts, "oracle verified (python fallback — compile failed)"
+            )
+            if r:
+                return r
             continue
         if _verify_samples(binary, problem.samples, language=language):
             return BruteForceResult(
@@ -166,19 +220,9 @@ def generate_brute(
                 source=source,
             )
 
-    if _offline_brute_for_problem(problem):
-        py_path = py_fallback.write_python_oracle(work)
-        if _verify_samples(py_path, problem.samples, language="python"):
-            return BruteForceResult(
-                code=py_fallback.WATERMELON_PY,
-                language="python",
-                verified=True,
-                attempts=attempts,
-                binary_path=py_path,
-                note="oracle verified (python fallback)",
-                runtime="python",
-                source="python",
-            )
+    r = _python_oracle_result(problem, work, attempts, "oracle verified (python fallback)")
+    if r:
+        return r
 
     return BruteForceResult(
         code=last_code,
@@ -217,7 +261,6 @@ def generate_brute_pair(problem: Problem, tests: list[str], work_dir: str | None
     if first.runtime == "python":
         first.note = (first.note or "") + " | single oracle (python fallback)"
         return first
-    # Offline deterministic cùng mã → không compile lần 2 (rác)
     if first.source == "offline" or not _have_api():
         first.note = (first.note or "oracle verified") + " | single oracle (offline)"
         return first
