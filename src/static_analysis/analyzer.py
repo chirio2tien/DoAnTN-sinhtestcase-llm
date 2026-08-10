@@ -1,22 +1,42 @@
 # -*- coding: utf-8 -*-
-"""Phân tích tĩnh mã nguồn C/C++ bằng Clang (Tuần 5-7).
+"""Phân tích tĩnh nhẹ: trích hằng số / ngưỡng từ C++ (regex; Clang nếu có)."""
 
-Nhiệm vụ:
-    - Trích AST và CFG từ mã nguồn (clang -Xclang -ast-dump hoặc libclang).
-    - Trích các hằng số và ngưỡng so sánh (x > 100, n <= 1e5...) làm nguồn
-      sinh giá trị biên cho generator.
-    - Map dữ liệu độ phủ từ llvm-cov vào CFG để xác định nhánh chưa được bao phủ.
+from __future__ import annotations
 
-Gate 3 (T7): boundary values sinh từ AST kích hoạt được nhánh mà random thuần
-không tới, trên >=5 bài benchmark.
-"""
+import re
+from pathlib import Path
 
 
-def extract_constants(source_path: str) -> list:
-    """Trả về danh sách hằng số/ngưỡng so sánh xuất hiện trong mã nguồn."""
-    raise NotImplementedError("Tuần 5-7")
+def extract_constants_from_source(source: str) -> list[int]:
+    """Trích literal số và ngưỡng so sánh thường gặp."""
+    constants: set[int] = set()
+    for m in re.finditer(r"\b(\d+)\b", source):
+        v = int(m.group(1))
+        if 0 <= v <= 10**9:
+            constants.add(v)
+    # comparisons: x < 2, x == 0, n - 1
+    for m in re.finditer(r"(?:==|!=|<=|>=|<|>)\s*(\d+)", source):
+        constants.add(int(m.group(1)))
+    for m in re.finditer(r"(\d+)\s*(?:==|!=|<=|>=|<|>)", source):
+        constants.add(int(m.group(1)))
+    return sorted(constants)
 
 
-def uncovered_branches(source_path: str, coverage_json: str) -> list:
-    """Đối chiếu độ phủ llvm-cov với CFG, trả về các nhánh chưa được bao phủ."""
-    raise NotImplementedError("Tuần 5-7")
+def rough_cfg_nodes(source: str) -> dict:
+    """Đếm nhánh thô: if/for/while/else — dùng ước lượng coverage khi không có llvm-cov."""
+    ifs = len(re.findall(r"\bif\s*\(", source))
+    loops = len(re.findall(r"\b(for|while)\s*\(", source))
+    elses = len(re.findall(r"\belse\b", source))
+    nodes = max(1, 1 + ifs + loops + elses)
+    branches = max(1, ifs * 2 + loops)
+    return {"approx_nodes": nodes, "approx_branches": branches, "ifs": ifs, "loops": loops}
+
+
+def analyze_file(path: str) -> dict:
+    source = Path(path).read_text(encoding="utf-8", errors="replace")
+    return {
+        "path": path,
+        "constants": extract_constants_from_source(source),
+        "cfg": rough_cfg_nodes(source),
+        "source": source,
+    }

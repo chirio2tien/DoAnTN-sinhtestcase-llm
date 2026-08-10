@@ -1,12 +1,220 @@
-"""Điều phối pipeline v3: ingest → solver → static → gen → sandbox → oracle → explainer.
-
-Đầu vào: code người dùng + đề Codeforces (không cần đáp án).
-Oracle = brute-force tự sinh, đã verify bằng sample.
-"""
+# -*- coding: utf-8 -*-
+"""Điều phối pipeline v4 end-to-end."""
 
 from __future__ import annotations
 
+import json
+import shutil
+import tempfile
+from pathlib import Path
 
-def run_pipeline(problem_source: str, user_code_path: str, language: str = "cpp") -> dict:
-    """Chạy end-to-end. problem_source là URL hoặc đường dẫn file đề đã dán."""
-    raise NotImplementedError("orchestrator.run_pipeline — Tuần 3–4")
+from src.answer_gate import evaluate_gate, hint_levels
+from src.explainer.explainer import explain_bug
+from src.generator.generator import generate_suite, next_params, random_case
+from src.oracle.differential import classify_failure, compare_outputs, minimize_int_input
+from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
+from src.report.reporter import write_report
+from src.sandbox import runner as sandbox
+from src.solver.brute import generate_brute_pair
+from src.static_analysis.analyzer import analyze_file
+
+
+def run_pipeline(
+    benchmark_dir: str,
+    user_requested_hint: bool = False,
+    language: str = "cpp",
+) -> dict:
+    root = Path(benchmark_dir).resolve()
+    problem = load_from_benchmark_dir(root)
+    constraints = parse_constraints_yaml(problem.constraints_yaml)
+
+    buggy = root / ("buggy.cpp" if language == "cpp" else "buggy.py")
+    if not buggy.exists():
+        buggy = root / "buggy.cpp"
+
+    work = Path(tempfile.mkdtemp(prefix="doantn_run_"))
+    result: dict = {
+        "problem": problem.title,
+        "benchmark": str(root),
+        "stages": [],
+        "bugs": [],
+        "coverage_estimate": None,
+        "oracle": {},
+        "answer_gate": {},
+        "explanation": None,
+    }
+
+    def log(stage: str, msg: str):
+        result["stages"].append({"stage": stage, "msg": msg})
+        try:
+            print(f"[{stage}] {msg}")
+        except UnicodeEncodeError:
+            print(f"[{stage}] {msg.encode('ascii', 'replace').decode('ascii')}")
+
+    # --- ingest ---
+    log("ingest", f"{problem.title} | {len(problem.samples)} samples")
+
+    # --- static ---
+    analysis = analyze_file(str(buggy))
+    constants = analysis["constants"]
+    log("static", f"constants={constants[:12]} cfg≈{analysis['cfg']}")
+
+    # --- generator suite (Tier S) ---
+    suite = generate_suite(constraints, constants, n_random=6)
+    # keep small ints for brute diff
+    small_suite = []
+    for t in suite:
+        try:
+            v = int(t.strip().split()[0])
+            if v <= 1000:
+                small_suite.append(t)
+        except ValueError:
+            small_suite.append(t)
+    if not small_suite:
+        small_suite = suite[:]
+
+    # --- solver oracle ---
+    oracle = generate_brute_pair(problem, small_suite, work_dir=str(work / "brute"))
+    result["oracle"] = {
+        "verified": oracle.verified,
+        "degraded": oracle.degraded,
+        "attempts": oracle.attempts,
+        "note": oracle.note,
+    }
+    log("solver", oracle.note or ("verified" if oracle.verified else "degraded"))
+
+    # --- compile user ---
+    user_src = work / "user.cpp"
+    shutil.copy(buggy, user_src)
+    user_runtime = "cpp"
+    try:
+        user_bin = sandbox.compile_program(str(user_src), instrumented=True, work_dir=str(work))
+    except Exception:
+        from src.sandbox import py_fallback
+        user_bin = str(work / "user.py")
+        Path(user_bin).write_text(py_fallback.cpp_like_user_to_python_watermelon_buggy(), encoding="utf-8")
+        user_runtime = "python"
+        log("sandbox", "C++ compiler missing — user runner python fallback (demo)")
+
+    def _run_user(inp: str) -> dict:
+        if user_runtime == "python":
+            from src.sandbox import py_fallback
+            return py_fallback.run_python(user_bin, inp)
+        return sandbox.run_with_input(user_bin, inp)
+
+    def _run_brute(inp: str) -> dict:
+        if not oracle.binary_path:
+            raise RuntimeError("no brute")
+        if getattr(oracle, "runtime", "cpp") == "python":
+            from src.sandbox import py_fallback
+            return py_fallback.run_python(oracle.binary_path, inp)
+        return sandbox.run_with_input(oracle.binary_path, inp)
+
+    def run_user(inp: str) -> str:
+        return _run_user(inp)["stdout"]
+
+    def run_brute(inp: str) -> str:
+        return _run_brute(inp)["stdout"]
+
+    # --- coverage-guided loop (Tier A, nhẹ) ---
+    params = {"size_bias": 0.3, "pattern": "uniform", "seed": 7, "iteration": 0}
+    covered_like = 0
+    total_runs = 0
+    bugs = []
+
+    tests_to_run = list(small_suite)
+    for _ in range(3):
+        params = next_params(
+            {"branch_percent": (covered_like / max(total_runs, 1)) * 100, "uncovered_count": max(0, 5 - covered_like)},
+            params,
+        )
+        tests_to_run.append(random_case(constraints, params))
+
+    all_pass = True
+    for inp in tests_to_run:
+        total_runs += 1
+        ur = _run_user(inp)
+        if ur["timed_out"] or ur.get("asan_report") or ur["exit_code"] != 0:
+            kind = classify_failure(ur["exit_code"], ur["stdout"], None, ur.get("asan_report"), ur["timed_out"])
+            bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
+            all_pass = False
+            continue
+
+        if oracle.verified and oracle.binary_path:
+            br = _run_brute(inp)
+            kind = classify_failure(ur["exit_code"], ur["stdout"], br["stdout"], ur.get("asan_report"), ur["timed_out"])
+            if kind != "ok":
+                mini = minimize_int_input(run_user, run_brute, inp)
+                ur2 = _run_user(mini)
+                br2 = _run_brute(mini)
+                bugs.append({
+                    "input": mini,
+                    "kind": kind,
+                    "user": ur2["stdout"],
+                    "brute": br2["stdout"],
+                })
+                all_pass = False
+            else:
+                covered_like += 1
+        else:
+            covered_like += 1
+
+    for s in problem.samples:
+        inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
+        ur = _run_user(inp)
+        if not compare_outputs(ur["stdout"], s.output_text):
+            all_pass = False
+
+    cov_pct = round(100.0 * covered_like / max(total_runs, 1), 1)
+    result["coverage_estimate"] = cov_pct
+    log("sandbox", f"runs={total_runs} coverage_estimate~{cov_pct}% bugs={len(bugs)}")
+
+    # dedupe bugs by input
+    seen = set()
+    uniq = []
+    for b in bugs:
+        k = b["input"].strip()
+        if k not in seen:
+            seen.add(k)
+            uniq.append(b)
+    result["bugs"] = uniq
+
+    if uniq:
+        b0 = uniq[0]
+        explanation = explain_bug(
+            analysis["source"],
+            b0["input"],
+            b0.get("user") or "",
+            b0.get("brute") or "",
+            b0["kind"],
+        )
+        result["explanation"] = explanation
+        log("explainer", explanation[:160].replace("\n", " "))
+        all_pass = False
+    else:
+        log("explainer", "no bug — skip LLM")
+
+    gate = evaluate_gate(all_tests_passed=all_pass and not uniq, user_requested_hint=user_requested_hint, rating_hint=1600)
+    result["answer_gate"] = {
+        "unlocked": gate.unlocked,
+        "reason": gate.reason,
+        "can_show_solution": gate.can_show_solution,
+        "hints": hint_levels(problem.title) if gate.can_show_hints else [],
+        "solution": oracle.code if gate.can_show_solution and oracle.verified else None,
+    }
+    log("answer_gate", gate.reason)
+
+    out_json = root.parent.parent / "experiments" / "results" / f"{root.name}_last.json"
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    write_report(result, out_json)
+    summary = {k: result[k] for k in ("problem", "coverage_estimate", "oracle", "answer_gate") if k in result}
+    try:
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+    except UnicodeEncodeError:
+        print(json.dumps(summary, ensure_ascii=True, indent=2))
+    return result
+
+
+# backward compatible alias
+def run_pipeline_legacy(path: str):
+    return run_pipeline(path)

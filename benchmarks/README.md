@@ -1,23 +1,7 @@
-# Benchmarks
+# Benchmarks (v4)
 
-Mỗi bài phục vụ **sản phẩm** và **thực nghiệm** khác nhau:
+Pipeline sản phẩm **chỉ đọc**: `problem.md`, `buggy.cpp`/`buggy.py`, `constraints.yaml`, `bug_info.md`.
 
-## File bắt buộc (pipeline sản phẩm được đọc)
+`reference.cpp` **chỉ** dùng harness chấm oracle accuracy (`scripts/oracle_accuracy.py`) — không đưa vào UI/oracle sản phẩm.
 
-| File | Vai trò |
-|---|---|
-| `problem.md` | Đề bài + sample tests (như trên Codeforces) |
-| `buggy.cpp` / `buggy.py` | Submission sai cần kiểm thử |
-| `constraints.yaml` | Ràng buộc input (có thể trích từ đề) |
-| `bug_info.md` | “Đáp án chấm điểm” cho lớp explainer (dòng lỗi, loại lỗi) |
-
-## File chỉ dùng trong harness thực nghiệm (pipeline KHÔNG được nhìn)
-
-| File | Vai trò |
-|---|---|
-| `reference.cpp` | Bản đúng — chỉ để đo **oracle accuracy** (brute-force tự sinh có thật sự đúng không) |
-
-## Vì sao không đưa reference vào sản phẩm
-
-Nếu người dùng đã có đáp án chuẩn thì họ không cần hệ thống này.
-Oracle của sản phẩm = brute-force do `src/solver` sinh từ đề, đã verify bằng sample.
+Xem danh sách: [CATALOG.md](CATALOG.md). Phạm vi rating **800–1600**.

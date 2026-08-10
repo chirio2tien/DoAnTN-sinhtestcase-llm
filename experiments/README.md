@@ -1,11 +1,13 @@
-# Thực nghiệm (Tuần 13–14)
+# Thực nghiệm đối chứng
 
-3 nhóm số liệu, mỗi cấu hình lặp 5 lần trên toàn benchmark:
+```bash
+python scripts/run_experiments.py
+```
 
-1. **Độ phủ nhánh:** hệ thống đầy đủ vs random thuần (cùng ngân sách số test/thời gian).
-   Mục tiêu Gate 6: hơn random >= 10%.
-2. **Phát hiện bug:** % lỗi cấy sẵn tìm được, time-to-first-bug.
-3. **Chất lượng giải thích của LLM:** % chỉ đúng dòng lỗi (>=70%), % đúng loại
-   nguyên nhân (>=60%) — chấm tự động bằng bug_info.md của từng bài.
+Xuất `experiments/results/compare.csv` với các mode:
+- random
+- bva_special
+- coverage_guided
+- full
 
-Kết quả ghi vào `results/` (đã gitignore); bảng tổng hợp cuối cùng commit dạng CSV/markdown.
+Chỉ số chính: bugs_triggered, oracle_verified. Bổ sung oracle accuracy bằng cách so brute với `reference.cpp` (harness riêng, pipeline không đọc reference).

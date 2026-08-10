@@ -3,17 +3,31 @@
 
 Cách dùng:
     python scripts/run_one.py benchmarks/p001_example
+    python scripts/run_one.py benchmarks/p001_example --hint
 """
+import argparse
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from src.orchestrator import run_pipeline
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print(__doc__)
-        sys.exit(1)
-    run_pipeline(sys.argv[1])
+    import sys
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+    p = argparse.ArgumentParser()
+    p.add_argument("benchmark")
+    p.add_argument("--hint", action="store_true", help="User xin goi y / mo dap an")
+    args = p.parse_args()
+    run_pipeline(args.benchmark, user_requested_hint=args.hint)

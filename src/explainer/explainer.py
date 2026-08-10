@@ -1,28 +1,72 @@
 # -*- coding: utf-8 -*-
-"""Lớp kiểm tra cuối cùng: LLM giải thích nguyên nhân lỗi cho người dùng (Tuần 11-12).
+"""LLM explainer — chỉ nhận bằng chứng đã xác nhận; offline fallback có sẵn."""
 
-LLM KHÔNG sinh testcase, KHÔNG phán quyết có lỗi hay không. Đầu vào của nó là
-bug đã được oracle xác nhận kèm toàn bộ bằng chứng:
-    - mã nguồn buggy.cpp (kèm số dòng)
-    - testcase gây lỗi
-    - output của buggy vs reference (diff)
-    - ASan stack trace (nếu là lỗi bộ nhớ)
-    - nhánh CFG liên quan (từ static_analysis)
+from __future__ import annotations
 
-Đầu ra: giải thích có cấu trúc — dòng lỗi nghi vấn, nguyên nhân gốc, tại sao
-input này kích hoạt lỗi, gợi ý sửa. Người dùng có thể hỏi đáp tiếp trong cùng phiên.
-
-Gate 5 (T12), chấm tự động nhờ bug_info.md của benchmark:
-    - chỉ đúng dòng lỗi >= 70%
-    - nêu đúng loại nguyên nhân >= 60%
-"""
+import os
+import re
 
 
-def explain_bug(bug_record: dict, source_code: str) -> dict:
-    """Gọi LLM một lượt, trả về dict: suspect_lines, root_cause, why_input_triggers, fix_hint."""
-    raise NotImplementedError("Tuần 11-12")
+def explain_bug(
+    source: str,
+    failing_input: str,
+    user_out: str,
+    brute_out: str,
+    bug_kind: str,
+    ask: str | None = None,
+) -> str:
+    api_key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")
+    evidence = (
+        f"Kind: {bug_kind}\n"
+        f"Failing stdin:\n{failing_input}\n"
+        f"User output: {user_out!r}\n"
+        f"Brute output: {brute_out!r}\n"
+        f"Code:\n{source[:4000]}\n"
+    )
+    if ask:
+        evidence += f"\nUser question: {ask}\n"
+
+    if not api_key:
+        return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
+
+    from openai import OpenAI
+
+    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+    client = OpenAI(api_key=api_key, base_url=base)
+    model = os.environ.get("DOANTN_MODEL", "deepseek-chat")
+    resp = client.chat.completions.create(
+        model=model,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You explain programming contest bugs in Vietnamese. "
+                    "Only use the provided evidence. Name the likely line and root cause."
+                ),
+            },
+            {"role": "user", "content": evidence},
+        ],
+        temperature=0.2,
+    )
+    return (resp.choices[0].message.content or "").strip()
 
 
-def chat_about_bug(bug_record: dict, history: list, user_question: str) -> str:
-    """Hỏi đáp tiếp về bug trong cùng ngữ cảnh."""
-    raise NotImplementedError("Tuần 11-12")
+def _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask) -> str:
+    # Heuristic for watermelon-style even check
+    if "w % 2" in source or "w%2" in source:
+        return (
+            f"Phát hiện {bug_kind}. Với stdin={failing_input.strip()}, "
+            f"code in {user_out!r} trong khi oracle (brute đã verify sample) in {brute_out!r}. "
+            "Điều kiện chỉ kiểm tra số chẵn, thiếu ràng buộc phần > 0 chẵn (thường cần w>2). "
+            "Sample trong đề có thể không chứa case biên này nên dễ pass sample nhưng vẫn WA."
+            + (f"\n\nTrả lời thêm: {ask}" if ask else "")
+        )
+    line_hint = ""
+    m = re.search(r"for\s*\([^)]*n\s*-\s*1", source)
+    if m:
+        line_hint = " Vòng lặp dạng `n-1` có thể bỏ sót phần tử cuối (off-by-one)."
+    return (
+        f"Phát hiện {bug_kind}. Input tối thiểu:\n{failing_input}"
+        f"User={user_out!r}, brute={brute_out!r}.{line_hint}"
+        + (f"\nCâu hỏi: {ask}" if ask else "")
+    )

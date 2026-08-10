@@ -474,11 +474,42 @@ brute-force -&gt; <span class="good">NO</span>
         <input id="chat-text" type="text" placeholder="hỏi thêm về bug này... (vd: vì sao sample không bắt được?)">
         <button id="chat-send" type="button">GỬI</button>
       </div>
+    </div>
+
+    <div class="answer-gate" id="answer-gate">
+      <h4>// ĐÁP ÁN &amp; GỢI Ý — KHÓA MẶC ĐỊNH</h4>
+      <p class="gate-reason">Đang debug: oracle chỉ dùng nội bộ. Chỉ mở khi ~100% hoặc bạn xin gợi ý (≤1600).</p>
+      <div class="gate-actions">
+        <button type="button" id="btn-hint" class="btn-hint">CẦN GỢI Ý</button>
+        <button type="button" id="btn-unlock-100" class="btn-hint secondary">GIẢ LẬP ĐẠT 100%</button>
+      </div>
+      <div id="hint-box" class="hint-box" hidden></div>
+      <pre id="solution-box" class="solution-box" hidden></pre>
     </div>`;
 
   $('panel-results').hidden = false;
   $('chat-send').addEventListener('click', sendChat);
   $('chat-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+
+  const hints = [
+    '1) Đọc lại biên: w=1 và w=2 thường là bẫy.',
+    '2) Pass sample chưa đủ — tự thử w=2.',
+    '3) Hai phần phải chẵn dương → không thể là 1+1.',
+    '4) Đáp án: if (w%2==0 && w>2) YES else NO.'
+  ];
+  const solution = `int w; cin >> w;\nif (w % 2 == 0 && w > 2) cout << "YES\\n";\nelse cout << "NO\\n";`;
+
+  function unlockAnswer(reason) {
+    $('hint-box').hidden = false;
+    $('hint-box').innerHTML = `<p class="gate-reason">${reason}</p>` +
+      hints.map((h) => `<div class="hint-line">${h}</div>`).join('');
+    $('solution-box').hidden = false;
+    $('solution-box').textContent = solution;
+    $('btn-hint').disabled = true;
+    $('btn-unlock-100').disabled = true;
+  }
+  $('btn-hint').addEventListener('click', () => unlockAnswer('Đã mở vì người dùng yêu cầu gợi ý.'));
+  $('btn-unlock-100').addEventListener('click', () => unlockAnswer('Đã mở vì code đạt ~100% theo hệ thống (demo).'));
 }
 
 async function sendChat() {
