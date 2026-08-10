@@ -18,14 +18,17 @@ load_dotenv()
 from src.orchestrator import run_pipeline
 
 
-if __name__ == "__main__":
-    import sys
+def _utf8_stdio() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         try:
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
             sys.stderr.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
+
+
+if __name__ == "__main__":
+    _utf8_stdio()
     p = argparse.ArgumentParser()
     p.add_argument("benchmark")
     p.add_argument("--hint", action="store_true", help="User xin goi y / mo dap an")

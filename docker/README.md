@@ -32,6 +32,8 @@ docker run --rm doantn-sandbox help
 docker run --rm doantn-sandbox version
 docker run --rm -v ${PWD}:/work doantn-sandbox compile /work/a.cpp /work/a.bin --asan
 echo 8 | docker run --rm -i -v ${PWD}:/work doantn-sandbox run /work/a.bin
+# nhiều test trong 1 lần:
+# batch-run <binary> <tests.txt> <results.txt>  (khối phân cách bởi dòng ---)
 ```
 
 ## Pipeline Python

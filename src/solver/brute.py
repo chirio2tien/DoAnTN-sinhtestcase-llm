@@ -9,10 +9,10 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from src.problem_ingest.ingest import Problem, SampleTest
-from src.sandbox import runner as sandbox
-from src.sandbox import py_fallback
 from src.oracle.differential import compare_outputs
+from src.problem_ingest.ingest import Problem, SampleTest
+from src.sandbox import py_fallback
+from src.sandbox import runner as sandbox
 
 
 @dataclass
@@ -25,10 +25,11 @@ class BruteForceResult:
     binary_path: str | None = None
     note: str = ""
     runtime: str = "cpp"  # cpp | python
+    source: str = ""  # llm | offline | python
 
 
 WATERMELON_BRUTE = r"""
-#include <bits/stdc++.h>
+#include <iostream>
 using namespace std;
 int main() {
     int w; if(!(cin>>w)) return 0;
@@ -40,11 +41,14 @@ int main() {
 
 
 def _offline_brute_for_problem(problem: Problem) -> str | None:
-    """Fallback offline khi không có API — nhận diện bài mẫu luận văn."""
     blob = (problem.title + "\n" + problem.statement).lower()
     if "watermelon" in blob or "dưa hấu" in blob or re.search(r"\bw\b.*yes.*no", blob):
         return WATERMELON_BRUTE
     return None
+
+
+def _have_api() -> bool:
+    return bool(os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY"))
 
 
 def _call_llm_for_brute(problem: Problem, language: str = "cpp") -> str:
@@ -101,12 +105,7 @@ def generate_brute(
     work = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="brute_"))
     work.mkdir(parents=True, exist_ok=True)
 
-    # Fast path: no C++ toolchain → python oracle for known demo problems
-    try:
-        sandbox._pick_compiler()  # noqa: SLF001
-        have_cxx = True
-    except Exception:
-        have_cxx = sandbox._docker_available()
+    have_cxx = sandbox.has_local_cxx() or sandbox.docker_status().get("active", False)
 
     if not have_cxx and _offline_brute_for_problem(problem):
         py_path = py_fallback.write_python_oracle(work)
@@ -119,16 +118,19 @@ def generate_brute(
                 binary_path=py_path,
                 note="oracle verified (python fallback — no C++ compiler)",
                 runtime="python",
+                source="python",
             )
 
     attempts = 0
     last_code = ""
     for attempt in range(1, max_retries + 1):
         attempts = attempt
+        source = "llm"
         try:
             code = _call_llm_for_brute(problem, language)
         except Exception:
             code = _offline_brute_for_problem(problem) or ""
+            source = "offline"
             if not code:
                 break
         last_code = code
@@ -137,7 +139,6 @@ def generate_brute(
         try:
             binary = sandbox.compile_program(str(src), instrumented=False, work_dir=str(work))
         except Exception:
-            # Python oracle fallback (no g++/clang locally)
             offline = _offline_brute_for_problem(problem)
             if offline:
                 py_path = py_fallback.write_python_oracle(work)
@@ -147,10 +148,10 @@ def generate_brute(
                         language="python",
                         verified=True,
                         attempts=attempts,
-                        degraded=False,
                         binary_path=py_path,
                         note="oracle verified (python fallback — no C++ compiler)",
                         runtime="python",
+                        source="python",
                     )
             continue
         if _verify_samples(binary, problem.samples, language=language):
@@ -159,13 +160,12 @@ def generate_brute(
                 language=language,
                 verified=True,
                 attempts=attempts,
-                degraded=False,
                 binary_path=binary,
                 note="oracle verified against samples",
                 runtime="cpp",
+                source=source,
             )
 
-    # last chance python watermelon
     if _offline_brute_for_problem(problem):
         py_path = py_fallback.write_python_oracle(work)
         if _verify_samples(py_path, problem.samples, language="python"):
@@ -177,6 +177,7 @@ def generate_brute(
                 binary_path=py_path,
                 note="oracle verified (python fallback)",
                 runtime="python",
+                source="python",
             )
 
     return BruteForceResult(
@@ -187,6 +188,7 @@ def generate_brute(
         degraded=True,
         binary_path=None,
         note="failed to verify brute — samples-only / ASan mode",
+        source="",
     )
 
 
@@ -208,15 +210,23 @@ def cross_check(a: BruteForceResult, b: BruteForceResult, tests: list[str]) -> b
 
 
 def generate_brute_pair(problem: Problem, tests: list[str], work_dir: str | None = None) -> BruteForceResult:
-    """Sinh tối đa 2 bản; nếu cả hai verify và cross-check thì tin hơn."""
+    """Sinh tối đa 2 bản; skip pair khi offline identical / python / không có API."""
     first = generate_brute(problem, work_dir=work_dir)
     if not first.verified:
         return first
     if first.runtime == "python":
         first.note = (first.note or "") + " | single oracle (python fallback)"
         return first
+    # Offline deterministic cùng mã → không compile lần 2 (rác)
+    if first.source == "offline" or not _have_api():
+        first.note = (first.note or "oracle verified") + " | single oracle (offline)"
+        return first
+
     second = generate_brute(problem, work_dir=work_dir, max_retries=1)
     if second.verified and second.binary_path and first.binary_path:
+        if first.code.strip() == second.code.strip():
+            first.note = "oracle verified + identical pair (skip cross-run)"
+            return first
         if cross_check(first, second, tests[:5] or ["1\n", "2\n"]):
             first.note = "oracle verified + cross-check OK"
         else:

@@ -35,7 +35,7 @@ Người dùng chỉ đưa **code** + **đề CF**. Hệ thống:
 | Thư mục | Vai trò |
 |---------|---------|
 | `docker/` | Image sandbox clang + ASan + llvm-cov |
-| `src/sandbox/` | `docker run` giới hạn tài nguyên |
+| `src/sandbox/` | Session Docker + batch-run (nhanh, giới hạn tài nguyên) |
 | `src/problem_ingest/` | URL / dán tay → statement + samples + constraints |
 | `src/solver/` | Sinh + verify brute-force (oracle ẩn) |
 | `src/generator/` | BVA + random + special + coverage-guided |

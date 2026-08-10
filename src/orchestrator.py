@@ -45,24 +45,27 @@ def run_pipeline(
         "explanation": None,
     }
 
-    def log(stage: str, msg: str):
+    def log(stage: str, msg: str) -> None:
         result["stages"].append({"stage": stage, "msg": msg})
         try:
             print(f"[{stage}] {msg}")
         except UnicodeEncodeError:
             print(f"[{stage}] {msg.encode('ascii', 'replace').decode('ascii')}")
 
-    # --- ingest ---
+    try:
+        return _run(root, problem, constraints, buggy, work, result, log, user_requested_hint)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _run(root, problem, constraints, buggy, work, result, log, user_requested_hint: bool) -> dict:
     log("ingest", f"{problem.title} | {len(problem.samples)} samples")
 
-    # --- static ---
     analysis = analyze_file(str(buggy))
     constants = analysis["constants"]
     log("static", f"constants={constants[:12]} cfg≈{analysis['cfg']}")
 
-    # --- generator suite (Tier S) ---
     suite = generate_suite(constraints, constants, n_random=6)
-    # keep small ints for brute diff
     small_suite = []
     for t in suite:
         try:
@@ -74,8 +77,7 @@ def run_pipeline(
     if not small_suite:
         small_suite = suite[:]
 
-    # --- solver oracle ---
-    oracle = generate_brute_pair(problem, small_suite, work_dir=str(work / "brute"))
+    oracle = generate_brute_pair(problem, small_suite, work_dir=str(work))
     result["oracle"] = {
         "verified": oracle.verified,
         "degraded": oracle.degraded,
@@ -84,24 +86,26 @@ def run_pipeline(
     }
     log("solver", oracle.note or ("verified" if oracle.verified else "degraded"))
 
-    # --- compile user ---
     user_src = work / "user.cpp"
     shutil.copy(buggy, user_src)
     user_runtime = "cpp"
-    # ASan bật khi DOANTN_ASAN=1 (mặc định tắt trên Docker Desktop để tránh flaky)
     use_asan = os.environ.get("DOANTN_ASAN", "0") in ("1", "true", "True")
     try:
         user_bin = sandbox.compile_program(str(user_src), instrumented=use_asan, work_dir=str(work))
     except Exception:
         from src.sandbox import py_fallback
+
         user_bin = str(work / "user.py")
-        Path(user_bin).write_text(py_fallback.cpp_like_user_to_python_watermelon_buggy(), encoding="utf-8")
+        Path(user_bin).write_text(
+            py_fallback.cpp_like_user_to_python_watermelon_buggy(), encoding="utf-8"
+        )
         user_runtime = "python"
         log("sandbox", "C++ compiler missing — user runner python fallback (demo)")
 
     def _run_user(inp: str) -> dict:
         if user_runtime == "python":
             from src.sandbox import py_fallback
+
             return py_fallback.run_python(user_bin, inp)
         return sandbox.run_with_input(user_bin, inp)
 
@@ -110,6 +114,7 @@ def run_pipeline(
             raise RuntimeError("no brute")
         if getattr(oracle, "runtime", "cpp") == "python":
             from src.sandbox import py_fallback
+
             return py_fallback.run_python(oracle.binary_path, inp)
         return sandbox.run_with_input(oracle.binary_path, inp)
 
@@ -119,65 +124,125 @@ def run_pipeline(
     def run_brute(inp: str) -> str:
         return _run_brute(inp)["stdout"]
 
-    # --- coverage-guided loop (Tier A, nhẹ) ---
     params = {"size_bias": 0.3, "pattern": "uniform", "seed": 7, "iteration": 0}
     covered_like = 0
     total_runs = 0
-    bugs = []
+    bugs: list[dict] = []
 
     tests_to_run = list(small_suite)
     for _ in range(3):
         params = next_params(
-            {"branch_percent": (covered_like / max(total_runs, 1)) * 100, "uncovered_count": max(0, 5 - covered_like)},
+            {
+                "branch_percent": (covered_like / max(total_runs, 1)) * 100,
+                "uncovered_count": max(0, 5 - covered_like),
+            },
             params,
         )
         tests_to_run.append(random_case(constraints, params))
 
-    all_pass = True
-    for inp in tests_to_run:
-        total_runs += 1
-        ur = _run_user(inp)
-        if ur["timed_out"] or ur.get("asan_report") or ur["exit_code"] != 0:
-            kind = classify_failure(ur["exit_code"], ur["stdout"], None, ur.get("asan_report"), ur["timed_out"])
-            bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
-            all_pass = False
-            continue
+    # Batch-run khi Docker + C++ (1 exec thay vì N)
+    can_batch = (
+        user_runtime == "cpp"
+        and oracle.verified
+        and oracle.binary_path
+        and getattr(oracle, "runtime", "cpp") == "cpp"
+        and sandbox.docker_status().get("active")
+    )
 
-        if oracle.verified and oracle.binary_path:
-            br = _run_brute(inp)
-            kind = classify_failure(ur["exit_code"], ur["stdout"], br["stdout"], ur.get("asan_report"), ur["timed_out"])
-            if kind != "ok":
-                # Xác nhận lại (tránh flaky docker exec) trước khi ghi bug
-                ur_c = _run_user(inp)
-                br_c = _run_brute(inp)
-                kind2 = classify_failure(
-                    ur_c["exit_code"], ur_c["stdout"], br_c["stdout"],
-                    ur_c.get("asan_report"), ur_c["timed_out"],
+    all_pass = True
+    if can_batch:
+        user_outs = sandbox.batch_run(user_bin, tests_to_run)
+        brute_outs = sandbox.batch_run(oracle.binary_path, tests_to_run)
+        for inp, ur, br in zip(tests_to_run, user_outs, brute_outs):
+            total_runs += 1
+            if ur["timed_out"] or ur.get("asan_report") or ur["exit_code"] != 0:
+                kind = classify_failure(
+                    ur["exit_code"], ur["stdout"], None, ur.get("asan_report"), ur["timed_out"]
                 )
-                if kind2 == "ok":
-                    covered_like += 1
-                    continue
-                mini = minimize_int_input(run_user, run_brute, inp)
-                ur2 = _run_user(mini)
-                br2 = _run_brute(mini)
-                kind_m = classify_failure(
-                    ur2["exit_code"], ur2["stdout"], br2["stdout"],
-                    ur2.get("asan_report"), ur2["timed_out"],
-                )
-                if kind_m == "ok":
-                    covered_like += 1
-                    continue
-                bugs.append({
-                    "input": mini,
-                    "kind": kind_m,
-                    "user": ur2["stdout"],
-                    "brute": br2["stdout"],
-                })
+                bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
                 all_pass = False
+                continue
+            kind = classify_failure(
+                ur["exit_code"], ur["stdout"], br["stdout"], ur.get("asan_report"), ur["timed_out"]
+            )
+            if kind == "ok":
+                covered_like += 1
+                continue
+            # Confirm once (không double-confirm đầy đủ như trước — đã batch ổn định hơn)
+            ur_c = _run_user(inp)
+            br_c = _run_brute(inp)
+            kind2 = classify_failure(
+                ur_c["exit_code"], ur_c["stdout"], br_c["stdout"],
+                ur_c.get("asan_report"), ur_c["timed_out"],
+            )
+            if kind2 == "ok":
+                covered_like += 1
+                continue
+            mini = minimize_int_input(run_user, run_brute, inp)
+            ur2 = _run_user(mini)
+            br2 = _run_brute(mini)
+            kind_m = classify_failure(
+                ur2["exit_code"], ur2["stdout"], br2["stdout"],
+                ur2.get("asan_report"), ur2["timed_out"],
+            )
+            if kind_m == "ok":
+                covered_like += 1
+                continue
+            bugs.append({
+                "input": mini,
+                "kind": kind_m,
+                "user": ur2["stdout"],
+                "brute": br2["stdout"],
+            })
+            all_pass = False
+    else:
+        for inp in tests_to_run:
+            total_runs += 1
+            ur = _run_user(inp)
+            if ur["timed_out"] or ur.get("asan_report") or ur["exit_code"] != 0:
+                kind = classify_failure(
+                    ur["exit_code"], ur["stdout"], None, ur.get("asan_report"), ur["timed_out"]
+                )
+                bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
+                all_pass = False
+                continue
+
+            if oracle.verified and oracle.binary_path:
+                br = _run_brute(inp)
+                kind = classify_failure(
+                    ur["exit_code"], ur["stdout"], br["stdout"], ur.get("asan_report"), ur["timed_out"]
+                )
+                if kind != "ok":
+                    ur_c = _run_user(inp)
+                    br_c = _run_brute(inp)
+                    kind2 = classify_failure(
+                        ur_c["exit_code"], ur_c["stdout"], br_c["stdout"],
+                        ur_c.get("asan_report"), ur_c["timed_out"],
+                    )
+                    if kind2 == "ok":
+                        covered_like += 1
+                        continue
+                    mini = minimize_int_input(run_user, run_brute, inp)
+                    ur2 = _run_user(mini)
+                    br2 = _run_brute(mini)
+                    kind_m = classify_failure(
+                        ur2["exit_code"], ur2["stdout"], br2["stdout"],
+                        ur2.get("asan_report"), ur2["timed_out"],
+                    )
+                    if kind_m == "ok":
+                        covered_like += 1
+                        continue
+                    bugs.append({
+                        "input": mini,
+                        "kind": kind_m,
+                        "user": ur2["stdout"],
+                        "brute": br2["stdout"],
+                    })
+                    all_pass = False
+                else:
+                    covered_like += 1
             else:
                 covered_like += 1
-        else:
-            covered_like += 1
 
     for s in problem.samples:
         inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
@@ -189,8 +254,7 @@ def run_pipeline(
     result["coverage_estimate"] = cov_pct
     log("sandbox", f"runs={total_runs} coverage_estimate~{cov_pct}% bugs={len(bugs)}")
 
-    # dedupe bugs by input
-    seen = set()
+    seen: set[str] = set()
     uniq = []
     for b in bugs:
         k = b["input"].strip()
@@ -214,7 +278,11 @@ def run_pipeline(
     else:
         log("explainer", "no bug — skip LLM")
 
-    gate = evaluate_gate(all_tests_passed=all_pass and not uniq, user_requested_hint=user_requested_hint, rating_hint=1600)
+    gate = evaluate_gate(
+        all_tests_passed=all_pass and not uniq,
+        user_requested_hint=user_requested_hint,
+        rating_hint=1600,
+    )
     result["answer_gate"] = {
         "unlocked": gate.unlocked,
         "reason": gate.reason,
@@ -233,8 +301,3 @@ def run_pipeline(
     except UnicodeEncodeError:
         print(json.dumps(summary, ensure_ascii=True, indent=2))
     return result
-
-
-# backward compatible alias
-def run_pipeline_legacy(path: str):
-    return run_pipeline(path)

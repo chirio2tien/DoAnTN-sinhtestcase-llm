@@ -1,19 +1,15 @@
-# DoAnTN sandbox — biên dịch/chạy C++/Python cô lập
-# clang-14 + ASan + llvm-cov | host giới hạn: --network=none --memory --cpus --pids-limit
+# DoAnTN sandbox — clang-14 + llvm-cov (+ optional ASan). Gọn, không g++.
 FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
-    ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0 \
-    LLVM_PROFILE_FILE=/work/default-%p.profraw
+    ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         clang-14 \
         llvm-14 \
-        make \
-        g++ \
         python3 \
-        time \
+        ca-certificates \
     && ln -sf /usr/bin/clang++-14 /usr/local/bin/clang++ \
     && ln -sf /usr/bin/clang-14 /usr/local/bin/clang \
     && ln -sf /usr/bin/llvm-profdata-14 /usr/local/bin/llvm-profdata \
@@ -21,8 +17,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /work /opt/doantn
 
-# Giữ root trong image để bind-mount Windows/macOS ghi được /work.
-# Cô lập thật nằm ở docker run: network=none, cap-drop, no-new-privileges, mem/cpu/pids.
 COPY entrypoint.sh /opt/doantn/entrypoint.sh
 RUN sed -i 's/\r$//' /opt/doantn/entrypoint.sh && chmod +x /opt/doantn/entrypoint.sh
 

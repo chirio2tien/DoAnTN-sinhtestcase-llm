@@ -11,12 +11,15 @@ venv/
 *.o
 *.out
 *.exe
+*.bin
+*.asan
 a.out
 build/
 *.profraw
 *.profdata
 *.gcda
 *.gcno
+_batch_*.txt
 
 # Experiment outputs
 experiments/results/

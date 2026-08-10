@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import csv
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,8 +21,6 @@ from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints
 from src.sandbox import runner as sandbox
 from src.solver.brute import generate_brute
 from src.static_analysis.analyzer import analyze_file
-import tempfile
-import shutil
 
 
 def eval_config(root: Path, mode: str) -> dict:
@@ -28,9 +28,16 @@ def eval_config(root: Path, mode: str) -> dict:
     constraints = parse_constraints_yaml(problem.constraints_yaml)
     analysis = analyze_file(str(root / "buggy.cpp"))
     work = Path(tempfile.mkdtemp(prefix="exp_"))
-    oracle = generate_brute(problem, work_dir=str(work / "b"))
+    try:
+        return _eval(root, mode, problem, constraints, analysis, work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
+
+def _eval(root, mode, problem, constraints, analysis, work) -> dict:
     from src.sandbox import py_fallback
+
+    oracle = generate_brute(problem, work_dir=str(work))
 
     user_runtime = "cpp"
     try:
@@ -46,27 +53,35 @@ def eval_config(root: Path, mode: str) -> dict:
         tests = [random_case(constraints, {"seed": i, "pattern": "uniform"}) for i in range(12)]
     elif mode == "bva_special":
         tests = boundary_cases(constraints, analysis["constants"]) + special_cases(constraints)
-    elif mode == "coverage_guided":
+    else:
         tests = generate_suite(constraints, analysis["constants"], n_random=10)
-    else:  # full
-        tests = generate_suite(constraints, analysis["constants"], n_random=10)
-
-    def run_u(t):
-        return py_fallback.run_python(user_bin, t) if user_runtime == "python" else sandbox.run_with_input(user_bin, t)
-
-    def run_b(t):
-        if getattr(oracle, "runtime", "cpp") == "python":
-            return py_fallback.run_python(oracle.binary_path, t)
-        return sandbox.run_with_input(oracle.binary_path, t)
 
     bugs = 0
-    for t in tests:
-        if not oracle.verified or not oracle.binary_path:
-            continue
-        ur = run_u(t)
-        br = run_b(t)
-        if ur["exit_code"] != 0 or not compare_outputs(ur["stdout"], br["stdout"]):
-            bugs += 1
+    if oracle.verified and oracle.binary_path:
+        can_batch = (
+            user_runtime == "cpp"
+            and getattr(oracle, "runtime", "cpp") == "cpp"
+            and sandbox.docker_status().get("active")
+        )
+        if can_batch:
+            user_outs = sandbox.batch_run(user_bin, tests)
+            brute_outs = sandbox.batch_run(oracle.binary_path, tests)
+            for ur, br in zip(user_outs, brute_outs):
+                if ur["exit_code"] != 0 or not compare_outputs(ur["stdout"], br["stdout"]):
+                    bugs += 1
+        else:
+            for t in tests:
+                if user_runtime == "python":
+                    ur = py_fallback.run_python(user_bin, t)
+                else:
+                    ur = sandbox.run_with_input(user_bin, t)
+                if oracle.runtime == "python":
+                    br = py_fallback.run_python(oracle.binary_path, t)
+                else:
+                    br = sandbox.run_with_input(oracle.binary_path, t)
+                if ur["exit_code"] != 0 or not compare_outputs(ur["stdout"], br["stdout"]):
+                    bugs += 1
+
     return {
         "benchmark": root.name,
         "mode": mode,
@@ -80,9 +95,8 @@ def main():
     bench_root = Path(__file__).resolve().parents[1] / "benchmarks"
     benches = [p for p in bench_root.iterdir() if p.is_dir() and (p / "buggy.cpp").exists()]
     rows = []
-    modes = ["random", "bva_special", "coverage_guided", "full"]
     for b in benches:
-        for m in modes:
+        for m in ("random", "bva_special", "coverage_guided", "full"):
             print("run", b.name, m)
             rows.append(eval_config(b, m))
     out = Path(__file__).resolve().parents[1] / "experiments" / "results" / "compare.csv"

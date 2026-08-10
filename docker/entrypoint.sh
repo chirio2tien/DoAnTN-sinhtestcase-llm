@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sandbox entrypoint: compile | run | coverage | shell
+# Sandbox entrypoint: compile | run | batch-run | coverage | version
 set -euo pipefail
 
 cmd="${1:-help}"
@@ -7,7 +7,6 @@ shift || true
 
 case "$cmd" in
   compile)
-    # compile <src> <out> [--asan]
     src="${1:?src required}"
     out="${2:?out required}"
     mode="${3:-}"
@@ -19,20 +18,45 @@ case "$cmd" in
     ;;
 
   run)
-    # run <binary>   (stdin = test input)
     bin="${1:?binary required}"
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
-    export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/default-%p.profraw}"
     exec "$bin"
     ;;
 
   run-py)
-    py="${1:?script required}"
-    exec python3 "$py"
+    exec python3 "${1:?script required}"
+    ;;
+
+  batch-run)
+    # batch-run <binary> <tests.txt> <results.txt>
+    # tests.txt: blocks separated by a line containing only ---
+    bin="${1:?binary required}"
+    tests="${2:?tests file required}"
+    out="${3:?results file required}"
+    export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
+    : > "$out"
+    block=""
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      if [[ "$line" == "---" ]]; then
+        set +e
+        result=$(printf '%s' "$block" | "$bin" 2>/tmp/doantn_err)
+        ec=$?
+        set -e
+        err=$(cat /tmp/doantn_err 2>/dev/null || true)
+        # one line JSON-ish: exit|stdout_b64|stderr_has_asan
+        asan=0
+        [[ "$err" == *AddressSanitizer* ]] && asan=1
+        # encode stdout with base64 to keep newlines safe
+        b64=$(printf '%s' "$result" | base64 -w0 2>/dev/null || printf '%s' "$result" | base64)
+        printf '%s|%s|%s\n' "$ec" "$b64" "$asan" >> "$out"
+        block=""
+      else
+        block+="$line"$'\n'
+      fi
+    done < "$tests"
     ;;
 
   coverage)
-    # coverage <binary> [merged.profdata]
     bin="${1:?binary required}"
     merged="${2:-/work/merged.profdata}"
     shopt -s nullglob
@@ -43,7 +67,6 @@ case "$cmd" in
     fi
     llvm-profdata merge -sparse "${profs[@]}" -o "$merged"
     llvm-cov report "$bin" "-instr-profile=$merged"
-    llvm-cov export "$bin" "-instr-profile=$merged" -format=text > /work/coverage.txt || true
     ;;
 
   version)
@@ -55,10 +78,11 @@ case "$cmd" in
 
   help|*)
     cat <<'EOF'
-DoAnTN sandbox commands:
+DoAnTN sandbox:
   compile <src.cpp> <out> [--asan]
-  run <binary>              # stdin = testcase
+  run <binary>
   run-py <script.py>
+  batch-run <binary> <tests.txt> <results.txt>
   coverage <binary>
   version
 EOF
