@@ -1,6 +1,10 @@
 # Secrets
 .env
 
+# Debug scrape dumps
+_cf_*.html
+_cf_sample_snip.html
+
 # Python
 __pycache__/
 *.pyc

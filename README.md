@@ -67,8 +67,9 @@ python scripts/run_one.py benchmarks/p001_example
 python scripts/run_experiments.py
 python scripts/oracle_accuracy.py benchmarks/p001_example
 
-# UI demo
-cd ui && python -m http.server 8765
+# UI + API tải đề (khuyến nghị)
+python scripts/serve_web.py
+# mở http://127.0.0.1:8765/ → TẢI ĐỀ / dán tay
 ```
 
 Chi tiết sandbox: [`docker/README.md`](docker/README.md).  

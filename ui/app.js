@@ -1,29 +1,11 @@
-/* TRẠM KIỂM THỬ v3 — demo: code người dùng + đề CF, không cần đáp án.
-   Oracle = brute-force do hệ thống tự sinh từ đề, verify bằng sample. */
+/* TRẠM KIỂM THỬ — ingest đề CF thật qua /api/ingest; pipeline demo giữ mock. */
 
 const PROBLEM = {
-  title: '4A — Watermelon',
-  url: 'https://codeforces.com/problemset/problem/4/A',
-  body:
-`Một quả dưa hấu nặng w kg. Hai bạn muốn chia thành hai phần,
-mỗi phần có khối lượng chẵn dương.
-
-Input: một số nguyên w (1 ≤ w ≤ 100)
-Output: YES nếu chia được, ngược lại NO
-
-Ví dụ: w = 8 → YES (2 + 6); w = 7 → NO.`,
-  samples: [
-    { input: '8', output: 'YES' },
-    { input: '7', output: 'NO' }
-  ],
-  constraints:
-`input_format:
-  - name: w
-    type: int
-    min: 1
-    max: 100
-notes: |
-  Hai phần phải chẵn và > 0. w=2 là NO.`
+  title: '(chưa tải đề)',
+  url: '',
+  body: 'Nhập URL Codeforces rồi bấm TẢI ĐỀ — hoặc dán tay đề + sample bên dưới.',
+  samples: [],
+  constraints: 'input_format: []\n'
 };
 
 const SAMPLES = {
@@ -55,11 +37,60 @@ print("YES" if w % 2 == 0 else "NO")`,
 
 let lang = 'cpp';
 let running = false;
-let problemLoaded = true;
+let problemLoaded = false;
 
 const $ = (id) => document.getElementById(id);
 const buggyTa = $('code-buggy');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function setIngestStatus(msg, kind) {
+  const el = $('ingest-status');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.className = 'ingest-status' + (kind ? ' ' + kind : '');
+}
+
+function setHudMode(text, live) {
+  const el = $('hud-mode');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('live', !!live);
+}
+
+function applyProblem(p, via) {
+  PROBLEM.title = p.title || 'Untitled';
+  PROBLEM.url = p.source_url || $('cf-url').value.trim();
+  PROBLEM.body = p.statement || '';
+  PROBLEM.samples = (p.samples || []).map((s) => ({
+    input: s.input ?? s.input_text ?? '',
+    output: s.output ?? s.output_text ?? ''
+  }));
+  PROBLEM.constraints = p.constraints_yaml || '';
+  PROBLEM.rating = p.rating_hint;
+  renderProblem();
+  problemLoaded = PROBLEM.samples.length > 0 || (PROBLEM.body && PROBLEM.body.length > 40);
+  setHudMode(
+    problemLoaded
+      ? `INGEST // ${via || 'OK'} · ${PROBLEM.samples.length} SAMPLE`
+      : 'INGEST // THIẾU SAMPLE',
+    problemLoaded
+  );
+}
+
+async function apiIngest(path, body) {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) {
+    const err = new Error(data.error || `HTTP ${res.status}`);
+    err.hint = data.hint;
+    throw err;
+  }
+  return data;
+}
 
 function renderGutter(ta, gutter) {
   const n = ta.value.split('\\n').length;
@@ -71,16 +102,27 @@ function bindEditor(ta, gutter) {
 }
 bindEditor(buggyTa, $('gutter-buggy'));
 
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function renderProblem() {
   $('problem-title').textContent = PROBLEM.title;
   $('problem-body').textContent = PROBLEM.body;
   $('code-constraints').value = PROBLEM.constraints;
+  if (!PROBLEM.samples.length) {
+    $('samples').innerHTML = '<div class="sample-item"><div class="lab">CHƯA CÓ SAMPLE</div><pre>—</pre></div>';
+    return;
+  }
   $('samples').innerHTML = PROBLEM.samples.map((s, i) => `
     <div class="sample-item">
       <div class="lab">SAMPLE #${i + 1} · INPUT</div>
-      <pre>${s.input}</pre>
+      <pre>${escapeHtml(s.input)}</pre>
       <div class="lab">OUTPUT</div>
-      <pre>${s.output}</pre>
+      <pre>${escapeHtml(s.output)}</pre>
     </div>`).join('');
 }
 
@@ -105,18 +147,64 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
 
 $('btn-fetch').addEventListener('click', async () => {
   const btn = $('btn-fetch');
+  const url = $('cf-url').value.trim();
+  if (!url) {
+    setIngestStatus('Nhập URL Codeforces trước.', 'err');
+    return;
+  }
   btn.disabled = true;
   btn.textContent = 'ĐANG TẢI...';
-  await sleep(700);
-  // Demo: luôn nạp đề mock 4A — backend thật sẽ scrape CF
-  renderProblem();
-  problemLoaded = true;
-  btn.textContent = 'TẢI ĐỀ';
-  btn.disabled = false;
+  setIngestStatus('Đang fetch + parse đề…', '');
+  setHudMode('INGEST // FETCHING', false);
+  try {
+    const data = await apiIngest('/api/ingest/url', { url });
+    applyProblem(data.problem, 'URL');
+    setIngestStatus(
+      `OK · ${PROBLEM.title} · ${PROBLEM.samples.length} sample`,
+      'ok'
+    );
+  } catch (e) {
+    setIngestStatus((e.message || 'Lỗi tải đề') + (e.hint ? ' — ' + e.hint : ''), 'err');
+    setHudMode('INGEST // FAIL → DÁN TAY', false);
+    const box = $('paste-box');
+    if (box) box.open = true;
+  } finally {
+    btn.textContent = 'TẢI ĐỀ';
+    btn.disabled = false;
+  }
 });
 
-renderProblem();
-loadCode();
+$('btn-paste').addEventListener('click', async () => {
+  const btn = $('btn-paste');
+  const text = $('problem-paste').value;
+  btn.disabled = true;
+  setIngestStatus('Đang parse đề dán…', '');
+  try {
+    const data = await apiIngest('/api/ingest/paste', { text });
+    applyProblem(data.problem, 'PASTE');
+    setIngestStatus(
+      `OK (dán tay) · ${PROBLEM.title} · ${PROBLEM.samples.length} sample`,
+      'ok'
+    );
+  } catch (e) {
+    setIngestStatus(e.message || 'Parse thất bại', 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Kiểm tra API sống; tự thử tải URL mặc định nếu có
+(async () => {
+  renderProblem();
+  loadCode();
+  try {
+    const h = await fetch('/api/health').then((r) => r.json());
+    if (h.ok) setHudMode('INGEST // API READY', true);
+  } catch {
+    setHudMode('INGEST // OFF (chạy serve_web.py)', false);
+    setIngestStatus('Chưa có API — chạy: python scripts/serve_web.py', 'err');
+  }
+})();
 
 /* ==================================================================
    CFG 3D — click node → hiện testcase gắn với nhánh đó

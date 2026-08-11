@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 <div class="scanlines" aria-hidden="true"></div>
@@ -28,7 +28,7 @@
     <span class="hud-item"><span class="led led-on"></span>SANDBOX</span>
     <span class="hud-item"><span class="led led-on"></span>LLVM-COV</span>
     <span class="hud-item"><span class="led led-idle"></span>LLM·API</span>
-    <span class="hud-item demo">DEMO // MOCK DATA</span>
+    <span class="hud-item demo" id="hud-mode">INGEST // READY</span>
   </div>
 </header>
 
@@ -69,9 +69,13 @@
       </div>
     </div>
 
-    <details class="paste-fallback">
+    <details class="paste-fallback" id="paste-box">
       <summary>Không tải được? Dán tay đề bài + sample tại đây</summary>
-      <textarea id="problem-paste" spellcheck="false" placeholder="Dán nguyên đề bài Codeforces (statement + sample)..."></textarea>
+      <textarea id="problem-paste" spellcheck="false" placeholder="Dán nguyên đề bài Codeforces (statement + sample Input:/Output:)..."></textarea>
+      <div class="paste-actions">
+        <button id="btn-paste" class="btn-fetch" type="button">ÁP DỤNG ĐỀ DÁN</button>
+        <span class="ingest-status" id="ingest-status" aria-live="polite"></span>
+      </div>
     </details>
   </section>
 
@@ -184,6 +188,6 @@
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
