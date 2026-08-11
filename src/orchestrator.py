@@ -210,9 +210,11 @@ def _run(
                 str(user_src), work_dir=str(work), mode=compile_mode
             )
         except sandbox.CompileError as exc:
-            log("sandbox", f"CE ({exc.via}): {(exc.stderr or str(exc))[:200]}")
+            raw = exc.stderr or str(exc)
+            nice = sandbox.humanize_compile_stderr(raw)
+            log("sandbox", f"CE ({exc.via}): {nice[:200]}")
             return _finish_compilation_error(
-                result, problem, source_text, exc.stderr or str(exc), via=exc.via, log=log
+                result, problem, source_text, nice, via=exc.via, log=log
             )
         except Exception as exc:
             if sandbox.can_compile_cpp():

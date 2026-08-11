@@ -191,11 +191,36 @@ def lint_cpp_syntax(source: str) -> str | None:
         return "Thiếu #include — không phải chương trình C++ nộp ICPC (CE)."
     if not re.search(r"\bmain\s*\(", source):
         return "Thiếu hàm main() — fragment không biên dịch được (CE)."
+    # main() thiếu kiểu: Clang báo rối "no template named main; did you mean min?"
+    if re.search(r"\bmain\s*\(", source) and not re.search(
+        r"\b(int|void|auto)\s+main\s*\(", source
+    ):
+        return (
+            "Thiếu kiểu trả về của main — phải viết 'int main()' "
+            "(không phải 'main()'). Clang sẽ báo CE."
+        )
     # Đếm ngoặc thô
     for open_c, close_c, name in (("{", "}", "ngoặc nhọn"), ("(", ")", "ngoặc tròn")):
         if source.count(open_c) != source.count(close_c):
             return f"Lệch {name}: '{open_c}'≠'{close_c}' (CE)."
     return None
+
+
+def humanize_compile_stderr(stderr: str) -> str:
+    """Diễn giải lỗi Clang thường gặp cho UI ICPC."""
+    err = (stderr or "").strip()
+    if not err:
+        return err
+    tips: list[str] = []
+    if "no template named 'main'" in err or "did you mean 'min'" in err:
+        tips.append(
+            "Gợi ý: thiếu 'int' trước main — viết 'int main()' thay vì 'main()'."
+        )
+    if "C++ requires a type specifier for all declarations" in err and "main" in err:
+        tips.append("Gợi ý: mọi hàm C++ cần kiểu trả về, ví dụ 'int main() { ... }'.")
+    if tips:
+        return err + "\n\n---\n" + "\n".join(tips)
+    return err
 
 
 def compile_program(
