@@ -10,16 +10,20 @@ case "$cmd" in
     src="${1:?src required}"
     out="${2:?out required}"
     mode="${3:-}"
-    # Mặc định giống ICPC: -O2 -std=c++17; ASan/cov dùng -O1
-    flags=(-std=c++17 -pipe)
+    # Contest (như Codeforces): g++ -O2 -std=gnu++17
+    # ASan/cov vẫn dùng clang++
     if [[ "$mode" == "--asan" ]]; then
-      flags+=(-O1 -fsanitize=address -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping)
+      exec clang++ -O1 -std=c++17 -pipe \
+        -fsanitize=address -fno-omit-frame-pointer \
+        -fprofile-instr-generate -fcoverage-mapping \
+        "$src" -o "$out"
     elif [[ "$mode" == "--cov" ]]; then
-      flags+=(-O1 -fprofile-instr-generate -fcoverage-mapping)
+      exec clang++ -O1 -std=c++17 -pipe \
+        -fprofile-instr-generate -fcoverage-mapping \
+        "$src" -o "$out"
     else
-      flags+=(-O2)
+      exec g++ -O2 -std=gnu++17 -pipe "$src" -o "$out"
     fi
-    exec clang++ "${flags[@]}" "$src" -o "$out"
     ;;
 
   run)

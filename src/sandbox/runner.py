@@ -155,8 +155,10 @@ class CompileError(RuntimeError):
         self.via = via
 
 
-def _pick_compiler() -> str:
-    for c in ("clang++", "g++", "clang", "c++"):
+def _pick_compiler(*, contest: bool = True) -> str:
+    # Contest/CF-like: ưu tiên g++; ASan/cov: ưu tiên clang++
+    order = ("g++", "clang++", "c++", "clang") if contest else ("clang++", "g++", "clang", "c++")
+    for c in order:
         if shutil.which(c):
             return c
     raise RuntimeError("No C++ compiler. Build/run Docker image doantn-sandbox.")
@@ -191,13 +193,20 @@ def lint_cpp_syntax(source: str) -> str | None:
         return "Thiếu #include — không phải chương trình C++ nộp ICPC (CE)."
     if not re.search(r"\bmain\s*\(", source):
         return "Thiếu hàm main() — fragment không biên dịch được (CE)."
-    # main() thiếu kiểu: Clang báo rối "no template named main; did you mean min?"
-    if re.search(r"\bmain\s*\(", source) and not re.search(
-        r"\b(int|void|auto)\s+main\s*\(", source
-    ):
+    # Cho phép main() / signed main() khi #define int long long (style Codeforces)
+    has_typed_main = bool(
+        re.search(r"\b(int|void|auto|signed|int32_t)\s+main\s*\(", source)
+    )
+    has_bare_main = bool(re.search(r"(?m)^\s*main\s*\(", source)) or bool(
+        re.search(r"(?m)^\s*signed\s+main\s*\(", source)
+    )
+    define_int = bool(re.search(r"#\s*define\s+int\b", source))
+    if not has_typed_main and not has_bare_main:
+        return "Không nhận diện được entry main() (CE)."
+    if not has_typed_main and has_bare_main and not define_int:
         return (
-            "Thiếu kiểu trả về của main — phải viết 'int main()' "
-            "(không phải 'main()'). Clang sẽ báo CE."
+            "Thiếu kiểu trả về của main — nên viết 'int main()' "
+            "hoặc 'signed main()' (khi #define int long long)."
         )
     # Đếm ngoặc thô
     for open_c, close_c, name in (("{", "}", "ngoặc nhọn"), ("(", ")", "ngoặc tròn")):
@@ -214,10 +223,15 @@ def humanize_compile_stderr(stderr: str) -> str:
     tips: list[str] = []
     if "no template named 'main'" in err or "did you mean 'min'" in err:
         tips.append(
-            "Gợi ý: thiếu 'int' trước main — viết 'int main()' thay vì 'main()'."
+            "Compiler đang là Clang (siết hơn CF). "
+            "Với #define int long long hãy dùng 'signed main()' "
+            "hoặc rebuild sandbox để chấm bằng g++ như Codeforces."
         )
     if "C++ requires a type specifier for all declarations" in err and "main" in err:
-        tips.append("Gợi ý: mọi hàm C++ cần kiểu trả về, ví dụ 'int main() { ... }'.")
+        tips.append(
+            "Gợi ý CF: '#define int long long' + 'signed main()' "
+            "(không viết 'int main()' vì macro đổi thành long long main)."
+        )
     if tips:
         return err + "\n\n---\n" + "\n".join(tips)
     return err
@@ -264,22 +278,26 @@ def compile_program(
             raise RuntimeError("Compile OK but binary missing on host")
         return str(binary)
 
-    cxx = _pick_compiler()
-    # ICPC-style: -O2 -std=c++17; instrumented giữ -O1
-    flags = [cxx, "-std=c++17", "-pipe", str(work_src), "-o", str(binary)]
+    contest = mode not in ("asan", "cov")
+    cxx = _pick_compiler(contest=contest)
+    # Contest ~ Codeforces: g++ -O2 -std=gnu++17; ASan/cov: clang++ -O1
     if mode == "asan":
+        flags = [
+            cxx, "-O1", "-std=c++17", "-pipe",
+            "-fsanitize=address", "-fno-omit-frame-pointer",
+            str(work_src), "-o", str(binary),
+        ]
         if "clang" in cxx:
-            flags[1:1] = [
-                "-O1",
-                "-fsanitize=address", "-fno-omit-frame-pointer",
-                "-fprofile-instr-generate", "-fcoverage-mapping",
-            ]
-        else:
-            flags[1:1] = ["-O1", "-fsanitize=address", "-fno-omit-frame-pointer"]
-    elif mode == "cov" and "clang" in cxx:
-        flags[1:1] = ["-O1", "-fprofile-instr-generate", "-fcoverage-mapping"]
+            flags[1:1] = ["-fprofile-instr-generate", "-fcoverage-mapping"]
+    elif mode == "cov":
+        flags = [
+            cxx, "-O1", "-std=c++17", "-pipe",
+            "-fprofile-instr-generate", "-fcoverage-mapping",
+            str(work_src), "-o", str(binary),
+        ]
     else:
-        flags[1:1] = ["-O2"]
+        std = "gnu++17" if "g++" in cxx else "c++17"
+        flags = [cxx, "-O2", f"-std={std}", "-pipe", str(work_src), "-o", str(binary)]
     r = subprocess.run(flags, capture_output=True, text=True, timeout=60)
     if r.returncode != 0:
         err = (r.stderr or r.stdout or "").strip()

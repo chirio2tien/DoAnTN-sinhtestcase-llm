@@ -798,7 +798,7 @@ function renderScorecard(scorecard) {
   const meta = $('sc-judge-meta');
   if (meta) {
     const parts = [
-      j.compiler || 'clang++ -O2 -std=c++17 -pipe',
+      j.compiler || 'g++ -O2 -std=gnu++17 -pipe',
       (j.tests_total != null)
         ? `tests ${j.tests_passed ?? 0}/${j.tests_total}`
         : null,

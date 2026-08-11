@@ -1,4 +1,4 @@
-# DoAnTN sandbox — clang-14 + llvm-cov (+ optional ASan). Gọn, không g++.
+# DoAnTN sandbox — g++ (chấm như Codeforces) + clang/llvm (ASan/cov).
 FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -6,6 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        g++ \
         clang-14 \
         llvm-14 \
         python3 \

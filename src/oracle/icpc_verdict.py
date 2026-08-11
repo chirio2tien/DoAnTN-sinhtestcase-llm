@@ -28,9 +28,9 @@ VERDICT_NAME = {
     "AC": "Accepted",
 }
 
-# Cờ biên dịch gần các kỳ ICPC (g++/clang++ -O2 -std=c++17)
-ICPC_COMPILER_FLAGS = "-O2 -std=c++17 -pipe"
-ICPC_COMPILER = f"clang++ {ICPC_COMPILER_FLAGS}"
+# Chấm contest giống Codeforces (g++ -O2 -std=gnu++17)
+ICPC_COMPILER_FLAGS = "-O2 -std=gnu++17 -pipe"
+ICPC_COMPILER = f"g++ {ICPC_COMPILER_FLAGS}"
 
 
 def kind_to_verdict(kind: str | None) -> str:

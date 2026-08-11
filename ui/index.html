@@ -106,7 +106,7 @@
         <p class="run-desc">ICPC JUDGE: compile → run tests → CE/RE/TLE/MLE/WA/AC</p>
         <ul class="run-points">
           <li>Chấm đúng source nộp (sha256) — cấm đoán/rewrite code</li>
-          <li>Clang -O2 -std=c++17 · thiếu main/include = CE</li>
+          <li>g++ -O2 -std=gnu++17 (như CF) · ASan/cov dùng Clang</li>
           <li>Oracle nội bộ chấm WA/AC · protocol từng test</li>
         </ul>
         <button id="btn-run" class="btn-run" type="button">

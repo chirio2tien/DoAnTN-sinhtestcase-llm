@@ -2,6 +2,9 @@
 
 Môi trường cô lập để biên dịch/chạy testcase đồ án.
 
+- **Contest compile:** `g++ -O2 -std=gnu++17` (gần Codeforces — chấp nhận `main()` với `#define int long long`)
+- **ASan / llvm-cov:** `clang++`
+
 ## Bảo mật (host flags)
 
 | Flag | Mục đích |
