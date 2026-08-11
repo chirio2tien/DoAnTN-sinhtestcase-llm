@@ -19,11 +19,16 @@ ROOT = Path(__file__).resolve().parents[1]
 UI_DIR = ROOT / "ui"
 sys.path.insert(0, str(ROOT))
 
+from dotenv import load_dotenv  # noqa: E402
+
+load_dotenv(ROOT / ".env")
+
 from src.problem_ingest.ingest import (  # noqa: E402
     fetch_from_url,
     parse_pasted,
     problem_to_dict,
 )
+from src.problem_ingest.translate import translate_statement_vi  # noqa: E402
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -84,6 +89,11 @@ class Handler(SimpleHTTPRequestHandler):
                 problem = parse_pasted(text)
                 self._json(200, {"ok": True, "problem": problem_to_dict(problem), "via": "paste"})
                 return
+            if path == "/api/translate/vi":
+                text = data.get("text") or ""
+                result = translate_statement_vi(text)
+                self._json(200, {"ok": True, "translated": result["text"], "via": result["via"]})
+                return
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
         except Exception as e:
             self._json(
@@ -102,7 +112,7 @@ def main() -> None:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     httpd = ThreadingHTTPServer((host, port), Handler)
     print(f"DoAnTN web+ingest: http://{host}:{port}/")
-    print("API: POST /api/ingest/url  |  POST /api/ingest/paste  |  GET /api/health")
+    print("API: POST /api/ingest/url | /api/ingest/paste | /api/translate/vi | GET /api/health")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

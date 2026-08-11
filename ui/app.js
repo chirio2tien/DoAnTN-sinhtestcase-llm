@@ -57,16 +57,21 @@ function setHudMode(text, live) {
   el.classList.toggle('live', !!live);
 }
 
+let stmtLang = 'en'; // en | vi
+
 function applyProblem(p, via) {
   PROBLEM.title = p.title || 'Untitled';
   PROBLEM.url = p.source_url || $('cf-url').value.trim();
   PROBLEM.body = p.statement || '';
+  PROBLEM.bodyVi = ''; // reset cache khi đề mới
   PROBLEM.samples = (p.samples || []).map((s) => ({
     input: s.input ?? s.input_text ?? '',
     output: s.output ?? s.output_text ?? ''
   }));
   PROBLEM.constraints = p.constraints_yaml || '';
   PROBLEM.rating = p.rating_hint;
+  stmtLang = 'en';
+  syncStmtLangButtons();
   renderProblem();
   problemLoaded = PROBLEM.samples.length > 0 || (PROBLEM.body && PROBLEM.body.length > 40);
   setHudMode(
@@ -75,6 +80,19 @@ function applyProblem(p, via) {
       : 'INGEST // THIẾU SAMPLE',
     problemLoaded
   );
+}
+
+function syncStmtLangButtons() {
+  const en = $('btn-stmt-en');
+  const vi = $('btn-stmt-vi');
+  if (!en || !vi) return;
+  en.classList.toggle('active', stmtLang === 'en');
+  vi.classList.toggle('active', stmtLang === 'vi');
+}
+
+function currentStatementText() {
+  if (stmtLang === 'vi' && PROBLEM.bodyVi) return PROBLEM.bodyVi;
+  return PROBLEM.body || '';
 }
 
 async function apiIngest(path, body) {
@@ -112,10 +130,13 @@ function escapeHtml(s) {
 function renderProblem() {
   $('problem-title').textContent = PROBLEM.title;
   const body = $('problem-body');
+  const shown = currentStatementText();
   const junk = /^(window\.|function |gtag\(|var |let |const )/m.test((PROBLEM.body || '').trim());
-  body.textContent = PROBLEM.body || '(trống)';
+  body.textContent = shown || '(trống)';
   body.classList.toggle('err', junk || !PROBLEM.body);
+  body.classList.toggle('vi', stmtLang === 'vi');
   $('code-constraints').value = PROBLEM.constraints || 'input_format: []\n';
+  syncStmtLangButtons();
   if (!PROBLEM.samples.length) {
     $('samples').innerHTML = '<div class="sample-item"><div class="lab">CHƯA CÓ SAMPLE</div><pre>—</pre></div>';
     return;
@@ -128,6 +149,45 @@ function renderProblem() {
       <pre>${escapeHtml(s.output)}</pre>
     </div>`).join('');
 }
+
+async function showStatementVi() {
+  if (!PROBLEM.body || PROBLEM.body.length < 20) {
+    setIngestStatus('Hãy TẢI ĐỀ trước khi dịch.', 'err');
+    return;
+  }
+  const btn = $('btn-stmt-vi');
+  if (PROBLEM.bodyVi) {
+    stmtLang = 'vi';
+    renderProblem();
+    setIngestStatus('Đang xem bản tiếng Việt (cache).', 'ok');
+    return;
+  }
+  btn.disabled = true;
+  const prev = btn.textContent;
+  btn.textContent = 'ĐANG DỊCH…';
+  setIngestStatus('Đang dịch STATEMENT sang tiếng Việt…', '');
+  try {
+    const data = await apiIngest('/api/translate/vi', { text: PROBLEM.body });
+    PROBLEM.bodyVi = data.translated || '';
+    stmtLang = 'vi';
+    renderProblem();
+    setIngestStatus(`Đã dịch (${data.via}) · TIẾNG VIỆT`, 'ok');
+  } catch (e) {
+    setIngestStatus(e.message || 'Dịch thất bại', 'err');
+    stmtLang = 'en';
+    syncStmtLangButtons();
+  } finally {
+    btn.textContent = prev;
+    btn.disabled = false;
+  }
+}
+
+$('btn-stmt-en')?.addEventListener('click', () => {
+  stmtLang = 'en';
+  renderProblem();
+  setIngestStatus('STATEMENT · English', 'ok');
+});
+$('btn-stmt-vi')?.addEventListener('click', () => { showStatementVi(); });
 
 function loadCode() {
   const s = SAMPLES[lang];
