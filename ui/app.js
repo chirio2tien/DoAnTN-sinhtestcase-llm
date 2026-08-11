@@ -111,8 +111,11 @@ function escapeHtml(s) {
 
 function renderProblem() {
   $('problem-title').textContent = PROBLEM.title;
-  $('problem-body').textContent = PROBLEM.body;
-  $('code-constraints').value = PROBLEM.constraints;
+  const body = $('problem-body');
+  const junk = /^(window\.|function |gtag\(|var |let |const )/m.test((PROBLEM.body || '').trim());
+  body.textContent = PROBLEM.body || '(trống)';
+  body.classList.toggle('err', junk || !PROBLEM.body);
+  $('code-constraints').value = PROBLEM.constraints || 'input_format: []\n';
   if (!PROBLEM.samples.length) {
     $('samples').innerHTML = '<div class="sample-item"><div class="lab">CHƯA CÓ SAMPLE</div><pre>—</pre></div>';
     return;

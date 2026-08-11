@@ -40,19 +40,162 @@ def problem_to_dict(p: Problem) -> dict:
     }
 
 
+def _strip_scripts(html: str) -> str:
+    html = re.sub(r"<script\b[^>]*>[\s\S]*?</script>", " ", html, flags=re.I)
+    html = re.sub(r"<style\b[^>]*>[\s\S]*?</style>", " ", html, flags=re.I)
+    return html
+
+
+def _extract_div_by_class(html: str, class_name: str) -> str:
+    """Lấy nội dung <div class=\"... class_name ...\">…</div> (cân bằng thẻ)."""
+    pat = re.compile(
+        rf'<div([^>]*\bclass="[^"]*\b{re.escape(class_name)}\b[^"]*"[^>]*)>',
+        re.I,
+    )
+    matches = list(pat.finditer(html))
+    if not matches:
+        return ""
+    # Ưu tiên khối trong ttypography (bỏ link CSS trùng tên)
+    chosen = matches[0]
+    ttyp = html.find('class="ttypography"')
+    if ttyp >= 0:
+        for m in matches:
+            if m.start() > ttyp:
+                chosen = m
+                break
+    else:
+        chosen = matches[-1]
+
+    start = chosen.start()
+    i = chosen.end()
+    depth = 1
+    while i < len(html) and depth > 0:
+        nxt_open = html.find("<div", i)
+        nxt_close = html.find("</div>", i)
+        if nxt_close < 0:
+            break
+        if nxt_open >= 0 and nxt_open < nxt_close:
+            depth += 1
+            i = nxt_open + 4
+        else:
+            depth -= 1
+            i = nxt_close + 6
+    return html[start:i] if depth == 0 else html[start : start + 30000]
+
+
+def _clean_tex(text: str) -> str:
+    text = text.replace(r"\le", "≤").replace(r"\ge", "≥")
+    text = text.replace(r"\lt", "<").replace(r"\gt", ">")
+    text = re.sub(r"\$\$\$\\mathtt\{([^}]*)\}\$\$\$", r"\1", text)
+    text = re.sub(r"\$\$\$\\mathrm\{([^}]*)\}\$\$\$", r"\1", text)
+    text = re.sub(r"\$\$\$\\text\{([^}]*)\}\$\$\$", r"\1", text)
+    text = re.sub(r"\$\$\$\\textbf\{([^}]*)\}\$\$\$", r"\1", text)
+    text = re.sub(r"\$\$\$([^$]*?)\$\$\$", r"\1", text)
+    text = re.sub(r"\$\$([^$]*?)\$\$", r"\1", text)
+    text = re.sub(r"(?<!\$)\$([^$\n]+)\$(?!\$)", r"\1", text)
+    # footnote markers còn sót: ^{\text{∗}}
+    text = re.sub(r"\^\{?\\text\{[^}]*\}\}?", "", text)
+    text = re.sub(r"\^\{?\\mathrm\{[^}]*\}\}?", "", text)
+    text = re.sub(r"\^\{[^}]*\}", "", text)
+    text = text.replace("\\_", "_").replace("\\{", "{").replace("\\}", "}")
+    return text
+
+
 def _clean(text: str) -> str:
     text = unescape(text or "")
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
-    text = re.sub(r"</(?:p|div|li|h\d)>", "\n", text, flags=re.I)
+    text = re.sub(r"</(?:p|div|li|h\d|tr)>", "\n", text, flags=re.I)
+    text = re.sub(r"<li[^>]*>", "- ", text, flags=re.I)
     text = re.sub(r"<[^>]+>", "", text)
+    text = _clean_tex(text)
     text = text.replace("\xa0", " ").replace("\u2009", " ").replace("\u200b", "")
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r"[ \t]{2,}", " ", text)
     return text.strip()
 
 
 def _pre_inner(html: str) -> str:
+    # CF mới: mỗi dòng trong <div class="test-example-line">
+    if "test-example-line" in html:
+        lines = re.findall(
+            r'class="test-example-line[^"]*"[^>]*>([\s\S]*?)</div>',
+            html,
+            flags=re.I,
+        )
+        if lines:
+            return "\n".join(_clean(x) for x in lines).strip()
     return _clean(html)
+
+
+def _looks_like_junk(statement: str) -> bool:
+    s = (statement or "").lstrip()
+    if not s or len(s) < 20:
+        return True
+    bad_starts = ("window.", "function ", "var ", "let ", "const ", "gtag(", "/*")
+    if any(s.startswith(b) for b in bad_starts):
+        return True
+    if "dataLayer" in s[:200] or "adjustViewport" in s[:400]:
+        return True
+    return False
+
+
+def _section_text(block_html: str, class_name: str) -> str:
+    part = _extract_div_by_class(block_html, class_name)
+    if not part:
+        return ""
+    return _clean(part)
+
+
+def _story_between_header_and_input(ps_html: str) -> str:
+    """Lấy đoạn mô tả giữa .header và .input-specification."""
+    header_html = _extract_div_by_class(ps_html, "header")
+    if not header_html:
+        return ""
+    pos = ps_html.find(header_html)
+    if pos < 0:
+        return ""
+    rest = ps_html[pos + len(header_html) :]
+    cut = re.search(r'<div[^>]*class="[^"]*\binput-specification\b', rest, flags=re.I)
+    chunk = rest[: cut.start()] if cut else rest[:4000]
+    # thường là một <div>…</div> bao mô tả
+    m = re.search(r"<div>([\s\S]*)</div>\s*$", chunk.strip(), flags=re.I)
+    return _clean(m.group(1) if m else chunk)
+
+
+def _build_statement(ps_html: str, title: str) -> str:
+    """Ghép STATEMENT sạch: mô tả + Input + Output (+ Note), không kèm sample/JS."""
+    if not ps_html:
+        return ""
+
+    header = _section_text(ps_html, "header")
+    inp = _section_text(ps_html, "input-specification")
+    out = _section_text(ps_html, "output-specification")
+    note = _section_text(ps_html, "note")
+    body = _story_between_header_and_input(ps_html)
+
+    parts: list[str] = []
+    if title:
+        parts.append(title)
+    if header:
+        hm = re.search(r"time limit per test\s*([^\n]+)", header, re.I)
+        mm = re.search(r"memory limit per test\s*([^\n]+)", header, re.I)
+        meta = []
+        if hm:
+            meta.append(f"Time: {hm.group(1).strip()}")
+        if mm:
+            meta.append(f"Memory: {mm.group(1).strip()}")
+        if meta:
+            parts.append(" · ".join(meta))
+    if body:
+        parts.append(body)
+    if inp:
+        parts.append(inp if inp.lower().startswith("input") else "Input\n" + inp)
+    if out:
+        parts.append(out if out.lower().startswith("output") else "Output\n" + out)
+    if note:
+        parts.append(note if note.lower().startswith("note") else "Note\n" + note)
+    return "\n\n".join(p for p in parts if p).strip()
 
 
 def normalize_cf_url(url: str) -> str:
@@ -62,7 +205,6 @@ def normalize_cf_url(url: str) -> str:
         raise ValueError("URL trống")
     if not re.match(r"^https?://", url, re.I):
         url = "https://" + url
-    # /problemset/problem/4/A  hoặc  /contest/4/problem/A
     m = re.search(
         r"codeforces\.com/(?:problemset/problem|contest)/(\d+)/?(?:problem/)?([A-Za-z]\d*)",
         url,
@@ -97,32 +239,41 @@ def fetch_from_url(url: str, timeout: int = 20) -> Problem:
         raise RuntimeError(f"HTTP {e.code} khi tải đề — thử dán tay") from e
     except URLError as e:
         raise RuntimeError(f"Không kết nối được Codeforces: {e.reason}") from e
+
     problem = parse_codeforces_html(html, source_url=url)
+    if _looks_like_junk(problem.statement):
+        raise RuntimeError(
+            "Không trích được STATEMENT (HTML CF đổi / bị chặn). Hãy dùng «Dán tay»."
+        )
     if not problem.samples and len(problem.statement) < 40:
         raise RuntimeError("Parse thất bại (CF chặn hoặc HTML đổi) — hãy dán tay đề")
     return problem
 
 
 def parse_codeforces_html(html: str, source_url: str | None = None) -> Problem:
+    html = _strip_scripts(html)
+
     title_m = re.search(
         r'<div class="title">\s*([A-Za-z]\d*\.?\s*[^<]+)</div>',
         html,
     )
     title = _clean(title_m.group(1)) if title_m else "Unknown"
-    # "A. Watermelon" → giữ nguyên; gắn contest id nếu có trong URL
     if source_url:
         um = re.search(r"/problem/(\d+)/([A-Za-z]\d*)", source_url)
         if um and not re.match(r"^\d", title):
             rest = re.sub(r"^[A-Za-z]\d*\.?\s*", "", title).strip()
             title = f"{um.group(1)}{um.group(2).upper()} — {rest or title}"
 
-    body_m = re.search(
-        r'<div class="problem-statement"[^>]*>([\s\S]*?)(?:<div class="roundbox[^"]*sidebar|</div>\s*</div>\s*</div>\s*<script)',
-        html,
-    )
-    statement_html = body_m.group(1) if body_m else html[:12000]
-    # Bỏ header title trùng trong statement nếu có
-    statement = _clean(statement_html)
+    ps_html = _extract_div_by_class(html, "problem-statement")
+    statement = _build_statement(ps_html, title)
+    if _looks_like_junk(statement):
+        # thử ttypography
+        ttyp = _extract_div_by_class(html, "ttypography")
+        if ttyp:
+            statement = _build_statement(
+                _extract_div_by_class(ttyp, "problem-statement") or ttyp,
+                title,
+            )
 
     samples: list[SampleTest] = []
     for inp, out in re.findall(
@@ -133,16 +284,15 @@ def parse_codeforces_html(html: str, source_url: str | None = None) -> Problem:
         samples.append(SampleTest(_pre_inner(inp), _pre_inner(out)))
 
     rating = None
-    rm = re.search(r'title="([^"]*?)"[^>]*>\s*(\d{3,4})\s*<', html)
+    rm = re.search(r">\s*(\d{3,4})\s*<", _extract_div_by_class(html, "tag-box") or "")
     if rm:
         try:
-            rating = int(rm.group(2))
+            rating = int(rm.group(1))
         except ValueError:
             pass
-    if rating is None:
-        rm = re.search(r"\b(\d{3,4})\b\s*</span>\s*</div>\s*<div class=\"tag-box\"", html)
-        # ignore — optional
 
+    # SPEC ưu tiên từ input-specification
+    spec_src = _section_text(ps_html, "input-specification") or statement
     problem = Problem(
         title=title,
         statement=statement,
@@ -150,7 +300,7 @@ def parse_codeforces_html(html: str, source_url: str | None = None) -> Problem:
         source_url=source_url,
         rating_hint=rating,
     )
-    problem.constraints_yaml = extract_constraints(problem)
+    problem.constraints_yaml = extract_constraints_from_text(spec_src + "\n" + statement)
     return problem
 
 
@@ -172,18 +322,15 @@ def parse_pasted(text: str) -> Problem:
             return m.group(1).strip()
         s = re.sub(r"^```\w*\s*", "", s)
         s = re.sub(r"```[\s\S]*$", "", s)
-        # cắt phần heading tiếp theo
         s = re.split(r"\n#{1,3}\s+|\n(?=(?:###\s*)?(?:Sample|Input|Output)\b)", s, maxsplit=1)[0]
         return s.strip()
 
     samples: list[SampleTest] = []
-    # Sample N / Input: ... Output:
     parts = re.split(r"(?i)(?:###\s*)?(?:sample\s*\d*\s*)?\binput\s*:", text)
     for part in parts[1:]:
         out_split = re.split(r"(?i)(?:###\s*)?\boutput\s*:", part, maxsplit=1)
         if len(out_split) == 2:
             inp = strip_fence(out_split[0])
-            # output chỉ lấy đến sample/input tiếp theo
             out_raw = re.split(
                 r"(?i)(?:###\s*)?(?:sample\s*\d*|input\s*:)", out_split[1], maxsplit=1
             )[0]
@@ -191,8 +338,8 @@ def parse_pasted(text: str) -> Problem:
             if inp or out:
                 samples.append(SampleTest(inp, out))
 
-    problem = Problem(title=title, statement=text, samples=samples)
-    problem.constraints_yaml = extract_constraints(problem)
+    problem = Problem(title=title, statement=_clean_tex(text), samples=samples)
+    problem.constraints_yaml = extract_constraints_from_text(problem.statement)
     return problem
 
 
@@ -217,13 +364,12 @@ def _parse_hi(hi: str) -> int:
     return int(hi)
 
 
-def extract_constraints(problem: Problem) -> str:
+def extract_constraints_from_text(text: str) -> str:
     """Regex trích 1 ≤ n ≤ 1e5 / 1 ≤ m, n ≤ 16 → constraints.yaml."""
-    text = problem.statement.replace("\u2009", " ").replace("\xa0", " ")
+    text = _clean_tex((text or "").replace("\u2009", " ").replace("\xa0", " "))
     vars_found: list[dict] = []
     seen: set[str] = set()
 
-    # 1 ≤ M ≤ N ≤ 16 (chuỗi so sánh)
     for m in re.finditer(
         r"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*(\d+(?:\^\d+)?|\d+[eE]\d+|\d+)",
         text,
@@ -236,9 +382,7 @@ def extract_constraints(problem: Problem) -> str:
                 vars_found.append({"name": name, "type": "int", "min": int(lo), "max": hi_v})
 
     patterns = [
-        # 1 ≤ w ≤ 100  |  1 <= n <= 10^5
         r"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*(\d+(?:\^\d+)?|\d+[eE]\d+|\d+)",
-        # 1 ≤ m, n ≤ 16
         r"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*(?:\s*,\s*[a-zA-Z]\w*)+)\s*(?:≤|<=)\s*(\d+(?:\^\d+)?|\d+[eE]\d+|\d+)",
     ]
     for pat in patterns:
@@ -249,14 +393,20 @@ def extract_constraints(problem: Problem) -> str:
                 name = name.strip()
                 if not name or name in seen:
                     continue
+                # bỏ biến t (testcases) khỏi generator nếu có n/s chính
                 seen.add(name)
                 vars_found.append({"name": name, "type": "int", "min": int(lo), "max": hi_v})
 
     if not vars_found:
         vars_found = [{"name": "n", "type": "int", "min": 1, "max": 100}]
 
+    # Ưu tiên biến bài (n/w/m...) — nếu vừa có t vừa có n, để cả hai
     data = {"input_format": vars_found}
     return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+
+
+def extract_constraints(problem: Problem) -> str:
+    return extract_constraints_from_text(problem.statement)
 
 
 def parse_constraints_yaml(text: str) -> dict:

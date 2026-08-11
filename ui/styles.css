@@ -237,7 +237,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 8px 20px 60px; }
   resize: vertical;
   white-space: pre;
 }
-.constraints-ta { min-height: 150px; display: block; }
+.constraints-ta { min-height: 180px; max-height: 280px; display: block; overflow: auto; }
 
 .editor textarea:focus, .constraints-ta:focus { background: rgba(0, 255, 156, 0.02); }
 
@@ -492,10 +492,15 @@ footer {
   font-size: 13.5px;
   line-height: 1.7;
   color: #c8d6cf;
-  min-height: 220px;
-  max-height: 340px;
+  min-height: 280px;
+  max-height: 480px;
   overflow-y: auto;
   white-space: pre-wrap;
+  word-break: break-word;
+}
+.problem-body.err {
+  color: #ff8a95;
+  border-left: 2px solid #ff4f5e;
 }
 .problem-body h3 { font-family: var(--disp); color: #eafff5; letter-spacing: 0.06em; margin-bottom: 8px; }
 .problem-body .muted { color: var(--muted); }
