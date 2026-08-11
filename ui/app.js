@@ -270,54 +270,43 @@ $('btn-paste').addEventListener('click', async () => {
 })();
 
 /* ==================================================================
-   CFG 3D — click node → hiện testcase gắn với nhánh đó
+   CFG 3D — 1 node = 1 test đã sinh (số node = suite thật)
    ================================================================== */
 const CFG = {
   nodes: [], group: null, renderer: null, camera: null, scene: null,
-  started: false, selected: null, raycaster: null, pointer: null
+  started: false, selected: null, raycaster: null, pointer: null,
+  tests: [], edgeMat: null
 };
 const COL_UNCOVERED = 0xff4f5e;
 const COL_COVERED = 0x00ff9c;
 const COL_SELECT = 0xffb347;
 const COL_EDGE = 0x14483a;
 
-/* Mock: mỗi node = 1 nhánh CFG + testcase generator nhắm tới (hoặc đã phủ) */
-const BRANCH_TESTS = [
-  { branch: 'entry', line: 'main()', test: '8', note: 'điểm vào — sample #1' },
-  { branch: 'read_w', line: 'cin >> w', test: '7', note: 'đọc input — sample #2' },
-  { branch: 'cond_even', line: 'w % 2 == 0', test: '4', note: 'nhánh chẵn (true)' },
-  { branch: 'cond_odd', line: 'w % 2 != 0', test: '3', note: 'nhánh lẻ (false)' },
-  { branch: 'edge_w2', line: 'w == 2', test: '2', note: 'biên: hai nửa 1+1 — bug trigger' },
-  { branch: 'edge_w1', line: 'w == 1', test: '1', note: 'biên min' },
-  { branch: 'edge_max', line: 'w == 100', test: '100', note: 'biên max' },
-  { branch: 'yes_path', line: 'cout YES', test: '8', note: 'đường in YES' },
-  { branch: 'no_path', line: 'cout NO', test: '7', note: 'đường in NO' },
-  { branch: 'boundary_99', line: 'w == 99', test: '99', note: 'sát max, lẻ' },
-  { branch: 'boundary_98', line: 'w == 98', test: '98', note: 'sát max, chẵn hợp lệ' },
-  { branch: 'mid_50', line: 'w == 50', test: '50', note: 'giá trị giữa miền' },
-  { branch: 'mid_51', line: 'w == 51', test: '51', note: 'giá trị giữa, lẻ' },
-  { branch: 'after_yes', line: 'return 0 (YES)', test: '10', note: 'sau nhánh YES' },
-  { branch: 'after_no', line: 'return 0 (NO)', test: '9', note: 'sau nhánh NO' },
-  { branch: 'unreach_a', line: 'dead? A', test: '(chưa sinh)', note: 'nhánh chưa phủ — generator sẽ nhắm' },
-  { branch: 'unreach_b', line: 'dead? B', test: '(chưa sinh)', note: 'nhánh chưa phủ' },
-  { branch: 'unreach_c', line: 'dead? C', test: '(chưa sinh)', note: 'nhánh chưa phủ' },
-  { branch: 'exit', line: 'exit', test: '8', note: 'điểm thoát' },
-  { branch: 'fallback', line: '—', test: '6', note: 'nhánh phụ' }
-];
+function testToInfo(t) {
+  const ok = !!t.ok;
+  return {
+    branch: `T${t.id}`,
+    line: ok ? 'PASS vs oracle' : `BUG · ${t.kind || 'fail'}`,
+    test: String(t.input ?? '').trim() || '(empty)',
+    note: ok
+      ? 'Test sinh bởi generator — user khớp brute.'
+      : `Fail: user=${JSON.stringify(t.user ?? '')} brute=${JSON.stringify(t.brute ?? '')}`
+  };
+}
 
 function showNodePanel(info, covered) {
   const panel = $('node-panel');
   panel.hidden = false;
   $('node-label').textContent = `NODE // ${info.branch}`;
-  $('node-meta').textContent = `dòng: ${info.line}\n${info.note}`;
+  $('node-meta').textContent = `${info.line}\n${info.note}`;
   $('node-test').textContent = info.test;
   const st = $('node-status');
   if (covered) {
     st.className = 'covered';
-    st.textContent = 'ĐÃ PHỦ — testcase này đã kích hoạt nhánh trong sandbox.';
+    st.textContent = 'PASS — user output khớp oracle trên test này.';
   } else {
     st.className = 'uncovered';
-    st.textContent = 'CHƯA PHỦ — generator sẽ ưu tiên sinh test nhắm nhánh này.';
+    st.textContent = 'FAIL/BUG — test này bắt lỗi (hoặc crash/timeout).';
   }
 }
 
@@ -347,6 +336,113 @@ function selectNode(mesh) {
   showNodePanel(mesh.userData.info, mesh.userData.covered);
 }
 
+function setCfgCount(n) {
+  const el = $('cfg-count');
+  if (el) el.textContent = `${n} test`;
+}
+
+/** Chia N test thành các tầng CFG (tăng dần rồi thu). */
+function layersForCount(n) {
+  if (n <= 0) return [];
+  if (n === 1) return [1];
+  const layers = [];
+  let left = n;
+  let w = 1;
+  let growing = true;
+  while (left > 0) {
+    const take = Math.min(w, left);
+    layers.push(take);
+    left -= take;
+    if (growing) {
+      if (w >= 5) growing = false;
+      else w += 1;
+    } else {
+      w = Math.max(1, w - 1);
+    }
+  }
+  return layers;
+}
+
+function clearCfgNodes() {
+  hideNodePanel();
+  if (!CFG.group) return;
+  while (CFG.group.children.length) {
+    const ch = CFG.group.children[0];
+    CFG.group.remove(ch);
+    if (ch.geometry) ch.geometry.dispose();
+    // edgeMat dùng chung — chỉ dispose material riêng của sphere
+    if (ch.material && ch.material !== CFG.edgeMat) ch.material.dispose();
+  }
+  CFG.nodes = [];
+}
+
+/** Dựng lại graph: đúng bằng số test pipeline đã sinh. */
+function rebuildCfgFromTests(tests) {
+  initCfg3d();
+  if (!CFG.group) return;
+  const list = Array.isArray(tests) ? tests : [];
+  CFG.tests = list;
+  clearCfgNodes();
+  setCfgCount(list.length);
+  if (!list.length) return;
+
+  const layers = layersForCount(list.length);
+  const layerNodes = [];
+  let seed = 7 + list.length * 13;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  let nodeIdx = 0;
+  const depth = layers.length;
+
+  layers.forEach((count, li) => {
+    const row = [];
+    for (let i = 0; i < count; i++) {
+      const t = list[nodeIdx];
+      const covered = !!t.ok;
+      const col = covered ? COL_COVERED : COL_UNCOVERED;
+      const geo = new THREE.SphereGeometry(0.14, 18, 18);
+      const mat = new THREE.MeshPhongMaterial({
+        color: col,
+        emissive: col,
+        emissiveIntensity: covered ? 0.55 : 0.35
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      const spread = count > 1 ? (i / (count - 1) - 0.5) * 3.6 : 0;
+      const ySpan = Math.max(0.55, 4.2 / Math.max(depth, 1));
+      mesh.position.set(
+        spread + (rand() - 0.5) * 0.45,
+        2.0 - li * ySpan + (rand() - 0.5) * 0.25,
+        (rand() - 0.5) * 1.6
+      );
+      mesh.userData = { info: testToInfo(t), covered, idx: nodeIdx, test: t };
+      nodeIdx += 1;
+      CFG.group.add(mesh);
+      row.push(mesh);
+      CFG.nodes.push(mesh);
+    }
+    layerNodes.push(row);
+  });
+
+  const edgeMat = CFG.edgeMat || new THREE.LineBasicMaterial({
+    color: COL_EDGE, transparent: true, opacity: 0.85
+  });
+  CFG.edgeMat = edgeMat;
+  for (let li = 0; li < layerNodes.length - 1; li++) {
+    layerNodes[li].forEach((from) => {
+      const targets = layerNodes[li + 1].filter(() => rand() > 0.35);
+      if (!targets.length) targets.push(layerNodes[li + 1][0]);
+      targets.forEach((to) => {
+        const geo = new THREE.BufferGeometry().setFromPoints([from.position, to.position]);
+        CFG.group.add(new THREE.Line(geo, edgeMat));
+      });
+    });
+  }
+
+  // Camera zoom theo số node
+  if (CFG.camera) {
+    CFG.camera.position.z = Math.min(11, Math.max(5.5, 5 + list.length * 0.12));
+  }
+}
+
 function initCfg3d() {
   if (CFG.started || typeof THREE === 'undefined') return;
   CFG.started = true;
@@ -372,50 +468,6 @@ function initCfg3d() {
 
   const group = new THREE.Group();
   scene.add(group);
-
-  const layers = [1, 3, 5, 5, 4, 2];
-  const layerNodes = [];
-  let seed = 7;
-  let nodeIdx = 0;
-  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-
-  layers.forEach((count, li) => {
-    const row = [];
-    for (let i = 0; i < count; i++) {
-      const geo = new THREE.SphereGeometry(0.14, 18, 18);
-      const mat = new THREE.MeshPhongMaterial({
-        color: COL_UNCOVERED,
-        emissive: COL_UNCOVERED,
-        emissiveIntensity: 0.35
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      const spread = count > 1 ? (i / (count - 1) - 0.5) * 3.6 : 0;
-      mesh.position.set(
-        spread + (rand() - 0.5) * 0.5,
-        2.1 - li * 0.85 + (rand() - 0.5) * 0.3,
-        (rand() - 0.5) * 1.8
-      );
-      const info = BRANCH_TESTS[nodeIdx % BRANCH_TESTS.length];
-      mesh.userData = { info, covered: false, idx: nodeIdx };
-      nodeIdx += 1;
-      group.add(mesh);
-      row.push(mesh);
-      CFG.nodes.push(mesh);
-    }
-    layerNodes.push(row);
-  });
-
-  const edgeMat = new THREE.LineBasicMaterial({ color: COL_EDGE, transparent: true, opacity: 0.85 });
-  for (let li = 0; li < layerNodes.length - 1; li++) {
-    layerNodes[li].forEach((from) => {
-      const targets = layerNodes[li + 1].filter(() => rand() > 0.35);
-      if (targets.length === 0) targets.push(layerNodes[li + 1][0]);
-      targets.forEach((to) => {
-        const geo = new THREE.BufferGeometry().setFromPoints([from.position, to.position]);
-        group.add(new THREE.Line(geo, edgeMat));
-      });
-    });
-  }
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -455,7 +507,7 @@ function initCfg3d() {
   });
   box.addEventListener('wheel', (e) => {
     e.preventDefault();
-    camera.position.z = Math.max(4, Math.min(11, camera.position.z + e.deltaY * 0.004));
+    camera.position.z = Math.max(4, Math.min(14, camera.position.z + e.deltaY * 0.004));
   }, { passive: false });
 
   box.addEventListener('touchstart', (e) => {
@@ -495,7 +547,18 @@ function initCfg3d() {
   })();
 }
 
+/** Fallback khi chưa có danh sách test: tô theo % coverage. */
 function coverCfg(percent) {
+  if (CFG.tests.length) {
+    CFG.nodes.forEach((m) => {
+      const covered = !!m.userData.covered;
+      if (CFG.selected === m) return;
+      m.material.color.setHex(covered ? COL_COVERED : COL_UNCOVERED);
+      m.material.emissive.setHex(covered ? COL_COVERED : COL_UNCOVERED);
+      m.material.emissiveIntensity = covered ? 0.55 : 0.35;
+    });
+    return;
+  }
   const k = Math.round((percent / 100) * CFG.nodes.length);
   CFG.nodes.forEach((m, i) => {
     const covered = i < k;
@@ -587,10 +650,16 @@ async function replayStages(result) {
     setStage(st, 'running');
     await sleep(reducedMotion ? 40 : 220);
     log(stageClass(s.stage), `[${s.stage}] ${s.msg}`);
+    if (s.stage === 'generator' || s.stage === 'gen') {
+      if (Array.isArray(result.tests) && result.tests.length) {
+        rebuildCfgFromTests(result.tests);
+        log('t-gen', `[cfg] ${result.tests.length} node = ${result.tests.length} test đã sinh`);
+      }
+    }
     if (s.stage === 'sandbox' && typeof result.coverage_estimate === 'number') {
-      $('cov-num').textContent = result.coverage_estimate + '%';
-      $('cov-fill').style.width = result.coverage_estimate + '%';
-      coverCfg(result.coverage_estimate);
+      setCoverageUi(result);
+      if (Array.isArray(result.tests) && result.tests.length) rebuildCfgFromTests(result.tests);
+      else coverCfg(result.coverage_estimate);
     }
   }
   if (result.bugs && result.bugs.length) {
@@ -600,11 +669,24 @@ async function replayStages(result) {
     await sleep(reducedMotion ? 40 : 200);
   }
   setStage(6, 'done');
+  if (Array.isArray(result.tests) && result.tests.length) {
+    rebuildCfgFromTests(result.tests);
+  }
   if (typeof result.coverage_estimate === 'number') {
-    $('cov-num').textContent = result.coverage_estimate + '%';
-    $('cov-fill').style.width = result.coverage_estimate + '%';
+    setCoverageUi(result);
     coverCfg(result.coverage_estimate);
   }
+}
+
+function setCoverageUi(result) {
+  const pct = result.coverage_estimate;
+  const src = result.coverage_source || (result.coverage_llvm ? 'llvm-cov' : 'pass_rate');
+  const label = $('cov-label');
+  if (label) {
+    label.textContent = src === 'llvm-cov' ? 'BRANCH COVERAGE' : 'PASS RATE (vs oracle)';
+  }
+  $('cov-num').textContent = pct + '%';
+  $('cov-fill').style.width = pct + '%';
 }
 
 $('btn-run').addEventListener('click', async () => {
@@ -623,13 +705,15 @@ $('btn-run').addEventListener('click', async () => {
   $('console').innerHTML = '';
   $('cov-num').textContent = '0%';
   $('cov-fill').style.width = '0%';
+  if ($('cov-label')) $('cov-label').textContent = 'COVERAGE / PASS RATE';
   $('panel-results').hidden = true;
   $('panel-pipeline').hidden = false;
   if (CFG.started) hideNodePanel();
   $('panel-pipeline').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
 
   initCfg3d();
-  coverCfg(0);
+  rebuildCfgFromTests([]); // chờ suite thật từ backend
+  setCfgCount(0);
   setStage(0, 'running');
   log('t-static', '[web] gửi code + đề → backend /api/run ...');
   setHudMode('PIPELINE // RUNNING', false);

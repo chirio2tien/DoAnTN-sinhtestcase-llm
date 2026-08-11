@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -23,13 +24,22 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _python_user_fallback(problem, source: str) -> str | None:
-    """Khi không có Docker/C++: map vài bài offline demo sang Python runner."""
+    """Khi không có Docker/C++: map vài bài offline demo sang Python runner.
+
+    Phải bám logic user (không thay bằng bug mẫu), nếu không coverage/bug sai.
+    """
     blob = f"{problem.title}\n{problem.statement}".lower()
     src = source or ""
     if "watermelon" in blob or "4a" in blob or "dưa hấu" in blob:
-        if ("> 2" in src or ">2" in src) and ("% 2" in src or "%2" in src):
+        # w % 1 == 0 → luôn đúng với mọi int → luôn YES
+        if re.search(r"%\s*1\b", src):
+            return 'w=int(input())\nprint("YES")\n'
+        if ("> 2" in src or ">2" in src) and re.search(r"%\s*2\b", src):
             return 'w=int(input())\nprint("YES" if (w%2==0 and w>2) else "NO")\n'
-        return 'w=int(input())\nprint("YES" if w%2==0 else "NO")\n'
+        if re.search(r"%\s*2\b", src):
+            return 'w=int(input())\nprint("YES" if w%2==0 else "NO")\n'
+        # không nhận diện được nhánh → đừng giả lập sai
+        return None
     return None
 
 
@@ -161,6 +171,17 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
     total_runs = 0
     bugs: list[dict] = []
     branch_cov: float | None = None
+    # Kết quả từng stdin gốc (để CFG = đúng số test, đúng pass/fail)
+    outcomes: dict[str, dict] = {}
+
+    def _mark(inp: str, *, ok: bool, kind: str, user=None, brute=None) -> None:
+        outcomes[inp.strip()] = {
+            "input": inp,
+            "ok": ok,
+            "kind": kind,
+            "user": user,
+            "brute": brute,
+        }
 
     tests_to_run = list(small_suite)
     # Coverage-guided: sinh thêm sau khi có feedback (ước lượng trước vòng đo llvm-cov)
@@ -194,6 +215,7 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
                     ur["exit_code"], ur["stdout"], None, ur.get("asan_report"), ur["timed_out"]
                 )
                 bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
+                _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=None)
                 all_pass = False
                 continue
             kind = classify_failure(
@@ -201,6 +223,7 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
             )
             if kind == "ok":
                 covered_like += 1
+                _mark(inp, ok=True, kind="ok", user=ur["stdout"], brute=br["stdout"])
                 continue
             # Đủ bằng chứng rồi → ghi nhận nhanh, không confirm/minimize thêm
             if len(bugs) >= 3:
@@ -208,6 +231,7 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
                     "input": inp, "kind": kind,
                     "user": ur["stdout"], "brute": br["stdout"],
                 })
+                _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=br["stdout"])
                 all_pass = False
                 continue
             ur_c = _run_user(inp)
@@ -218,6 +242,7 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
             )
             if kind2 == "ok":
                 covered_like += 1
+                _mark(inp, ok=True, kind="ok", user=ur_c["stdout"], brute=br_c["stdout"])
                 continue
             mini = minimize_int_input(run_user, run_brute, inp)
             ur2 = _run_user(mini)
@@ -228,6 +253,7 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
             )
             if kind_m == "ok":
                 covered_like += 1
+                _mark(inp, ok=True, kind="ok", user=ur2["stdout"], brute=br2["stdout"])
                 continue
             bugs.append({
                 "input": mini,
@@ -235,6 +261,8 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
                 "user": ur2["stdout"],
                 "brute": br2["stdout"],
             })
+            # Giữ stdin gốc trên CFG; bug report dùng bản minimize
+            _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=br["stdout"])
             all_pass = False
     else:
         for inp in tests_to_run:
@@ -245,6 +273,7 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
                     ur["exit_code"], ur["stdout"], None, ur.get("asan_report"), ur["timed_out"]
                 )
                 bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
+                _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=None)
                 all_pass = False
                 continue
 
@@ -262,6 +291,7 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
                     )
                     if kind2 == "ok":
                         covered_like += 1
+                        _mark(inp, ok=True, kind="ok", user=ur_c["stdout"], brute=br_c["stdout"])
                         continue
                     mini = minimize_int_input(run_user, run_brute, inp)
                     ur2 = _run_user(mini)
@@ -272,6 +302,7 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
                     )
                     if kind_m == "ok":
                         covered_like += 1
+                        _mark(inp, ok=True, kind="ok", user=ur2["stdout"], brute=br2["stdout"])
                         continue
                     bugs.append({
                         "input": mini,
@@ -279,11 +310,14 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
                         "user": ur2["stdout"],
                         "brute": br2["stdout"],
                     })
+                    _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=br["stdout"])
                     all_pass = False
                 else:
                     covered_like += 1
+                    _mark(inp, ok=True, kind="ok", user=ur["stdout"], brute=br["stdout"])
             else:
                 covered_like += 1
+                _mark(inp, ok=True, kind="ok", user=ur["stdout"], brute=None)
 
     for s in problem.samples:
         inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
@@ -325,11 +359,17 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
         except Exception as exc:
             log("sandbox", f"llvm-cov skip: {exc}")
 
-    cov_pct = round(branch_cov if branch_cov is not None else 100.0 * covered_like / max(total_runs, 1), 1)
+    pass_rate = round(100.0 * covered_like / max(total_runs, 1), 1)
+    result["pass_rate"] = pass_rate
+    result["coverage_source"] = "llvm-cov" if branch_cov is not None else "pass_rate"
+    # Không có llvm-cov: không gọi nhầm là branch coverage — dùng tỷ lệ test pass
+    cov_pct = round(branch_cov if branch_cov is not None else pass_rate, 1)
     result["coverage_estimate"] = cov_pct
     log(
         "sandbox",
-        f"runs={total_runs} coverage~{cov_pct}%{' (llvm-cov)' if branch_cov is not None else ''} bugs={len(bugs)}",
+        f"runs={total_runs} "
+        f"{'branch~' + str(cov_pct) + '% (llvm-cov)' if branch_cov is not None else 'pass~' + str(pass_rate) + '%'} "
+        f"bugs={len(bugs)}",
     )
 
     seen: set[str] = set()
@@ -342,6 +382,38 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
         if len(uniq) >= 5:  # đủ bằng chứng cho report/demo
             break
     result["bugs"] = uniq
+
+    # Mỗi test đã sinh → 1 node CFG (dùng outcomes lúc chạy, không đoán từ bug minimize)
+    tests_out = []
+    seen_inp: set[str] = set()
+    for i, inp in enumerate(tests_to_run):
+        key = inp.strip()
+        seen_inp.add(key)
+        o = outcomes.get(key) or {
+            "input": inp, "ok": True, "kind": "ok", "user": None, "brute": None
+        }
+        tests_out.append({
+            "id": i + 1,
+            "input": o["input"],
+            "ok": bool(o["ok"]),
+            "kind": o.get("kind") or ("ok" if o["ok"] else "fail"),
+            "user": o.get("user"),
+            "brute": o.get("brute"),
+        })
+    for b in uniq:
+        key = b["input"].strip()
+        if key in seen_inp:
+            continue
+        tests_out.append({
+            "id": len(tests_out) + 1,
+            "input": b["input"],
+            "ok": False,
+            "kind": b["kind"],
+            "user": b.get("user"),
+            "brute": b.get("brute"),
+        })
+    result["tests"] = tests_out
+    result["tests_count"] = len(tests_out)
 
     if uniq:
         b0 = uniq[0]

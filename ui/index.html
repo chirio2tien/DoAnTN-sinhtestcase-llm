@@ -143,12 +143,12 @@
       </div>
       <div class="viz-col">
         <div class="cov-card">
-          <span class="cov-label">BRANCH COVERAGE</span>
+          <span class="cov-label" id="cov-label">BRANCH COVERAGE</span>
           <div class="cov-num" id="cov-num">0%</div>
           <div class="cov-bar"><div class="cov-fill" id="cov-fill"></div></div>
         </div>
         <div class="cfg-card">
-          <div class="cfg-title">CFG // 3D — <span class="c-err">đỏ: chưa phủ</span> · <span class="c-ok">xanh: đã phủ</span> · <span class="c-click">click node = test</span></div>
+          <div class="cfg-title">CFG // 3D — <span id="cfg-count">0 test</span> · <span class="c-err">đỏ: fail/bug</span> · <span class="c-ok">xanh: pass</span> · <span class="c-click">click node = test</span></div>
           <div class="cfg-stage">
             <div id="cfg3d"></div>
             <aside class="node-panel" id="node-panel" hidden>
