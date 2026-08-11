@@ -103,17 +103,17 @@
         </div>
       </div>
       <div class="run-panel">
-        <p class="run-desc">ingest &gt; solver(brute) &gt; static &gt; gen &gt; sandbox &gt; oracle &gt; explainer</p>
+        <p class="run-desc">ICPC JUDGE: compile → run tests → CE/RE/TLE/MLE/WA/AC</p>
         <ul class="run-points">
-          <li>Không cần đáp án — hệ thống tự sinh code trâu từ đề</li>
-          <li>Brute-force phải pass sample mới được làm oracle</li>
-          <li>Sinh test biên chạy cục bộ — LLM chỉ giải thích khi có bug</li>
+          <li>Chấm đúng source nộp (sha256) — cấm đoán/rewrite code</li>
+          <li>Clang -O2 -std=c++17 · thiếu main/include = CE</li>
+          <li>Oracle nội bộ chấm WA/AC · protocol từng test</li>
         </ul>
         <button id="btn-run" class="btn-run" type="button">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20"/></svg>
-          KHỞI CHẠY PIPELINE
+          NỘP BÀI // ICPC JUDGE
         </button>
-        <p class="hint">&gt; nếu đã có đáp án chuẩn thì không cần hệ thống này</p>
+        <p class="hint">&gt; biên dịch trước — lỗi cú pháp = CE (không chạy test)</p>
       </div>
     </div>
   </section>
@@ -174,8 +174,45 @@
   <section class="panel" id="panel-results" hidden>
     <div class="panel-head">
       <span class="panel-no">[04]</span>
-      <h2>BUG REPORT // GIẢI THÍCH</h2>
-      <span class="note">diff với brute-force đã verify bằng sample — LLM chỉ diễn giải</span>
+      <h2>ICPC JUDGE // KẾT QUẢ NỘP BÀI</h2>
+      <span class="note">protocol từng test · verdict contest · explainer khi có bug</span>
+    </div>
+
+    <div class="icpc-protocol" id="icpc-protocol" hidden>
+      <div class="icpc-protocol-head">
+        <span class="icpc-proto-title">TEST PROTOCOL</span>
+        <span class="icpc-proto-meta" id="icpc-proto-meta"></span>
+      </div>
+      <div class="icpc-table-wrap">
+        <table class="icpc-table" id="icpc-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Verdict</th>
+              <th>Stdin</th>
+              <th>Output</th>
+              <th>Expected</th>
+            </tr>
+          </thead>
+          <tbody id="icpc-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="scorecard" id="scorecard" hidden>
+      <div class="scorecard-head">
+        <div>
+          <span class="scorecard-kicker">JUDGE // ICPC — compile rồi chấm test (như cuộc thi)</span>
+          <div class="scorecard-verdict" id="sc-verdict">—</div>
+          <div class="scorecard-judge-meta" id="sc-judge-meta"></div>
+        </div>
+        <div class="scorecard-total-wrap">
+          <div class="scorecard-total" id="sc-total">—</div>
+          <div class="scorecard-label" id="sc-label">—</div>
+        </div>
+      </div>
+      <div class="scorecard-dims" id="sc-dims"></div>
+      <p class="scorecard-coach" id="sc-coach"></p>
     </div>
 
     <div class="results-grid">
@@ -192,6 +229,6 @@
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

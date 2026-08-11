@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -17,30 +16,79 @@ from src.oracle.differential import classify_failure, compare_outputs, minimize_
 from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
 from src.report.reporter import write_report
 from src.sandbox import runner as sandbox
+from src.judge.contest import build_icpc_submission
+from src.judge.integrity import assert_file_matches_source, submission_record
+from src.scorer.icpc_expert import score_compilation_error, score_submission
 from src.solver.brute import generate_brute_pair
 from src.static_analysis.analyzer import analyze_file
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-def _python_user_fallback(problem, source: str) -> str | None:
-    """Khi không có Docker/C++: map vài bài offline demo sang Python runner.
+def _finish_compilation_error(result, problem, source, stderr, *, via: str, log) -> dict:
+    """Kết thúc pipeline sớm với verdict CE + scorecard."""
+    from src.answer_gate import evaluate_gate
 
-    Phải bám logic user (không thay bằng bug mẫu), nếu không coverage/bug sai.
-    """
-    blob = f"{problem.title}\n{problem.statement}".lower()
-    src = source or ""
-    if "watermelon" in blob or "4a" in blob or "dưa hấu" in blob:
-        # w % 1 == 0 → luôn đúng với mọi int → luôn YES
-        if re.search(r"%\s*1\b", src):
-            return 'w=int(input())\nprint("YES")\n'
-        if ("> 2" in src or ">2" in src) and re.search(r"%\s*2\b", src):
-            return 'w=int(input())\nprint("YES" if (w%2==0 and w>2) else "NO")\n'
-        if re.search(r"%\s*2\b", src):
-            return 'w=int(input())\nprint("YES" if w%2==0 else "NO")\n'
-        # không nhận diện được nhánh → đừng giả lập sai
-        return None
-    return None
+    if "submission" not in result or not result["submission"]:
+        result["submission"] = submission_record(
+            source or "", language="cpp", executed_exact=False, runtime="ce"
+        )
+    else:
+        result["submission"]["executed_exact"] = False
+        result["submission"]["runtime"] = "ce"
+
+    ce_bug = {
+        "input": "(compile)",
+        "kind": "compile_error",
+        "user": "",
+        "brute": None,
+        "stderr": (stderr or "")[:4000],
+    }
+    result["bugs"] = [ce_bug]
+    result["tests"] = []
+    result["tests_count"] = 0
+    result["pass_rate"] = 0.0
+    result["coverage_estimate"] = 0.0
+    result["coverage_source"] = "ce"
+    result["compile_error"] = {"via": via, "stderr": (stderr or "")[:4000]}
+    result["explanation"] = (
+        f"[ICPC Judge] CE — Compilation Error ({via}). "
+        f"Compiler: clang++ -O2 -std=c++17 -pipe. "
+        f"Giống cuộc thi: không biên dịch được thì không chạy test.\n\n{stderr[:1200]}"
+    )
+    log("explainer", "CE — skip differential / logic explain")
+    gate = evaluate_gate(
+        all_tests_passed=False,
+        user_requested_hint=False,
+        rating_hint=1600,
+    )
+    result["answer_gate"] = {
+        "unlocked": gate.unlocked,
+        "reason": "Compilation Error — sửa cú pháp trước khi mở đáp án",
+        "can_show_solution": False,
+        "hints": [],
+        "solution": None,
+    }
+    log("answer_gate", result["answer_gate"]["reason"])
+    scorecard = score_compilation_error(problem.title, source or "", stderr, via=via)
+    result["scorecard"] = scorecard
+    result["judge"] = scorecard.get("judge")
+    result["icpc"] = build_icpc_submission(
+        language="cpp",
+        tests=[],
+        bugs=result["bugs"],
+        compile_error=result["compile_error"],
+        scorecard=scorecard,
+        problem_title=problem.title,
+    )
+    result["icpc"]["source_sha256"] = (result.get("submission") or {}).get("sha256")
+    result["icpc"]["executed_exact"] = False
+    log("scorer", f"ICPC CE 0/100 (Compilation Error) via={via}")
+    log("judge", "submission %s verdict=CE" % result["icpc"]["submission_id"])
+    out_json = PROJECT_ROOT / "experiments" / "results" / "ce_last.json"
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    write_report(result, out_json)
+    return result
 
 
 def run_pipeline(
@@ -52,7 +100,8 @@ def run_pipeline(
     problem = load_from_benchmark_dir(root)
     constraints = parse_constraints_yaml(problem.constraints_yaml)
 
-    buggy = root / ("buggy.cpp" if language == "cpp" else "buggy.py")
+    lang = language if language in ("cpp", "python") else "cpp"
+    buggy = root / ("buggy.cpp" if lang == "cpp" else "buggy.py")
     if not buggy.exists():
         buggy = root / "buggy.cpp"
 
@@ -76,17 +125,32 @@ def run_pipeline(
             print(f"[{stage}] {msg.encode('ascii', 'replace').decode('ascii')}")
 
     try:
-        return _run(root, problem, constraints, buggy, work, result, log, user_requested_hint)
+        return _run(
+            root, problem, constraints, buggy, work, result, log,
+            user_requested_hint, language=lang,
+        )
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _run(root, problem, constraints, buggy, work, result, log, user_requested_hint: bool) -> dict:
+def _run(
+    root, problem, constraints, buggy, work, result, log,
+    user_requested_hint: bool, language: str = "cpp",
+) -> dict:
     log("ingest", f"{problem.title} | {len(problem.samples)} samples")
 
+    # Source gốc user — mọi bước sau phải bám file này, cấm rewrite/đoán
+    source_text = Path(buggy).read_text(encoding="utf-8", errors="replace")
     analysis = analyze_file(str(buggy))
+    # Phân tích phải đọc đúng nội dung vừa nộp
+    if analysis.get("source") != source_text:
+        analysis["source"] = source_text
     constants = analysis["constants"]
     log("static", f"constants={constants[:12]} cfg≈{analysis['cfg']}")
+    result["submission"] = submission_record(
+        source_text, language=language, executed_exact=False, runtime="pending"
+    )
+    log("judge", f"submission sha256={result['submission']['sha256'][:16]}… exact-source-only")
 
     suite = generate_suite(constraints, constants, n_random=6)
     small_suite = []
@@ -109,40 +173,74 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
     }
     log("solver", oracle.note or ("verified" if oracle.verified else "degraded"))
 
-    user_src = work / "user.cpp"
-    shutil.copy(buggy, user_src)
-    user_runtime = "cpp"
     use_asan = os.environ.get("DOANTN_ASAN", "0") in ("1", "true", "True")
     use_cov = use_asan or os.environ.get("DOANTN_COV", "1") in ("1", "true", "True")
     compile_mode = "asan" if use_asan else ("cov" if use_cov else None)
-    try:
-        user_bin = sandbox.compile_program(
-            str(user_src), work_dir=str(work), mode=compile_mode
-        )
-    except Exception as exc:
-        alt = root / "buggy.py"
-        from src.sandbox import py_fallback
 
-        if alt.exists():
-            user_bin = str(work / "user.py")
-            shutil.copy(alt, user_bin)
-            user_runtime = "python"
-            use_cov = False
-            log("sandbox", "C++ compile failed — dùng buggy.py fallback")
-        else:
-            py_user = _python_user_fallback(problem, analysis["source"])
-            if py_user:
-                user_bin = str(work / "user.py")
-                Path(user_bin).write_text(py_user, encoding="utf-8")
-                user_runtime = "python"
-                use_cov = False
-                log("sandbox", "no Docker/C++ — python fallback cho bài offline demo")
-            else:
+    if language == "python":
+        user_bin = str(work / "user.py")
+        Path(user_bin).write_text(source_text, encoding="utf-8")
+        assert_file_matches_source(user_bin, source_text)
+        user_runtime = "python"
+        use_cov = False
+        result["submission"] = submission_record(
+            source_text,
+            language="python",
+            executed_exact=True,
+            runtime="python",
+            binary_or_script=user_bin,
+        )
+        log("sandbox", "execute exact user.py (no rewrite)")
+    else:
+        user_src = work / "user.cpp"
+        user_src.write_text(source_text, encoding="utf-8")
+        assert_file_matches_source(user_src, source_text)
+
+        lint_msg = sandbox.lint_cpp_syntax(source_text)
+        if lint_msg:
+            log("sandbox", f"CE (lint): {lint_msg}")
+            return _finish_compilation_error(
+                result, problem, source_text, lint_msg, via="lint", log=log
+            )
+
+        try:
+            # Biên dịch đúng file user.cpp vừa ghi từ submission
+            assert_file_matches_source(user_src, source_text)
+            user_bin = sandbox.compile_program(
+                str(user_src), work_dir=str(work), mode=compile_mode
+            )
+        except sandbox.CompileError as exc:
+            log("sandbox", f"CE ({exc.via}): {(exc.stderr or str(exc))[:200]}")
+            return _finish_compilation_error(
+                result, problem, source_text, exc.stderr or str(exc), via=exc.via, log=log
+            )
+        except Exception as exc:
+            if sandbox.can_compile_cpp():
                 log("sandbox", f"C++ compile failed: {exc}")
-                raise RuntimeError(
-                    "Không biên dịch được C++. Hãy mở Docker Desktop và build image "
-                    "`doantn-sandbox` (scripts/build_sandbox.ps1), rồi thử lại."
-                ) from exc
+                return _finish_compilation_error(
+                    result, problem, source_text, str(exc), via="compile", log=log
+                )
+            msg = (
+                "ICPC Judge: không có C++ compiler (Docker doantn-sandbox / clang++). "
+                "CẤM fallback đoán code user — bật Docker rồi nộp lại.\n"
+                f"Chi tiết: {exc}"
+            )
+            log("sandbox", "CE (no-compiler): refuse python-guess fallback")
+            return _finish_compilation_error(
+                result, problem, source_text, msg, via="no-compiler", log=log
+            )
+
+        # Sau compile: source trên disk vẫn phải khớp submission
+        assert_file_matches_source(user_src, source_text)
+        user_runtime = "cpp"
+        result["submission"] = submission_record(
+            source_text,
+            language="cpp",
+            executed_exact=True,
+            runtime="cpp",
+            binary_or_script=user_bin,
+        )
+        log("sandbox", f"execute exact binary from user.cpp sha={result['submission']['sha256'][:12]}")
 
     def _run_user(inp: str) -> dict:
         if user_runtime == "python":
@@ -430,8 +528,14 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
     else:
         log("explainer", "no bug — skip LLM")
 
+    exact_ok = bool((result.get("submission") or {}).get("executed_exact"))
+    if not exact_ok:
+        # Không bao giờ AC / mở đáp án nếu không chạy đúng source user
+        all_pass = False
+        log("judge", "BLOCK: executed_exact=false — không cho full điểm")
+
     gate = evaluate_gate(
-        all_tests_passed=all_pass and not uniq,
+        all_tests_passed=all_pass and not uniq and exact_ok,
         user_requested_hint=user_requested_hint,
         rating_hint=1600,
     )
@@ -443,6 +547,45 @@ def _run(root, problem, constraints, buggy, work, result, log, user_requested_hi
         "solution": oracle.code if gate.can_show_solution and oracle.verified else None,
     }
     log("answer_gate", gate.reason)
+
+    scorecard = score_submission(
+        problem.title,
+        source_text,
+        tests_out,
+        uniq,
+        coverage_estimate=result.get("coverage_estimate"),
+        pass_rate=result.get("pass_rate"),
+        coverage_source=result.get("coverage_source"),
+        gate_unlocked=bool(gate.unlocked),
+        executed_exact=exact_ok,
+    )
+    result["scorecard"] = scorecard
+    result["judge"] = scorecard.get("judge")
+    result["icpc"] = build_icpc_submission(
+        language=language,
+        tests=tests_out,
+        bugs=uniq,
+        compile_error=result.get("compile_error"),
+        scorecard=scorecard,
+        problem_title=problem.title,
+    )
+    if result.get("submission"):
+        result["icpc"]["source_sha256"] = result["submission"].get("sha256")
+        result["icpc"]["executed_exact"] = exact_ok
+    log(
+        "scorer",
+        f"ICPC {scorecard['verdict']} {scorecard['total']}/100 ({scorecard['label']})",
+    )
+    log(
+        "judge",
+        "submission %s verdict=%s tests=%s/%s"
+        % (
+            result["icpc"]["submission_id"],
+            result["icpc"]["verdict"],
+            result["icpc"]["tests_passed"],
+            result["icpc"]["tests_total"],
+        ),
+    )
 
     out_json = PROJECT_ROOT / "experiments" / "results" / f"{root.name}_last.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)

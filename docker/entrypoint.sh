@@ -10,11 +10,14 @@ case "$cmd" in
     src="${1:?src required}"
     out="${2:?out required}"
     mode="${3:-}"
-    flags=(-O1 -std=c++17 -pipe)
+    # Mặc định giống ICPC: -O2 -std=c++17; ASan/cov dùng -O1
+    flags=(-std=c++17 -pipe)
     if [[ "$mode" == "--asan" ]]; then
-      flags+=(-fsanitize=address -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping)
+      flags+=(-O1 -fsanitize=address -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping)
     elif [[ "$mode" == "--cov" ]]; then
-      flags+=(-fprofile-instr-generate -fcoverage-mapping)
+      flags+=(-O1 -fprofile-instr-generate -fcoverage-mapping)
+    else
+      flags+=(-O2)
     fi
     exec clang++ "${flags[@]}" "$src" -o "$out"
     ;;

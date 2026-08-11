@@ -584,6 +584,8 @@ const STAGE_MAP = {
   oracle: 5,
   explainer: 6,
   answer_gate: 6,
+  scorer: 6,
+  judge: 6,
   report: 6
 };
 
@@ -605,8 +607,8 @@ function log(cls, text) {
 }
 
 function stageClass(name) {
-  if (name === 'sandbox' || name === 'oracle') return 't-sandbox';
-  if (name === 'solver' || name === 'explainer') return 't-explainer';
+  if (name === 'sandbox' || name === 'oracle' || name === 'judge') return 't-sandbox';
+  if (name === 'solver' || name === 'explainer' || name === 'scorer') return 't-explainer';
   if (name === 'gen' || name === 'generator') return 't-gen';
   if (name === 'answer_gate') return 't-warn';
   return 't-static';
@@ -707,6 +709,8 @@ $('btn-run').addEventListener('click', async () => {
   $('cov-fill').style.width = '0%';
   if ($('cov-label')) $('cov-label').textContent = 'COVERAGE / PASS RATE';
   $('panel-results').hidden = true;
+  if ($('scorecard')) $('scorecard').hidden = true;
+  if ($('icpc-protocol')) $('icpc-protocol').hidden = true;
   $('panel-pipeline').hidden = false;
   if (CFG.started) hideNodePanel();
   $('panel-pipeline').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
@@ -715,8 +719,8 @@ $('btn-run').addEventListener('click', async () => {
   rebuildCfgFromTests([]); // chờ suite thật từ backend
   setCfgCount(0);
   setStage(0, 'running');
-  log('t-static', '[web] gửi code + đề → backend /api/run ...');
-  setHudMode('PIPELINE // RUNNING', false);
+  log('t-static', '[icpc] nộp bài → compile → chấm test (/api/run) ...');
+  setHudMode('ICPC JUDGE // RUNNING', false);
 
   try {
     const data = await apiRun(buildRunPayload(false));
@@ -735,10 +739,129 @@ $('btn-run').addEventListener('click', async () => {
   }
 });
 
+const DIM_LABELS = {
+  correctness: 'Correctness',
+  edge_cases: 'Edge cases',
+  robustness: 'Robustness',
+  contest_style: 'Contest style'
+};
+
+function renderIcpcProtocol(icpc) {
+  const box = $('icpc-protocol');
+  if (!box) return;
+  if (!icpc || !Array.isArray(icpc.protocol)) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const meta = $('icpc-proto-meta');
+  if (meta) {
+    meta.textContent = [
+      `id=${icpc.submission_id || '—'}`,
+      icpc.language || '',
+      icpc.compiler || '',
+      `${icpc.tests_passed ?? 0}/${icpc.tests_total ?? 0} AC`,
+      icpc.source_sha256 ? `sha=${String(icpc.source_sha256).slice(0, 12)}` : null,
+      icpc.executed_exact === false ? 'NOT-EXACT' : 'exact-source',
+      `TL=${icpc.time_limit_ms || 2000}ms`,
+      `ML=${icpc.memory_limit_mb || 256}MB`
+    ].filter(Boolean).join(' · ');
+  }
+  const rows = icpc.protocol.map((p) => {
+    const v = (p.verdict || '?').toUpperCase();
+    const cls = v.toLowerCase();
+    return `<tr>
+      <td>${escapeHtml(String(p.id))}</td>
+      <td><span class="icpc-v ${cls}">${escapeHtml(v)}</span></td>
+      <td>${escapeHtml(String(p.stdin || '').trim() || (p.name === 'compile' ? '(compile)' : '—'))}</td>
+      <td>${escapeHtml(String(p.stdout || p.message || '').trim() || '—')}</td>
+      <td>${escapeHtml(String(p.expected || '').trim() || '—')}</td>
+    </tr>`;
+  }).join('');
+  $('icpc-tbody').innerHTML = rows || '<tr><td colspan="5">Không có test</td></tr>';
+}
+
+function renderScorecard(scorecard) {
+  const box = $('scorecard');
+  if (!box) return;
+  if (!scorecard) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const v = scorecard.verdict || '—';
+  $('sc-verdict').textContent = v;
+  $('sc-verdict').className = 'scorecard-verdict v-' + String(v).toLowerCase();
+  $('sc-total').textContent = `${scorecard.total ?? '—'}`;
+  $('sc-label').textContent = scorecard.label || '—';
+  const j = scorecard.judge || {};
+  const meta = $('sc-judge-meta');
+  if (meta) {
+    const parts = [
+      j.compiler || 'clang++ -O2 -std=c++17 -pipe',
+      (j.tests_total != null)
+        ? `tests ${j.tests_passed ?? 0}/${j.tests_total}`
+        : null,
+      j.verdict_name || null
+    ].filter(Boolean);
+    meta.textContent = parts.join(' · ');
+  }
+  const dims = scorecard.dimensions || {};
+  $('sc-dims').innerHTML = Object.keys(DIM_LABELS).map((key) => {
+    const d = dims[key] || { score: 0, max: 1, note: '' };
+    const pct = Math.max(0, Math.min(100, (100 * (d.score || 0)) / Math.max(d.max || 1, 1)));
+    return `
+      <div class="sc-dim">
+        <div class="sc-dim-top">
+          <span class="sc-dim-name">${DIM_LABELS[key]}</span>
+          <span class="sc-dim-score">${escapeHtml(String(d.score))}/${escapeHtml(String(d.max))}</span>
+        </div>
+        <div class="sc-dim-bar"><div class="sc-dim-fill" style="width:${pct}%"></div></div>
+        <div class="sc-dim-note">${escapeHtml(d.note || '')}</div>
+      </div>`;
+  }).join('');
+  $('sc-coach').textContent = scorecard.coach || '';
+}
+
 function showResults(result) {
   const bugs = result.bugs || [];
   const file = `solution.${SAMPLES[lang].ext}`;
   const gate = result.answer_gate || {};
+  renderIcpcProtocol(result.icpc);
+  renderScorecard(result.scorecard);
+
+  // Compilation Error — hiện stderr Clang/lint
+  const ce = result.compile_error || (bugs[0]?.kind === 'compile_error' ? {
+    via: 'compiler',
+    stderr: bugs[0].stderr || result.explanation || ''
+  } : null);
+  if (ce || (result.scorecard && result.scorecard.verdict === 'CE')) {
+    const stderr = ce?.stderr || result.scorecard?.compile_stderr || result.explanation || '';
+    const via = ce?.via || 'compiler';
+    $('bug-list').innerHTML = `
+      <div class="bug-item active">
+        <span class="bug-kind">[CE]</span>
+        <h4>Compilation Error</h4>
+        <p>${file} — ${escapeHtml(via)} từ chối biên dịch</p>
+      </div>`;
+    $('bug-detail').innerHTML = `
+      <h3>COMPILATION ERROR (CE)</h3>
+      <p class="sub">Giống ICPC: compiler từ chối → dừng, không chạy test. Sửa cú pháp rồi nộp lại.</p>
+      <div class="evidence">
+        <div class="evi-card">
+          <div class="evi-title">COMPILER LOG · clang++ -O2 -std=c++17 (${escapeHtml(via)})</div>
+          <div class="evi-body"><pre class="ce-pre">${escapeHtml(stderr)}</pre></div>
+        </div>
+      </div>
+      <div class="chat"><div id="chat-box">
+        <div class="msg llm"><span class="who">ICPC JUDGE</span>${escapeHtml(result.scorecard?.coach || result.explanation || 'CE')}</div>
+      </div></div>
+      ${renderGateHtml(gate)}`;
+    $('panel-results').hidden = false;
+    $('panel-results').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    bindGateButtons(gate);
+    return;
+  }
 
   if (!bugs.length) {
     $('bug-list').innerHTML = `

@@ -5,14 +5,14 @@
 - **Sinh viên:** Phan Trọng Tiến — 2224801030035 — D22KTPM03
 - **GVHD:** ThS. Trần Hữu Duật
 
-## Ý tưởng (v4)
+## Ý tưởng (v4) — hệ thống kiểu ICPC Judge
 
-Người dùng chỉ đưa **code** + **đề CF**. Hệ thống:
+Người dùng chỉ đưa **code** + **đề CF**. Hệ thống chấm như cuộc thi:
 
-1. Tự dựng **oracle nội bộ** (brute-force ≤~1600, verify bằng sample) để tìm bug — **không hiện đáp án** lúc debug.
-2. Sinh test bằng **thuật toán** (BVA, random ràng buộc, special cases, coverage-guided) trong **Docker** (ASan + llvm-cov).
-3. LLM **giải thích** lỗi từ bằng chứng thực thi.
-4. Chỉ khi **~100%** hoặc user bấm **“Cần gợi ý”** mới mở đáp án/gợi ý.
+1. **Compile** (`clang++ -O2 -std=c++17`) → CE nếu lỗi cú pháp.
+2. Sinh test (BVA/random/special) + **oracle nội bộ** (brute verify sample) → chấm từng test: AC/WA/RE/TLE/MLE.
+3. **Protocol** từng test + scorecard chuyên gia ICPC; LLM giải thích khi có bug.
+4. Chỉ khi **~100%** hoặc **“Cần gợi ý”** mới mở đáp án.
 
 ## Stack sinh test (ICPC / stress-test)
 

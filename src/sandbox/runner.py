@@ -6,6 +6,7 @@ from __future__ import annotations
 import atexit
 import base64
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -145,6 +146,15 @@ def _exec(
     )
 
 
+class CompileError(RuntimeError):
+    """Code không biên dịch được (lỗi cú pháp/type) — khác với thiếu compiler."""
+
+    def __init__(self, message: str, *, stderr: str = "", via: str = "local"):
+        super().__init__(message)
+        self.stderr = stderr or message
+        self.via = via
+
+
 def _pick_compiler() -> str:
     for c in ("clang++", "g++", "clang", "c++"):
         if shutil.which(c):
@@ -158,6 +168,34 @@ def has_local_cxx() -> bool:
         return True
     except RuntimeError:
         return False
+
+
+def can_compile_cpp() -> bool:
+    """Có Docker sandbox hoặc clang++/g++ trên máy."""
+    return _docker_available() or has_local_cxx()
+
+
+def lint_cpp_syntax(source: str) -> str | None:
+    """Lint CE kiểu ICPC khi chưa/không gọi Clang — không cho fragment chạy lọt."""
+    if not source or not source.strip():
+        return "source rỗng"
+    # Tham số URL cache lẫn vào code
+    if re.search(r"\?v=\d+", source):
+        return "Phát hiện '?v=…' trong source — tham số URL trình duyệt, không phải C++ (CE)."
+    if re.search(r";\s*\?", source):
+        return "Phát hiện ';?' — cú pháp C++ không hợp lệ (CE)."
+    # Rác sau câu lệnh: "; 111111111" — hay dán nhầm (cùng dòng)
+    if re.search(r";[ \t]*\d{3,}", source):
+        return "Rác sau câu lệnh (số dính sau ';') — CE như compiler cuộc thi."
+    if not re.search(r"#\s*include\s*[<\"]", source):
+        return "Thiếu #include — không phải chương trình C++ nộp ICPC (CE)."
+    if not re.search(r"\bmain\s*\(", source):
+        return "Thiếu hàm main() — fragment không biên dịch được (CE)."
+    # Đếm ngoặc thô
+    for open_c, close_c, name in (("{", "}", "ngoặc nhọn"), ("(", ")", "ngoặc tròn")):
+        if source.count(open_c) != source.count(close_c):
+            return f"Lệch {name}: '{open_c}'≠'{close_c}' (CE)."
+    return None
 
 
 def compile_program(
@@ -191,26 +229,40 @@ def compile_program(
             args.append(flag)
         r = _exec(cid, args, timeout=COMPILE_TIMEOUT)
         if r.returncode != 0:
-            raise RuntimeError(f"Compile failed (docker):\n{r.stderr or r.stdout}")
+            err = (r.stderr or r.stdout or "").strip()
+            raise CompileError(
+                f"Compile failed (docker):\n{err}",
+                stderr=err,
+                via="docker",
+            )
         if not binary.exists():
             raise RuntimeError("Compile OK but binary missing on host")
         return str(binary)
 
     cxx = _pick_compiler()
-    flags = [cxx, "-O1", "-std=c++17", str(work_src), "-o", str(binary)]
+    # ICPC-style: -O2 -std=c++17; instrumented giữ -O1
+    flags = [cxx, "-std=c++17", "-pipe", str(work_src), "-o", str(binary)]
     if mode == "asan":
         if "clang" in cxx:
             flags[1:1] = [
+                "-O1",
                 "-fsanitize=address", "-fno-omit-frame-pointer",
                 "-fprofile-instr-generate", "-fcoverage-mapping",
             ]
         else:
-            flags[1:1] = ["-fsanitize=address", "-fno-omit-frame-pointer"]
+            flags[1:1] = ["-O1", "-fsanitize=address", "-fno-omit-frame-pointer"]
     elif mode == "cov" and "clang" in cxx:
-        flags[1:1] = ["-fprofile-instr-generate", "-fcoverage-mapping"]
+        flags[1:1] = ["-O1", "-fprofile-instr-generate", "-fcoverage-mapping"]
+    else:
+        flags[1:1] = ["-O2"]
     r = subprocess.run(flags, capture_output=True, text=True, timeout=60)
     if r.returncode != 0:
-        raise RuntimeError(f"Compile failed:\n{r.stderr or r.stdout}")
+        err = (r.stderr or r.stdout or "").strip()
+        raise CompileError(
+            f"Compile failed ({cxx}):\n{err}",
+            stderr=err,
+            via=cxx,
+        )
     return str(binary)
 
 
