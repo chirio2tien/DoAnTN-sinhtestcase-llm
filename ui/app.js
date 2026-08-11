@@ -509,6 +509,21 @@ function coverCfg(percent) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+let LAST_RUN = { run_id: null, result: null };
+
+const STAGE_MAP = {
+  ingest: 0,
+  solver: 1,
+  static: 2,
+  gen: 3,
+  generator: 3,
+  sandbox: 4,
+  oracle: 5,
+  explainer: 6,
+  answer_gate: 6,
+  report: 6
+};
+
 function setStage(i, state) {
   document.querySelectorAll('.stage').forEach((el) => {
     const k = Number(el.dataset.stage);
@@ -526,29 +541,80 @@ function log(cls, text) {
   $('console').scrollTop = $('console').scrollHeight;
 }
 
-function steps() {
-  const s = SAMPLES[lang];
-  const file = `solution.${s.ext}`;
-  return [
-    { d: 500, st: 0, cls: 't-static',    t: `[ingest]    parse đề ${PROBLEM.title} · 2 sample · constraints.yaml OK` },
-    { d: 800, st: 1, cls: 't-explainer', t: '[solver]    LLM sinh brute-force từ đề (bản #1)...' },
-    { d: 700, st: 1, cls: 't-explainer', t: '[solver]    verify sample #1 (8→YES) PASS · sample #2 (7→NO) PASS' },
-    { d: 700, st: 1, cls: 't-explainer', t: '[solver]    sinh bản #2 độc lập · cross-check khớp → ORACLE READY' },
-    { d: 600, st: 2, cls: 't-static',    t: `[static]    phân tích ${file} :: AST/CFG — hằng số {0, 2}` },
-    { d: 700, st: 3, cls: 't-gen',       t: '[gen]       test nhỏ (diff): w∈{1,2,3,4,8,99,100} · test lớn (crash): bỏ qua vì w≤100' },
-    { d: 800, st: 4, cls: 't-sandbox',   t: '[sandbox]   compile + chạy vs brute-force ...... OK', cov: 55 },
-    { d: 800, st: 4, cls: 't-sandbox',   t: '[sandbox]   vòng 2 :: + biên w=2 → coverage 88%', cov: 88 },
-    { d: 800, st: 5, cls: 't-warn',      t: '[oracle]    !! MISMATCH @ w=2 :: user=YES | brute-force=NO' },
-    { d: 700, st: 5, cls: 't-oracle',    t: '[oracle]    thu nhỏ ...... testcase tối thiểu: w=2' },
-    { d: 800, st: 6, cls: 't-explainer', t: '[explainer] gửi bằng chứng cho LLM ...... nhận giải thích' },
-    { d: 400, st: 6, cls: 't-explainer', t: '[report]    1 BUG LOGIC — báo cáo sẵn sàng @ [04]' }
-  ];
+function stageClass(name) {
+  if (name === 'sandbox' || name === 'oracle') return 't-sandbox';
+  if (name === 'solver' || name === 'explainer') return 't-explainer';
+  if (name === 'gen' || name === 'generator') return 't-gen';
+  if (name === 'answer_gate') return 't-warn';
+  return 't-static';
+}
+
+function buildRunPayload(hint) {
+  return {
+    language: lang,
+    code: buggyTa.value,
+    hint: !!hint,
+    problem: {
+      title: PROBLEM.title,
+      statement: PROBLEM.body,
+      samples: PROBLEM.samples,
+      constraints_yaml: $('code-constraints').value || PROBLEM.constraints,
+      source_url: PROBLEM.url || $('cf-url').value.trim()
+    }
+  };
+}
+
+async function apiRun(payload) {
+  const res = await fetch('/api/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) {
+    const err = new Error(data.error || `HTTP ${res.status}`);
+    err.hint = data.hint;
+    err.detail = data.detail;
+    throw err;
+  }
+  return data;
+}
+
+async function replayStages(result) {
+  const stages = result.stages || [];
+  for (const s of stages) {
+    const st = STAGE_MAP[s.stage] ?? 4;
+    setStage(st, 'running');
+    await sleep(reducedMotion ? 40 : 220);
+    log(stageClass(s.stage), `[${s.stage}] ${s.msg}`);
+    if (s.stage === 'sandbox' && typeof result.coverage_estimate === 'number') {
+      $('cov-num').textContent = result.coverage_estimate + '%';
+      $('cov-fill').style.width = result.coverage_estimate + '%';
+      coverCfg(result.coverage_estimate);
+    }
+  }
+  if (result.bugs && result.bugs.length) {
+    setStage(5, 'running');
+    const b0 = result.bugs[0];
+    log('t-warn', `[oracle] !! ${b0.kind} @ stdin=${JSON.stringify(b0.input)} user=${b0.user} brute=${b0.brute}`);
+    await sleep(reducedMotion ? 40 : 200);
+  }
+  setStage(6, 'done');
+  if (typeof result.coverage_estimate === 'number') {
+    $('cov-num').textContent = result.coverage_estimate + '%';
+    $('cov-fill').style.width = result.coverage_estimate + '%';
+    coverCfg(result.coverage_estimate);
+  }
 }
 
 $('btn-run').addEventListener('click', async () => {
   if (running) return;
-  if (!problemLoaded && !$('problem-paste').value.trim()) {
-    alert('Hãy tải đề từ URL hoặc dán tay đề bài trước.');
+  if (!problemLoaded || !PROBLEM.samples.length) {
+    alert('Hãy TẢI ĐỀ (có sample) trước khi chạy pipeline.');
+    return;
+  }
+  if (!buggyTa.value.trim()) {
+    alert('Code người dùng trống.');
     return;
   }
   running = true;
@@ -564,119 +630,163 @@ $('btn-run').addEventListener('click', async () => {
 
   initCfg3d();
   coverCfg(0);
+  setStage(0, 'running');
+  log('t-static', '[web] gửi code + đề → backend /api/run ...');
+  setHudMode('PIPELINE // RUNNING', false);
 
-  for (const step of steps()) {
-    setStage(step.st, 'running');
-    await sleep(step.d);
-    log(step.cls, step.t);
-    if (typeof step.cov === 'number' && step.cov > 0) {
-      $('cov-num').textContent = step.cov + '%';
-      $('cov-fill').style.width = step.cov + '%';
-      coverCfg(step.cov);
-    }
+  try {
+    const data = await apiRun(buildRunPayload(false));
+    LAST_RUN = { run_id: data.run_id, result: data.result };
+    await replayStages(data.result);
+    showResults(data.result);
+    setHudMode(`PIPELINE // OK · ${(data.result.bugs || []).length} BUG`, true);
+  } catch (e) {
+    log('t-warn', `[error] ${e.message || e}`);
+    if (e.hint) log('t-static', `[hint] ${e.hint}`);
+    setHudMode('PIPELINE // FAIL', false);
+    setIngestStatus(e.message || 'Pipeline lỗi', 'err');
+  } finally {
+    running = false;
+    $('btn-run').disabled = false;
   }
-
-  setStage(7, 'done');
-  showResults();
-  running = false;
-  $('btn-run').disabled = false;
 });
 
-function showResults() {
-  const s = SAMPLES[lang];
-  const file = `solution.${s.ext}`;
+function showResults(result) {
+  const bugs = result.bugs || [];
+  const file = `solution.${SAMPLES[lang].ext}`;
+  const gate = result.answer_gate || {};
 
-  $('bug-list').innerHTML = `
-    <div class="bug-item active">
-      <span class="bug-kind">[LOGIC // EDGE CASE]</span>
-      <h4>w=2 bị chấp nhận sai</h4>
-      <p>${file} :: dòng ${s.bugLine} — oracle = brute-force</p>
-    </div>`;
+  if (!bugs.length) {
+    $('bug-list').innerHTML = `
+      <div class="bug-item active">
+        <span class="bug-kind">[OK]</span>
+        <h4>Không tìm thấy mismatch</h4>
+        <p>oracle=${result.oracle?.verified ? 'verified' : 'degraded'} · coverage~${result.coverage_estimate ?? '—'}%</p>
+      </div>`;
+    $('bug-detail').innerHTML = `
+      <h3>KHÔNG CÓ BUG TRÊN BỘ TEST HIỆN TẠI</h3>
+      <p class="sub">${escapeHtml(result.oracle?.note || '')}</p>
+      <div class="chat"><div id="chat-box">
+        <div class="msg llm"><span class="who">SYSTEM</span>
+        Suite hiện tại không phát hiện lệch so với oracle.</div>
+      </div></div>
+      ${renderGateHtml(gate)}`;
+  } else {
+    $('bug-list').innerHTML = bugs.map((b, i) => `
+      <div class="bug-item ${i === 0 ? 'active' : ''}" data-bug="${i}">
+        <span class="bug-kind">[${escapeHtml((b.kind || 'bug').toUpperCase())}]</span>
+        <h4>stdin ${escapeHtml(String(b.input).trim())}</h4>
+        <p>${file} — user=${escapeHtml(String(b.user))} · brute=${escapeHtml(String(b.brute))}</p>
+      </div>`).join('');
 
-  $('bug-detail').innerHTML = `
-    <h3>BUG #1 — ĐIỀU KIỆN CHẴN THIẾU RÀNG BUỘC w &gt; 2</h3>
-    <p class="sub">${file}, dòng ${s.bugLine}: <code>${s.bugSnippet}</code> — phát hiện bởi diff với brute-force (đã pass sample)</p>
-
-    <div class="evidence">
-      <div class="evi-card">
-        <div class="evi-title">TESTCASE TÁI HIỆN (STDIN)</div>
-        <div class="evi-body">2</div>
-      </div>
-      <div class="evi-card">
-        <div class="evi-title">ĐỐI CHỨNG OUTPUT</div>
-        <div class="evi-body">user code   -&gt; <span class="bad">YES</span>
-brute-force -&gt; <span class="good">NO</span>
-(sample trong đề không có w=2)</div>
-      </div>
-    </div>
-
-    <div class="chat">
-      <h4>// LLM EXPLAINER — HỎI ĐÁP THEO NGỮ CẢNH BUG</h4>
-      <div id="chat-box">
-        <div class="msg llm">
-          <span class="who">LLM :: EXPLAINER</span>
-          Code chỉ kiểm tra <code>w % 2 == 0</code> nên với <code>w=2</code> in YES.
-          Nhưng đề yêu cầu hai phần chẵn dương — 2 chỉ chia được thành 1+1, cả hai đều lẻ.
-          Điều kiện đúng: <code>w % 2 == 0 &amp;&amp; w &gt; 2</code>.
-          Sample trong đề không chứa w=2 nên submission có thể pass sample nhưng vẫn WA.
+    const b0 = bugs[0];
+    const expl = result.explanation || 'Không có giải thích.';
+    $('bug-detail').innerHTML = `
+      <h3>BUG #1 — ${escapeHtml(b0.kind || 'mismatch')}</h3>
+      <p class="sub">${file} — differential testing vs brute-force đã verify sample</p>
+      <div class="evidence">
+        <div class="evi-card">
+          <div class="evi-title">TESTCASE TÁI HIỆN (STDIN)</div>
+          <div class="evi-body">${escapeHtml(String(b0.input).trim())}</div>
+        </div>
+        <div class="evi-card">
+          <div class="evi-title">ĐỐI CHỨNG OUTPUT</div>
+          <div class="evi-body">user code   -&gt; <span class="bad">${escapeHtml(String(b0.user))}</span>
+brute-force -&gt; <span class="good">${escapeHtml(String(b0.brute))}</span></div>
         </div>
       </div>
-      <div class="chat-input">
-        <input id="chat-text" type="text" placeholder="hỏi thêm về bug này... (vd: vì sao sample không bắt được?)">
-        <button id="chat-send" type="button">GỬI</button>
+      <div class="chat">
+        <h4>// EXPLAINER</h4>
+        <div id="chat-box">
+          <div class="msg llm"><span class="who">EXPLAINER</span>${escapeHtml(expl)}</div>
+        </div>
+        <div class="chat-input">
+          <input id="chat-text" type="text" placeholder="ghi chú thêm...">
+          <button id="chat-send" type="button">GỬI</button>
+        </div>
       </div>
-    </div>
-
-    <div class="answer-gate" id="answer-gate">
-      <h4>// ĐÁP ÁN &amp; GỢI Ý — KHÓA MẶC ĐỊNH</h4>
-      <p class="gate-reason">Đang debug: oracle chỉ dùng nội bộ. Chỉ mở khi ~100% hoặc bạn xin gợi ý (≤1600).</p>
-      <div class="gate-actions">
-        <button type="button" id="btn-hint" class="btn-hint">CẦN GỢI Ý</button>
-        <button type="button" id="btn-unlock-100" class="btn-hint secondary">GIẢ LẬP ĐẠT 100%</button>
-      </div>
-      <div id="hint-box" class="hint-box" hidden></div>
-      <pre id="solution-box" class="solution-box" hidden></pre>
-    </div>`;
+      ${renderGateHtml(gate)}`;
+  }
 
   $('panel-results').hidden = false;
-  $('chat-send').addEventListener('click', sendChat);
-  $('chat-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+  $('panel-results').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
 
-  const hints = [
-    '1) Đọc lại biên: w=1 và w=2 thường là bẫy.',
-    '2) Pass sample chưa đủ — tự thử w=2.',
-    '3) Hai phần phải chẵn dương → không thể là 1+1.',
-    '4) Đáp án: if (w%2==0 && w>2) YES else NO.'
-  ];
-  const solution = `int w; cin >> w;\nif (w % 2 == 0 && w > 2) cout << "YES\\n";\nelse cout << "NO\\n";`;
-
-  function unlockAnswer(reason) {
-    $('hint-box').hidden = false;
-    $('hint-box').innerHTML = `<p class="gate-reason">${reason}</p>` +
-      hints.map((h) => `<div class="hint-line">${h}</div>`).join('');
-    $('solution-box').hidden = false;
-    $('solution-box').textContent = solution;
-    $('btn-hint').disabled = true;
-    $('btn-unlock-100').disabled = true;
+  const chatSend = $('chat-send');
+  if (chatSend) {
+    chatSend.addEventListener('click', sendChat);
+    $('chat-text')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
   }
-  $('btn-hint').addEventListener('click', () => unlockAnswer('Đã mở vì người dùng yêu cầu gợi ý.'));
-  $('btn-unlock-100').addEventListener('click', () => unlockAnswer('Đã mở vì code đạt ~100% theo hệ thống (demo).'));
+  bindGateButtons(gate);
+}
+
+function renderGateHtml(gate) {
+  return `
+    <div class="answer-gate" id="answer-gate">
+      <h4>// ĐÁP ÁN &amp; GỢI Ý — ${gate.unlocked ? 'ĐÃ MỞ' : 'KHÓA'}</h4>
+      <p class="gate-reason">${escapeHtml(gate.reason || '')}</p>
+      <div class="gate-actions">
+        <button type="button" id="btn-hint" class="btn-hint" ${gate.unlocked ? 'disabled' : ''}>CẦN GỢI Ý</button>
+      </div>
+      <div id="hint-box" class="hint-box" ${gate.unlocked && gate.hints?.length ? '' : 'hidden'}></div>
+      <pre id="solution-box" class="solution-box" ${gate.unlocked && gate.solution ? '' : 'hidden'}></pre>
+    </div>`;
+}
+
+function bindGateButtons(gate) {
+  if (gate.unlocked) {
+    fillGate(gate.reason, gate.hints || [], gate.solution || '');
+  }
+  $('btn-hint')?.addEventListener('click', async () => {
+    const btn = $('btn-hint');
+    btn.disabled = true;
+    btn.textContent = 'ĐANG MỞ…';
+    try {
+      const res = await fetch('/api/hint', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run_id: LAST_RUN.run_id })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'hint fail');
+      fillGate(data.reason, data.hints || [], data.solution || '');
+    } catch (e) {
+      setIngestStatus(e.message || 'Không mở được gợi ý', 'err');
+      btn.disabled = false;
+      btn.textContent = 'CẦN GỢI Ý';
+    }
+  });
+}
+
+function fillGate(reason, hints, solution) {
+  const box = $('hint-box');
+  const sol = $('solution-box');
+  if (box) {
+    box.hidden = false;
+    box.innerHTML = `<p class="gate-reason">${escapeHtml(reason || '')}</p>` +
+      (hints || []).map((h, i) => `<div class="hint-line">${i + 1}) ${escapeHtml(h)}</div>`).join('');
+  }
+  if (sol && solution) {
+    sol.hidden = false;
+    sol.textContent = solution;
+  }
+  const btn = $('btn-hint');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'ĐÃ MỞ';
+  }
 }
 
 async function sendChat() {
   const input = $('chat-text');
-  const text = input.value.trim();
+  const text = input?.value.trim();
   if (!text) return;
   input.value = '';
-
   const box = $('chat-box');
   box.insertAdjacentHTML('beforeend',
-    `<div class="msg user"><span class="who">USER</span>${text.replace(/</g, '&lt;')}</div>`);
-
-  await sleep(700);
+    `<div class="msg user"><span class="who">USER</span>${escapeHtml(text)}</div>`);
+  await sleep(400);
+  const expl = LAST_RUN.result?.explanation || 'Chưa có explainer cho phiên này.';
   box.insertAdjacentHTML('beforeend',
-    `<div class="msg llm"><span class="who">LLM :: EXPLAINER</span>
-     Đây là bản demo giao diện. Khi lớp explainer hoàn thiện, câu hỏi sẽ được gửi
-     kèm bằng chứng bug (testcase, diff với brute-force, nhánh CFG) tới LLM.</div>`);
-  box.parentElement.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'end' });
+    `<div class="msg llm"><span class="who">EXPLAINER</span>${escapeHtml(expl)}</div>`);
+  box.scrollTop = box.scrollHeight;
 }

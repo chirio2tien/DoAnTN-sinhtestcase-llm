@@ -67,9 +67,11 @@ python scripts/run_one.py benchmarks/p001_example
 python scripts/run_experiments.py
 python scripts/oracle_accuracy.py benchmarks/p001_example
 
-# UI + API tải đề (khuyến nghị)
+# UI + API (tải đề · dịch VI · chạy pipeline thật)
 python scripts/serve_web.py
-# mở http://127.0.0.1:8765/ → TẢI ĐỀ / dán tay
+# mở http://127.0.0.1:8765/
+# 1) TẢI ĐỀ  2) sửa code  3) KHỞI CHẠY PIPELINE
+# (Docker Desktop + image doantn-sandbox để chạy C++ đầy đủ)
 ```
 
 Chi tiết sandbox: [`docker/README.md`](docker/README.md).  

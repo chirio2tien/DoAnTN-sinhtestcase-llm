@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""HTTP server: phục vụ UI + API ingest đề (URL / dán tay).
+"""HTTP server: UI + ingest + translate + chạy pipeline thật.
 
 Chạy:
     python scripts/serve_web.py
@@ -23,12 +23,17 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
+from src.answer_gate import evaluate_gate, hint_levels  # noqa: E402
+from src.api_run import run_pipeline_live  # noqa: E402
 from src.problem_ingest.ingest import (  # noqa: E402
     fetch_from_url,
     parse_pasted,
     problem_to_dict,
 )
 from src.problem_ingest.translate import translate_statement_vi  # noqa: E402
+
+# session tạm cho unlock gợi ý (single-user demo)
+_SESSIONS: dict[str, dict] = {}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -64,7 +69,10 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
         if path == "/api/health":
-            self._json(200, {"ok": True, "service": "doantn-web", "ingest": True})
+            self._json(
+                200,
+                {"ok": True, "service": "doantn-web", "ingest": True, "pipeline": True},
+            )
             return
         if path in ("/", ""):
             self.path = "/index.html"
@@ -94,6 +102,12 @@ class Handler(SimpleHTTPRequestHandler):
                 result = translate_statement_vi(text)
                 self._json(200, {"ok": True, "translated": result["text"], "via": result["via"]})
                 return
+            if path == "/api/run":
+                self._handle_run(data)
+                return
+            if path == "/api/hint":
+                self._handle_hint(data)
+                return
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
         except Exception as e:
             self._json(
@@ -101,18 +115,70 @@ class Handler(SimpleHTTPRequestHandler):
                 {
                     "ok": False,
                     "error": str(e),
-                    "hint": "Nếu CF chặn scrape, mở mục «Dán tay» và dán statement + sample.",
-                    "detail": traceback.format_exc(limit=2),
+                    "hint": "Kiểm tra Docker (DOANTN_USE_DOCKER=1) hoặc dán đề + code hợp lệ.",
+                    "detail": traceback.format_exc(limit=3),
                 },
             )
+
+    def _handle_run(self, data: dict) -> None:
+        prob = data.get("problem") or {}
+        code = data.get("code") or ""
+        language = (data.get("language") or "cpp").lower()
+        hint = bool(data.get("hint"))
+        samples = prob.get("samples") or []
+        result = run_pipeline_live(
+            title=prob.get("title") or "Live",
+            statement=prob.get("statement") or "",
+            samples=samples,
+            constraints_yaml=prob.get("constraints_yaml") or "",
+            code=code,
+            language=language,
+            user_requested_hint=hint,
+        )
+        # Không spoil oracle code khi gate khóa
+        oracle = result.get("oracle") or {}
+        oracle_code = oracle.pop("code", None)
+        run_id = result.get("run_id") or "last"
+        _SESSIONS[run_id] = {
+            "title": result.get("problem") or prob.get("title") or "",
+            "oracle_code": oracle_code,
+            "verified": bool(oracle.get("verified")),
+        }
+        # Giữ tối đa 8 session
+        while len(_SESSIONS) > 8:
+            _SESSIONS.pop(next(iter(_SESSIONS)))
+
+        self._json(200, {"ok": True, "result": result, "run_id": run_id})
+
+    def _handle_hint(self, data: dict) -> None:
+        run_id = data.get("run_id") or ""
+        sess = _SESSIONS.get(run_id)
+        if not sess:
+            self._json(400, {"ok": False, "error": "Hết phiên — hãy chạy lại pipeline"})
+            return
+        gate = evaluate_gate(
+            all_tests_passed=False,
+            user_requested_hint=True,
+            rating_hint=1600,
+        )
+        self._json(
+            200,
+            {
+                "ok": True,
+                "unlocked": True,
+                "reason": gate.reason,
+                "hints": hint_levels(sess["title"]) if gate.can_show_hints else [],
+                "solution": sess["oracle_code"] if gate.can_show_solution and sess["verified"] else None,
+            },
+        )
 
 
 def main() -> None:
     host = "127.0.0.1"
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     httpd = ThreadingHTTPServer((host, port), Handler)
-    print(f"DoAnTN web+ingest: http://{host}:{port}/")
-    print("API: POST /api/ingest/url | /api/ingest/paste | /api/translate/vi | GET /api/health")
+    print(f"DoAnTN web+pipeline: http://{host}:{port}/")
+    print("API: ingest | translate | POST /api/run | POST /api/hint | health")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
