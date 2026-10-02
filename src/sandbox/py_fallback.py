@@ -7,8 +7,8 @@ import subprocess
 from pathlib import Path
 
 
-def write_python_oracle(work: Path, code: str) -> str:
-    path = work / "brute.py"
+def write_python_oracle(work: Path, code: str, filename: str = "brute.py") -> str:
+    path = work / filename
     path.write_text(code, encoding="utf-8")
     return str(path)
 

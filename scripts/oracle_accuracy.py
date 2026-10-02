@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.generator.generator import generate_suite
+from src.generator.suites import generate_partitioned_suite
 from src.oracle.differential import compare_outputs
 from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
 from src.sandbox import py_fallback
@@ -42,7 +42,7 @@ def main(bench: str):
             ref_bin = py_fallback.write_python_oracle(work, py_code)
             ref_runtime = "python"
 
-        tests = generate_suite(constraints, n_random=20)
+        tests = generate_partitioned_suite(constraints, n_random=20)["small"]
         if not oracle.binary_path:
             print(f"oracle_accuracy=0/{len(tests)} (0.0%) verified={oracle.verified}")
             return

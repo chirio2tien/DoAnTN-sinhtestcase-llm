@@ -40,6 +40,13 @@ def build_icpc_submission(
     scorecard = scorecard or {}
 
     protocol: list[dict[str, Any]] = []
+
+    def _preview(text: str, n: int = 64) -> str:
+        t = " ".join(str(text or "").split())
+        if not t:
+            return ""
+        return t if len(t) <= n else t[: n - 1] + "…"
+
     if compile_error:
         protocol.append(
             {
@@ -50,6 +57,9 @@ def build_icpc_submission(
                 "stdin": "",
                 "stdout": "",
                 "expected": "",
+                "stdin_full": "",
+                "stdout_full": "",
+                "expected_full": "",
                 "time_ms": None,
                 "message": (compile_error.get("stderr") or "")[:500],
             }
@@ -58,15 +68,21 @@ def build_icpc_submission(
         for t in tests:
             ok = bool(t.get("ok"))
             v = "AC" if ok else kind_to_verdict(t.get("kind"))
+            stdin_full = str(t.get("input") or "")
+            stdout_full = str(t.get("user") or "")
+            expected_full = str(t.get("brute") or "")
             protocol.append(
                 {
                     "id": t.get("id") or (len(protocol) + 1),
                     "name": "test-%s" % (t.get("id") or len(protocol) + 1),
                     "verdict": v,
                     "verdict_name": VERDICT_NAME.get(v, v),
-                    "stdin": str(t.get("input") or "")[:200],
-                    "stdout": str(t.get("user") or "")[:200],
-                    "expected": str(t.get("brute") or "")[:200],
+                    "stdin": _preview(stdin_full),
+                    "stdout": _preview(stdout_full) or ("" if ok else str(t.get("kind") or v)),
+                    "expected": _preview(expected_full),
+                    "stdin_full": stdin_full,
+                    "stdout_full": stdout_full,
+                    "expected_full": expected_full,
                     "time_ms": t.get("time_ms"),
                     "message": "" if ok else (t.get("kind") or v),
                 }

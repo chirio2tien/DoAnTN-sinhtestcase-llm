@@ -300,7 +300,9 @@ def parse_codeforces_html(html: str, source_url: str | None = None) -> Problem:
         source_url=source_url,
         rating_hint=rating,
     )
-    problem.constraints_yaml = extract_constraints_from_text(spec_src + "\n" + statement)
+    problem.constraints_yaml = extract_constraints_from_text(
+        spec_src + "\n" + statement, samples=samples
+    )
     return problem
 
 
@@ -339,7 +341,9 @@ def parse_pasted(text: str) -> Problem:
                 samples.append(SampleTest(inp, out))
 
     problem = Problem(title=title, statement=_clean_tex(text), samples=samples)
-    problem.constraints_yaml = extract_constraints_from_text(problem.statement)
+    problem.constraints_yaml = extract_constraints_from_text(
+        problem.statement, samples=samples
+    )
     return problem
 
 
@@ -354,24 +358,35 @@ def load_from_benchmark_dir(path: str | Path) -> Problem:
     return problem
 
 
+_NUM = r"(?:\d+\s*[⋅·*]\s*)?(?:10\^\d+|\d+\^\d+|\d+[eE]\d+|\d+)"
+
+
 def _parse_hi(hi: str) -> int:
-    hi = hi.replace(" ", "").replace(",", "")
-    if "^" in hi:
-        base, exp = hi.split("^", 1)
-        return int(base) ** int(exp)
-    if re.match(r"(?i)\d+e\d+", hi):
+    """Parse 10^9 / 2*10^5 / 2⋅10^5 / 1e5."""
+    hi = (hi or "").replace(" ", "").replace(",", "")
+    hi = hi.replace("·", "*").replace("⋅", "*").replace(r"\cdot", "*")
+    m = re.fullmatch(r"(\d+)\*(\d+)\^(\d+)", hi)
+    if m:
+        return int(m.group(1)) * (int(m.group(2)) ** int(m.group(3)))
+    m = re.fullmatch(r"(\d+)\^(\d+)", hi)
+    if m:
+        return int(m.group(1)) ** int(m.group(2))
+    if re.fullmatch(r"(?i)\d+e\d+", hi):
         return int(float(hi))
     return int(hi)
 
 
-def extract_constraints_from_text(text: str) -> str:
-    """Regex trích 1 ≤ n ≤ 1e5 / 1 ≤ m, n ≤ 16 → constraints.yaml."""
+def extract_constraints_from_text(text: str, samples: list | None = None) -> str:
+    """Regex bound + suy luận structure stdin từ sample/Input → constraints.yaml."""
+    from .structure import merge_constraints_with_structure
+
     text = _clean_tex((text or "").replace("\u2009", " ").replace("\xa0", " "))
+    text = text.replace(r"\cdot", "⋅").replace(r"\times", "*")
     vars_found: list[dict] = []
     seen: set[str] = set()
 
     for m in re.finditer(
-        r"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*(\d+(?:\^\d+)?|\d+[eE]\d+|\d+)",
+        rf"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*({_NUM})",
         text,
     ):
         lo, a, b, hi = m.group(1), m.group(2), m.group(3), m.group(4)
@@ -382,8 +397,8 @@ def extract_constraints_from_text(text: str) -> str:
                 vars_found.append({"name": name, "type": "int", "min": int(lo), "max": hi_v})
 
     patterns = [
-        r"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*(\d+(?:\^\d+)?|\d+[eE]\d+|\d+)",
-        r"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*(?:\s*,\s*[a-zA-Z]\w*)+)\s*(?:≤|<=)\s*(\d+(?:\^\d+)?|\d+[eE]\d+|\d+)",
+        rf"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*({_NUM})",
+        rf"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*(?:\s*,\s*[a-zA-Z]\w*)+)\s*(?:≤|<=)\s*({_NUM})",
     ]
     for pat in patterns:
         for m in re.finditer(pat, text):
@@ -393,20 +408,42 @@ def extract_constraints_from_text(text: str) -> str:
                 name = name.strip()
                 if not name or name in seen:
                     continue
-                # bỏ biến t (testcases) khỏi generator nếu có n/s chính
                 seen.add(name)
                 vars_found.append({"name": name, "type": "int", "min": int(lo), "max": hi_v})
+
+    # 1 ≤ a_i ≤ 10^9 / 1 ≤ ai ≤ 1e9
+    for m in re.finditer(
+        rf"(\d+)\s*(?:≤|<=)\s*a_?i\s*(?:≤|<=)\s*({_NUM})",
+        text,
+        flags=re.I,
+    ):
+        lo, hi = int(m.group(1)), _parse_hi(m.group(2))
+        if "ai" not in seen:
+            seen.add("ai")
+            vars_found.append({"name": "ai", "type": "int", "min": lo, "max": hi})
+
+    # |s| / length of string: 1 ≤ |s| ≤ 100 / 1 ≤ n ≤ ... already covered as n
+    for m in re.finditer(
+        rf"(\d+)\s*(?:≤|<=)\s*\|?\s*s\s*\|?\s*(?:≤|<=)\s*({_NUM})",
+        text,
+        flags=re.I,
+    ):
+        lo, hi = int(m.group(1)), _parse_hi(m.group(2))
+        if "n" not in seen:
+            seen.add("n")
+            vars_found.append({"name": "n", "type": "int", "min": lo, "max": hi})
 
     if not vars_found:
         vars_found = [{"name": "n", "type": "int", "min": 1, "max": 100}]
 
-    # Ưu tiên biến bài (n/w/m...) — nếu vừa có t vừa có n, để cả hai
-    data = {"input_format": vars_found}
+    data = merge_constraints_with_structure(
+        vars_found, statement=text, samples=samples
+    )
     return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
 
 
 def extract_constraints(problem: Problem) -> str:
-    return extract_constraints_from_text(problem.statement)
+    return extract_constraints_from_text(problem.statement, samples=problem.samples)
 
 
 def parse_constraints_yaml(text: str) -> dict:

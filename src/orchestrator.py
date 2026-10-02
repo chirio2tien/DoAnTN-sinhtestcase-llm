@@ -11,8 +11,10 @@ from pathlib import Path
 
 from src.answer_gate import evaluate_gate, hint_levels
 from src.explainer.explainer import explain_bug
-from src.generator.generator import generate_suite, next_params, random_case
-from src.oracle.differential import classify_failure, compare_outputs, minimize_int_input
+from src.generator.generator import next_params, random_case
+from src.generator.suites import generate_partitioned_suite, is_small_input, _bounded_constraints
+from src.generator.validation import validate_input
+from src.oracle.differential import checker_verdict, classify_failure, compare_outputs, minimize_input
 from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
 from src.report.reporter import write_report
 from src.sandbox import runner as sandbox
@@ -95,9 +97,16 @@ def run_pipeline(
     benchmark_dir: str,
     user_requested_hint: bool = False,
     language: str = "cpp",
+    samples_override: list | None = None,
+    constraints_yaml_override: str | None = None,
 ) -> dict:
     root = Path(benchmark_dir).resolve()
     problem = load_from_benchmark_dir(root)
+    # Web live: luôn ưu tiên sample/constraints từ UI (tránh mất Expected do parse md)
+    if samples_override:
+        problem.samples = list(samples_override)
+    if constraints_yaml_override and constraints_yaml_override.strip():
+        problem.constraints_yaml = constraints_yaml_override.strip() + "\n"
     constraints = parse_constraints_yaml(problem.constraints_yaml)
 
     lang = language if language in ("cpp", "python") else "cpp"
@@ -152,19 +161,27 @@ def _run(
     )
     log("judge", f"submission sha256={result['submission']['sha256'][:16]}… exact-source-only")
 
-    suite = generate_suite(constraints, constants, n_random=6)
-    small_suite = []
-    for t in suite:
-        try:
-            v = int(t.strip().split()[0])
-            if v <= 1000:
-                small_suite.append(t)
-        except ValueError:
-            small_suite.append(t)
-    if not small_suite:
-        small_suite = suite[:]
+    partition = generate_partitioned_suite(constraints, constants, n_random=12)
+    result["generation"] = {"small": len(partition["small"]), "large": len(partition["large"]), "rejected": partition["rejected"]}
+    log("generator", str(result["generation"]))
 
-    oracle = generate_brute_pair(problem, small_suite, work_dir=str(work))
+    # Sample đề = ground-truth Expected (ưu tiên hơn brute khi trùng stdin)
+    sample_expected: dict[str, str] = {}
+    sample_tests: list[str] = []
+    for s in problem.samples or []:
+        inp = (s.input_text or "").replace("\r\n", "\n")
+        if not inp.endswith("\n"):
+            inp += "\n"
+        if not inp.strip():
+            continue
+        sample_tests.append(inp)
+        sample_expected[inp.strip()] = (s.output_text or "").replace("\r\n", "\n")
+
+    # Samples retain official expected output, independent of inferred schema.
+    small_suite = list(dict.fromkeys(sample_tests + partition["small"]))
+    large_suite = [t for t in partition["large"] if t.strip() not in sample_expected]
+    oracle_tests = [t for t in partition["small"] if is_small_input(t, constraints)]
+    oracle = generate_brute_pair(problem, oracle_tests, work_dir=str(work))
     result["oracle"] = {
         "verified": oracle.verified,
         "degraded": oracle.degraded,
@@ -172,6 +189,11 @@ def _run(
         "note": oracle.note,
     }
     log("solver", oracle.note or ("verified" if oracle.verified else "degraded"))
+    if not oracle.verified:
+        log(
+            "solver",
+            "CANH BAO: oracle chua verify — Expected chi co o sample; test sinh thieu Expected se JE (khong AC gia)",
+        )
 
     use_asan = os.environ.get("DOANTN_ASAN", "0") in ("1", "true", "True")
     use_cov = use_asan or os.environ.get("DOANTN_COV", "1") in ("1", "true", "True")
@@ -266,6 +288,22 @@ def _run(
     def run_brute(inp: str) -> str:
         return _run_brute(inp)["stdout"]
 
+    def _run_checker(stdin: str) -> dict:
+        if getattr(oracle, "runtime", "cpp") == "python":
+            from src.sandbox import py_fallback
+
+            return py_fallback.run_python(oracle.checker_binary_path, stdin)
+        return sandbox.run_with_input(oracle.checker_binary_path, stdin)
+
+    def _classify(user_exit, user_out, brute_out, asan_log, timed_out=False, *, test_input=None):
+        kind = classify_failure(user_exit, user_out, brute_out, asan_log, timed_out)
+        # Đề có nhiều đáp án đúng: trước khi kết luận WA, hỏi checker (special judge)
+        # thay vì chỉ so exact-string với brute — tránh báo WA oan cho đáp án hợp lệ khác.
+        if kind == "logic_mismatch" and oracle.checker_verified and test_input is not None:
+            if checker_verdict(_run_checker, test_input, user_out, brute_out or ""):
+                return "ok"
+        return kind
+
     params = {"size_bias": 0.3, "pattern": "uniform", "seed": 7, "iteration": 0}
     covered_like = 0
     total_runs = 0
@@ -275,13 +313,53 @@ def _run(
     outcomes: dict[str, dict] = {}
 
     def _mark(inp: str, *, ok: bool, kind: str, user=None, brute=None) -> None:
-        outcomes[inp.strip()] = {
+        key = inp.strip()
+        # Expected: brute stdout → fallback sample đề
+        if brute is None and key in sample_expected:
+            brute = sample_expected[key]
+        elif brute is not None and key in sample_expected:
+            # Sample là đáp án chính thức khi khớp sample stdin
+            brute = sample_expected[key]
+        outcomes[key] = {
             "input": inp,
             "ok": ok,
             "kind": kind,
             "user": user,
             "brute": brute,
         }
+
+    def _resolve_expected(inp: str, brute_stdout: str | None) -> str | None:
+        key = inp.strip()
+        if key in sample_expected:
+            return sample_expected[key]
+        return brute_stdout
+
+    def _safe_brute(inp: str) -> str | None:
+        if inp.strip() in sample_expected:
+            return sample_expected[inp.strip()]
+        if not is_small_input(inp, constraints) or not (oracle.verified and oracle.binary_path):
+            return None
+        try:
+            br = _run_brute(inp)
+            if br.get("timed_out") or br.get("exit_code", 1) != 0:
+                return sample_expected.get(inp.strip())
+            return _resolve_expected(inp, br.get("stdout"))
+        except Exception:
+            return sample_expected.get(inp.strip())
+
+    def _minimize(inp: str, original_kind: str) -> str:
+        def same_failure(candidate):
+            ur = _run_user(candidate)
+            exp = _safe_brute(candidate)
+            if exp is None:
+                return False
+            return _classify(ur["exit_code"], ur["stdout"], exp,
+                             ur.get("asan_report"), ur["timed_out"],
+                             test_input=candidate) == original_kind
+        if original_kind not in ("logic_mismatch", "runtime_error", "memory_error", "tle"):
+            return inp
+        return minimize_input(run_user, run_brute, inp, constraints=constraints,
+                              failure_predicate=same_failure)
 
     tests_to_run = list(small_suite)
     # Coverage-guided: sinh thêm sau khi có feedback (ước lượng trước vòng đo llvm-cov)
@@ -293,7 +371,11 @@ def _run(
             },
             params,
         )
-        tests_to_run.append(random_case(constraints, params))
+        bounded = _bounded_constraints(constraints, True)
+        if bounded is not None:
+            extra = random_case(bounded, params)
+            if validate_input(extra, constraints) and is_small_input(extra, constraints) and extra not in tests_to_run:
+                tests_to_run.append(extra)
 
     # Batch-run khi Docker + C++ (1 exec thay vì N)
     can_batch = (
@@ -307,117 +389,145 @@ def _run(
     all_pass = True
     if can_batch:
         user_outs = sandbox.batch_run(user_bin, tests_to_run)
-        brute_outs = sandbox.batch_run(oracle.binary_path, tests_to_run)
+        brute_inputs = [t for t in tests_to_run if t.strip() not in sample_expected and is_small_input(t, constraints)]
+        brute_map = dict(zip(brute_inputs, sandbox.batch_run(oracle.binary_path, brute_inputs))) if brute_inputs else {}
+        brute_outs = [brute_map.get(t, {"timed_out": False, "exit_code": 0, "stdout": None}) for t in tests_to_run]
         for inp, ur, br in zip(tests_to_run, user_outs, brute_outs):
             total_runs += 1
-            if ur["timed_out"] or ur.get("asan_report") or ur["exit_code"] != 0:
+            if not (br.get('timed_out') or br.get('exit_code', 1) != 0):
+                exp = _resolve_expected(inp, br.get('stdout'))
+            else:
+                exp = _resolve_expected(inp, None)
+            if ur['timed_out'] or ur.get('asan_report') or ur['exit_code'] != 0:
                 kind = classify_failure(
-                    ur["exit_code"], ur["stdout"], None, ur.get("asan_report"), ur["timed_out"]
+                    ur['exit_code'], ur['stdout'], None, ur.get('asan_report'), ur['timed_out']
                 )
-                bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
-                _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=None)
+                bugs.append({'input': inp, 'kind': kind, 'user': ur['stdout'], 'brute': exp})
+                _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
                 all_pass = False
                 continue
-            kind = classify_failure(
-                ur["exit_code"], ur["stdout"], br["stdout"], ur.get("asan_report"), ur["timed_out"]
+            kind = _classify(
+                ur['exit_code'], ur['stdout'], exp, ur.get('asan_report'), ur['timed_out'],
+                test_input=inp,
             )
-            if kind == "ok":
+            if kind == 'ok':
                 covered_like += 1
-                _mark(inp, ok=True, kind="ok", user=ur["stdout"], brute=br["stdout"])
+                _mark(inp, ok=True, kind='ok', user=ur['stdout'], brute=exp)
                 continue
-            # Đủ bằng chứng rồi → ghi nhận nhanh, không confirm/minimize thêm
+            if kind == 'no_expected':
+                all_pass = False
+                bugs.append({
+                    'input': inp, 'kind': 'no_expected',
+                    'user': ur['stdout'], 'brute': None,
+                })
+                _mark(inp, ok=False, kind='no_expected', user=ur['stdout'], brute=None)
+                continue
             if len(bugs) >= 3:
                 bugs.append({
-                    "input": inp, "kind": kind,
-                    "user": ur["stdout"], "brute": br["stdout"],
+                    'input': inp, 'kind': kind,
+                    'user': ur['stdout'], 'brute': exp,
                 })
-                _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=br["stdout"])
+                _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
                 all_pass = False
                 continue
             ur_c = _run_user(inp)
-            br_c = _run_brute(inp)
-            kind2 = classify_failure(
-                ur_c["exit_code"], ur_c["stdout"], br_c["stdout"],
-                ur_c.get("asan_report"), ur_c["timed_out"],
+            exp_c = _safe_brute(inp)
+            kind2 = _classify(
+                ur_c['exit_code'], ur_c['stdout'], exp_c,
+                ur_c.get('asan_report'), ur_c['timed_out'],
+                test_input=inp,
             )
-            if kind2 == "ok":
+            if kind2 == 'ok':
                 covered_like += 1
-                _mark(inp, ok=True, kind="ok", user=ur_c["stdout"], brute=br_c["stdout"])
+                _mark(inp, ok=True, kind='ok', user=ur_c['stdout'], brute=exp_c)
                 continue
-            mini = minimize_int_input(run_user, run_brute, inp)
+            mini = _minimize(inp, kind2)
             ur2 = _run_user(mini)
-            br2 = _run_brute(mini)
-            kind_m = classify_failure(
-                ur2["exit_code"], ur2["stdout"], br2["stdout"],
-                ur2.get("asan_report"), ur2["timed_out"],
+            exp2 = _safe_brute(mini)
+            kind_m = _classify(
+                ur2['exit_code'], ur2['stdout'], exp2,
+                ur2.get('asan_report'), ur2['timed_out'],
+                test_input=mini,
             )
-            if kind_m == "ok":
-                covered_like += 1
-                _mark(inp, ok=True, kind="ok", user=ur2["stdout"], brute=br2["stdout"])
-                continue
+            if kind_m != kind2:
+                # A flaky reduction must not erase the original counterexample.
+                mini, ur2, exp2, kind_m = inp, ur_c, exp_c, kind2
             bugs.append({
-                "input": mini,
-                "kind": kind_m,
-                "user": ur2["stdout"],
-                "brute": br2["stdout"],
+                'input': mini,
+                'kind': kind_m,
+                'user': ur2['stdout'],
+                'brute': exp2,
             })
-            # Giữ stdin gốc trên CFG; bug report dùng bản minimize
-            _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=br["stdout"])
+            _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
             all_pass = False
     else:
         for inp in tests_to_run:
             total_runs += 1
             ur = _run_user(inp)
-            if ur["timed_out"] or ur.get("asan_report") or ur["exit_code"] != 0:
+            exp = _safe_brute(inp)
+            if ur['timed_out'] or ur.get('asan_report') or ur['exit_code'] != 0:
                 kind = classify_failure(
-                    ur["exit_code"], ur["stdout"], None, ur.get("asan_report"), ur["timed_out"]
+                    ur['exit_code'], ur['stdout'], None, ur.get('asan_report'), ur['timed_out']
                 )
-                bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
-                _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=None)
+                bugs.append({'input': inp, 'kind': kind, 'user': ur['stdout'], 'brute': exp})
+                _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
                 all_pass = False
                 continue
 
-            if oracle.verified and oracle.binary_path:
-                br = _run_brute(inp)
-                kind = classify_failure(
-                    ur["exit_code"], ur["stdout"], br["stdout"], ur.get("asan_report"), ur["timed_out"]
+            if exp is not None:
+                kind = _classify(
+                    ur['exit_code'], ur['stdout'], exp, ur.get('asan_report'), ur['timed_out'],
+                    test_input=inp,
                 )
-                if kind != "ok":
+                if kind != 'ok':
                     ur_c = _run_user(inp)
-                    br_c = _run_brute(inp)
-                    kind2 = classify_failure(
-                        ur_c["exit_code"], ur_c["stdout"], br_c["stdout"],
-                        ur_c.get("asan_report"), ur_c["timed_out"],
+                    exp_c = _safe_brute(inp)
+                    kind2 = _classify(
+                        ur_c['exit_code'], ur_c['stdout'], exp_c,
+                        ur_c.get('asan_report'), ur_c['timed_out'],
+                        test_input=inp,
                     )
-                    if kind2 == "ok":
+                    if kind2 == 'ok':
                         covered_like += 1
-                        _mark(inp, ok=True, kind="ok", user=ur_c["stdout"], brute=br_c["stdout"])
+                        _mark(inp, ok=True, kind='ok', user=ur_c['stdout'], brute=exp_c)
                         continue
-                    mini = minimize_int_input(run_user, run_brute, inp)
-                    ur2 = _run_user(mini)
-                    br2 = _run_brute(mini)
-                    kind_m = classify_failure(
-                        ur2["exit_code"], ur2["stdout"], br2["stdout"],
-                        ur2.get("asan_report"), ur2["timed_out"],
-                    )
-                    if kind_m == "ok":
-                        covered_like += 1
-                        _mark(inp, ok=True, kind="ok", user=ur2["stdout"], brute=br2["stdout"])
-                        continue
-                    bugs.append({
-                        "input": mini,
-                        "kind": kind_m,
-                        "user": ur2["stdout"],
-                        "brute": br2["stdout"],
-                    })
-                    _mark(inp, ok=False, kind=kind, user=ur["stdout"], brute=br["stdout"])
+                    if oracle.verified and oracle.binary_path:
+                        mini = _minimize(inp, kind2)
+                        ur2 = _run_user(mini)
+                        exp2 = _safe_brute(mini)
+                        kind_m = _classify(
+                            ur2['exit_code'], ur2['stdout'], exp2,
+                            ur2.get('asan_report'), ur2['timed_out'],
+                            test_input=mini,
+                        )
+                        if kind_m != kind2:
+                            # A flaky reduction must not erase the original counterexample.
+                            mini, ur2, exp2, kind_m = inp, ur_c, exp_c, kind2
+                        bugs.append({
+                            'input': mini,
+                            'kind': kind_m,
+                            'user': ur2['stdout'],
+                            'brute': exp2,
+                        })
+                        _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
+                    else:
+                        bugs.append({
+                            'input': inp, 'kind': kind,
+                            'user': ur['stdout'], 'brute': exp,
+                        })
+                        _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
                     all_pass = False
                 else:
                     covered_like += 1
-                    _mark(inp, ok=True, kind="ok", user=ur["stdout"], brute=br["stdout"])
+                    _mark(inp, ok=True, kind='ok', user=ur['stdout'], brute=exp)
             else:
-                covered_like += 1
-                _mark(inp, ok=True, kind="ok", user=ur["stdout"], brute=None)
+                # Không có Expected → JE (không AC giả)
+                all_pass = False
+                bugs.append({
+                    'input': inp, 'kind': 'no_expected',
+                    'user': ur['stdout'], 'brute': None,
+                })
+                _mark(inp, ok=False, kind='no_expected', user=ur['stdout'], brute=None)
 
     for s in problem.samples:
         inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
@@ -430,34 +540,60 @@ def _run(
             cov_info = sandbox.measure_coverage(str(work), user_bin)
             branch_cov = cov_info.get("branch_percent")
             result["coverage_llvm"] = cov_info
-            if branch_cov is not None:
-                # Vòng guided thêm với feedback llvm-cov thật
+            # Vòng guided lặp với feedback llvm-cov thật, dừng khi coverage đủ cao
+            # hoặc hết ngân sách vòng lặp (tránh chạy vô hạn khi bài không thể phủ 100%).
+            max_guided_rounds = 5
+            for _round in range(max_guided_rounds):
+                if branch_cov is not None and branch_cov >= 90:
+                    break
                 params = next_params(
-                    {"branch_percent": branch_cov, "uncovered_count": 0 if branch_cov >= 70 else 3},
+                    {"branch_percent": branch_cov, "uncovered_count": 0 if (branch_cov or 0) >= 70 else 3},
                     params,
                 )
-                extra = random_case(constraints, params)
+                bounded = _bounded_constraints(constraints, True)
+                if bounded is None:
+                    break
+                extra = random_case(bounded, params)
+                if not validate_input(extra, constraints) or not is_small_input(extra, constraints) or extra in tests_to_run:
+                    continue
+                tests_to_run.append(extra)
                 ur = _run_user(extra)
+                exp = _safe_brute(extra)
                 total_runs += 1
-                if oracle.verified and oracle.binary_path and ur["exit_code"] == 0 and not ur["timed_out"]:
-                    br = _run_brute(extra)
-                    kind = classify_failure(
-                        ur["exit_code"], ur["stdout"], br["stdout"],
-                        ur.get("asan_report"), ur["timed_out"],
-                    )
-                    if kind == "ok":
-                        covered_like += 1
-                    else:
-                        bugs.append({
-                            "input": extra, "kind": kind,
-                            "user": ur["stdout"], "brute": br["stdout"],
-                        })
-                        all_pass = False
+                kind = _classify(ur["exit_code"], ur["stdout"], exp,
+                                 ur.get("asan_report"), ur["timed_out"], test_input=extra)
+                _mark(extra, ok=kind == "ok", kind=kind, user=ur["stdout"], brute=exp)
+                if kind == "ok":
+                    covered_like += 1
+                else:
+                    bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp})
+                    all_pass = False
                 cov_info = sandbox.measure_coverage(str(work), user_bin)
+                prev_cov = branch_cov
                 branch_cov = cov_info.get("branch_percent")
                 result["coverage_llvm"] = cov_info
+                if branch_cov is not None and prev_cov is not None and branch_cov <= prev_cov:
+                    break
         except Exception as exc:
             log("sandbox", f"llvm-cov skip: {exc}")
+
+    stress_results = []
+    for inp in large_suite:
+        ur = _run_user(inp)
+        kind = classify_failure(ur["exit_code"], ur["stdout"], None,
+                                ur.get("asan_report"), ur["timed_out"])
+        if kind == "no_expected":
+            kind = "runtime_ok_unchecked"
+        else:
+            bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
+            all_pass = False
+        stress_results.append({"input": inp, "kind": kind, "user": ur["stdout"],
+                               "brute": None, "correctness_checked": False})
+    result["stress_tests"] = stress_results
+    if not tests_to_run:
+        all_pass = False
+    if stress_results:
+        log("generator", f"large runtime checks={len(stress_results)} (no brute / no AC claim)")
 
     pass_rate = round(100.0 * covered_like / max(total_runs, 1), 1)
     result["pass_rate"] = pass_rate

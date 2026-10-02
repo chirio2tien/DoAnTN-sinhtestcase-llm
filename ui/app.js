@@ -573,6 +573,7 @@ function coverCfg(percent) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let LAST_RUN = { run_id: null, result: null };
+let LAST_PROTOCOL = [];
 
 const STAGE_MAP = {
   ingest: 0,
@@ -751,9 +752,11 @@ function renderIcpcProtocol(icpc) {
   if (!box) return;
   if (!icpc || !Array.isArray(icpc.protocol)) {
     box.hidden = true;
+    LAST_PROTOCOL = [];
     return;
   }
   box.hidden = false;
+  LAST_PROTOCOL = icpc.protocol;
   const meta = $('icpc-proto-meta');
   if (meta) {
     meta.textContent = [
@@ -767,18 +770,50 @@ function renderIcpcProtocol(icpc) {
       `ML=${icpc.memory_limit_mb || 256}MB`
     ].filter(Boolean).join(' · ');
   }
-  const rows = icpc.protocol.map((p) => {
+  const rows = icpc.protocol.map((p, idx) => {
     const v = (p.verdict || '?').toUpperCase();
     const cls = v.toLowerCase();
+    const summary = p.name === 'compile'
+      ? '(compile)'
+      : [
+          p.stdin ? `in:${p.stdin}` : null,
+          p.expected ? `exp:${p.expected}` : (p.stdout ? `out:${p.stdout}` : null)
+        ].filter(Boolean).join(' · ') || '—';
     return `<tr>
       <td>${escapeHtml(String(p.id))}</td>
       <td><span class="icpc-v ${cls}">${escapeHtml(v)}</span></td>
-      <td>${escapeHtml(String(p.stdin || '').trim() || (p.name === 'compile' ? '(compile)' : '—'))}</td>
-      <td>${escapeHtml(String(p.stdout || p.message || '').trim() || '—')}</td>
-      <td>${escapeHtml(String(p.expected || '').trim() || '—')}</td>
+      <td class="icpc-summary">${escapeHtml(summary)}</td>
+      <td><button type="button" class="btn-io-detail" data-proto-idx="${idx}">Chi tiết</button></td>
     </tr>`;
   }).join('');
-  $('icpc-tbody').innerHTML = rows || '<tr><td colspan="5">Không có test</td></tr>';
+  $('icpc-tbody').innerHTML = rows || '<tr><td colspan="4">Không có test</td></tr>';
+}
+
+function openIoDetail(idx) {
+  const p = LAST_PROTOCOL[idx];
+  const modal = $('io-modal');
+  if (!p || !modal) return;
+  const v = (p.verdict || '?').toUpperCase();
+  $('io-modal-title').textContent = p.name === 'compile'
+    ? 'Chi tiết biên dịch'
+    : `Chi tiết test #${p.id}`;
+  $('io-modal-meta').innerHTML =
+    `<span class="icpc-v ${v.toLowerCase()}">${escapeHtml(v)}</span>` +
+    (p.verdict_name ? ` <span class="muted">${escapeHtml(p.verdict_name)}</span>` : '') +
+    (p.message ? ` · ${escapeHtml(String(p.message))}` : '');
+  $('io-detail-in').textContent = String(p.stdin_full || p.stdin || p.message || '(empty)').trim() || '(empty)';
+  $('io-detail-out').textContent = String(p.stdout_full || p.stdout || '—').trim() || '—';
+  $('io-detail-exp').textContent = String(p.expected_full || p.expected || '').trim()
+    || (String(p.verdict || '').toUpperCase() === 'JE' ? '(không có Expected — oracle thiếu)' : '—');
+  modal.hidden = false;
+  document.body.classList.add('io-modal-open');
+}
+
+function closeIoDetail() {
+  const modal = $('io-modal');
+  if (!modal) return;
+  modal.hidden = true;
+  document.body.classList.remove('io-modal-open');
 }
 
 function renderScorecard(scorecard) {
@@ -997,3 +1032,16 @@ async function sendChat() {
     `<div class="msg llm"><span class="who">EXPLAINER</span>${escapeHtml(expl)}</div>`);
   box.scrollTop = box.scrollHeight;
 }
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('.btn-io-detail');
+  if (btn) {
+    const idx = Number(btn.getAttribute('data-proto-idx'));
+    if (!Number.isNaN(idx)) openIoDetail(idx);
+    return;
+  }
+  if (e.target.closest?.('[data-close-io]')) closeIoDetail();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeIoDetail();
+});

@@ -26,6 +26,8 @@ class BruteForceResult:
     note: str = ""
     runtime: str = "cpp"  # cpp | python
     source: str = ""  # llm | offline | python
+    checker_binary_path: str | None = None
+    checker_verified: bool = False
 
 
 # Offline oracles cho benchmark demo (không cần API).
@@ -115,21 +117,187 @@ def _call_llm_for_brute(problem: Problem, language: str = "cpp") -> str:
     client = OpenAI(api_key=api_key, base_url=base)
     model = os.environ.get("DOANTN_MODEL", "deepseek-chat")
     prompt = (
-        "Write a correct but simple brute-force solution in "
+        "Write a correct brute-force solution in "
         f"{language} for this competitive programming problem. "
-        "Prefer O(n^2) or simpler correctness over speed. "
+        "Correctness matters far more than speed, but the solution still must finish "
+        "within 2 seconds on any input that respects the stated constraints — pick the "
+        "simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is "
+        "fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). "
+        "Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). "
         "Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\n"
         f"Title: {problem.title}\n\n{problem.statement}\n"
     )
+    if getattr(problem, "constraints_yaml", None):
+        prompt += f"\nParsed input structure (constraints.yaml):\n{problem.constraints_yaml}\n"
+    for i, s in enumerate((problem.samples or [])[:4]):
+        prompt += (
+            f"\nSample {i + 1} Input:\n{s.input_text}\n"
+            f"Sample {i + 1} Output:\n{s.output_text}\n"
+        )
     resp = client.chat.completions.create(
         model=model,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.2,
     )
-    code = resp.choices[0].message.content or ""
-    code = re.sub(r"^```\w*\n?", "", code.strip())
-    code = re.sub(r"\n?```$", "", code)
-    return code
+    return _extract_code(resp.choices[0].message.content or "")
+
+
+# Protocol checker: stdin gộp 3 khối, phân cách bằng delimiter riêng (không cần argv/file
+# vì sandbox runner.py hiện chỉ hỗ trợ truyền stdin qua run_with_input).
+CHECKER_DELIM_INPUT = "===DOANTN_CHECKER_INPUT==="
+CHECKER_DELIM_OUTPUT = "===DOANTN_CHECKER_OUTPUT==="
+CHECKER_DELIM_ANSWER = "===DOANTN_CHECKER_ANSWER==="
+
+
+def _flatten_to_one_line(text: str) -> str:
+    """Gộp text nhiều dòng thành 1 dòng (nối bằng khoảng trắng) — giúp checker chỉ cần
+    getline() theo đúng 6 dòng cố định, không phải tự dò ranh giới marker giữa các số.
+    """
+    return " ".join((text or "").split("\n")).strip()
+
+
+def build_checker_stdin(test_input: str, user_output: str, reference_output: str) -> str:
+    # Format cố định 6 dòng: mỗi marker theo sau bởi ĐÚNG 1 dòng nội dung (đã flatten).
+    return (
+        f"{CHECKER_DELIM_INPUT}\n{_flatten_to_one_line(test_input)}\n"
+        f"{CHECKER_DELIM_OUTPUT}\n{_flatten_to_one_line(user_output)}\n"
+        f"{CHECKER_DELIM_ANSWER}\n{_flatten_to_one_line(reference_output)}\n"
+    )
+
+
+def _call_llm_for_checker(problem: Problem, language: str = "cpp") -> str:
+    api_key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("NO_API_KEY")
+
+    from openai import OpenAI
+
+    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+    client = OpenAI(api_key=api_key, base_url=base)
+    model = os.environ.get("DOANTN_MODEL", "deepseek-chat")
+    lang_rule = (
+        "Use <iostream>/<sstream> only, NOT bits/stdc++.h."
+        if language == "cpp"
+        else "Use only the Python standard library (sys.stdin), no third-party imports."
+    )
+    prompt = (
+        f"Write a checker program (special judge) written ENTIRELY in {language.upper()} "
+        "for this competitive programming problem. "
+        "The problem may have MULTIPLE valid correct outputs for the same input "
+        "(e.g. 'print any valid arrangement', 'if multiple answers exist print any'), "
+        "so the checker must verify the CONTESTANT's output is a valid answer by "
+        "re-deriving/checking it against the input constraints — NOT by exact string "
+        "comparison against the reference answer (only use the reference answer to "
+        "compare final numeric/optimal values when the problem asks for a unique value).\n\n"
+        "Read from stdin: it is EXACTLY 6 lines, a fixed marker line followed by exactly "
+        "ONE line of content each (all original newlines inside that content were already "
+        "replaced with single spaces, so you can safely read each block with one getline/"
+        "input() call — do NOT try to detect markers in the middle of numeric data):\n"
+        f"{CHECKER_DELIM_INPUT}\n<original test input, flattened to one line>\n"
+        f"{CHECKER_DELIM_OUTPUT}\n<contestant's output, flattened to one line>\n"
+        f"{CHECKER_DELIM_ANSWER}\n<reference/brute-force output, flattened to one line>\n\n"
+        "So read it as: skip line 1 (marker), read line 2 into test_input, skip line 3 "
+        "(marker), read line 4 into contestant_output, skip line 5 (marker), read line 6 "
+        "into reference_output. Then parse numbers/tokens out of each of those 3 strings "
+        "with a stringstream/split as needed.\n\n"
+        "Print exactly one line: 'AC' if the contestant's output is valid, or 'WA' "
+        "followed by a short reason on the next line if invalid. "
+        "If the problem has a UNIQUE correct answer, just compare contestant output to "
+        "the reference (allowing whitespace differences) and print AC/WA accordingly. "
+        f"{lang_rule} "
+        f"Respond with ONLY the {language} source code, no explanation, no markdown fences, "
+        "no text before or after the code.\n\n"
+        f"Title: {problem.title}\n\n{problem.statement}\n"
+    )
+    for i, s in enumerate((problem.samples or [])[:3]):
+        prompt += (
+            f"\nSample {i + 1} Input:\n{s.input_text}\n"
+            f"Sample {i + 1} Output:\n{s.output_text}\n"
+        )
+    resp = client.chat.completions.create(
+        model=model,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.2,
+    )
+    raw = resp.choices[0].message.content or ""
+    return _extract_code(raw)
+
+
+def _extract_code(raw: str) -> str:
+    """Bóc code khỏi response LLM: ưu tiên nội dung trong fence ``` (bất kể vị trí,
+    kể cả khi model chèn văn bản dẫn trước/sau); nếu không có fence, trả nguyên văn.
+    """
+    fence = re.search(r"```(?:\w+)?\n(.*?)```", raw, re.S)
+    if fence:
+        return fence.group(1).strip() + "\n"
+    return raw.strip() + "\n"
+
+
+def checker_says_ac(stdout: str) -> bool:
+    first_line = (stdout or "").strip().splitlines()[:1]
+    return bool(first_line) and first_line[0].strip().upper() == "AC"
+
+
+def _verify_checker(binary: str, samples: list[SampleTest], language: str = "cpp") -> bool:
+    """Checker phải chấp nhận sample output THẬT (ground-truth) là hợp lệ trên mọi sample."""
+    if not samples:
+        return False
+    for s in samples:
+        stdin = build_checker_stdin(s.input_text, s.output_text, s.output_text)
+        if language == "python":
+            result = py_fallback.run_python(binary, stdin)
+        else:
+            result = sandbox.run_with_input(binary, stdin, language=language)
+        if result["timed_out"] or result["exit_code"] != 0:
+            return False
+        if not checker_says_ac(result["stdout"]):
+            return False
+    return True
+
+
+def generate_checker(
+    problem: Problem,
+    language: str = "cpp",
+    work_dir: str | None = None,
+    max_retries: int = 3,
+) -> tuple[str | None, str | None, bool]:
+    """Sinh checker (special judge) qua LLM, compile, verify bằng sample.
+    LLM đôi khi sinh code dở dang/lỗi logic — thử lại vài lần trước khi bỏ cuộc.
+    Trả về (code, binary_path, verified). Không có API → (None, None, False).
+    """
+    if not (os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")):
+        return None, None, False
+    work = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="checker_"))
+    work.mkdir(parents=True, exist_ok=True)
+    have_cxx = sandbox.has_local_cxx() or sandbox.docker_status().get("active", False)
+    try_lang = language if (language == "cpp" and have_cxx) else "python"
+
+    last_code: str | None = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            code = _call_llm_for_checker(problem, try_lang)
+        except Exception:
+            continue
+        last_code = code
+
+        if try_lang == "python":
+            checker_path = py_fallback.write_python_oracle(
+                work, code, filename=f"checker_try{attempt}.py"
+            )
+            if _verify_checker(checker_path, problem.samples, language="python"):
+                return code, checker_path, True
+            continue
+
+        src = work / f"checker_try{attempt}.cpp"
+        src.write_text(code, encoding="utf-8")
+        try:
+            binary = sandbox.compile_program(str(src), work_dir=str(work))
+        except Exception:
+            continue
+        if _verify_checker(binary, problem.samples, language="cpp"):
+            return code, binary, True
+
+    return last_code, None, False
 
 
 def _verify_samples(binary: str, samples: list[SampleTest], language: str = "cpp") -> bool:
@@ -179,10 +347,58 @@ def generate_brute(
 
     have_cxx = sandbox.has_local_cxx() or sandbox.docker_status().get("active", False)
 
+    # Offline trước (nhanh, ổn định cho đề demo)
+    offline_cpp = _offline_brute_for_problem(problem)
+    if offline_cpp and have_cxx:
+        src = work / "brute_offline.cpp"
+        src.write_text(offline_cpp, encoding="utf-8")
+        try:
+            binary = sandbox.compile_program(str(src), work_dir=str(work))
+            if _verify_samples(binary, problem.samples, language="cpp"):
+                return BruteForceResult(
+                    code=offline_cpp,
+                    language="cpp",
+                    verified=True,
+                    attempts=1,
+                    binary_path=binary,
+                    note="oracle verified (offline C++)",
+                    runtime="cpp",
+                    source="offline",
+                )
+        except Exception:
+            pass
+    r = _python_oracle_result(problem, work, 1, "oracle verified (offline python)")
+    if r:
+        return r
+
     if not have_cxx:
-        r = _python_oracle_result(problem, work, 1, "oracle verified (python fallback — no C++ compiler)")
-        if r:
-            return r
+        # Thử LLM python nếu không có compiler
+        try:
+            py_code = _call_llm_for_brute(problem, "python")
+            py_path = py_fallback.write_python_oracle(work, py_code)
+            if _verify_samples(py_path, problem.samples, language="python"):
+                return BruteForceResult(
+                    code=py_code,
+                    language="python",
+                    verified=True,
+                    attempts=1,
+                    binary_path=py_path,
+                    note="oracle verified (LLM python — no C++ compiler)",
+                    runtime="python",
+                    source="llm",
+                )
+        except Exception:
+            pass
+        return BruteForceResult(
+            code="",
+            language=language,
+            verified=False,
+            attempts=0,
+            degraded=True,
+            binary_path=None,
+            note="no compiler + no offline/LLM python oracle",
+            source="",
+        )
 
     attempts = 0
     last_code = ""
@@ -192,21 +408,13 @@ def generate_brute(
         try:
             code = _call_llm_for_brute(problem, language)
         except Exception:
-            code = _offline_brute_for_problem(problem) or ""
-            source = "offline"
-            if not code:
-                break
+            break
         last_code = code
         src = work / f"brute_try{attempt}.cpp"
         src.write_text(code, encoding="utf-8")
         try:
             binary = sandbox.compile_program(str(src), work_dir=str(work))
         except Exception:
-            r = _python_oracle_result(
-                problem, work, attempts, "oracle verified (python fallback — compile failed)"
-            )
-            if r:
-                return r
             continue
         if _verify_samples(binary, problem.samples, language=language):
             return BruteForceResult(
@@ -220,9 +428,23 @@ def generate_brute(
                 source=source,
             )
 
-    r = _python_oracle_result(problem, work, attempts, "oracle verified (python fallback)")
-    if r:
-        return r
+    # LLM python fallback khi C++ không verify được
+    try:
+        py_code = _call_llm_for_brute(problem, "python")
+        py_path = py_fallback.write_python_oracle(work, py_code)
+        if _verify_samples(py_path, problem.samples, language="python"):
+            return BruteForceResult(
+                code=py_code,
+                language="python",
+                verified=True,
+                attempts=attempts + 1,
+                binary_path=py_path,
+                note="oracle verified (LLM python fallback)",
+                runtime="python",
+                source="llm",
+            )
+    except Exception:
+        pass
 
     return BruteForceResult(
         code=last_code,
@@ -231,7 +453,7 @@ def generate_brute(
         attempts=attempts,
         degraded=True,
         binary_path=None,
-        note="failed to verify brute — samples-only / ASan mode",
+        note="failed to verify brute — sample Expected only; generated tests → JE",
         source="",
     )
 
@@ -253,6 +475,23 @@ def cross_check(a: BruteForceResult, b: BruteForceResult, tests: list[str]) -> b
     return True
 
 
+def _attach_checker(result: BruteForceResult, problem: Problem, work_dir: str | None) -> None:
+    """Sinh checker (special judge) song song — dùng khi đề có nhiều đáp án đúng.
+    Best-effort: không có API/không compile/không verify được thì bỏ qua, oracle vẫn
+    dùng exact-compare như trước (không đổi hành vi mặc định).
+    """
+    if not _have_api():
+        return
+    try:
+        _code, checker_bin, ok = generate_checker(problem, work_dir=work_dir)
+    except Exception:
+        return
+    result.checker_binary_path = checker_bin
+    result.checker_verified = ok
+    if ok:
+        result.note = (result.note or "") + " | checker (special judge) verified"
+
+
 def generate_brute_pair(problem: Problem, tests: list[str], work_dir: str | None = None) -> BruteForceResult:
     """Sinh tối đa 2 bản; skip pair khi offline identical / python / không có API."""
     first = generate_brute(problem, work_dir=work_dir)
@@ -260,6 +499,7 @@ def generate_brute_pair(problem: Problem, tests: list[str], work_dir: str | None
         return first
     if first.runtime == "python":
         first.note = (first.note or "") + " | single oracle (python fallback)"
+        _attach_checker(first, problem, work_dir)
         return first
     if first.source == "offline" or not _have_api():
         first.note = (first.note or "oracle verified") + " | single oracle (offline)"
@@ -269,9 +509,13 @@ def generate_brute_pair(problem: Problem, tests: list[str], work_dir: str | None
     if second.verified and second.binary_path and first.binary_path:
         if first.code.strip() == second.code.strip():
             first.note = "oracle verified + identical pair (skip cross-run)"
+            _attach_checker(first, problem, work_dir)
             return first
-        if cross_check(first, second, tests[:5] or ["1\n", "2\n"]):
+        if not tests:
+            first.note = "oracle sample-verified; no valid small tests for cross-check"
+        elif cross_check(first, second, tests[:5]):
             first.note = "oracle verified + cross-check OK"
         else:
             first.note = "oracle verified but cross-check mismatch — lower confidence"
+    _attach_checker(first, problem, work_dir)
     return first

@@ -693,11 +693,31 @@ footer {
 .icpc-table td {
   padding: 8px 12px;
   border-bottom: 1px solid rgba(255,255,255,0.04);
-  vertical-align: top;
+  vertical-align: middle;
   font-family: var(--mono);
   color: var(--text);
-  max-width: 180px;
-  word-break: break-word;
+}
+.icpc-summary {
+  max-width: 420px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.btn-io-detail {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border: 1px solid var(--cyan);
+  background: transparent;
+  color: var(--cyan);
+  cursor: pointer;
+}
+.btn-io-detail:hover {
+  background: rgba(0, 208, 255, 0.12);
 }
 .icpc-v {
   display: inline-block;
@@ -709,12 +729,107 @@ footer {
   border: 1px solid currentColor;
 }
 .icpc-v.ac { color: var(--neon); }
+.icpc-v.je { color: var(--amber); }
 .icpc-v.ce,
 .icpc-v.re,
 .icpc-v.tle,
 .icpc-v.mle,
 .icpc-v.wa { color: var(--err); }
 .icpc-v.partial { color: var(--amber); }
+
+/* IO detail modal */
+body.io-modal-open { overflow: hidden; }
+.io-modal[hidden] { display: none !important; }
+.io-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.io-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 8, 0.72);
+}
+.io-modal-card {
+  position: relative;
+  z-index: 1;
+  width: min(960px, 100%);
+  max-height: min(80vh, 720px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-bright);
+  background: #070c0f;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.55);
+}
+.io-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.io-modal-head h3 {
+  margin: 0;
+  font-family: var(--disp);
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  color: #eafff5;
+}
+.io-modal-close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.io-modal-close:hover { color: var(--text); }
+.io-modal-meta {
+  padding: 10px 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.io-modal-meta .muted { color: var(--muted); margin-left: 6px; }
+.io-modal-table-wrap {
+  overflow: auto;
+  padding: 12px 16px 16px;
+}
+.io-detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.io-detail-table th {
+  text-align: left;
+  padding: 6px 8px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--cyan);
+  border-bottom: 1px solid var(--line);
+}
+.io-detail-table td {
+  width: 33.33%;
+  vertical-align: top;
+  padding: 8px;
+  border-right: 1px solid rgba(255,255,255,0.06);
+}
+.io-detail-table td:last-child { border-right: 0; }
+.io-detail-table pre {
+  margin: 0;
+  max-height: 48vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
 
 /* ---------- ICPC scorecard ---------- */
 .scorecard {

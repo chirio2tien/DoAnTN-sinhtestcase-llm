@@ -37,6 +37,8 @@ def kind_to_verdict(kind: str | None) -> str:
     k = (kind or "").lower()
     if any(x in k for x in ("compile", "ce", "syntax")):
         return "CE"
+    if any(x in k for x in ("no_expected", "no-expected", "judge", "je", "oracle")):
+        return "JE"
     if any(x in k for x in ("tle", "timeout", "time_limit")):
         return "TLE"
     if any(x in k for x in ("memory", "asan", "mle")):

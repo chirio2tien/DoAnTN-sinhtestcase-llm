@@ -137,12 +137,19 @@ def _exec(
     input_text: str | None = None,
     timeout: float = 30,
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    # input dạng bytes (không text=True): subprocess với text=True tự dịch \n -> \r\n
+    # khi ghi stdin trên Windows (universal newlines), phá input của chương trình con
+    # (vd. checker so sánh string == "marker" bằng getline sẽ không bao giờ khớp).
+    r = subprocess.run(
         ["docker", "exec", "-i", cid, "/opt/doantn/entrypoint.sh", *args],
-        input=input_text,
+        input=input_text.encode("utf-8") if input_text is not None else None,
         capture_output=True,
-        text=True,
         timeout=timeout,
+    )
+    return subprocess.CompletedProcess(
+        r.args, r.returncode,
+        stdout=r.stdout.decode("utf-8", errors="replace") if r.stdout is not None else None,
+        stderr=r.stderr.decode("utf-8", errors="replace") if r.stderr is not None else None,
     )
 
 
@@ -338,7 +345,16 @@ def run_with_input(
     env = os.environ.copy()
     env["ASAN_OPTIONS"] = "detect_leaks=0:abort_on_error=0:halt_on_error=0"
     try:
-        r = subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=timeout_s, env=env)
+        # input bytes (không text=True): tránh Windows universal-newlines dịch \n -> \r\n
+        # khi ghi stdin, phá chương trình so sánh string literal (vd. checker).
+        r_raw = subprocess.run(
+            cmd, input=inp.encode("utf-8"), capture_output=True, timeout=timeout_s, env=env
+        )
+        r = subprocess.CompletedProcess(
+            r_raw.args, r_raw.returncode,
+            stdout=r_raw.stdout.decode("utf-8", errors="replace"),
+            stderr=r_raw.stderr.decode("utf-8", errors="replace"),
+        )
         return _ok_result(r, t0, "local")
     except subprocess.TimeoutExpired:
         return _timeout_result(t0, "local")

@@ -16,6 +16,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from src.generator.generator import boundary_cases, generate_suite, random_case, special_cases
+from src.generator.suites import _bounded_constraints, is_small_input
+from src.generator.validation import validate_input
 from src.oracle.differential import compare_outputs
 from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
 from src.sandbox import runner as sandbox
@@ -52,12 +54,18 @@ def _eval(root, mode, problem, constraints, analysis, work) -> dict:
         shutil.copy(alt, user_bin)
         user_runtime = "python"
 
-    if mode == "random":
+    original_constraints = constraints
+    constraints = _bounded_constraints(constraints, True)
+    if constraints is None:
+        tests = []
+    elif mode == "random":
         tests = [random_case(constraints, {"seed": i, "pattern": "uniform"}) for i in range(12)]
     elif mode == "bva_special":
         tests = boundary_cases(constraints, analysis["constants"]) + special_cases(constraints)
     else:
         tests = generate_suite(constraints, analysis["constants"], n_random=10)
+    tests = list(dict.fromkeys(t for t in tests if validate_input(t, original_constraints)
+                              and is_small_input(t, original_constraints)))
 
     bugs = 0
     if oracle.verified and oracle.binary_path:
