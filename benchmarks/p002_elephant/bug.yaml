@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [7]
+trigger: "1\n"
+deep_branch: false
+samples_pass: true
+traditional_catches: true
+description: "In x / 5 (chia nguyên) thay vì làm tròn lên (x + 4) / 5: x không chia hết cho 5 bị thiếu một bước, x = 1..4 ra 0."

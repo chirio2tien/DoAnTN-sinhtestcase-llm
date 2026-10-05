@@ -979,3 +979,36 @@ body.io-modal-open { overflow: hidden; }
   font-size: 13px;
   white-space: pre-wrap;
 }
+
+/* ---------- Hỏi đáp (/api/ask) ---------- */
+#chat-box { max-height: 560px; overflow-y: auto; }
+.msg .qa-text { white-space: pre-wrap; word-break: break-word; }
+.msg.pending { color: var(--muted); }
+.msg.pending::after { content: ' ▋'; color: var(--cyan); animation: blink 1s steps(1) infinite; }
+.msg.err { border-left-color: var(--err); color: var(--err); }
+.focus-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.focus-chip {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--amber);
+  border: 1px solid rgba(255, 179, 71, 0.5);
+  background: rgba(255, 179, 71, 0.06);
+  padding: 2px 8px;
+  cursor: help;
+}
+.qa-evi { margin-top: 10px; font-size: 11px; color: var(--muted); }
+.qa-evi summary { cursor: pointer; letter-spacing: 0.08em; }
+.qa-evi pre {
+  max-height: 240px;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: #05090b;
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11px;
+}
+.chat-input button:disabled { opacity: 0.5; cursor: wait; }
+@media (prefers-reduced-motion: reduce) {
+  .msg.pending::after { animation: none; }
+}

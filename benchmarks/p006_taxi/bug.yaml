@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [30, 31]
+trigger: "2\n2 1\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: true
+description: "minTaxis: nhóm 2 lẻ ngồi một xe còn 2 chỗ, nhưng chỉ ghép thêm nhóm 1 khi còn >= 2 nhóm 1; còn đúng 1 nhóm 1 thì vẫn mở thêm xe. Đúng: ones = max(0, ones - 2)."

@@ -1,0 +1,17 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 20000
+  - name: n
+    type: int
+    min: 1
+    max: 200000
+  - name: a
+    type: int_array
+    length_from: n
+    min: 1
+    max: 200000
+sum_limits:
+  n: 200000

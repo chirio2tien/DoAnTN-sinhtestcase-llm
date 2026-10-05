@@ -1,0 +1,8 @@
+type: tle
+bug_lines: [8]
+trigger: null
+trigger_py: '"10000\n" + "70368744177664\n" * 10000'
+deep_branch: true
+samples_pass: true
+traditional_catches: false
+description: "hasOddDivisor thử mọi d tới sqrt(n) (≈10^7 khi n ≈ 10^14) và chỉ dừng sớm khi gặp ước lẻ; với n là lũy thừa của 2 (không có ước lẻ) vòng lặp chạy hết, 10^4 test như vậy vượt 2 giây. Đúng: chia n cho 2 tới khi lẻ, O(log n)."

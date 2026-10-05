@@ -4,36 +4,27 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import urllib.parse
 import urllib.request
 
+from src.llm import client as llm
+
 
 def _via_llm(text: str) -> str | None:
-    api_key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")
-    if not api_key:
+    if not llm.available():
         return None
-    try:
-        from openai import OpenAI
-    except ImportError:
-        return None
-
-    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-    client = OpenAI(api_key=api_key, base_url=base)
-    model = os.environ.get("DOANTN_MODEL", "deepseek-chat")
     prompt = (
         "Dịch đề bài lập trình thi đấu sau sang tiếng Việt.\n"
         "Giữ nguyên: tên biến, công thức, số, Input/Output/Sample, ký hiệu kỹ thuật.\n"
         "Chỉ trả về bản dịch, không giải thích thêm.\n\n"
         f"{text}"
     )
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2,
-    )
-    out = (resp.choices[0].message.content or "").strip()
+    try:
+        reply = llm.chat(prompt, temperature=0.2, purpose="translate")
+    except ImportError:  # chưa cài openai
+        return None
+    out = reply["text"].strip()
     return out or None
 
 

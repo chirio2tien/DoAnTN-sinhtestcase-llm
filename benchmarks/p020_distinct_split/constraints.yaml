@@ -1,0 +1,22 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 10000
+  - name: n
+    type: int
+    min: 2
+    max: 200000
+  - name: s
+    type: string
+    length_from: n
+    charset: lower
+    min_len: 2
+    max_len: 200000
+sum_limits:
+  n: 200000
+large_budget:
+  max_dimension: 200000
+notes: |
+  max over cắt của số chữ khác nhau ở tiền tố + hậu tố. Tổng n ≤ 2·10^5, giới hạn thời gian 2 giây.

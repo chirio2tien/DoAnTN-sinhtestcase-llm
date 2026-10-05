@@ -111,8 +111,8 @@ async function apiIngest(path, body) {
 }
 
 function renderGutter(ta, gutter) {
-  const n = ta.value.split('\\n').length;
-  gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\\n');
+  const n = ta.value.split('\n').length;
+  gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n');
 }
 function bindEditor(ta, gutter) {
   ta.addEventListener('input', () => renderGutter(ta, gutter));
@@ -275,12 +275,22 @@ $('btn-paste').addEventListener('click', async () => {
 const CFG = {
   nodes: [], group: null, renderer: null, camera: null, scene: null,
   started: false, selected: null, raycaster: null, pointer: null,
-  tests: [], edgeMat: null
+  tests: [], edgeMat: null, backMat: null, mode: 'tests'
 };
 const COL_UNCOVERED = 0xff4f5e;
 const COL_COVERED = 0x00ff9c;
 const COL_SELECT = 0xffb347;
 const COL_EDGE = 0x14483a;
+const COL_NEUTRAL = 0x00d0ff; // node CFG khi chưa có dữ liệu coverage
+const COL_BACK = 0xffb347;    // cạnh quay lui của vòng lặp
+const LEGEND_TESTS = $('cfg-legend')?.innerHTML || '';
+const LEGEND_GRAPH = '<span class="c-err">đỏ: chưa phủ</span> · <span class="c-ok">xanh: đã phủ</span> · ' +
+  '<span class="c-click">click node = dòng code</span>';
+
+/** Màu gốc của node (để trả lại sau khi bỏ chọn). */
+function baseColor(mesh) {
+  return mesh.userData.color ?? (mesh.userData.covered ? COL_COVERED : COL_UNCOVERED);
+}
 
 function testToInfo(t) {
   const ok = !!t.ok;
@@ -300,8 +310,12 @@ function showNodePanel(info, covered) {
   $('node-label').textContent = `NODE // ${info.branch}`;
   $('node-meta').textContent = `${info.line}\n${info.note}`;
   $('node-test').textContent = info.test;
+  $('node-test-lab').textContent = info.testLabel || 'TESTCASE (STDIN)';
   const st = $('node-status');
-  if (covered) {
+  if (info.status) {
+    st.className = info.status.cls;
+    st.textContent = info.status.text;
+  } else if (covered) {
     st.className = 'covered';
     st.textContent = 'PASS — user output khớp oracle trên test này.';
   } else {
@@ -313,9 +327,9 @@ function showNodePanel(info, covered) {
 function hideNodePanel() {
   $('node-panel').hidden = true;
   if (CFG.selected) {
-    const was = CFG.selected.userData.covered;
-    CFG.selected.material.color.setHex(was ? COL_COVERED : COL_UNCOVERED);
-    CFG.selected.material.emissive.setHex(was ? COL_COVERED : COL_UNCOVERED);
+    const was = baseColor(CFG.selected);
+    CFG.selected.material.color.setHex(was);
+    CFG.selected.material.emissive.setHex(was);
     CFG.selected.scale.set(1, 1, 1);
     CFG.selected = null;
   }
@@ -323,9 +337,9 @@ function hideNodePanel() {
 
 function selectNode(mesh) {
   if (CFG.selected && CFG.selected !== mesh) {
-    const was = CFG.selected.userData.covered;
-    CFG.selected.material.color.setHex(was ? COL_COVERED : COL_UNCOVERED);
-    CFG.selected.material.emissive.setHex(was ? COL_COVERED : COL_UNCOVERED);
+    const was = baseColor(CFG.selected);
+    CFG.selected.material.color.setHex(was);
+    CFG.selected.material.emissive.setHex(was);
     CFG.selected.scale.set(1, 1, 1);
   }
   CFG.selected = mesh;
@@ -336,9 +350,15 @@ function selectNode(mesh) {
   showNodePanel(mesh.userData.info, mesh.userData.covered);
 }
 
-function setCfgCount(n) {
+function setCfgCount(n, unit = 'test') {
   const el = $('cfg-count');
-  if (el) el.textContent = `${n} test`;
+  if (el) el.textContent = `${n} ${unit}`;
+}
+
+function setCfgMode(mode) {
+  CFG.mode = mode;
+  const el = $('cfg-legend');
+  if (el) el.innerHTML = mode === 'graph' ? LEGEND_GRAPH : LEGEND_TESTS;
 }
 
 /** Chia N test thành các tầng CFG (tăng dần rồi thu). */
@@ -370,8 +390,8 @@ function clearCfgNodes() {
     const ch = CFG.group.children[0];
     CFG.group.remove(ch);
     if (ch.geometry) ch.geometry.dispose();
-    // edgeMat dùng chung — chỉ dispose material riêng của sphere
-    if (ch.material && ch.material !== CFG.edgeMat) ch.material.dispose();
+    // edgeMat/backMat dùng chung — chỉ dispose material riêng của node
+    if (ch.material && ch.material !== CFG.edgeMat && ch.material !== CFG.backMat) ch.material.dispose();
   }
   CFG.nodes = [];
 }
@@ -383,6 +403,7 @@ function rebuildCfgFromTests(tests) {
   const list = Array.isArray(tests) ? tests : [];
   CFG.tests = list;
   clearCfgNodes();
+  setCfgMode('tests');
   setCfgCount(list.length);
   if (!list.length) return;
 
@@ -441,6 +462,143 @@ function rebuildCfgFromTests(tests) {
   if (CFG.camera) {
     CFG.camera.position.z = Math.min(11, Math.max(5.5, 5 + list.length * 0.12));
   }
+}
+
+/* CFG thật (libclang, result.cfg_graph): 1 node = 1 khối/điều kiện/vòng lặp của hàm.
+   Tầng = đường dài nhất từ entry trên đồ thị đã bỏ cạnh 'back' (DAG) → luồng chảy từ trên xuống. */
+function cfgLayers(fn) {
+  const out = new Map();
+  const indeg = new Map(fn.nodes.map((n) => [n.id, 0]));
+  (fn.edges || []).forEach((e) => {
+    if (e.label === 'back' || !indeg.has(e.src) || !indeg.has(e.dst)) return;
+    if (!out.has(e.src)) out.set(e.src, []);
+    out.get(e.src).push(e.dst);
+    indeg.set(e.dst, indeg.get(e.dst) + 1);
+  });
+  const depth = new Map();
+  const queue = fn.nodes.filter((n) => indeg.get(n.id) === 0).map((n) => n.id);
+  queue.forEach((id) => depth.set(id, 0));
+  while (queue.length) {
+    const u = queue.shift();
+    (out.get(u) || []).forEach((v) => {
+      depth.set(v, Math.max(depth.get(v) ?? 0, depth.get(u) + 1));
+      indeg.set(v, indeg.get(v) - 1);
+      if (indeg.get(v) === 0) queue.push(v);
+    });
+  }
+  let maxD = 0;
+  fn.nodes.forEach((n) => { if (n.kind !== 'exit' && indeg.get(n.id) === 0) maxD = Math.max(maxD, depth.get(n.id)); });
+  const layers = [];
+  fn.nodes.forEach((n) => {
+    // exit luôn ở đáy; node còn trong chu trình (goto) → tầng cuối
+    const d = n.kind === 'exit' || indeg.get(n.id) > 0 ? maxD + 1 : depth.get(n.id);
+    (layers[d] = layers[d] || []).push(n);
+  });
+  return layers.filter(Boolean);
+}
+
+function cfgCodeLines(start, end) {
+  const lines = String(LAST_RUN.source || '').split('\n');
+  const out = [];
+  for (let no = start; no <= Math.min(end, start + 11); no++) {
+    if (lines[no - 1] !== undefined) out.push(`${String(no).padStart(4)} | ${lines[no - 1]}`);
+  }
+  return out.join('\n');
+}
+
+function cfgNodeInfo(fn, n) {
+  const span = n.end > n.start ? `${n.start}–${n.end}` : `${n.start}`;
+  const status = n.covered === true
+    ? { cls: 'covered', text: 'ĐÃ PHỦ — ít nhất một test chạy qua node này.' }
+    : n.covered === false
+      ? { cls: 'uncovered', text: 'CHƯA PHỦ — chưa test nào chạy tới node này.' }
+      : { cls: '', text: 'Chưa có dữ liệu coverage cho node này.' };
+  return {
+    branch: `${fn.name} #${n.id}`,
+    line: `${String(n.kind || '').toUpperCase()} · dòng ${span}`,
+    note: n.label || '',
+    test: cfgCodeLines(n.start, n.end) || n.label || '(trống)',
+    testLabel: 'CODE (DÒNG NGUỒN)',
+    status
+  };
+}
+
+function cfgGeometry(kind) {
+  if (kind === 'cond' || kind === 'loop') return new THREE.OctahedronGeometry(0.17);
+  if (kind === 'block') return new THREE.BoxGeometry(0.2, 0.2, 0.2);
+  return new THREE.SphereGeometry(0.14, 18, 18); // entry / exit
+}
+
+/** Dựng CFG thật: mỗi hàm một cột, node tô theo covered (nếu có). Trả về số node. */
+function rebuildCfgFromGraph(graph) {
+  initCfg3d();
+  if (!CFG.group) return 0;
+  const fns = (graph.functions || []).filter((f) => Array.isArray(f.nodes) && f.nodes.length);
+  CFG.tests = [];
+  clearCfgNodes();
+  setCfgMode('graph');
+  let seed = 11;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const placed = [];
+  const posByFn = new Map(); // hàm → (id node → vị trí)
+  let offsetX = 0;
+  fns.forEach((fn) => {
+    const layers = cfgLayers(fn);
+    const width = Math.max(...layers.map((l) => l.length)) * 0.7;
+    const byId = new Map();
+    layers.forEach((layer, li) => layer.forEach((n, i) => {
+      const p = { x: offsetX + width / 2 + (i - (layer.length - 1) / 2) * 0.7, y: -li * 0.6, z: (rand() - 0.5) * 0.9 };
+      byId.set(n.id, p);
+      placed.push({ fn, n, p });
+    }));
+    posByFn.set(fn, byId);
+    offsetX += width + 0.9;
+  });
+  if (!placed.length) {
+    setCfgCount(0, 'node CFG');
+    return 0;
+  }
+  // Co giãn vào hộp 6.4 × 3.8 quanh tâm nhìn của camera (y = 0.4), camera cách cố định
+  const xs = placed.map((o) => o.p.x), ys = placed.map((o) => o.p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const k = Math.min(1.3, 6.4 / Math.max(Math.max(...xs) - Math.min(...xs), 0.1),
+    3.8 / Math.max(Math.max(...ys) - Math.min(...ys), 0.1));
+  placed.forEach(({ fn, n, p }) => {
+    const color = n.covered === true ? COL_COVERED : n.covered === false ? COL_UNCOVERED : COL_NEUTRAL;
+    const mat = new THREE.MeshPhongMaterial({ color, emissive: color, emissiveIntensity: n.covered === false ? 0.35 : 0.55 });
+    const mesh = new THREE.Mesh(cfgGeometry(n.kind), mat);
+    mesh.position.set((p.x - cx) * k, (p.y - cy) * k + 0.4, p.z);
+    p.v = mesh.position;
+    mesh.userData = { info: cfgNodeInfo(fn, n), covered: n.covered === true, color };
+    CFG.group.add(mesh);
+    CFG.nodes.push(mesh);
+  });
+  CFG.edgeMat = CFG.edgeMat || new THREE.LineBasicMaterial({ color: COL_EDGE, transparent: true, opacity: 0.85 });
+  CFG.backMat = CFG.backMat || new THREE.LineBasicMaterial({ color: COL_BACK, transparent: true, opacity: 0.55 });
+  fns.forEach((fn) => {
+    (fn.edges || []).forEach((e) => {
+      const a = posByFn.get(fn).get(e.src), b = posByFn.get(fn).get(e.dst);
+      if (!a || !b) return;
+      const geo = new THREE.BufferGeometry().setFromPoints([a.v, b.v]);
+      CFG.group.add(new THREE.Line(geo, e.label === 'back' ? CFG.backMat : CFG.edgeMat));
+    });
+  });
+  setCfgCount(placed.length, `node CFG · ${fns.length} hàm`);
+  if (CFG.camera) CFG.camera.position.z = 5.8;
+  return placed.length;
+}
+
+/** CFG thật nếu backend gửi cfg_graph, ngược lại layout cũ "1 node = 1 test". */
+function rebuildCfg(result) {
+  if (result.cfg_graph && Array.isArray(result.cfg_graph.functions) && result.cfg_graph.functions.length) {
+    const n = rebuildCfgFromGraph(result.cfg_graph);
+    return `[cfg] ${n} node = CFG thật (libclang), màu theo coverage`;
+  }
+  if (Array.isArray(result.tests) && result.tests.length) {
+    rebuildCfgFromTests(result.tests);
+    return `[cfg] ${result.tests.length} node = ${result.tests.length} test đã sinh`;
+  }
+  return '';
 }
 
 function initCfg3d() {
@@ -549,6 +707,7 @@ function initCfg3d() {
 
 /** Fallback khi chưa có danh sách test: tô theo % coverage. */
 function coverCfg(percent) {
+  if (CFG.mode === 'graph') return; // CFG thật đã tô theo covered từng node
   if (CFG.tests.length) {
     CFG.nodes.forEach((m) => {
       const covered = !!m.userData.covered;
@@ -572,7 +731,9 @@ function coverCfg(percent) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let LAST_RUN = { run_id: null, result: null };
+let LAST_RUN = { run_id: null, result: null, source: '' };
+let CHAT_HISTORY = []; // [{role, content}] gửi kèm /api/ask cho câu hỏi nối tiếp
+let chatBusy = false;
 let LAST_PROTOCOL = [];
 
 const STAGE_MAP = {
@@ -654,15 +815,12 @@ async function replayStages(result) {
     await sleep(reducedMotion ? 40 : 220);
     log(stageClass(s.stage), `[${s.stage}] ${s.msg}`);
     if (s.stage === 'generator' || s.stage === 'gen') {
-      if (Array.isArray(result.tests) && result.tests.length) {
-        rebuildCfgFromTests(result.tests);
-        log('t-gen', `[cfg] ${result.tests.length} node = ${result.tests.length} test đã sinh`);
-      }
+      const msg = rebuildCfg(result);
+      if (msg) log('t-gen', msg);
     }
     if (s.stage === 'sandbox' && typeof result.coverage_estimate === 'number') {
       setCoverageUi(result);
-      if (Array.isArray(result.tests) && result.tests.length) rebuildCfgFromTests(result.tests);
-      else coverCfg(result.coverage_estimate);
+      if (!rebuildCfg(result)) coverCfg(result.coverage_estimate);
     }
   }
   if (result.bugs && result.bugs.length) {
@@ -672,9 +830,7 @@ async function replayStages(result) {
     await sleep(reducedMotion ? 40 : 200);
   }
   setStage(6, 'done');
-  if (Array.isArray(result.tests) && result.tests.length) {
-    rebuildCfgFromTests(result.tests);
-  }
+  rebuildCfg(result);
   if (typeof result.coverage_estimate === 'number') {
     setCoverageUi(result);
     coverCfg(result.coverage_estimate);
@@ -724,8 +880,9 @@ $('btn-run').addEventListener('click', async () => {
   setHudMode('ICPC JUDGE // RUNNING', false);
 
   try {
-    const data = await apiRun(buildRunPayload(false));
-    LAST_RUN = { run_id: data.run_id, result: data.result };
+    const payload = buildRunPayload(false);
+    const data = await apiRun(payload);
+    LAST_RUN = { run_id: data.run_id, result: data.result, source: payload.code };
     await replayStages(data.result);
     showResults(data.result);
     setHudMode(`PIPELINE // OK · ${(data.result.bugs || []).length} BUG`, true);
@@ -859,6 +1016,7 @@ function renderScorecard(scorecard) {
 }
 
 function showResults(result) {
+  CHAT_HISTORY = [];
   const bugs = result.bugs || [];
   const file = `solution.${SAMPLES[lang].ext}`;
   const gate = result.answer_gate || {};
@@ -888,12 +1046,11 @@ function showResults(result) {
           <div class="evi-body"><pre class="ce-pre">${escapeHtml(stderr)}</pre></div>
         </div>
       </div>
-      <div class="chat"><div id="chat-box">
-        <div class="msg llm"><span class="who">ICPC JUDGE</span>${escapeHtml(result.scorecard?.coach || result.explanation || 'CE')}</div>
-      </div></div>
+      ${chatHtml('ICPC JUDGE', result.scorecard?.coach || result.explanation || 'CE')}
       ${renderGateHtml(gate)}`;
     $('panel-results').hidden = false;
     $('panel-results').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    bindChat();
     bindGateButtons(gate);
     return;
   }
@@ -908,10 +1065,7 @@ function showResults(result) {
     $('bug-detail').innerHTML = `
       <h3>KHÔNG CÓ BUG TRÊN BỘ TEST HIỆN TẠI</h3>
       <p class="sub">${escapeHtml(result.oracle?.note || '')}</p>
-      <div class="chat"><div id="chat-box">
-        <div class="msg llm"><span class="who">SYSTEM</span>
-        Suite hiện tại không phát hiện lệch so với oracle.</div>
-      </div></div>
+      ${chatHtml('SYSTEM', 'Suite hiện tại không phát hiện lệch so với oracle.')}
       ${renderGateHtml(gate)}`;
   } else {
     $('bug-list').innerHTML = bugs.map((b, i) => `
@@ -937,27 +1091,14 @@ function showResults(result) {
 brute-force -&gt; <span class="good">${escapeHtml(String(b0.brute))}</span></div>
         </div>
       </div>
-      <div class="chat">
-        <h4>// EXPLAINER</h4>
-        <div id="chat-box">
-          <div class="msg llm"><span class="who">EXPLAINER</span>${escapeHtml(expl)}</div>
-        </div>
-        <div class="chat-input">
-          <input id="chat-text" type="text" placeholder="ghi chú thêm...">
-          <button id="chat-send" type="button">GỬI</button>
-        </div>
-      </div>
+      ${chatHtml('EXPLAINER', expl)}
       ${renderGateHtml(gate)}`;
   }
 
   $('panel-results').hidden = false;
   $('panel-results').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
 
-  const chatSend = $('chat-send');
-  if (chatSend) {
-    chatSend.addEventListener('click', sendChat);
-    $('chat-text')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
-  }
+  bindChat();
   bindGateButtons(gate);
 }
 
@@ -1018,19 +1159,84 @@ function fillGate(reason, hints, solution) {
   }
 }
 
+/* ---------- Hỏi đáp (/api/ask): trả lời dựa trên bằng chứng của lượt chạy ---------- */
+const INTENT_VI = {
+  why_wrong: 'TẠI SAO SAI',
+  explain_flow: 'LUỒNG XỬ LÝ',
+  optimize: 'TỐI ƯU',
+  general: 'TỔNG QUAN'
+};
+
+function escapeAttr(s) {
+  return escapeHtml(s).replace(/"/g, '&quot;');
+}
+
+function chatHtml(who, firstMsg) {
+  return `
+      <div class="chat">
+        <h4>// EXPLAINER — HỎI ĐÁP</h4>
+        <div id="chat-box">
+          <div class="msg llm"><span class="who">${escapeHtml(who)}</span>${escapeHtml(firstMsg)}</div>
+        </div>
+        <div class="chat-input">
+          <input id="chat-text" type="text"
+                 placeholder="hỏi: tại sao sai? · luồng hàm main như thế nào? · tối ưu được không? · dòng 12...">
+          <button id="chat-send" type="button">GỬI</button>
+        </div>
+      </div>`;
+}
+
+function bindChat() {
+  $('chat-send')?.addEventListener('click', sendChat);
+  $('chat-text')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+}
+
+function qaBubble(data) {
+  const src = String(LAST_RUN.source || '').split('\n');
+  const chips = (data.focus_lines || []).map((ln) =>
+    `<span class="focus-chip" title="${escapeAttr((src[ln - 1] || '').trim())}">dòng ${escapeHtml(String(ln))}</span>`
+  ).join('');
+  const who = `EXPLAINER · ${INTENT_VI[data.intent] || data.intent || '?'} · ${data.llm ? 'LLM' : 'OFFLINE'}`;
+  return `<div class="msg llm"><span class="who">${escapeHtml(who)}</span>` +
+    `<div class="qa-text">${escapeHtml(data.answer || '')}</div>` +
+    (chips ? `<div class="focus-chips">${chips}</div>` : '') +
+    `<details class="qa-evi"><summary>bằng chứng (JSON)</summary>` +
+    `<pre>${escapeHtml(JSON.stringify(data.evidence || {}, null, 2))}</pre></details></div>`;
+}
+
 async function sendChat() {
   const input = $('chat-text');
   const text = input?.value.trim();
-  if (!text) return;
+  if (!text || chatBusy) return;
   input.value = '';
   const box = $('chat-box');
+  const btn = $('chat-send');
   box.insertAdjacentHTML('beforeend',
     `<div class="msg user"><span class="who">USER</span>${escapeHtml(text)}</div>`);
-  await sleep(400);
-  const expl = LAST_RUN.result?.explanation || 'Chưa có explainer cho phiên này.';
-  box.insertAdjacentHTML('beforeend',
-    `<div class="msg llm"><span class="who">EXPLAINER</span>${escapeHtml(expl)}</div>`);
+  const pending = document.createElement('div');
+  pending.className = 'msg llm pending';
+  pending.innerHTML = '<span class="who">EXPLAINER</span>đang phân tích bằng chứng';
+  box.appendChild(pending);
   box.scrollTop = box.scrollHeight;
+  chatBusy = true;
+  if (btn) btn.disabled = true;
+  try {
+    if (!LAST_RUN.run_id) throw new Error('Chưa có lượt chạy — hãy NỘP BÀI trước.');
+    const data = await apiIngest('/api/ask', {
+      run_id: LAST_RUN.run_id,
+      question: text,
+      history: CHAT_HISTORY.slice(-6)
+    });
+    pending.outerHTML = qaBubble(data);
+    CHAT_HISTORY.push({ role: 'user', content: text }, { role: 'assistant', content: data.answer || '' });
+  } catch (e) {
+    pending.className = 'msg llm err';
+    pending.innerHTML = `<span class="who">EXPLAINER</span>${escapeHtml(e.message || 'Lỗi hỏi đáp')}`;
+  } finally {
+    chatBusy = false;
+    if (btn) btn.disabled = false;
+    box.scrollTop = box.scrollHeight;
+  }
 }
 
 document.addEventListener('click', (e) => {

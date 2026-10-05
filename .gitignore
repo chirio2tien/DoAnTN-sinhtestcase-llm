@@ -38,3 +38,6 @@ Thumbs.db
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 graft/
+
+# Cache câu trả lời LLM (DOANTN_LLM_CACHE) + pending.jsonl của chế độ replay
+.cache/

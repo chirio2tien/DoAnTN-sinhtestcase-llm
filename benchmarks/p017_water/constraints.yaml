@@ -1,0 +1,15 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 100
+  - name: a
+    type: int
+    min: 0
+    max: 100
+  - name: b
+    type: int
+    min: 0
+    max: 100
+notes: |
+  Số người thích nước = n-a-b. In n/(n-a-b), hoặc 0 khi n-a-b == 0.

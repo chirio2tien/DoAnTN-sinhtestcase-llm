@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [7]
+trigger: "1 2\n"
+deep_branch: false
+samples_pass: false
+traditional_catches: true
+description: "Quên chia 2: in số ô m * n thay vì số domino (m * n) / 2; sai trên mọi input, kể cả sample."

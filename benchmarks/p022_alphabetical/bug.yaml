@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [23]
+trigger: "1\ncac\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: false
+description: "usesFirstLetters chỉ kiểm tra chữ lớn nhất bằng 'a' + n - 1 mà không kiểm tra mỗi chữ xuất hiện đúng một lần. Kết hợp với isValley (giảm ngặt tới 'a' rồi tăng ngặt), xâu có cùng một chữ ở hai phía của 'a' (vd cac, dbab) bị nhận là alphabetical."

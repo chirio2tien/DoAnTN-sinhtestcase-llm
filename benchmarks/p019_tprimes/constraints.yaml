@@ -1,0 +1,14 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 100000
+  - name: x
+    type: int_array
+    length_from: n
+    min: 1
+    max: 1000000000000
+large_budget:
+  max_dimension: 100000
+notes: |
+  x là T-prime khi x = p^2 với p nguyên tố (p ≤ 10^6). Giới hạn thời gian 2 giây.

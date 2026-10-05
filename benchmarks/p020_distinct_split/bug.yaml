@@ -1,0 +1,8 @@
+type: tle
+bug_lines: [27]
+trigger: null
+trigger_py: '"1\n200000\n" + "ab" * 100000 + "\n"'
+deep_branch: false
+samples_pass: true
+traditional_catches: true
+description: "bestSplit tính tiền tố tăng dần nhưng gọi distinctIn đếm lại toàn bộ hậu tố ở mỗi vị trí cắt: O(n^2) ≈ 2·10^10 bước khi n = 2·10^5. Đúng: mảng số chữ khác nhau của hậu tố tính trước từ phải sang."

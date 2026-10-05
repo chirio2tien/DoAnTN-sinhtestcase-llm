@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <div class="scanlines" aria-hidden="true"></div>
@@ -148,7 +148,7 @@
           <div class="cov-bar"><div class="cov-fill" id="cov-fill"></div></div>
         </div>
         <div class="cfg-card">
-          <div class="cfg-title">CFG // 3D — <span id="cfg-count">0 test</span> · <span class="c-err">đỏ: fail/bug</span> · <span class="c-ok">xanh: pass</span> · <span class="c-click">click node = test</span></div>
+          <div class="cfg-title">CFG // 3D — <span id="cfg-count">0 test</span> · <span id="cfg-legend"><span class="c-err">đỏ: fail/bug</span> · <span class="c-ok">xanh: pass</span> · <span class="c-click">click node = test</span></span></div>
           <div class="cfg-stage">
             <div id="cfg3d"></div>
             <aside class="node-panel" id="node-panel" hidden>
@@ -156,7 +156,7 @@
               <div class="node-panel-label" id="node-label">NODE</div>
               <div class="node-meta" id="node-meta"></div>
               <div class="node-section">
-                <span class="lab">TESTCASE (STDIN)</span>
+                <span class="lab" id="node-test-lab">TESTCASE (STDIN)</span>
                 <pre id="node-test"></pre>
               </div>
               <div class="node-section">
@@ -253,6 +253,6 @@
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

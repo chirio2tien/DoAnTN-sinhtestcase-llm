@@ -1,0 +1,12 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 1000
+  - name: a
+    type: int_array
+    length_from: n
+    min: 1
+    max: 100
+notes: |
+  Tần suất lớn nhất của một giá trị. Giá trị tối đa là 100.

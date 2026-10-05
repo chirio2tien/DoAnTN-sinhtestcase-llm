@@ -1,0 +1,11 @@
+input_format:
+  - name: a
+    type: int
+    min: 1
+    max: 1000000000
+  - name: b
+    type: int
+    min: 1
+    max: 1000000000
+notes: |
+  Diện tích a*b có thể tới 1e18, cần dùng kiểu 64-bit.

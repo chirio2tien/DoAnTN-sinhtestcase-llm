@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [8]
+trigger: "2\n"
+deep_branch: false
+samples_pass: true
+traditional_catches: true
+description: "Điều kiện w % 2 == 0 thiếu w > 2: w = 2 chỉ chia được thành 1 + 1 (không chẵn) nhưng buggy in YES."

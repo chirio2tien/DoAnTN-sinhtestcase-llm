@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from typing import Any
 
+from src.llm import client as llm
 from src.oracle.icpc_verdict import (
     ICPC_COMPILER,
     VERDICT_NAME,
@@ -379,16 +379,10 @@ def _llm_style_adjust_and_coach(
     style_note: str,
     gate_unlocked: bool,
 ) -> tuple[float, str | None]:
-    api_key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")
-    if not api_key:
+    if not llm.available():
         return 0.0, None
 
     try:
-        from openai import OpenAI
-
-        base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-        client = OpenAI(api_key=api_key, base_url=base)
-        model = os.environ.get("DOANTN_MODEL", "deepseek-chat")
         evidence = {
             "problem": problem_title,
             "pass_rate": pass_rate,
@@ -416,15 +410,9 @@ def _llm_style_adjust_and_coach(
             "Không viết lời giải đầy đủ nếu gate_unlocked=false. "
             "Không đổi điểm correctness/edge/robustness."
         )
-        resp = client.chat.completions.create(
-            model=model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": json.dumps(evidence, ensure_ascii=False)},
-            ],
-            temperature=0.2,
-        )
-        text = (resp.choices[0].message.content or "").strip()
+        reply = llm.chat(json.dumps(evidence, ensure_ascii=False), system=system,
+                         temperature=0.2, purpose="scorer")
+        text = reply["text"].strip()
         m = re.search(r"\{[\s\S]*\}", text)
         if not m:
             return 0.0, None

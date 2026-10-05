@@ -1,0 +1,22 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 5
+  - name: n
+    type: int
+    min: 1
+    max: 100000
+  - name: m
+    type: int
+    min: 1
+    max: 100000
+  - name: a
+    type: int_array
+    length_from: n
+    min: 0
+    max: 10000
+notes: |
+  Tổng không chia hết cho m → n. Ngược lại bỏ tiền tố tới phần tử không chia hết đầu tiên
+  hoặc bỏ hậu tố từ phần tử không chia hết cuối cùng; không có phần tử như vậy → -1.

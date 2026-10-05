@@ -1,0 +1,6 @@
+type: ub
+bug_lines: [5]
+trigger: "100000 100000\n"
+deep_branch: false
+samples_pass: true
+description: "Tich a*b tinh trong int gay tran so co dau truoc khi gan vao long long."

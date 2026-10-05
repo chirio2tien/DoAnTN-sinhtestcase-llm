@@ -1,0 +1,6 @@
+type: memory
+bug_lines: [6]
+trigger: "3\n1 2 3\n"
+deep_branch: true
+samples_pass: true
+description: "Vong lap chay toi i=n-1 va doc a[i+1]=a[n], tran bo nho doc ngoai vector khi day khong co diem tut."

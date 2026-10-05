@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [26]
+trigger: "1\n5\n20201\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: false
+description: "canMakeYear: vòng lặp head < 4 bỏ sót trường hợp giữ nguyên tiền tố 2020 và xóa toàn bộ phần đuôi (head = 4); nhánh s == YEAR chỉ che trường hợp n = 4. Đúng: head <= 4."

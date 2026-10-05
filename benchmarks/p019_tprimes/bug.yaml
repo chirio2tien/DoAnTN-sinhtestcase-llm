@@ -1,0 +1,8 @@
+type: tle
+bug_lines: [6]
+trigger: null
+trigger_py: '"20000\n" + " ".join(["999966000289"] * 20000) + "\n"'
+deep_branch: false
+samples_pass: true
+traditional_catches: true
+description: "countDivisors đếm ước bằng thử chia tới sqrt(x) cho từng số: O(n·sqrt(x)) ≈ 10^5 · 10^6 phép chia ở giới hạn, vượt 2 giây. Đúng: sàng nguyên tố tới 10^6 rồi kiểm tra x = p^2 với p nguyên tố."

@@ -1,9 +1,11 @@
-# DoAnTN sandbox — g++ (chấm như Codeforces) + clang/llvm (ASan/cov).
+# DoAnTN sandbox — g++ (chấm như Codeforces) + clang/llvm (ASan/UBSan/cov).
 FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
-    ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0
+    ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0 \
+    UBSAN_OPTIONS=print_stacktrace=1 \
+    ASAN_SYMBOLIZER_PATH=/usr/local/bin/llvm-symbolizer
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         g++ \
@@ -15,6 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && ln -sf /usr/bin/clang-14 /usr/local/bin/clang \
     && ln -sf /usr/bin/llvm-profdata-14 /usr/local/bin/llvm-profdata \
     && ln -sf /usr/bin/llvm-cov-14 /usr/local/bin/llvm-cov \
+    && ln -sf /usr/bin/llvm-symbolizer-14 /usr/local/bin/llvm-symbolizer \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /work /opt/doantn
 

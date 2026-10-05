@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [6]
+trigger: "1\n3\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: true
+description: "isPrime: vòng lặp i * i < x bỏ sót ước i = sqrt(x), nên bình phương số nguyên tố (4, 9, 25, ...) bị coi là nguyên tố; nextPrime dừng sai khi gặp chúng trước số nguyên tố thật. Đúng: i * i <= x."

@@ -3,8 +3,9 @@
 
 from __future__ import annotations
 
-import os
 import re
+
+from src.llm import client as llm
 
 
 def explain_bug(
@@ -15,7 +16,6 @@ def explain_bug(
     bug_kind: str,
     ask: str | None = None,
 ) -> str:
-    api_key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")
     evidence = (
         f"Kind: {bug_kind}\n"
         f"Failing stdin:\n{failing_input}\n"
@@ -26,29 +26,21 @@ def explain_bug(
     if ask:
         evidence += f"\nUser question: {ask}\n"
 
-    if not api_key:
+    if not llm.available():
         return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
 
-    from openai import OpenAI
-
-    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-    client = OpenAI(api_key=api_key, base_url=base)
-    model = os.environ.get("DOANTN_MODEL", "deepseek-chat")
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "You explain programming contest bugs in Vietnamese. "
-                    "Only use the provided evidence. Name the likely line and root cause."
-                ),
-            },
-            {"role": "user", "content": evidence},
-        ],
+    reply = llm.chat(
+        evidence,
+        system=(
+            "You explain programming contest bugs in Vietnamese. "
+            "Only use the provided evidence. Name the likely line and root cause."
+        ),
         temperature=0.2,
+        purpose="explain",
     )
-    return (resp.choices[0].message.content or "").strip()
+    if reply["missing"]:  # replay chưa có câu trả lời → giải thích offline
+        return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
+    return reply["text"].strip()
 
 
 def _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask) -> str:

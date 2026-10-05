@@ -24,7 +24,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(ROOT / ".env")
 
 from src.answer_gate import evaluate_gate, hint_levels  # noqa: E402
-from src.api_run import run_pipeline_live  # noqa: E402
+from src.api_run import ask, mark_hint_unlocked, run_pipeline_live  # noqa: E402
 from src.problem_ingest.ingest import (  # noqa: E402
     fetch_from_url,
     parse_pasted,
@@ -108,6 +108,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/hint":
                 self._handle_hint(data)
                 return
+            if path == "/api/ask":
+                self._handle_ask(data)
+                return
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
         except Exception as e:
             self._json(
@@ -161,6 +164,7 @@ class Handler(SimpleHTTPRequestHandler):
             user_requested_hint=True,
             rating_hint=1600,
         )
+        mark_hint_unlocked(run_id)
         self._json(
             200,
             {
@@ -172,13 +176,25 @@ class Handler(SimpleHTTPRequestHandler):
             },
         )
 
+    def _handle_ask(self, data: dict) -> None:
+        """Hỏi đáp {run_id, question, history} → {ok, intent, answer, evidence, llm, focus_lines}."""
+        question = (data.get("question") or "").strip()
+        if not question:
+            self._json(400, {"ok": False, "error": "Câu hỏi trống"})
+            return
+        reply = ask(data.get("run_id") or "", question, data.get("history") or [])
+        if reply is None:
+            self._json(404, {"ok": False, "error": "Không tìm thấy run_id — hãy chạy lại pipeline"})
+            return
+        self._json(200, {"ok": True, **reply})
+
 
 def main() -> None:
     host = "127.0.0.1"
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     httpd = ThreadingHTTPServer((host, port), Handler)
     print(f"DoAnTN web+pipeline: http://{host}:{port}/")
-    print("API: ingest | translate | POST /api/run | POST /api/hint | health")
+    print("API: ingest | translate | POST /api/run | POST /api/hint | POST /api/ask | health")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [32]
+trigger: "1\n3 3\n3 1 2\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: true
+description: "longestGood: phương án bỏ hậu tố giữ a[0..r-1] (độ dài r) nhưng code dùng r + 1, tức giữ cả a[r]. Chỉ sai trong nhánh tổng chia hết cho m, có phần tử không chia hết và r >= n - 1 - l (phương án bỏ hậu tố thắng)."

@@ -5,10 +5,42 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
 from src.orchestrator import run_pipeline
+
+MAX_RUNS = 20  # số lượt chạy gần nhất giữ trong RAM cho hỏi đáp (/api/ask)
+_RUNS: dict[str, dict] = {}
+_RUNS_LOCK = threading.Lock()
+
+
+def remember_run(run_id: str, result: dict, source: str) -> None:
+    """Giữ kết quả + source đã nộp theo run_id; quá MAX_RUNS thì bỏ lượt cũ nhất."""
+    with _RUNS_LOCK:
+        _RUNS[run_id] = {"result": result, "source": source}
+        while len(_RUNS) > MAX_RUNS:
+            _RUNS.pop(next(iter(_RUNS)))
+
+
+def mark_hint_unlocked(run_id: str) -> None:
+    """User bấm CẦN GỢI Ý → hỏi đáp cũng coi đáp án đã mở (được đưa bản sửa đầy đủ)."""
+    with _RUNS_LOCK:
+        entry = _RUNS.get(run_id)
+    if entry:
+        entry["result"].setdefault("answer_gate", {})["unlocked"] = True
+
+
+def ask(run_id: str, question: str, history: list[dict] | None = None) -> dict | None:
+    """Hỏi đáp trên một lượt chạy đã lưu; None nếu run_id không còn trong bộ nhớ."""
+    from src.explainer.qa import answer
+
+    with _RUNS_LOCK:
+        entry = _RUNS.get(run_id)
+    if entry is None:
+        return None
+    return answer(question, entry["result"], entry["source"], history)
 
 
 def _write_problem_md(path: Path, title: str, statement: str, samples: list[dict]) -> None:
@@ -81,6 +113,7 @@ def run_pipeline_live(
             constraints_yaml_override=constraints_yaml,
         )
         result["run_id"] = uuid.uuid4().hex[:12]
+        remember_run(result["run_id"], result, code)
         return result
     finally:
         shutil.rmtree(root, ignore_errors=True)

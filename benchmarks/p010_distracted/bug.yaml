@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [6, 8]
+trigger: "2\n1\nA\n3\nABA\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: false
+description: "Trạng thái toàn cục không reset giữa các test: startLog() chỉ xóa seen[] mà không đặt lại current. Nếu test trước kết thúc ở task X và test sau bắt đầu bằng X, switchTo bỏ qua việc đánh dấu X nên quay lại X sau đó không bị phát hiện."

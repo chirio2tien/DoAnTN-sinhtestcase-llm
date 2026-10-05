@@ -3,12 +3,12 @@
 
 from __future__ import annotations
 
-import os
 import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from src.llm import client as llm
 from src.oracle.differential import compare_outputs
 from src.problem_ingest.ingest import Problem, SampleTest
 from src.sandbox import py_fallback
@@ -103,19 +103,21 @@ def _offline_python_for_problem(problem: Problem) -> str | None:
 
 
 def _have_api() -> bool:
-    return bool(os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY"))
+    return llm.available()
 
 
-def _call_llm_for_brute(problem: Problem, language: str = "cpp") -> str:
-    api_key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")
-    if not api_key:
+def _ask_code(prompt: str, purpose: str, sample: int) -> str:
+    """Hỏi LLM lấy code. `sample` = số thứ tự lần thử với cùng prompt: mỗi lần thử là một mẫu
+    riêng trong cache (như khi chưa có cache). Replay chưa có câu trả lời → RuntimeError."""
+    if not llm.available():
         raise RuntimeError("NO_API_KEY")
+    reply = llm.chat(prompt, temperature=0.2, purpose=purpose, sample=sample)
+    if reply["missing"]:
+        raise RuntimeError("LLM_REPLAY_MISSING")
+    return _extract_code(reply["text"])
 
-    from openai import OpenAI
 
-    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-    client = OpenAI(api_key=api_key, base_url=base)
-    model = os.environ.get("DOANTN_MODEL", "deepseek-chat")
+def _call_llm_for_brute(problem: Problem, language: str = "cpp", sample: int = 0) -> str:
     prompt = (
         "Write a correct brute-force solution in "
         f"{language} for this competitive programming problem. "
@@ -134,12 +136,7 @@ def _call_llm_for_brute(problem: Problem, language: str = "cpp") -> str:
             f"\nSample {i + 1} Input:\n{s.input_text}\n"
             f"Sample {i + 1} Output:\n{s.output_text}\n"
         )
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2,
-    )
-    return _extract_code(resp.choices[0].message.content or "")
+    return _ask_code(prompt, "brute", sample)
 
 
 # Protocol checker: stdin gộp 3 khối, phân cách bằng delimiter riêng (không cần argv/file
@@ -165,16 +162,7 @@ def build_checker_stdin(test_input: str, user_output: str, reference_output: str
     )
 
 
-def _call_llm_for_checker(problem: Problem, language: str = "cpp") -> str:
-    api_key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        raise RuntimeError("NO_API_KEY")
-
-    from openai import OpenAI
-
-    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-    client = OpenAI(api_key=api_key, base_url=base)
-    model = os.environ.get("DOANTN_MODEL", "deepseek-chat")
+def _call_llm_for_checker(problem: Problem, language: str = "cpp", sample: int = 0) -> str:
     lang_rule = (
         "Use <iostream>/<sstream> only, NOT bits/stdc++.h."
         if language == "cpp"
@@ -214,13 +202,7 @@ def _call_llm_for_checker(problem: Problem, language: str = "cpp") -> str:
             f"\nSample {i + 1} Input:\n{s.input_text}\n"
             f"Sample {i + 1} Output:\n{s.output_text}\n"
         )
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2,
-    )
-    raw = resp.choices[0].message.content or ""
-    return _extract_code(raw)
+    return _ask_code(prompt, "checker", sample)
 
 
 def _extract_code(raw: str) -> str:
@@ -265,7 +247,7 @@ def generate_checker(
     LLM đôi khi sinh code dở dang/lỗi logic — thử lại vài lần trước khi bỏ cuộc.
     Trả về (code, binary_path, verified). Không có API → (None, None, False).
     """
-    if not (os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("OPENAI_API_KEY")):
+    if not llm.available():
         return None, None, False
     work = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="checker_"))
     work.mkdir(parents=True, exist_ok=True)
@@ -275,7 +257,7 @@ def generate_checker(
     last_code: str | None = None
     for attempt in range(1, max_retries + 1):
         try:
-            code = _call_llm_for_checker(problem, try_lang)
+            code = _call_llm_for_checker(problem, try_lang, sample=attempt - 1)
         except Exception:
             continue
         last_code = code
@@ -340,8 +322,10 @@ def generate_brute(
     language: str = "cpp",
     max_retries: int = 3,
     work_dir: str | None = None,
+    sample_base: int = 0,
 ) -> BruteForceResult:
-    """Sinh brute, compile, verify sample. Degraded nếu thất bại."""
+    """Sinh brute, compile, verify sample. Degraded nếu thất bại.
+    sample_base: lần thử thứ k gửi LLM sample=sample_base+k-1 (bản thứ hai của cặp không trùng cache)."""
     work = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="brute_"))
     work.mkdir(parents=True, exist_ok=True)
 
@@ -374,7 +358,7 @@ def generate_brute(
     if not have_cxx:
         # Thử LLM python nếu không có compiler
         try:
-            py_code = _call_llm_for_brute(problem, "python")
+            py_code = _call_llm_for_brute(problem, "python", sample=sample_base)
             py_path = py_fallback.write_python_oracle(work, py_code)
             if _verify_samples(py_path, problem.samples, language="python"):
                 return BruteForceResult(
@@ -406,7 +390,7 @@ def generate_brute(
         attempts = attempt
         source = "llm"
         try:
-            code = _call_llm_for_brute(problem, language)
+            code = _call_llm_for_brute(problem, language, sample=sample_base + attempt - 1)
         except Exception:
             break
         last_code = code
@@ -430,7 +414,7 @@ def generate_brute(
 
     # LLM python fallback khi C++ không verify được
     try:
-        py_code = _call_llm_for_brute(problem, "python")
+        py_code = _call_llm_for_brute(problem, "python", sample=sample_base)
         py_path = py_fallback.write_python_oracle(work, py_code)
         if _verify_samples(py_path, problem.samples, language="python"):
             return BruteForceResult(
@@ -505,7 +489,7 @@ def generate_brute_pair(problem: Problem, tests: list[str], work_dir: str | None
         first.note = (first.note or "oracle verified") + " | single oracle (offline)"
         return first
 
-    second = generate_brute(problem, work_dir=work_dir, max_retries=1)
+    second = generate_brute(problem, work_dir=work_dir, max_retries=1, sample_base=first.attempts)
     if second.verified and second.binary_path and first.binary_path:
         if first.code.strip() == second.code.strip():
             first.note = "oracle verified + identical pair (skip cross-run)"

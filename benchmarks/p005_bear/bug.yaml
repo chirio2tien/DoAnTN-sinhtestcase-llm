@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [8]
+trigger: "1 1\n"
+deep_branch: false
+samples_pass: false
+traditional_catches: true
+description: "Điều kiện lặp a < b thay vì a <= b: dừng sớm khi a == b (ngay từ đầu hoặc giữa chừng). Sample 2 (4 9) cũng lộ: sau 2 năm a = b = 36, buggy in 2, đúng 3."

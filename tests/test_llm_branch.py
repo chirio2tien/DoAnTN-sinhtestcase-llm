@@ -3,7 +3,9 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -22,6 +24,28 @@ int main() {
 }
 """
 CONSTRAINTS = {"input_format": [{"name": "n", "type": "int", "min": 1, "max": 100}]}
+FUNCTIONS = [{"name": "_Z1fi", "start": 3, "end": 6}, {"name": "main", "start": 7, "end": 10}]
+TARGET = {"line": 4, "col": 9, "side": "true"}
+
+
+def _fake_static(slice_lines=(3, 4), error=None):
+    """Thay clang_ast: lát cắt cố định (hoặc ném lỗi) + kết quả analyze_source tối thiểu."""
+    def backward_slice(source, line):
+        if error:
+            raise error
+        return list(slice_lines)
+    analysis = {"input_lines": [8], "functions": [{"name": "f", "start": 3, "end": 6},
+                                                  {"name": "main", "start": 7, "end": 10}],
+                "branches": [{"line": 4, "col": 9, "cond": "n == 7"}]}
+    return {"ast": SimpleNamespace(backward_slice=backward_slice), "analysis": analysis}
+
+
+def _clang_ast_usable() -> bool:
+    try:
+        from src.static_analysis import clang_ast
+        return clang_ast.available()
+    except Exception:
+        return False
 
 
 def _can_cover() -> bool:
@@ -65,6 +89,79 @@ class PureHelpersTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(out["covered"], 0)
         self.assertEqual(out["tokens"], 30)
+
+
+class SliceContextTests(unittest.TestCase):
+    def test_slice_keeps_slice_input_and_signatures_and_elides_the_rest(self):
+        ctx = llm_branch.reduced_context(SRC, TARGET, FUNCTIONS, _fake_static())
+        self.assertEqual(ctx.splitlines(), [
+            "    // ... (2 dòng lược bỏ)",
+            "   3 | int f(int n) {",
+            "   4 |     if (n == 7) return 1;   // <-- TARGET: cần nhánh TRUE",
+            "    // ... (2 dòng lược bỏ)",
+            "   7 | int main() {",
+            "   8 |     int n; cin >> n;",
+            "    // ... (2 dòng lược bỏ)",
+        ])
+
+    def test_slice_error_or_empty_slice_falls_back_to_function_context(self):
+        function_level = llm_branch.reduced_context(SRC, TARGET, FUNCTIONS)
+        for static in (_fake_static(error=RuntimeError("libclang")), _fake_static(slice_lines=())):
+            self.assertEqual(llm_branch.reduced_context(SRC, TARGET, FUNCTIONS, static), function_level)
+
+    def test_import_failure_means_no_static_info(self):
+        with patch.dict(sys.modules, {"src.static_analysis.clang_ast": None}):
+            self.assertIsNone(llm_branch._static_info(SRC))
+
+    def test_fill_logs_context_sizes_condition_and_attempt(self):
+        cov = {"branches": [{"line": 4, "col": 9, "true_count": 0, "false_count": 1}],
+               "functions": FUNCTIONS, "percent": 50.0}
+        prompts = []
+
+        def ask(prompt):
+            prompts.append(prompt)
+            return {"text": "", "tokens": 0}
+
+        with patch.object(llm_branch, "_static_info", return_value=_fake_static()):
+            out = llm_branch.fill_uncovered(SRC, CONSTRAINTS, ["3\n"], lambda: cov, lambda inp: None,
+                                            ask=ask, k_max=2)
+        self.assertIn("Condition source: `n == 7`", prompts[0])
+        self.assertIn("dòng lược bỏ", prompts[0])
+        self.assertIn("Attempt 1.", prompts[0])
+        self.assertIn("Attempt 2.", prompts[1])  # prompt khác nhau → mỗi vòng là một mẫu riêng trong cache
+        r = out["rounds"][0]
+        self.assertEqual(r["context_chars_sent"],
+                         len(llm_branch.reduced_context(SRC, TARGET, FUNCTIONS, _fake_static())))
+        self.assertGreater(r["context_chars_full"], r["context_chars_sent"])
+        self.assertEqual(out["context_reduction"], round(1 - r["context_chars_sent"] / r["context_chars_full"], 3))
+
+    def test_fill_without_clang_ast_uses_function_context(self):
+        cov = {"branches": [{"line": 4, "col": 9, "true_count": 0, "false_count": 1}],
+               "functions": FUNCTIONS, "percent": 50.0}
+        prompts = []
+        with patch.dict(sys.modules, {"src.static_analysis.clang_ast": None}):
+            out = llm_branch.fill_uncovered(SRC, CONSTRAINTS, ["3\n"], lambda: cov, lambda inp: None,
+                                            ask=lambda p: prompts.append(p) or {"text": ""}, k_max=1)
+        self.assertIn(llm_branch.reduced_context(SRC, TARGET, FUNCTIONS), prompts[0])
+        self.assertNotIn("Condition source", prompts[0])
+        self.assertIsNotNone(out["context_reduction"])
+
+    def test_default_ask_is_resolved_at_call_time(self):
+        cov = {"branches": [{"line": 4, "col": 9, "true_count": 0, "false_count": 1}], "percent": 50.0}
+        with patch.object(llm_branch, "call_llm", return_value={"text": "", "tokens": 3}) as fake:
+            out = llm_branch.fill_uncovered(SRC, CONSTRAINTS, [], lambda: cov, lambda inp: None, k_max=2)
+        self.assertEqual(fake.call_count, 2)
+        self.assertEqual(out["tokens"], 6)
+
+    @unittest.skipUnless(_clang_ast_usable(), "cần src.static_analysis.clang_ast + libclang")
+    def test_real_clang_slice_drops_untested_code(self):
+        static = llm_branch._static_info(SRC)
+        ctx = llm_branch.reduced_context(SRC, TARGET, FUNCTIONS, static)
+        self.assertIn("TARGET: cần nhánh TRUE", ctx)
+        self.assertIn("cin >> n", ctx)
+        self.assertIn("dòng lược bỏ", ctx)
+        self.assertNotIn("#include", ctx)
+        self.assertEqual(llm_branch._condition(static, TARGET), "n == 7")
 
 
 @unittest.skipUnless(_can_cover(), "cần clang++ + llvm-cov + profile runtime")

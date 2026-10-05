@@ -1,0 +1,14 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 10000
+  - name: s
+    type: string
+    charset: lower
+    min_len: 1
+    max_len: 26
+notes: |
+  Xâu "alphabetical": thêm lần lượt a, b, c, ... vào đầu trái hoặc phải.
+  Tương đương: chứa đúng n chữ cái đầu tiên, mỗi chữ một lần, và giảm ngặt tới 'a' rồi tăng ngặt.

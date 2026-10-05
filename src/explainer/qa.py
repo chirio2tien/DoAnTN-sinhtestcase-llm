@@ -1,0 +1,557 @@
+# -*- coding: utf-8 -*-
+"""Hỏi đáp về bài nộp, bám bằng chứng thực thi (chatbot của explainer).
+
+answer(question, run, source, history) → {intent, answer, evidence, llm, focus_lines}
+
+1. classify_intent: why_wrong | explain_flow | optimize | general — từ khóa VI (có/không
+   dấu) + EN. Từ gõ CÓ dấu chỉ khớp đúng dấu (nhánh ≠ nhanh, lời ≠ lỗi); gõ không dấu thì
+   khớp mọi dạng. Điểm = số từ khóa trúng; hòa: optimize > why_wrong > explain_flow.
+2. extract_focus: "dòng 12" / "line 10-14" / tên hàm có trong source (libclang, không có
+   thì regex) → đoạn code đánh số dòng.
+3. collect_evidence: TÍNH từ kết quả pipeline, không gọi LLM — phản ví dụ nhỏ nhất + output
+   user/expected, sanitizer, top SBFL, phía nhánh chưa chạy trong vùng hỏi, độ phức tạp đo
+   thực nghiệm + độ sâu vòng lặp, trạng thái khóa đáp án.
+4. Có LLM: prompt tiếng Việt, chỉ dùng bằng chứng, trích số dòng; đáp án khóa → cấm viết
+   lại cả chương trình (thêm bộ lọc ẩn khối code có main()). Không có LLM, lỗi API hoặc
+   replay thiếu cache → câu trả lời tất định ghép từ bằng chứng.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+
+_INTENTS = (  # "*" = khớp tiền tố (optimize/optimise/optimization)
+    ("optimize", ("tối ưu", "nhanh", "chậm", "tle", "time limit", "quá thời gian", "độ phức tạp",
+                  "complexity", "optimi*", "big o", "hiệu năng", "performance", "faster", "slow")),
+    ("why_wrong", ("sai", "lỗi", "wrong", "wa", "tại sao", "vì sao", "why", "bug", "fail*",
+                   "không đúng", "sửa", "fix", "vấn đề", "bị gì", "crash")),
+    ("explain_flow", ("luồng", "chạy thế nào", "như thế nào", "giải thích", "flow", "hoạt động",
+                      "explain*", "how does", "làm gì", "xử lý", "nhánh", "branch", "độ phủ", "coverage")),
+)
+_KIND_VI = {
+    "logic_mismatch": "WA — sai kết quả",
+    "runtime_error": "RE — lỗi runtime",
+    "memory_error": "lỗi bộ nhớ (ASan)",
+    "undefined_behavior": "hành vi không xác định (UBSan)",
+    "tle": "TLE — quá thời gian",
+}
+_SIDE_VI = {"T": "phía đúng (true)", "F": "phía sai (false)"}
+_TOOL_VI = {"asan": "AddressSanitizer (ASan)", "ubsan": "UndefinedBehaviorSanitizer (UBSan)"}
+_LINE_REF = re.compile(r"(?<!\w)(?:dòng|dong|line|ln)\s*(?:số\s*)?(\d+)"
+                       r"(?:\s*(?:-|–|đến|den|tới|toi|to)\s*(\d+))?")
+_FUNC_DEF = re.compile(r"^[ \t]*(?:[\w:<>,\[\]]+[ \t*&]+)+(\w+)[ \t]*\([^;{}]*\)\s*(?:const\s*)?\{", re.M)
+_PY_DEF = re.compile(r"^([ \t]*)def[ \t]+(\w+)[ \t]*\(", re.M)
+_NOT_FUNC = {"if", "for", "while", "switch", "return", "catch", "else", "do", "sizeof"}
+_CONTROL = re.compile(r"\b(else if|if|for|while|switch|return)\b")
+_LOOP_KINDS = ("for", "while", "do")
+_CODE_BLOCK = re.compile(r"```[^\n]*\n.*?(?:```|\Z)", re.S)
+_HAS_MAIN = re.compile(r"\bmain\s*\(|__name__\s*==")
+_HIDDEN = "[đã ẩn: chương trình hoàn chỉnh — đáp án đang khóa, bấm CẦN GỢI Ý để mở]"
+_OPS_PER_SECOND = 1e8  # quy ước thường dùng khi ước lượng TLE cho bài CF
+
+_SYSTEM = (
+    "Bạn là trợ lý chấm bài lập trình thi đấu (Codeforces/ICPC), trả lời bằng tiếng Việt, ngắn gọn.\n"
+    "CHỈ dùng BẰNG CHỨNG được cung cấp (kết quả chạy thật: phản ví dụ, sanitizer, xếp hạng SBFL, "
+    "coverage nhánh, đo độ phức tạp) và mã nguồn; không bịa test, output hay số liệu không có trong đó.\n"
+    "Luôn trích số dòng khi nói về code (dạng \"dòng 12\"). Bằng chứng không đủ thì nói rõ là chưa đủ.\n"
+)
+_LOCKED = (
+    "ĐÁP ÁN ĐANG KHÓA: TUYỆT ĐỐI KHÔNG viết lại toàn bộ chương trình đã sửa hay lời giải hoàn chỉnh. "
+    "Chỉ được chỉ vị trí lỗi, giải thích nguyên nhân, gợi ý hướng sửa hoặc sửa một phần (vài dòng) "
+    "tại đúng dòng liên quan."
+)
+_UNLOCKED = "Đáp án đã mở: được phép đưa bản sửa đầy đủ nếu người dùng yêu cầu."
+
+
+def _fold(text: str) -> tuple[str, str]:
+    """(chữ thường NFC, cùng chuỗi đã bỏ dấu) — dài bằng nhau để đối chiếu vị trí khớp."""
+    low = unicodedata.normalize("NFC", text).lower()
+    return low, "".join("d" if c == "đ" else unicodedata.normalize("NFD", c)[0] for c in low)
+
+
+def _has(keyword: str, low: str, plain: str) -> bool:
+    kw = keyword.rstrip("*")
+    pattern = r"(?<!\w)" + re.escape(_fold(kw)[1]) + ("" if keyword.endswith("*") else r"(?!\w)")
+    for m in re.finditer(pattern, plain):
+        typed = low[m.start():m.end()]
+        if typed == kw or typed.isascii():
+            return True
+    return False
+
+
+def classify_intent(question: str) -> str:
+    low, plain = _fold(question or "")
+    best, score = "general", 0
+    for intent, words in _INTENTS:
+        s = sum(_has(w, low, plain) for w in words)
+        if s > score:
+            best, score = intent, s
+    return best
+
+
+def _close_brace(source: str, open_at: int) -> int:
+    depth = 0
+    for i in range(open_at, len(source)):
+        depth += {"{": 1, "}": -1}.get(source[i], 0)
+        if depth == 0:
+            return i
+    return len(source) - 1
+
+
+def _regex_functions(source: str, python: bool = False) -> list[dict]:
+    """Dự phòng khi không có libclang: định nghĩa hàm C++ (đếm ngoặc) hoặc def Python (thụt lề)."""
+    def line_of(pos: int) -> int:
+        return source.count("\n", 0, pos) + 1
+
+    out = []
+    if python:
+        lines = source.splitlines()
+        for m in _PY_DEF.finditer(source):
+            start = end = line_of(m.start())
+            for no in range(start + 1, len(lines) + 1):
+                text = lines[no - 1]
+                if text.strip() and len(text) - len(text.lstrip()) <= len(m.group(1)):
+                    break
+                end = no if text.strip() else end
+            out.append({"name": m.group(2), "start": start, "end": end})
+        return out
+    for m in _FUNC_DEF.finditer(source):
+        if m.group(1) not in _NOT_FUNC:
+            out.append({"name": m.group(1), "start": line_of(m.start()),
+                        "end": line_of(_close_brace(source, m.end() - 1))})
+    return out
+
+
+def _static(source: str) -> dict | None:
+    """AST/CFG từ libclang (src/static_analysis/clang_ast); None nếu không có hoặc parse lỗi."""
+    try:
+        from src.static_analysis import clang_ast
+    except ImportError:
+        return None
+    try:
+        return clang_ast.analyze_source(source) if clang_ast.available() else None
+    except Exception:  # RuntimeError khi parse fatal; libclang native có thể ném lỗi khác
+        return None
+
+
+def _innermost(functions: list[dict], line: int) -> dict | None:
+    hits = [f for f in functions if f["start"] <= line <= f["end"]]
+    return min(hits, key=lambda f: f["end"] - f["start"]) if hits else None
+
+
+def _numbered(lines: list[str], lo: int, hi: int, marks=()) -> str:
+    return "\n".join(f"{'>>' if no in marks else '  '}{no:4d} | {lines[no - 1]}" for no in range(lo, hi + 1))
+
+
+def extract_focus(question: str, source: str, functions: list[dict]) -> dict | None:
+    """Vùng code người dùng hỏi: {kind, lines, function, start, end, code} hoặc None."""
+    lines = source.splitlines()
+    low = unicodedata.normalize("NFC", question or "").lower()
+    m = _LINE_REF.search(low)
+    if m and 1 <= int(m.group(1)) <= len(lines):
+        a, b = sorted((int(m.group(1)), int(m.group(2) or m.group(1))))
+        b = min(b, a + 29, len(lines))
+        fn = _innermost(functions, a)
+        lo, hi = max(1, a - 2), min(len(lines), b + 2)
+        return {"kind": "lines", "lines": list(range(a, b + 1)), "function": fn["name"] if fn else None,
+                "start": lo, "end": hi, "code": _numbered(lines, lo, hi, set(range(a, b + 1)))}
+    names = set(re.findall(r"[A-Za-z_]\w*", unicodedata.normalize("NFC", question or "")))
+    for f in functions:
+        name = f["name"]
+        explicit = re.search(rf"(?:hàm|ham|function)\s+{re.escape(name)}\b", low)
+        if name in names and (len(name) > 1 or explicit):
+            hi = min(f["end"], f["start"] + 79, len(lines))
+            return {"kind": "function", "lines": [f["start"]], "function": name,
+                    "start": f["start"], "end": f["end"], "code": _numbered(lines, f["start"], hi)}
+    return None
+
+
+def _inline(text: str) -> str:
+    """Input nhiều dòng viết gọn trong một câu: các dòng nối bằng ⏎."""
+    return " ⏎ ".join(str(text).splitlines())
+
+
+def _clip(text, limit: int) -> str:
+    s = str(text if text is not None else "").strip()
+    return s if len(s) <= limit else s[: limit - 1] + "…"
+
+
+def _counterexample(run: dict) -> dict | None:
+    """Phản ví dụ ngắn nhất trong các bug thật (pipeline đã thu nhỏ khi oracle cho phép)."""
+    bugs = [b for b in run.get("bugs") or [] if b.get("kind") in _KIND_VI]
+    if not bugs:
+        return None
+    b = min(bugs, key=lambda x: len(x.get("input") or ""))
+    return {"input": _clip(b.get("input"), 400), "kind": b["kind"], "user": _clip(b.get("user"), 200),
+            "expected": None if b.get("brute") is None else _clip(b["brute"], 200)}
+
+
+def _branch_facts(run: dict, static: dict | None, lo: int, hi: int) -> list[dict]:
+    """Nhánh trong [lo, hi]: số lần chạy mỗi phía (llvm-cov) hoặc suy từ cfg_graph.covered.
+
+    Với cfg_graph chỉ khẳng định "chưa chạy" khi nút đích chưa được phủ (cạnh chưa đi qua chắc
+    chắn); nút đích đã phủ chưa chứng minh cạnh đó đã chạy (có thể tới từ đường khác).
+    """
+    static_branches = (static or {}).get("branches", [])
+    conds = {b["line"]: b.get("cond", "") for b in static_branches}
+    exact = {(b["line"], b.get("col")): b.get("cond", "") for b in static_branches}  # && / || cùng dòng
+    out = []
+    for b in (run.get("coverage_llvm") or {}).get("branches") or []:
+        if lo <= b["line"] <= hi:
+            never = [s for s, k in (("T", "true_count"), ("F", "false_count")) if not b.get(k)]
+            cond = exact.get((b["line"], b.get("col")), conds.get(b["line"], ""))
+            out.append({"line": b["line"], "cond": cond, "never": never,
+                        "true_count": b.get("true_count"), "false_count": b.get("false_count")})
+    if out:
+        return out
+    for fn in (run.get("cfg_graph") or {}).get("functions", []):
+        nodes = {n["id"]: n for n in fn.get("nodes", [])}
+        for n in fn.get("nodes", []):
+            if n.get("kind") not in ("cond", "loop") or "covered" not in n or not lo <= n["start"] <= hi:
+                continue
+            never = [e["label"] for e in fn.get("edges", []) if e["src"] == n["id"]
+                     and e.get("label") not in ("", "back") and nodes.get(e["dst"], {}).get("covered") is False]
+            out.append({"line": n["start"], "cond": conds.get(n["start"], n.get("label", "")),
+                        "never": never, "covered": n["covered"]})
+    return out
+
+
+def _flow(source: str, static: dict | None, functions: list[dict], lo: int, hi: int) -> dict:
+    """Cấu trúc điều khiển trong [lo, hi]: hàm (CFG V/E/McCabe, độ sâu lặp, lời gọi) + điểm rẽ nhánh."""
+    st = static or {}
+    cfgs = {g["name"]: g for g in (st.get("cfg") or {}).get("functions", [])}
+    funcs = []
+    for f in functions:
+        if f["start"] <= hi and f["end"] >= lo:
+            g = cfgs.get(f["name"], {})
+            funcs.append({"name": f["name"], "start": f["start"], "end": f["end"], "V": g.get("V"),
+                          "E": g.get("E"), "cyclomatic": g.get("cyclomatic"),
+                          "loop_depth": (st.get("loop_depth") or {}).get(f["name"]),
+                          "calls": (st.get("call_graph") or {}).get(f["name"], [])})
+    if static:
+        control = [{"line": b["line"], "kind": b["kind"], "cond": b.get("cond", ""), "function": b.get("function")}
+                   for b in st.get("branches", []) if lo <= b["line"] <= hi]
+    else:
+        control = []
+        for no, text in enumerate(source.splitlines(), 1):
+            m = _CONTROL.search(text)
+            if lo <= no <= hi and m:
+                fn = _innermost(functions, no)
+                control.append({"line": no, "kind": m.group(1), "cond": _clip(text, 70),
+                                "function": fn["name"] if fn else None})
+    return {"functions": funcs, "control": control[:20],
+            "input_lines": [x for x in st.get("input_lines", []) if lo <= x <= hi]}
+
+
+def _complexity(run: dict) -> dict | None:
+    c = run.get("complexity") or {}
+    if not c.get("label"):
+        return None
+    keys = ("label", "slope", "r2", "predicted_seconds", "verdict", "max_size", "time_limit_s", "points")
+    return {k: c[k] for k in keys if c.get(k) is not None}
+
+
+def collect_evidence(run: dict, source: str, *, focus: dict | None = None,
+                     static: dict | None = None, functions: list[dict] | None = None) -> dict:
+    """Bằng chứng tính sẵn từ kết quả pipeline (JSON được, không gọi LLM)."""
+    functions = functions if functions is not None else _regex_functions(source)
+    n_lines = max(1, len(source.splitlines()))
+    lo, hi = (focus["start"], focus["end"]) if focus else (1, n_lines)
+    icpc, loc, gate = run.get("icpc") or {}, run.get("localization") or {}, run.get("answer_gate") or {}
+    ce = run.get("compile_error")
+    branches = _branch_facts(run, static, lo, hi)
+    if not focus:
+        branches = [b for b in branches if b["never"]]
+    flow = _flow(source, static, functions, lo, hi)
+    return {
+        "verdict": icpc.get("verdict") or (run.get("scorecard") or {}).get("verdict"),
+        "tests": {"passed": icpc.get("tests_passed"), "total": icpc["tests_total"]} if "tests_total" in icpc else None,
+        "compile_error": _clip(ce.get("stderr"), 1200) if ce else None,
+        "counterexample": _counterexample(run),
+        "tle_inputs": [_clip(b.get("input"), 120) for b in run.get("bugs") or [] if b.get("kind") == "tle"][:2],
+        "sanitizer": loc.get("sanitizer") or None,
+        "suspicious": [r for r in loc.get("ranking") or [] if (r.get("score") or 0) > 0][:3],
+        "localization_method": loc.get("method"),
+        "branches": branches[:6],
+        "flow": flow,
+        "loops": [c for c in flow["control"] if c["kind"] in _LOOP_KINDS],
+        "complexity": _complexity(run),
+        "gate": {"unlocked": bool(gate.get("unlocked")), "reason": gate.get("reason") or ""},
+        "focus": {k: focus[k] for k in ("kind", "function", "start", "end", "lines")} if focus else None,
+    }
+
+
+# ---------------------------------------------------------------- trả lời offline
+
+
+def _where(focus: dict | None) -> str:
+    if not focus:
+        return "toàn chương trình"
+    if focus["kind"] == "function":
+        return f"hàm {focus['function']} (dòng {focus['start']}–{focus['end']})"
+    a, b = focus["lines"][0], focus["lines"][-1]
+    span = f"dòng {a}" if a == b else f"dòng {a}–{b}"
+    return span + (f" trong hàm {focus['function']}" if focus.get("function") else "")
+
+
+def _code_at(source: str, line: int) -> str:
+    lines = source.splitlines()
+    return lines[line - 1].strip() if 0 < line <= len(lines) else ""
+
+
+def _branch_sentence(b: dict) -> str:
+    cond = f" `{b['cond']}`" if b.get("cond") else ""
+    if b["never"]:
+        sides = ", ".join(_SIDE_VI.get(s, s) for s in b["never"])
+        return f"dòng {b['line']}{cond}: {sides} CHƯA từng chạy với bộ test hiện tại"
+    if b.get("true_count") is not None:
+        return f"dòng {b['line']}{cond}: cả hai phía đều đã chạy (true {b['true_count']} lần, false {b['false_count']} lần)"
+    return f"dòng {b['line']}{cond}: " + ("đã được phủ" if b.get("covered", True) else "chưa test nào chạy tới")
+
+
+def _gate_note(ev: dict) -> str:
+    if ev["gate"]["unlocked"]:
+        return ""
+    return "Đáp án đang khóa nên mình chỉ chỉ vị trí và hướng sửa, không đưa lời giải đầy đủ (bấm CẦN GỢI Ý để mở)."
+
+
+def _verdict_line(ev: dict) -> str:
+    if not ev["verdict"]:
+        return ""
+    t = ev["tests"]
+    return f"Kết quả chấm: {ev['verdict']}" + (f" ({t['passed']}/{t['total']} test đúng)." if t else ".")
+
+
+def _why_wrong(ev: dict, focus: dict | None, source: str) -> list[str]:
+    if ev["compile_error"]:
+        head = "\n".join(ev["compile_error"].splitlines()[:6])
+        return ["Bài nộp bị CE (lỗi biên dịch) nên chưa test nào được chạy. Trình biên dịch báo:", head]
+    out = [_verdict_line(ev)]
+    cx, san, sus = ev["counterexample"], ev["sanitizer"], ev["suspicious"]
+    if cx:
+        expected = (f"`{_inline(cx['expected'])}`" if cx["expected"] is not None
+                    else "(không có Expected — chỉ kiểm tra crash/TLE)")
+        stdin = "\n".join("    " + x for x in cx["input"].splitlines())
+        out.append(f"Phản ví dụ ngắn nhất tìm được ({_KIND_VI[cx['kind']]}):\n  stdin:\n{stdin}\n"
+                   f"  code của bạn in: `{_inline(cx['user'])}`\n  đáp án đúng (oracle): {expected}")
+    if san and san.get("line"):
+        tool = _TOOL_VI.get(san.get("tool"), san.get("tool") or "Sanitizer")
+        out.append(f"{tool} báo {san.get('kind', 'lỗi')} tại dòng {san['line']}: "
+                   f"`{_code_at(source, san['line'])}` — {_clip(san.get('message'), 160)}")
+    if sus:
+        top = sus[0]
+        more = ", ".join(f"dòng {s['line']} ({s['score']:.2f})" for s in sus[1:])
+        out.append(f"Dòng nghi lỗi nhất theo SBFL Ochiai (so dòng mà test sai đi qua với test đúng): "
+                   f"dòng {top['line']} (điểm {top['score']:.2f}): `{top.get('code') or _code_at(source, top['line'])}`."
+                   + (f" Tiếp theo: {more}." if more else ""))
+    if focus:
+        inside = [s for s in sus if focus["start"] <= s["line"] <= focus["end"]]
+        if inside:
+            out.append(f"Trong {_where(focus)} có dòng bị nghi: "
+                       + ", ".join(f"dòng {s['line']} ({s['score']:.2f})" for s in inside) + ".")
+        elif sus:
+            out.append(f"{_where(focus).capitalize()} không có dòng nào lọt top SBFL — lỗi nhiều khả năng nằm ngoài vùng này.")
+    never = [b for b in ev["branches"] if b["never"]]
+    if never:
+        out.append("Nhánh chưa được kiểm thử: " + "; ".join(_branch_sentence(b) for b in never[:3]) + ".")
+    if not cx and not (san and san.get("line")):
+        out.append("Bộ test hiện tại chưa tìm thấy phản ví dụ nào — chưa đủ bằng chứng để kết luận code sai.")
+    elif sus or (san and san.get("line")):
+        line = san["line"] if san and san.get("line") else sus[0]["line"]
+        out.append(f"Hướng sửa: chạy tay phản ví dụ trên qua dòng {line}, so giá trị biến với kết quả mong đợi "
+                   "để thấy chỗ lệch (thường là điều kiện biên, khởi tạo hoặc tràn số).")
+    out.append(_gate_note(ev))
+    return out
+
+
+def _explain_flow(ev: dict, focus: dict | None) -> list[str]:
+    flow = ev["flow"]
+    out = [f"Luồng xử lý của {_where(focus)}:"]
+    if focus:
+        out.append(focus["code"] if focus["end"] - focus["start"] < 25 else
+                   "\n".join(focus["code"].splitlines()[:25]) + "\n  …")
+    for f in flow["functions"][:4]:
+        stats = (f" CFG có {f['V']} nút, {f['E']} cạnh, độ phức tạp vòng McCabe = {f['cyclomatic']}."
+                 if f.get("V") is not None else "")
+        depth = f" Vòng lặp lồng sâu nhất: {f['loop_depth']} tầng." if f.get("loop_depth") is not None else ""
+        calls = f" Gọi: {', '.join(f['calls'])}." if f.get("calls") else ""
+        out.append(f"- Hàm {f['name']} (dòng {f['start']}–{f['end']}).{stats}{depth}{calls}")
+    if flow["input_lines"]:
+        out.append("- Đọc input ở dòng " + ", ".join(map(str, flow["input_lines"])) + ".")
+    for c in flow["control"][:10]:
+        out.append(f"- dòng {c['line']}: {c['kind']} `{c['cond']}`")
+    if not flow["control"]:
+        out.append("- Không có rẽ nhánh/vòng lặp: các câu lệnh chạy tuần tự từ trên xuống.")
+    if ev["branches"]:
+        out.append("Độ phủ nhánh: " + "; ".join(_branch_sentence(b) for b in ev["branches"][:4]) + ".")
+    cx = ev["counterexample"]
+    if cx and cx["expected"] is not None and any(
+            focus is None or focus["start"] <= s["line"] <= focus["end"] for s in ev["suspicious"][:1]):
+        out.append(f"Với phản ví dụ `{_inline(cx['input'])}`, luồng này cho `{_inline(cx['user'])}` thay vì `{_inline(cx['expected'])}` "
+                   f"— đi qua dòng nghi lỗi {ev['suspicious'][0]['line']}.")
+    return out
+
+
+def _target_class(max_size: int, time_limit_s: float) -> str:
+    """Lớp độ phức tạp chậm nhất còn chạy kịp ở max_size với ~1e8 phép tính/giây."""
+    budget, n = _OPS_PER_SECOND * time_limit_s, max(2, max_size)
+    for name, ops in (("O(n^3)", n ** 3), ("O(n^2)", n ** 2), ("O(n log n)", n * (n.bit_length())), ("O(n)", n)):
+        if ops <= budget:
+            return name
+    return "O(log n) hoặc O(1)"
+
+
+def _optimize(ev: dict, focus: dict | None, source: str) -> list[str]:
+    out, cx = [], ev["complexity"]
+    if cx:
+        sizes = [p["size"] for p in cx.get("points", [])]
+        span = f" trên n = {sizes[0]}…{sizes[-1]}" if sizes else ""
+        out.append(f"Đo thực nghiệm{span}: thời gian tăng ~ n^{cx.get('slope')} (R² = {cx.get('r2')}) "
+                   f"→ ước lượng {cx['label']}.")
+        if cx.get("predicted_seconds") is not None:
+            risky = cx.get("verdict") == "tle_risk"
+            out.append(f"Dự đoán ở n = {cx.get('max_size')}: ~{cx['predicted_seconds']} s so với giới hạn "
+                       f"{cx.get('time_limit_s')} s → {'NGUY CƠ TLE' if risky else 'trong giới hạn'}.")
+    else:
+        out.append("Lượt chạy này chưa có số đo thời gian thực nghiệm (complexity).")
+    if ev["tle_inputs"]:
+        out.append("Pipeline đã gặp TLE thật ở test: " + "; ".join(f"`{_inline(t)}`" for t in ev["tle_inputs"]) + ".")
+    funcs = [f for f in ev["flow"]["functions"] if f.get("loop_depth")]
+    if funcs:
+        deep = max(funcs, key=lambda f: f["loop_depth"])
+        loops = [c["line"] for c in ev["loops"] if c.get("function") in (None, deep["name"])]
+        out.append(f"Phân tích tĩnh (Clang): hàm {deep['name']} có vòng lặp lồng sâu {deep['loop_depth']} tầng"
+                   + (f" — các vòng ở dòng {', '.join(map(str, loops))}." if loops else "."))
+    elif ev["loops"]:
+        out.append("Vòng lặp ở dòng " + ", ".join(str(c["line"]) for c in ev["loops"]) + ".")
+    if cx and cx.get("verdict") == "tle_risk" and cx.get("max_size") and cx.get("time_limit_s"):
+        target = _target_class(int(cx["max_size"]), float(cx["time_limit_s"]))
+        where = f" ở dòng {ev['loops'][0]['line']}" if ev["loops"] else ""
+        out.append(f"Để chạy kịp n = {cx['max_size']} trong {cx['time_limit_s']} s (≈1e8 phép tính/giây) cần khoảng "
+                   f"{target}: hãy bỏ bớt một tầng vòng lặp{where} (tiền tố cộng dồn, hai con trỏ, sắp xếp + "
+                   "tìm kiếm nhị phân hoặc đếm tần suất — tùy bài).")
+    elif cx and cx.get("verdict") == "ok":
+        out.append("Với độ phức tạp hiện tại code đủ nhanh cho giới hạn đề; tối ưu thêm chủ yếu là hằng số.")
+    if "cin" in source and "sync_with_stdio" not in source:
+        out.append("Code dùng cin/cout chưa tắt đồng bộ: thêm `ios::sync_with_stdio(false); cin.tie(nullptr);` "
+                   "để I/O nhanh hơn khi input lớn.")
+    return out
+
+
+def _general(ev: dict, focus: dict | None) -> list[str]:
+    out = [_verdict_line(ev) or "Chưa có kết quả chấm cho lượt chạy này."]
+    if focus:
+        inside = [s for s in ev["suspicious"] if focus["start"] <= s["line"] <= focus["end"]]
+        out += [f"Đoạn bạn hỏi — {_where(focus)}:", focus["code"]]
+        out += [f"SBFL nghi dòng {s['line']} (Ochiai {s['score']:.2f})." for s in inside]
+        out += [_branch_sentence(b) + "." for b in ev["branches"][:3]]
+    if ev["compile_error"]:
+        out.append("Bài nộp bị CE — hỏi \"tại sao sai\" để xem log biên dịch.")
+    if ev["counterexample"]:
+        cx = ev["counterexample"]
+        out.append(f"Có phản ví dụ ({_KIND_VI[cx['kind']]}): stdin `{_inline(cx['input'])}`.")
+    if ev["suspicious"]:
+        s = ev["suspicious"][0]
+        out.append(f"Dòng nghi lỗi nhất: dòng {s['line']} (Ochiai {s['score']:.2f}).")
+    if ev["complexity"]:
+        out.append(f"Độ phức tạp đo được: {ev['complexity']['label']}.")
+    out.append("Bạn có thể hỏi: \"tại sao sai?\", \"luồng xử lý hàm main như thế nào?\", "
+               "\"tối ưu được không?\" hoặc chỉ định \"dòng 12\".")
+    return out
+
+
+def offline_answer(intent: str, evidence: dict, focus: dict | None, source: str) -> str:
+    if intent == "why_wrong":
+        parts = _why_wrong(evidence, focus, source)
+    elif intent == "explain_flow":
+        parts = _explain_flow(evidence, focus)
+    elif intent == "optimize":
+        parts = _optimize(evidence, focus, source)
+    else:
+        parts = _general(evidence, focus)
+    return "\n".join(p for p in parts if p)
+
+
+# ---------------------------------------------------------------- LLM
+
+
+def build_prompt(question: str, intent: str, evidence: dict, focus: dict | None,
+                 source: str, history: list[dict] | None) -> tuple[str, str]:
+    """(system, prompt) cho LLM — đáp án khóa thì system cấm viết lại cả chương trình."""
+    system = _SYSTEM + (_UNLOCKED if evidence["gate"]["unlocked"] else _LOCKED)
+    lines = source.splitlines()
+    parts = [f"LOẠI CÂU HỎI: {intent}",
+             "BẰNG CHỨNG (từ lần chạy thật, JSON):", json.dumps(evidence, ensure_ascii=False, indent=1)]
+    if focus:
+        parts += ["ĐOẠN CODE NGƯỜI DÙNG HỎI:", focus["code"]]
+    parts += ["MÃ NGUỒN (đánh số dòng):", _numbered(lines, 1, min(len(lines), 300))]
+    if history:
+        parts.append("HỘI THOẠI TRƯỚC:")
+        parts += [f"{h.get('role', 'user')}: {_clip(h.get('content'), 600)}" for h in history[-6:]]
+    parts += ["CÂU HỎI:", question]
+    return system, "\n".join(parts)
+
+
+def _llm():
+    """Client LLM chung (src/llm/client) nếu dùng được, ngược lại None."""
+    try:
+        from src.llm import client
+        return client if client.available() else None
+    except (ImportError, ValueError):  # ValueError: DOANTN_LLM_MODE sai
+        return None
+
+
+def _ask_llm(question, intent, evidence, focus, source, history) -> str | None:
+    client = _llm()
+    if client is None:
+        return None
+    system, prompt = build_prompt(question, intent, evidence, focus, source, history)
+    try:
+        reply = client.chat(prompt, system=system, temperature=0.2, purpose="qa")
+    except Exception:  # mất mạng / hết quota / thiếu key → trả lời offline
+        return None
+    text = (reply.get("text") or "").strip()
+    return None if reply.get("missing") or not text else text
+
+
+def redact_full_program(text: str) -> str:
+    """Đáp án khóa: ẩn khối code có main() (một chương trình hoàn chỉnh), giữ đoạn sửa nhỏ."""
+    text = _CODE_BLOCK.sub(lambda m: _HIDDEN if _HAS_MAIN.search(m.group(0)) else m.group(0), text)
+    m = re.search(r"#include[\s\S]*\bmain\s*\(", text)
+    return text[: m.start()] + _HIDDEN if m else text
+
+
+# ---------------------------------------------------------------- API
+
+
+def _focus_lines(intent: str, ev: dict, focus: dict | None) -> list[int]:
+    out = list(focus["lines"]) if focus else []
+    if intent in ("why_wrong", "general"):
+        san = ev["sanitizer"] or {}
+        out += ([san["line"]] if san.get("line") else []) + [s["line"] for s in ev["suspicious"]]
+    elif intent == "optimize":
+        out += [c["line"] for c in ev["loops"]]
+    elif intent == "explain_flow":
+        out += [b["line"] for b in ev["branches"] if b["never"]]
+    return list(dict.fromkeys(out))[:8]
+
+
+def answer(question: str, run: dict, source: str, history: list[dict] | None = None) -> dict:
+    """Trả lời một câu hỏi về lượt chạy `run` (dict kết quả pipeline) của mã nguồn `source`."""
+    question = (question or "").strip()
+    python = (run.get("submission") or {}).get("language") == "python"
+    intent = classify_intent(question)
+    static = None if python else _static(source)
+    functions = (static or {}).get("functions") or _regex_functions(source, python=python)
+    focus = extract_focus(question, source, functions)
+    evidence = collect_evidence(run, source, focus=focus, static=static, functions=functions)
+    text = _ask_llm(question, intent, evidence, focus, source, history)
+    used_llm = text is not None
+    if not used_llm:
+        text = offline_answer(intent, evidence, focus, source)
+    elif not evidence["gate"]["unlocked"]:
+        text = redact_full_program(text)
+    return {"intent": intent, "answer": text, "evidence": evidence, "llm": used_llm,
+            "focus_lines": _focus_lines(intent, evidence, focus)}

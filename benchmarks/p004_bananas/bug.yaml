@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [8]
+trigger: "1 100 1\n"
+deep_branch: false
+samples_pass: true
+traditional_catches: true
+description: "Thiếu max(0, ...): khi n >= tổng tiền cần, buggy in số âm need - n thay vì 0."

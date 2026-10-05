@@ -1,0 +1,376 @@
+import importlib.util
+import json
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from unittest import mock
+
+from src import api_run
+from src.explainer import qa
+
+SRC = """#include <bits/stdc++.h>
+using namespace std;
+int solve(int n, vector<int>& a) {
+    int best = 0;
+    for (int i = 0; i < n; i++)
+        for (int j = i; j < n; j++) {
+            int s = a[i] + a[j];
+            if (s > best) best = s;
+        }
+    return best;
+}
+int main() {
+    int n; cin >> n;
+    vector<int> a(n);
+    for (auto& x : a) cin >> x;
+    cout << solve(n, a) << "\\n";
+}
+"""
+
+# Đầu ra thật của clang_ast.analyze_source(SRC) (rút gọn) — test không phụ thuộc libclang
+STATIC = {
+    "functions": [{"name": "solve", "start": 3, "end": 11, "params": ["n", "a"]},
+                  {"name": "main", "start": 12, "end": 17, "params": []}],
+    "branches": [{"line": 5, "col": 21, "kind": "for", "cond": "i < n", "function": "solve"},
+                 {"line": 6, "col": 25, "kind": "for", "cond": "j < n", "function": "solve"},
+                 {"line": 8, "col": 17, "kind": "if", "cond": "s > best", "function": "solve"},
+                 {"line": 15, "col": 10, "kind": "for", "cond": "auto& x : a", "function": "main"}],
+    "loop_depth": {"solve": 2, "main": 1},
+    "call_graph": {"solve": [], "main": ["solve"]},
+    "input_lines": [13, 15],
+    "cfg": {"functions": [{"name": "solve", "V": 12, "E": 14, "cyclomatic": 4, "nodes": [], "edges": []},
+                          {"name": "main", "V": 6, "E": 6, "cyclomatic": 2, "nodes": [], "edges": []}]},
+}
+
+
+def make_run(**over):
+    run = {
+        "icpc": {"verdict": "WA", "tests_passed": 9, "tests_total": 12},
+        "bugs": [
+            {"input": "3\n5 1 4 1 5 9 2 6\n", "kind": "logic_mismatch", "user": "10", "brute": "18"},
+            {"input": "2\n-5 -3\n", "kind": "logic_mismatch", "user": "0", "brute": "-6"},
+        ],
+        "localization": {
+            "method": "sbfl-ochiai", "line": 4,
+            "ranking": [{"line": 4, "score": 0.866, "code": "int best = 0;"},
+                        {"line": 8, "score": 0.5, "code": "if (s > best) best = s;"},
+                        {"line": 13, "score": 0.0, "code": "int n; cin >> n;"}],
+            "sanitizer": None,
+        },
+        "coverage_llvm": {"branch_percent": 87.5, "branches": [
+            {"line": 5, "col": 21, "true_count": 30, "false_count": 9},
+            {"line": 8, "col": 17, "true_count": 12, "false_count": 0},
+        ]},
+        "answer_gate": {"unlocked": False, "can_show_solution": False, "reason": "đang debug"},
+        "complexity": {"points": [{"size": 100, "seconds": 0.002}, {"size": 8000, "seconds": 0.064}],
+                       "slope": 2.01, "label": "O(n^2)", "r2": 0.998, "baseline_s": 0.002,
+                       "predicted_seconds": 40.2, "verdict": "tle_risk", "max_size": 200000, "time_limit_s": 1.0},
+    }
+    run.update(over)
+    return run
+
+
+class OfflineCase(unittest.TestCase):
+    """Không gọi libclang thật, không gọi LLM."""
+
+    static = STATIC
+
+    def setUp(self):
+        for target, value in (("_static", self.static), ("_llm", None)):
+            p = mock.patch.object(qa, target, return_value=value)
+            p.start()
+            self.addCleanup(p.stop)
+
+
+class IntentTests(unittest.TestCase):
+    def test_vietnamese_with_and_without_diacritics(self):
+        cases = {
+            "tại sao hàm này sai?": "why_wrong",
+            "tai sao ham nay sai": "why_wrong",
+            "code bị lỗi gì vậy": "why_wrong",
+            "luồng xử lý chỗ này như thế nào": "explain_flow",
+            "luong xu ly cho nay nhu the nao": "explain_flow",
+            "giải thích hàm solve": "explain_flow",
+            "tối ưu code được không": "optimize",
+            "toi uu code duoc khong": "optimize",
+            "độ phức tạp là bao nhiêu": "optimize",
+            "xin chào": "general",
+        }
+        for q, intent in cases.items():
+            self.assertEqual(qa.classify_intent(q), intent, q)
+
+    def test_english(self):
+        self.assertEqual(qa.classify_intent("Why do I get WA?"), "why_wrong")
+        self.assertEqual(qa.classify_intent("Can you explain the flow of main?"), "explain_flow")
+        self.assertEqual(qa.classify_intent("How to optimize this, it gets TLE"), "optimize")
+        self.assertEqual(qa.classify_intent("What's the time complexity?"), "optimize")
+
+    def test_diacritics_disambiguate(self):
+        # nhánh (nhánh rẽ) ≠ nhanh (tốc độ); lời giải ≠ lỗi
+        self.assertEqual(qa.classify_intent("nhánh này có chạy không"), "explain_flow")
+        self.assertEqual(qa.classify_intent("làm sao cho nhanh hơn"), "optimize")
+        self.assertEqual(qa.classify_intent("cho xem lời giải"), "general")
+
+    def test_tie_prefers_optimize_then_why_wrong(self):
+        self.assertEqual(qa.classify_intent("tại sao bị TLE"), "optimize")
+        self.assertEqual(qa.classify_intent("giải thích tại sao sai"), "why_wrong")
+
+
+class FocusTests(unittest.TestCase):
+    def test_line_reference_with_context(self):
+        f = qa.extract_focus("dòng 8 có vấn đề gì", SRC, STATIC["functions"])
+        self.assertEqual((f["kind"], f["lines"], f["function"]), ("lines", [8], "solve"))
+        self.assertEqual((f["start"], f["end"]), (6, 10))
+        self.assertIn(">>   8 |             if (s > best) best = s;", f["code"])
+        self.assertIn("     6 |", f["code"])
+
+    def test_line_range_english(self):
+        f = qa.extract_focus("what happens on line 5-6?", SRC, STATIC["functions"])
+        self.assertEqual(f["lines"], [5, 6])
+
+    def test_out_of_range_line_is_ignored(self):
+        self.assertIsNone(qa.extract_focus("dòng 99", SRC, STATIC["functions"]))
+
+    def test_function_name(self):
+        f = qa.extract_focus("hàm solve chạy thế nào", SRC, STATIC["functions"])
+        self.assertEqual((f["kind"], f["function"], f["start"], f["end"]), ("function", "solve", 3, 11))
+        self.assertTrue(f["code"].splitlines()[0].endswith("int solve(int n, vector<int>& a) {"))
+        self.assertEqual(len(f["code"].splitlines()), 9)
+
+    def test_one_letter_function_needs_explicit_word(self):
+        funcs = [{"name": "f", "start": 1, "end": 2}]
+        src = "int f(int x) {\n return x; }\n"
+        self.assertIsNone(qa.extract_focus("a f b", src, funcs))
+        self.assertEqual(qa.extract_focus("hàm f sai ở đâu", src, funcs)["function"], "f")
+
+    def test_regex_fallback_functions(self):
+        self.assertEqual(qa._regex_functions(SRC), [{"name": "solve", "start": 3, "end": 11},
+                                                    {"name": "main", "start": 12, "end": 17}])
+        py = "def solve(a):\n    x = 1\n\n    return x\nprint(solve(2))\n"
+        self.assertEqual(qa._regex_functions(py, python=True), [{"name": "solve", "start": 1, "end": 4}])
+
+
+class OfflineAnswerTests(OfflineCase):
+    def test_why_wrong_cites_counterexample_and_sbfl(self):
+        r = qa.answer("tại sao code sai?", make_run(), SRC)
+        self.assertEqual(r["intent"], "why_wrong")
+        self.assertFalse(r["llm"])
+        a = r["answer"]
+        self.assertIn("9/12", a)
+        self.assertIn("  stdin:\n    2\n    -5 -3\n", a)  # phản ví dụ ngắn nhất, in thành khối
+        self.assertIn("`0`", a)
+        self.assertIn("`-6`", a)
+        self.assertIn("dòng 4 (điểm 0.87): `int best = 0;`", a)
+        self.assertIn("dòng 8 (0.50)", a)
+        self.assertIn("dòng 8 `s > best`: phía sai (false) CHƯA từng chạy", a)
+        self.assertIn("CẦN GỢI Ý", a)
+        self.assertEqual(r["focus_lines"], [4, 8])
+        self.assertEqual(r["evidence"]["counterexample"]["expected"], "-6")
+
+    def test_why_wrong_with_sanitizer_and_focus(self):
+        run = make_run()
+        run["localization"]["sanitizer"] = {"tool": "asan", "kind": "heap-buffer-overflow",
+                                            "line": 7, "message": "READ of size 4"}
+        r = qa.answer("dòng 7 tại sao lỗi", run, SRC)
+        self.assertIn("AddressSanitizer (ASan) báo heap-buffer-overflow tại dòng 7: `int s = a[i] + a[j];`",
+                      r["answer"])
+        self.assertIn("dòng 7 trong hàm solve", r["answer"])
+        self.assertEqual(r["focus_lines"][:2], [7, 4])
+        self.assertEqual(r["evidence"]["focus"]["lines"], [7])
+
+    def test_compile_error(self):
+        run = make_run(compile_error={"via": "clang", "stderr": "user.cpp:3:5: error: expected ';'"},
+                       bugs=[{"input": "(compile)", "kind": "compile_error", "user": "", "brute": None}])
+        a = qa.answer("sao sai vậy", run, SRC)["answer"]
+        self.assertIn("CE", a)
+        self.assertIn("expected ';'", a)
+
+    def test_no_bug_says_not_enough_evidence(self):
+        run = make_run(bugs=[], localization={})
+        self.assertIn("chưa tìm thấy phản ví dụ", qa.answer("tại sao sai", run, SRC)["answer"])
+
+    def test_optimize_reports_measurement_prediction_and_loops(self):
+        r = qa.answer("tối ưu code được không?", make_run(), SRC)
+        a = r["answer"]
+        self.assertEqual(r["intent"], "optimize")
+        self.assertIn("n^2.01", a)
+        self.assertIn("O(n^2)", a)
+        self.assertIn("n = 200000: ~40.2 s", a)
+        self.assertIn("NGUY CƠ TLE", a)
+        self.assertIn("hàm solve có vòng lặp lồng sâu 2 tầng", a)
+        self.assertIn("dòng 5, 6", a)
+        self.assertIn("O(n log n)", a)   # mục tiêu cho n = 2e5 trong 1 s
+        self.assertIn("sync_with_stdio", a)
+        self.assertEqual(r["focus_lines"], [5, 6, 15])
+
+    def test_explain_flow_of_function(self):
+        r = qa.answer("luồng xử lý hàm solve như thế nào", make_run(), SRC)
+        a = r["answer"]
+        self.assertEqual(r["intent"], "explain_flow")
+        self.assertIn("hàm solve (dòng 3–11)", a)
+        self.assertIn("McCabe = 4", a)
+        self.assertIn("dòng 8: if `s > best`", a)
+        self.assertIn("phía sai (false) CHƯA từng chạy", a)
+        self.assertIn("true 30 lần, false 9 lần", a)
+        self.assertEqual(r["focus_lines"], [3, 8])
+
+    def test_general_lists_what_to_ask(self):
+        r = qa.answer("xin chào", make_run(), SRC)
+        self.assertEqual(r["intent"], "general")
+        self.assertIn("tối ưu được không", r["answer"])
+
+    def test_evidence_is_json(self):
+        json.dumps(qa.answer("tại sao sai", make_run(), SRC)["evidence"], ensure_ascii=False)
+
+
+class CfgGraphCoverageTests(OfflineCase):
+    static = None  # không libclang → regex
+
+    def test_never_side_from_cfg_graph(self):
+        graph = {"functions": [{"name": "solve", "nodes": [
+            {"id": 0, "kind": "cond", "start": 8, "end": 8, "label": "if (s > best)", "covered": True},
+            {"id": 1, "kind": "block", "start": 8, "end": 8, "label": "best = s", "covered": False},
+            {"id": 2, "kind": "block", "start": 6, "end": 6, "label": "j++", "covered": True}],
+            "edges": [{"src": 0, "dst": 1, "label": "T"}, {"src": 0, "dst": 2, "label": "F"}]}]}
+        run = make_run(cfg_graph=graph)
+        del run["coverage_llvm"]
+        r = qa.answer("giải thích hàm solve", run, SRC)
+        self.assertIn("dòng 8 `if (s > best)`: phía đúng (true) CHƯA từng chạy", r["answer"])
+        self.assertNotIn("phía sai (false) CHƯA", r["answer"])
+        self.assertIn("dòng 5: for", r["answer"])  # điểm điều khiển lấy bằng regex
+
+    def test_uncovered_cond_without_edges(self):
+        sentence = qa._branch_sentence({"line": 3, "cond": "x > 0", "never": [], "covered": False})
+        self.assertEqual(sentence, "dòng 3 `x > 0`: chưa test nào chạy tới")
+
+    def test_same_line_conditions_matched_by_column(self):
+        static = {"branches": [{"line": 8, "col": 9, "cond": "a > 0"}, {"line": 8, "col": 18, "cond": "b > 0"}]}
+        run = {"coverage_llvm": {"branches": [{"line": 8, "col": 18, "true_count": 4, "false_count": 0}]}}
+        facts = qa._branch_facts(run, static, 1, 20)
+        self.assertEqual((facts[0]["cond"], facts[0]["never"]), ("b > 0", ["F"]))
+
+
+class LlmTests(OfflineCase):
+    def ask_with(self, text="Dòng 4 khởi tạo best = 0 sai khi mọi tổng âm.", gate=None, missing=False):
+        client = mock.Mock()
+        client.chat.return_value = {"text": text, "tokens": 10, "cached": False, "model": "m", "missing": missing}
+        run = make_run(answer_gate=gate or {"unlocked": False, "reason": "đang debug"})
+        with mock.patch.object(qa, "_llm", return_value=client):
+            reply = qa.answer("tại sao sai", run, SRC, history=[{"role": "user", "content": "chào"}])
+        return reply, client
+
+    def test_llm_answer_uses_evidence_prompt(self):
+        reply, client = self.ask_with()
+        self.assertTrue(reply["llm"])
+        self.assertIn("best = 0", reply["answer"])
+        prompt = client.chat.call_args.args[0]
+        system = client.chat.call_args.kwargs["system"]
+        self.assertEqual(client.chat.call_args.kwargs["purpose"], "qa")
+        self.assertIn("CHỈ dùng BẰNG CHỨNG", system)
+        self.assertIn("số dòng", system)
+        self.assertIn('"-6"', prompt)                     # bằng chứng JSON có expected
+        self.assertIn("   4 |     int best = 0;", prompt)  # source đánh số dòng
+        self.assertIn("user: chào", prompt)
+        self.assertTrue(prompt.rstrip().endswith("tại sao sai"))
+
+    def test_locked_gate_forbids_full_solution(self):
+        _, client = self.ask_with()
+        system = client.chat.call_args.kwargs["system"]
+        self.assertIn("ĐÁP ÁN ĐANG KHÓA", system)
+        self.assertIn("KHÔNG viết lại toàn bộ chương trình", system)
+        _, client = self.ask_with(gate={"unlocked": True, "reason": "user xin gợi ý"})
+        system = client.chat.call_args.kwargs["system"]
+        self.assertNotIn("ĐÁP ÁN ĐANG KHÓA", system)
+        self.assertIn("Đáp án đã mở", system)
+
+    def test_locked_gate_redacts_full_program_from_llm(self):
+        leaked = ("Sửa dòng 4:\n```cpp\nint best = INT_MIN;\n```\nBản đầy đủ:\n"
+                  "```cpp\n#include <bits/stdc++.h>\nint main() { return 0; }\n```")
+        reply, _ = self.ask_with(text=leaked)
+        self.assertIn("int best = INT_MIN;", reply["answer"])   # sửa một phần: giữ
+        self.assertNotIn("int main()", reply["answer"])
+        self.assertIn("đã ẩn", reply["answer"])
+        reply, _ = self.ask_with(text=leaked, gate={"unlocked": True, "reason": "x"})
+        self.assertIn("int main()", reply["answer"])
+
+    def test_unfenced_program_is_redacted(self):
+        reply, _ = self.ask_with(text="Code đúng:\n#include <cstdio>\nint main(){}")
+        self.assertNotIn("int main", reply["answer"])
+
+    def test_missing_or_failing_llm_falls_back_offline(self):
+        reply, _ = self.ask_with(missing=True)
+        self.assertFalse(reply["llm"])
+        self.assertIn("dòng 4 (điểm 0.87)", reply["answer"])
+        client = mock.Mock()
+        client.chat.side_effect = RuntimeError("NO_API_KEY")
+        with mock.patch.object(qa, "_llm", return_value=client):
+            self.assertFalse(qa.answer("tại sao sai", make_run(), SRC)["llm"])
+
+
+def _load_serve_web():
+    path = Path(__file__).resolve().parents[1] / "scripts" / "serve_web.py"
+    spec = importlib.util.spec_from_file_location("serve_web_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class ApiAskTests(OfflineCase):
+    @classmethod
+    def setUpClass(cls):
+        web = _load_serve_web()
+        cls.httpd = web.ThreadingHTTPServer(("127.0.0.1", 0), web.Handler)
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def post(self, path, payload):
+        req = urllib.request.Request(self.base + path, data=json.dumps(payload).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read().decode("utf-8"))
+
+    def test_ask_known_run(self):
+        api_run.remember_run("run-test-1", make_run(), SRC)
+        code, data = self.post("/api/ask", {"run_id": "run-test-1", "question": "tối ưu được không",
+                                            "history": []})
+        self.assertEqual(code, 200)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["intent"], "optimize")
+        self.assertIn("O(n^2)", data["answer"])
+        self.assertEqual(data["focus_lines"], [5, 6, 15])
+
+    def test_unknown_run_and_empty_question(self):
+        code, data = self.post("/api/ask", {"run_id": "nope", "question": "tại sao sai"})
+        self.assertEqual((code, data["ok"]), (404, False))
+        self.assertIn("run_id", data["error"])
+        code, data = self.post("/api/ask", {"run_id": "run-test-1", "question": "  "})
+        self.assertEqual((code, data["ok"]), (400, False))
+
+
+class RunMemoryTests(OfflineCase):
+    def test_keeps_last_runs_only(self):
+        for i in range(api_run.MAX_RUNS + 3):
+            api_run.remember_run(f"mem-{i}", make_run(), SRC)
+        self.assertIsNone(api_run.ask("mem-0", "tại sao sai"))
+        self.assertEqual(api_run.ask(f"mem-{api_run.MAX_RUNS + 2}", "tại sao sai")["intent"], "why_wrong")
+
+    def test_hint_unlock_reaches_qa(self):
+        api_run.remember_run("mem-hint", make_run(), SRC)
+        self.assertFalse(api_run.ask("mem-hint", "tại sao sai")["evidence"]["gate"]["unlocked"])
+        api_run.mark_hint_unlocked("mem-hint")
+        self.assertTrue(api_run.ask("mem-hint", "tại sao sai")["evidence"]["gate"]["unlocked"])
+
+
+if __name__ == "__main__":
+    unittest.main()

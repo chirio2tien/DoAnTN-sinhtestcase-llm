@@ -1,0 +1,6 @@
+type: memory
+bug_lines: [8]
+trigger: "1\n100\n"
+deep_branch: false
+samples_pass: true
+description: "Mang dem cnt[100] bi tran khi gia tri bang 100 (chi so hop le 0..99)."

@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [27]
+trigger: "1\n2 1\n1 1\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: true
+description: "canPickOddSum: nhánh mọi phần tử đều lẻ (even == 0) với m < n trả p.odd % 2 == 1 (chép nhầm từ nhánh m == n); đúng phải là m % 2 == 1."

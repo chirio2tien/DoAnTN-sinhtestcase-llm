@@ -41,9 +41,10 @@ def kind_to_verdict(kind: str | None) -> str:
         return "JE"
     if any(x in k for x in ("tle", "timeout", "time_limit")):
         return "TLE"
-    if any(x in k for x in ("memory", "asan", "mle")):
+    if "mle" in k:
         return "MLE"
-    if any(x in k for x in ("runtime", "re", "signal")):
+    # Lỗi sanitizer (ASan memory_error, UBSan undefined_behavior) là crash lúc chạy → RE, không phải MLE
+    if any(x in k for x in ("memory", "asan", "undefined", "runtime", "re", "signal")):
         return "RE"
     if any(x in k for x in ("logic", "mismatch", "wa", "wrong")):
         return "WA"

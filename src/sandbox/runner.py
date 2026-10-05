@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import atexit
 import base64
+import functools
 import json
 import os
 import re
@@ -15,12 +16,21 @@ import time
 import uuid
 from pathlib import Path
 
+from src.localize.sanitizer import parse_sanitizer_report
+
 IMAGE = os.environ.get("DOANTN_SANDBOX_IMAGE", "doantn-sandbox")
 USE_DOCKER = os.environ.get("DOANTN_USE_DOCKER", "1") not in ("0", "false", "False")
 MEMORY = os.environ.get("DOANTN_MEMORY", "512m")
 CPUS = os.environ.get("DOANTN_CPUS", "1")
 PIDS = os.environ.get("DOANTN_PIDS", "128")
 COMPILE_TIMEOUT = int(os.environ.get("DOANTN_DOCKER_COMPILE_TIMEOUT", "90"))
+ASAN_OPTIONS = "detect_leaks=0:abort_on_error=0:halt_on_error=0"
+UBSAN_OPTIONS = "print_stacktrace=1"  # UBSan in stack → định vị dòng user khi lỗi nổ trong STL
+# Mode "asan" = lớp 1 phát hiện lỗi: ASan + UBSan + coverage + -g (file:dòng trong báo cáo)
+SANITIZE_FLAGS = [
+    "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer",
+]
+COVERAGE_FLAGS = ["-fprofile-instr-generate", "-fcoverage-mapping"]
 
 _SESSION: dict | None = None
 _DOCKER_CACHE: dict = {"ok": None, "ts": 0.0}
@@ -119,7 +129,8 @@ def _start_session(work_dir: Path) -> str:
         "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
         "-v", f"{work_dir}:/work",
         "-w", "/work",
-        "-e", "ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0",
+        "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}",
+        "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
         "--entrypoint", "sleep",
         IMAGE, "infinity",
     ]
@@ -288,19 +299,17 @@ def compile_program(
 
     contest = mode not in ("asan", "cov")
     cxx = _pick_compiler(contest=contest)
-    # Contest ~ Codeforces: g++ -O2 -std=gnu++17; ASan/cov: clang++ -O1
+    # Contest ~ Codeforces: g++ -O2 -std=gnu++17; ASan/cov: clang++ -O1 -g
     if mode == "asan":
         flags = [
-            cxx, "-O1", "-std=c++17", "-pipe",
-            "-fsanitize=address", "-fno-omit-frame-pointer",
+            cxx, "-O1", "-g", "-std=c++17", "-pipe", *SANITIZE_FLAGS,
             str(work_src), "-o", str(binary),
         ]
         if "clang" in cxx:
-            flags[1:1] = ["-fprofile-instr-generate", "-fcoverage-mapping"]
+            flags[1:1] = COVERAGE_FLAGS
     elif mode == "cov":
         flags = [
-            cxx, "-O1", "-std=c++17", "-pipe",
-            "-fprofile-instr-generate", "-fcoverage-mapping",
+            cxx, "-O1", "-g", "-std=c++17", "-pipe", *COVERAGE_FLAGS,
             str(work_src), "-o", str(binary),
         ]
     else:
@@ -337,14 +346,13 @@ def run_with_input(
             )
         except subprocess.TimeoutExpired:
             return _timeout_result(t0, "docker")
-        return _ok_result(r, t0, "docker")
+        return _ok_result(r, t0, "docker", _source_name(bin_path))
 
     if language == "python":
         cmd = ["python", str(bin_path)]
     else:
         cmd = [str(bin_path)]
-    env = os.environ.copy()
-    env["ASAN_OPTIONS"] = "detect_leaks=0:abort_on_error=0:halt_on_error=0"
+    env = _sanitizer_env()
     if bin_path.suffix in (".cov", ".asan"):
         # Mỗi lần chạy một file profraw riêng (giống Docker) để gộp coverage tích lũy
         env["LLVM_PROFILE_FILE"] = str(bin_path.parent / "local_%p.profraw")
@@ -359,7 +367,7 @@ def run_with_input(
             stdout=r_raw.stdout.decode("utf-8", errors="replace"),
             stderr=r_raw.stderr.decode("utf-8", errors="replace"),
         )
-        return _ok_result(r, t0, "local")
+        return _ok_result(r, t0, "local", _source_name(bin_path))
     except subprocess.TimeoutExpired:
         return _timeout_result(t0, "local")
 
@@ -396,14 +404,17 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 60.0) -> l
     out: list[dict] = []
     for i, line in enumerate(lines):
         try:
-            ec_s, b64, asan_s = line.split("|", 2)
+            # ec|b64(stdout)|cờ sanitizer|b64(stderr khi có sanitizer) — image cũ chỉ có 3 cột
+            ec_s, b64, asan_s, *rest = line.split("|", 3)
             stdout = base64.b64decode(b64.encode("ascii")).decode("utf-8", errors="replace").strip()
+            err = base64.b64decode(rest[0].encode("ascii")).decode("utf-8", errors="replace") if rest else ""
             out.append({
                 "stdout": stdout,
-                "stderr": "",
+                "stderr": err,
                 "exit_code": int(ec_s),
                 "timed_out": False,
-                "asan_report": "AddressSanitizer" if asan_s == "1" else None,
+                "asan_report": (err or "AddressSanitizer") if asan_s == "1" else None,
+                "sanitizer": parse_sanitizer_report(err, _source_name(bin_path)) if err else None,
                 "elapsed_s": 0.0,
                 "via": "docker-batch",
             })
@@ -484,14 +495,98 @@ def branch_coverage(work_dir: str, binary_path: str, source_name: str = "user.cp
     return {"branches": branches, "functions": functions, "percent": percent, "via": via}
 
 
-def _ok_result(r: subprocess.CompletedProcess, t0: float, via: str) -> dict:
+def line_coverage_per_test(
+    binary_path: str,
+    inputs: list[str],
+    work_dir: str,
+    timeout_s: float = 2.0,
+    source_name: str = "user.cpp",
+) -> list[dict[int, int]]:
+    """Coverage dòng của TỪNG test (cho SBFL): mỗi input → {dòng: số lần chạy} của file user.
+
+    Binary phải build mode "cov"/"asan" (clang) và nằm trong work_dir. Profile mỗi test ghi
+    riêng vào work_dir/pertest/t{i}.profraw nên không lẫn vào *.profraw tích lũy ở work_dir
+    (branch_coverage/measure_coverage gộp). Test không ghi được profile (timeout, bị kill
+    bởi tín hiệu: file profraw rỗng) hoặc thiếu llvm-cov → {}.
+    """
+    work = Path(work_dir)
+    bin_path = Path(binary_path).resolve()
+    sub = work / "pertest"
+    sub.mkdir(parents=True, exist_ok=True)
+    docker = _docker_available()
+    if not docker and not (shutil.which("llvm-profdata") and shutil.which("llvm-cov")):
+        return [{} for _ in inputs]
+    cid = _start_session(work) if docker else None
+    out: list[dict[int, int]] = []
+    for i, inp in enumerate(inputs):
+        prof = sub / f"t{i}.profraw"
+        prof.unlink(missing_ok=True)  # profile cũ không được tính cho test crash lần này
+        inp = inp if inp.endswith("\n") else inp + "\n"
+        if cid:
+            text = _pertest_lcov_docker(cid, bin_path, inp, f"/work/pertest/{prof.name}", timeout_s)
+        else:
+            text = _pertest_lcov_local(bin_path, inp, prof, timeout_s)
+        out.append(_parse_lcov(text, source_name))
+    return out
+
+
+def _pertest_lcov_local(bin_path: Path, inp: str, prof: Path, timeout_s: float) -> str:
+    env = _sanitizer_env()
+    env["LLVM_PROFILE_FILE"] = str(prof)
+    data = prof.with_suffix(".profdata")
+    try:
+        subprocess.run([str(bin_path)], input=inp.encode("utf-8"), capture_output=True,
+                       timeout=timeout_s, env=env)
+        # Runtime tạo file rỗng lúc khởi động; bị kill/crash trước khi thoát → vẫn rỗng
+        if not prof.exists() or prof.stat().st_size == 0:
+            return ""
+        m = subprocess.run(["llvm-profdata", "merge", "-sparse", str(prof), "-o", str(data)],
+                           capture_output=True, timeout=45)
+        if m.returncode != 0:
+            return ""
+        r = subprocess.run(["llvm-cov", "export", str(bin_path), f"-instr-profile={data}",
+                            "-format=lcov"], capture_output=True, text=True, timeout=45)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return r.stdout if r.returncode == 0 else ""
+
+
+def _pertest_lcov_docker(cid: str, bin_path: Path, inp: str, prof: str, timeout_s: float) -> str:
+    try:
+        _exec(cid, ["run-prof", f"/work/{bin_path.name}", prof, str(timeout_s)], input_text=inp,
+              timeout=max(timeout_s + 1.0, timeout_s * 1.2))
+    except subprocess.TimeoutExpired:
+        return ""
+    r = _exec(cid, ["lcov", f"/work/{bin_path.name}", prof], timeout=45)
+    return (r.stdout or "") if r.returncode == 0 else ""
+
+
+def _parse_lcov(text: str, source_name: str) -> dict[int, int]:
+    """'SF:<file>' … 'DA:<dòng>,<số lần>' … 'end_of_record' → {dòng: số lần} của file user."""
+    hits: dict[int, int] = {}
+    in_user = False
+    for line in (text or "").splitlines():
+        if line.startswith("SF:"):
+            in_user = Path(line[3:].strip()).name == source_name
+        elif in_user and line.startswith("DA:"):
+            ln, cnt = line[3:].split(",")[:2]
+            hits[int(ln)] = int(cnt)
+    return hits
+
+
+def _ok_result(
+    r: subprocess.CompletedProcess, t0: float, via: str, source_name: str = "user.cpp"
+) -> dict:
     stderr = r.stderr or ""
+    # asan_report giữ tên cũ (tương thích) nhưng chứa báo cáo của cả ASan lẫn UBSan
+    flagged = "AddressSanitizer" in stderr or "runtime error:" in stderr
     return {
         "stdout": (r.stdout or "").strip(),
         "stderr": stderr,
         "exit_code": r.returncode,
         "timed_out": False,
-        "asan_report": stderr if "AddressSanitizer" in stderr else None,
+        "asan_report": stderr if flagged else None,
+        "sanitizer": parse_sanitizer_report(stderr, source_name) if flagged else None,
         "elapsed_s": time.time() - t0,
         "via": via,
     }
@@ -500,9 +595,33 @@ def _ok_result(r: subprocess.CompletedProcess, t0: float, via: str) -> dict:
 def _timeout_result(t0: float, via: str) -> dict:
     return {
         "stdout": "", "stderr": "TIMEOUT", "exit_code": -1,
-        "timed_out": True, "asan_report": None,
+        "timed_out": True, "asan_report": None, "sanitizer": None,
         "elapsed_s": time.time() - t0, "via": via,
     }
+
+
+def _source_name(bin_path: Path) -> str:
+    # compile_program đặt tên binary = stem nguồn + đuôi mode (user.cpp → user.asan)
+    return bin_path.stem + ".cpp"
+
+
+@functools.lru_cache(maxsize=1)
+def _symbolizer() -> str | None:
+    """llvm-symbolizer để báo cáo sanitizer có file:dòng (Ubuntu thường chỉ có bản -NN)."""
+    for name in ("llvm-symbolizer", *(f"llvm-symbolizer-{v}" for v in range(25, 13, -1))):
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
+
+
+def _sanitizer_env() -> dict:
+    env = os.environ.copy()
+    env["ASAN_OPTIONS"] = ASAN_OPTIONS
+    env["UBSAN_OPTIONS"] = UBSAN_OPTIONS
+    if _symbolizer():
+        env.setdefault("ASAN_SYMBOLIZER_PATH", _symbolizer())
+    return env
 
 
 def _parse_llvm_cov_total(text: str) -> float | None:

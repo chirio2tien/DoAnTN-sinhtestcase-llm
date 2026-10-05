@@ -1,0 +1,6 @@
+type: ub
+bug_lines: [6]
+trigger: "5 2 3\n"
+deep_branch: true
+samples_pass: true
+description: "Chia n cho (n-a-b) bi chia cho 0 khi a+b==n; thieu nhanh xu ly truong hop khong co nguoi thich nuoc."

@@ -6,6 +6,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from src.static_analysis import clang_ast
+
 
 def extract_constants_from_source(source: str) -> list[int]:
     """Trích literal số và ngưỡng so sánh thường gặp."""
@@ -32,11 +34,37 @@ def rough_cfg_nodes(source: str) -> dict:
     return {"approx_nodes": nodes, "approx_branches": branches, "ifs": ifs, "loops": loops}
 
 
+def _clang_cfg_summary(clang: dict) -> dict:
+    """Điền các khóa cũ của rough_cfg_nodes bằng số đếm thật từ AST/CFG Clang."""
+    nodes = branches = 0
+    for g in clang["cfg"]["functions"]:
+        nodes += g["V"]
+        decisions = {n["id"] for n in g["nodes"] if n["kind"] in ("cond", "loop")}
+        branches += sum(e["src"] in decisions for e in g["edges"])
+    kinds = [b["kind"] for b in clang["branches"]]
+    return {"approx_nodes": nodes, "approx_branches": branches, "ifs": kinds.count("if"),
+            "loops": sum(k in ("for", "while", "do") for k in kinds)}
+
+
 def analyze_file(path: str) -> dict:
+    """libclang (AST + CFG) nếu có; parse lỗi hoặc thiếu libclang → regex như cũ."""
     source = Path(path).read_text(encoding="utf-8", errors="replace")
+    constants = extract_constants_from_source(source)
+    cfg = rough_cfg_nodes(source)
+    clang = None
+    if clang_ast.available():
+        try:
+            clang = clang_ast.analyze_source(source)
+        except Exception:  # thiếu header/parse fatal… → không làm hỏng pipeline, giữ regex
+            pass
+    if clang is not None:
+        constants = sorted(set(constants) | set(clang["constants"]))
+        cfg = _clang_cfg_summary(clang)
     return {
         "path": path,
-        "constants": extract_constants_from_source(source),
-        "cfg": rough_cfg_nodes(source),
+        "constants": constants,
+        "cfg": cfg,
         "source": source,
+        "clang": clang,
+        "static_backend": "libclang" if clang is not None else "regex",
     }

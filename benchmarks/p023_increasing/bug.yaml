@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [11]
+trigger: "2\n3\n1 1 3\n2\n1 2\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: true
+description: "allDistinct đọc từng số và return false ngay khi gặp số trùng, bỏ lại các số chưa đọc của test hiện tại; test sau đọc lệch dữ liệu (n lấy từ phần tử thừa). Chỉ lộ khi một test không phải test cuối có số trùng trước phần tử cuối và phần đọc lệch làm đổi đáp án."

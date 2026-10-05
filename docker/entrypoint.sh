@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sandbox entrypoint: compile | run | batch-run | coverage | version
+# Sandbox entrypoint: compile | run | batch-run | run-prof | lcov | coverage | version
 set -euo pipefail
 
 cmd="${1:-help}"
@@ -11,14 +11,14 @@ case "$cmd" in
     out="${2:?out required}"
     mode="${3:-}"
     # Contest (như Codeforces): g++ -O2 -std=gnu++17
-    # ASan/cov vẫn dùng clang++
+    # ASan/cov vẫn dùng clang++; -g để báo cáo sanitizer/coverage có file:dòng
     if [[ "$mode" == "--asan" ]]; then
-      exec clang++ -O1 -std=c++17 -pipe \
-        -fsanitize=address -fno-omit-frame-pointer \
+      exec clang++ -O1 -g -std=c++17 -pipe \
+        -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer \
         -fprofile-instr-generate -fcoverage-mapping \
         "$src" -o "$out"
     elif [[ "$mode" == "--cov" ]]; then
-      exec clang++ -O1 -std=c++17 -pipe \
+      exec clang++ -O1 -g -std=c++17 -pipe \
         -fprofile-instr-generate -fcoverage-mapping \
         "$src" -o "$out"
     else
@@ -29,6 +29,7 @@ case "$cmd" in
   run)
     bin="${1:?binary required}"
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
+    export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
     # LLVM profile khi binary có instrumentation
     export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/default_%p.profraw}"
     exec "$bin"
@@ -43,6 +44,7 @@ case "$cmd" in
     tests="${2:?tests file required}"
     out="${3:?results file required}"
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
+    export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
     export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/batch_%p_%m.profraw}"
     : > "$out"
     block=""
@@ -54,16 +56,45 @@ case "$cmd" in
         ec=$?
         set -e
         err=$(cat /tmp/doantn_err 2>/dev/null || true)
+        # Cờ sanitizer: ASan hoặc UBSan ("runtime error:"); kèm stderr (base64) để định vị dòng
         asan=0
-        [[ "$err" == *AddressSanitizer* ]] && asan=1
+        [[ "$err" == *AddressSanitizer* || "$err" == *"runtime error:"* ]] && asan=1
         b64=$(printf '%s' "$result" | base64 -w0 2>/dev/null || printf '%s' "$result" | base64)
-        printf '%s|%s|%s\n' "$ec" "$b64" "$asan" >> "$out"
+        errb64=""
+        if (( asan == 1 )); then
+          errb64=$(printf '%s' "$err" | base64 -w0 2>/dev/null || printf '%s' "$err" | base64)
+        fi
+        printf '%s|%s|%s|%s\n' "$ec" "$b64" "$asan" "$errb64" >> "$out"
         block=""
         idx=$((idx + 1))
       else
         block+="$line"$'\n'
       fi
     done < "$tests"
+    ;;
+
+  run-prof)
+    # Chạy 1 test với profile riêng (coverage từng test cho SBFL, không lẫn /work/*.profraw);
+    # quá giờ thì KILL như nhánh local (không để tiến trình treo trong container dùng chung)
+    bin="${1:?binary required}"
+    export LLVM_PROFILE_FILE="${2:?profraw path required}"
+    export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
+    export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
+    exec timeout -s KILL "${3:-2}" "$bin"
+    ;;
+
+  lcov)
+    # Coverage dòng (lcov: SF/DA) của đúng 1 profraw
+    bin="${1:?binary required}"
+    prof="${2:?profraw required}"
+    data="${prof%.profraw}.profdata"
+    # profraw rỗng = tiến trình bị kill/crash trước khi ghi profile → không có dữ liệu
+    if [[ ! -s "$prof" ]]; then
+      echo "EMPTY_PROFRAW" >&2
+      exit 2
+    fi
+    llvm-profdata merge -sparse "$prof" -o "$data"
+    llvm-cov export "$bin" "-instr-profile=$data" -format=lcov
     ;;
 
   coverage)
@@ -107,6 +138,8 @@ DoAnTN sandbox:
   run <binary>
   run-py <script.py>
   batch-run <binary> <tests.txt> <results.txt>
+  run-prof <binary> <profraw> [timeout_s]
+  lcov <binary> <profraw>
   coverage <binary>
   coverage-json <binary>
   version

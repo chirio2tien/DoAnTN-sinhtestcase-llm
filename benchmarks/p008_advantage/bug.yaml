@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [19]
+trigger: "1\n3\n5 5 3\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: true
+description: "topTwo: điều kiện x < best bỏ qua bản sao thứ hai của giá trị lớn nhất, nên khi max xuất hiện >= 2 lần (mà mảng không toàn bằng nhau) second lấy giá trị nhỏ hơn hẳn. Đúng: else if (x > second)."

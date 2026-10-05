@@ -1,0 +1,12 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 1000
+  - name: a
+    type: int_array
+    length_from: n
+    min: 1
+    max: 1000
+notes: |
+  In vị trí 1-based của i đầu tiên có a_i > a_{i+1}; không có thì in 0.

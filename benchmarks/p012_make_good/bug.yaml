@@ -1,0 +1,7 @@
+type: logic
+bug_lines: [6]
+trigger: "1\n4\n3 2 2 1\n"
+deep_branch: true
+samples_pass: true
+traditional_catches: false
+description: "climbTail: so sánh ngặt a[pos - 1] > a[pos] dừng sớm ở hai phần tử bằng nhau trong đoạn đuôi giảm dần; descendHead đi tiếp qua chỗ bằng nhau rồi dừng ở phần tử lớn hơn nên đáp án lớn hơn đúng. Đúng: >=."

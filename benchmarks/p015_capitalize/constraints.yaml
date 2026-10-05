@@ -1,0 +1,8 @@
+input_format:
+  - name: s
+    type: string
+    charset: lower
+    min_len: 1
+    max_len: 11
+notes: |
+  Viết hoa chữ cái đầu của từ.

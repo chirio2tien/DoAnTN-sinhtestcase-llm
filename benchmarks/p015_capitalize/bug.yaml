@@ -1,0 +1,6 @@
+type: memory
+bug_lines: [6]
+trigger: "abcdefghijk\n"
+deep_branch: false
+samples_pass: true
+description: "strcpy vao char buf[11] tran khi chuoi dai 11 (can 12 byte ke null terminator)."
