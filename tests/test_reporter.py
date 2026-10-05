@@ -80,6 +80,24 @@ class MarkdownTests(unittest.TestCase):
         self.assertIn("Kết luận: dòng **6**", md)
         self.assertIn("## Giải thích", md)
 
+    def test_boundary_section_and_objective_table(self):
+        md = _md({"boundary": {"points": 1, "evaluated_before_llm": 1, "eq_hit_before_llm": 0, "percent_before": 0.0,
+                               "evaluated": 1, "eq_hit_after": 1, "percent_after": 100.0, "near_percent": None,
+                               "skipped_points": 0, "note": None},
+                  "llm_branch": {"llm_calls": 2, "tokens": 9, "objectives": {
+                      "boundary": {"targets": 1, "achieved": 1, "calls": 1, "tokens": 7, "added_inputs": 1,
+                                   "found_bug": True, "dropped_targets": 0},
+                      "perf": {"targets": 0, "achieved": 0, "calls": 0, "tokens": 0, "added_inputs": 0,
+                               "found_bug": False, "note": "suite thuật toán đã có TLE"}}}})
+        self.assertIn("| Sau suite thuật toán | 1 | 0 | 0.0 |", md)
+        self.assertIn("| Cuối (sau LLM / guided) | 1 | 1 | 100.0 |", md)
+        self.assertNotIn("None%", md)  # chỉ có phép chia → không có tỷ lệ |L − R| = 1
+        self.assertIn("| boundary — biên chưa chạm | 1 | 1 | 1 | 7 | 1 | có |  |", md)
+        self.assertIn("| perf — input xấu nhất (TLE) | 0 | 0 | 0 | 0 | 0 | không | suite thuật toán đã có TLE |", md)
+        md = _md({"boundary": {"points": 3, "percent_before": None, "evaluated": None, "skipped_points": 3,
+                               "note": "bản đo biên không biên dịch được"}})
+        self.assertIn("Không đo được: bản đo biên không biên dịch được (3 điểm).", md)
+
     def test_complexity_without_label_keeps_prediction(self):
         md = _md({"complexity": {"points": [{"size": 1, "seconds": 2.0, "timed_out": True}], "slope": None,
                                  "label": None, "r2": None, "max_n": 100, "predicted_seconds": 2.0,

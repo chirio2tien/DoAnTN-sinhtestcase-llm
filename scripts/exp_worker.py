@@ -4,21 +4,24 @@
     python scripts/exp_worker.py <benchmark_dir> <config_json> <out_json>
 
 config_json là chuỗi JSON (hoặc đường dẫn file JSON), ví dụ
-    {"config": "TL", "seed": 0, "kmax": 3, "llm_mode": "replay", "use_docker": "0"}
+    {"config": "TL-all", "seed": 0, "kmax": 3, "llm_mode": "replay", "use_docker": "0"}
 
 Cấu hình (biến độc lập của thực nghiệm):
     R  = sinh ngẫu nhiên (DOANTN_GEN_MODE=random), LLM tắt
     T  = sinh truyền thống BVA/random/special (traditional), LLM tắt
-    TL = traditional + LLM bù nhánh chưa phủ (K_max vòng / nhánh)
-    RL = random + LLM bù nhánh
-Mọi cấu hình: oracle = reference.cpp (DOANTN_ORACLE=reference), ASan/UBSan + coverage bật.
+    TL = traditional + LLM bù khoảng trống (K_max vòng / mục tiêu)
+    RL = random + LLM bù khoảng trống
+TL/RL có hậu tố loại mục tiêu LLM: TL-all (branch, boundary, perf, spec), TL-branch, TL-boundary,
+TL-branch+boundary… → DOANTN_LLM_OBJECTIVES (không hậu tố = all).
+Mọi cấu hình: oracle = reference.cpp (DOANTN_ORACLE=reference), ASan/UBSan + coverage bật; độ phủ biên
+đo cho mọi cấu hình.
 
 Kiểm soát thực nghiệm trong worker (không sửa src/):
   * Báo cáo JSON/Markdown của pipeline ghi vào thư mục tạm (orchestrator.PROJECT_ROOT bị đổi)
     rồi xóa; cwd cũng là thư mục tạm → không file nào rơi vào đường dẫn được git theo dõi.
-  * LLM chỉ được dùng cho mục đích "llm_branch": lời gọi khác (checker, explain, scorer) nhận
-    câu trả lời rỗng kiểu replay-miss (các module đó đã có nhánh xử lý) → biến khác nhau duy nhất
-    giữa T và TL là vòng bù nhánh, pending.jsonl chỉ chứa prompt bù nhánh.
+  * LLM chỉ được dùng cho mục đích "llm_branch" (vòng bù khoảng trống, mọi loại mục tiêu): lời gọi
+    khác (checker, explain, scorer) nhận câu trả lời rỗng kiểu replay-miss (các module đó đã có nhánh
+    xử lý) → biến khác nhau duy nhất giữa T và TL là vòng LLM, pending.jsonl chỉ chứa prompt của vòng đó.
   * Ghi lại toàn bộ xếp hạng Ochiai (result chỉ giữ top-10, điểm làm tròn) để tính hạng/EXAM.
 
 out_json gọn: cấu hình, metadata bug.yaml, phần result cần cho chỉ số (không có stdout/input),
@@ -41,9 +44,10 @@ sys.path.insert(0, str(ROOT))
 
 import yaml  # noqa: E402
 
+from src.generator.llm_branch import OBJECTIVES  # noqa: E402
 from src.localize import sbfl  # noqa: E402
 
-CONFIGS = {  # tên → (DOANTN_GEN_MODE, bật LLM bù nhánh)
+CONFIGS = {  # tên gốc → (DOANTN_GEN_MODE, bật LLM bù khoảng trống)
     "R": ("random", False),
     "T": ("traditional", False),
     "TL": ("traditional", True),
@@ -64,13 +68,37 @@ COLUMNS = [
     "first_bug_kind", "first_bug_stage", "tests_before_first_bug", "seconds_to_first_bug",
     "n_tests_small", "n_tests_large", "n_tests_llm",
     "branch_cov_before_llm", "branch_cov_final",
+    "boundary_points", "boundary_percent_after_suite", "boundary_percent_final", "boundary_near_percent",
     "llm_targets", "llm_covered", "llm_calls", "llm_tokens", "llm_missing", "context_reduction",
+    *[f"llm_{o}_{m}" for o in OBJECTIVES for m in ("targets", "achieved", "calls", "tokens")],
+    "found_by_objective",
     "loc_method", "loc_line_ok", "loc_best_rank", "loc_worst_rank",
     *[f"loc_hit{k}_{case}" for k in HIT_K for case in ("best", "worst")],
     "exam_score", "sanitizer_line_ok",
     "complexity_label", "complexity_verdict", "oracle_mode",
     "total_seconds", "wall_seconds", "error",
 ]
+
+
+def split_config(name: str) -> tuple[str, list[str]]:
+    """'TL-branch+boundary' → ('TL', ['branch', 'boundary']); không hậu tố / 'all' → mọi loại mục tiêu.
+    Cấu hình không LLM (R, T) → danh sách rỗng."""
+    base, _, suffix = name.partition("-")
+    if base not in CONFIGS:
+        raise ValueError(f"cấu hình phải là một trong {list(CONFIGS)} (+ -<mục tiêu> cho TL/RL): {name!r}")
+    if not CONFIGS[base][1]:
+        if suffix:
+            raise ValueError(f"{base} không dùng LLM — không có hậu tố mục tiêu: {name!r}")
+        return base, []
+    wanted = [x for x in suffix.split("+") if x] if suffix and suffix != "all" else list(OBJECTIVES)
+    unknown = set(wanted) - set(OBJECTIVES)
+    if unknown:
+        raise ValueError(f"loại mục tiêu không hợp lệ {sorted(unknown)} trong {name!r} (chọn trong {OBJECTIVES})")
+    return base, [o for o in OBJECTIVES if o in wanted]
+
+
+def is_llm(name: str) -> bool:
+    return name.partition("-")[0] in LLM_CONFIGS
 
 
 def load_meta(bench: Path) -> dict:
@@ -81,7 +109,8 @@ def load_meta(bench: Path) -> dict:
 
 def worker_env(cfg: dict) -> dict:
     """Biến môi trường của pipeline cho một lượt chạy — đặt hết, không thừa hưởng từ shell."""
-    gen_mode, llm = CONFIGS[cfg["config"]]
+    base, objectives = split_config(cfg["config"])
+    gen_mode, llm = CONFIGS[base]
     return {
         "DOANTN_ORACLE": "reference",
         "DOANTN_GEN_MODE": gen_mode,
@@ -93,6 +122,8 @@ def worker_env(cfg: dict) -> dict:
         "DOANTN_COMPLEXITY": "1",
         "DOANTN_USE_DOCKER": str(cfg.get("use_docker", "0")),
         "DOANTN_LLM_MODE": cfg.get("llm_mode", "replay") if llm else "off",
+        "DOANTN_LLM_OBJECTIVES": ",".join(objectives) or "all",
+        "DOANTN_SPEC_K": "1",
     }
 
 
@@ -121,9 +152,10 @@ def compact(result: dict, ranking: list | None) -> dict:
         "coverage_llvm": {"branch_percent": (result.get("coverage_llvm") or {}).get("branch_percent")},
         "llm_branch": None if fill is None else {
             **{k: fill.get(k) for k in ("targets", "covered", "llm_calls", "tokens", "context_reduction",
-                                        "percent_before", "percent_after")},
+                                        "percent_before", "percent_after", "objectives")},
             "added_inputs": len(fill.get("added_inputs") or []),
         },
+        "boundary": result.get("boundary"),
         "llm_stats": result.get("llm_stats"),
         "localization": None if loc is None else {
             "method": loc.get("method"), "line": loc.get("line"),
@@ -230,7 +262,7 @@ def row_from_run(run: dict) -> dict:
     row.update(benchmark=run.get("benchmark", ""), bug_type=_v(meta.get("type")),
                deep_branch=_b(meta.get("deep_branch")), traditional_catches=_b(meta.get("traditional_catches")),
                config=run.get("config", ""), seed=_v(run.get("seed")),
-               kmax=_v(run.get("kmax") if run.get("config") in LLM_CONFIGS else None),
+               kmax=_v(run.get("kmax") if is_llm(run.get("config", "")) else None),
                wall_seconds=_v(run.get("wall_seconds")))
     res = run.get("result")
     if run.get("error") or res is None:
@@ -265,6 +297,16 @@ def row_from_run(run: dict) -> dict:
                    llm_covered=_v(fill.get("covered")), llm_calls=_v(fill.get("llm_calls")),
                    llm_tokens=_v(fill.get("tokens")), llm_missing=_v(missing),
                    context_reduction=_v(fill.get("context_reduction")))
+        objs = fill.get("objectives") or {}
+        for o, stats in objs.items():
+            for m in ("targets", "achieved", "calls", "tokens"):
+                row[f"llm_{o}_{m}"] = _v(stats.get(m))
+        # loại mục tiêu có input LLM lộ lỗi (bất kỳ loại lỗi nào), theo thứ tự chạy
+        row["found_by_objective"] = ";".join(o for o in OBJECTIVES if (objs.get(o) or {}).get("found_bug"))
+
+    bd = res.get("boundary") or {}
+    row.update(boundary_points=_v(bd.get("points")), boundary_percent_after_suite=_v(bd.get("percent_before")),
+               boundary_percent_final=_v(bd.get("percent_after")), boundary_near_percent=_v(bd.get("near_percent")))
 
     loc = res.get("localization")
     if loc is not None:
@@ -293,8 +335,10 @@ def row_from_run(run: dict) -> dict:
 def _load_config(arg: str) -> dict:
     text = arg if arg.lstrip().startswith("{") else Path(arg).read_text(encoding="utf-8")
     cfg = json.loads(text)
-    if cfg.get("config") not in CONFIGS:
-        raise SystemExit(f"config phải là một trong {list(CONFIGS)}: {cfg.get('config')!r}")
+    try:
+        split_config(str(cfg.get("config")))
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
     return cfg
 
 

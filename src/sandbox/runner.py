@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -148,12 +149,15 @@ def _exec(
     *,
     input_text: str | None = None,
     timeout: float = 30,
+    env: dict | None = None,
 ) -> subprocess.CompletedProcess:
     # input dạng bytes (không text=True): subprocess với text=True tự dịch \n -> \r\n
     # khi ghi stdin trên Windows (universal newlines), phá input của chương trình con
     # (vd. checker so sánh string == "marker" bằng getline sẽ không bao giờ khớp).
+    # env: biến môi trường thêm cho lệnh này (docker exec -e), vd DOANTN_BV_OUT của bản đo biên
+    flags = [f"--env={k}={v}" for k, v in (env or {}).items()]
     r = subprocess.run(
-        ["docker", "exec", "-i", cid, "/opt/doantn/entrypoint.sh", *args],
+        ["docker", "exec", *flags, "-i", cid, "/opt/doantn/entrypoint.sh", *args],
         input=input_text.encode("utf-8") if input_text is not None else None,
         capture_output=True,
         timeout=timeout,
@@ -438,6 +442,97 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> li
     while len(out) < len(inputs):
         out.append(run_with_input(str(bin_path), inputs[len(out)], timeout_s=timeout_s))
     return out[: len(inputs)]
+
+
+def boundary_events(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> list[str]:
+    """Chạy bản đo biên (src/static_analysis/boundary.py, build như bản contest) trên từng input →
+    các dòng sự kiện '<id> <event>' mà chương trình ghi vào DOANTN_BV_OUT (mọi input ghi nối vào một
+    file; dòng trùng giữa các input được giữ — caller gộp). Test quá giờ/crash vẫn giữ sự kiện đã
+    fflush. Docker: một lần batch-run, biến môi trường truyền qua docker exec -e. Không dùng để chấm."""
+    if not inputs:
+        return []
+    bin_path = Path(binary_path).resolve()
+    work = bin_path.parent
+    out = work / "_bv_events.txt"
+    out.unlink(missing_ok=True)
+    if _docker_available():
+        (work / "_bv_tests.txt").write_text(
+            "".join((t if t.endswith("\n") else t + "\n").rstrip("\n") + "\n---\n" for t in inputs), encoding="utf-8")
+        cid = _start_session(work)
+        try:
+            _exec(cid, ["batch-run", f"/work/{bin_path.name}", "/work/_bv_tests.txt", "/work/_bv_results.txt",
+                        str(timeout_s)], timeout=10 + len(inputs) * (timeout_s + 2),
+                  env={"DOANTN_BV_OUT": f"/work/{out.name}"})
+        except subprocess.TimeoutExpired:
+            pass
+    else:
+        env = {**os.environ, "DOANTN_BV_OUT": str(out)}
+        for t in inputs:
+            inp = t if t.endswith("\n") else t + "\n"
+            try:
+                subprocess.run([str(bin_path)], input=inp.encode("utf-8"), capture_output=True,
+                               timeout=timeout_s, env=env)
+            except subprocess.TimeoutExpired:
+                pass
+    try:
+        return out.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    finally:
+        out.unlink(missing_ok=True)
+
+
+GEN_CAP_BYTES = 4 << 20  # input do chương trình sinh (LLM viết) in ra tối đa ~4 MB
+
+
+def run_generator(code: str, work_dir: str, timeout_s: float = 5.0, cap_bytes: int = GEN_CAP_BYTES) -> dict:
+    """Chạy chương trình Python 3 sinh input (LLM viết, mục tiêu perf) → {stdout, error, elapsed_s}.
+
+    Docker: lệnh run-py trong container dùng chung (không mạng, giới hạn tài nguyên; timeout + cắt
+    output trong container). Local: python -I (cô lập, bỏ PYTHON* env), env sạch chỉ còn PATH, cwd là
+    thư mục tạm; RLIMIT_FSIZE chặn output (POSIX). Quá giờ / lỗi / output > cap_bytes → stdout None."""
+    t0 = time.time()
+    if _docker_available():
+        script = Path(work_dir) / "_gen.py"
+        script.write_text(code, encoding="utf-8")
+        cid = _start_session(Path(work_dir))
+        try:
+            r = _exec(cid, ["run-py", f"/work/{script.name}", str(timeout_s), str(cap_bytes + 1)],
+                      input_text="", timeout=timeout_s + 5)
+        except subprocess.TimeoutExpired:
+            return {"stdout": None, "error": f"quá {timeout_s}s", "elapsed_s": time.time() - t0}
+        out, err, code_rc = r.stdout or "", r.stderr or "", r.returncode
+        timed_out = code_rc == 124
+    else:
+        with tempfile.TemporaryDirectory(prefix="doantn_gen_") as tmp:
+            script, sink, errs = Path(tmp) / "gen.py", Path(tmp) / "out.txt", Path(tmp) / "err.txt"
+            script.write_text(code, encoding="utf-8")
+            env = {"PATH": os.environ.get("PATH", os.defpath)}
+            if os.name == "nt" and "SYSTEMROOT" in os.environ:
+                env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+
+            def limit():  # chạy trong tiến trình con trước exec
+                import resource
+                resource.setrlimit(resource.RLIMIT_FSIZE, (cap_bytes + 1, cap_bytes + 1))
+
+            timed_out, code_rc = False, -1
+            with sink.open("wb") as f, errs.open("wb") as fe:  # stdout/stderr vào file: cùng bị RLIMIT_FSIZE chặn
+                try:
+                    code_rc = subprocess.run([sys.executable, "-I", str(script)], stdin=subprocess.DEVNULL, stdout=f,
+                                             stderr=fe, cwd=tmp, env=env, timeout=timeout_s,
+                                             preexec_fn=limit if os.name == "posix" else None).returncode
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+            out = sink.read_bytes()[: cap_bytes + 1].decode("utf-8", "replace")
+            err = errs.read_bytes()[-2000:].decode("utf-8", "replace")
+    elapsed = time.time() - t0
+    if timed_out:
+        return {"stdout": None, "error": f"quá {timeout_s}s", "elapsed_s": elapsed}
+    if len(out.encode("utf-8")) > cap_bytes:
+        return {"stdout": None, "error": f"output vượt {cap_bytes} byte", "elapsed_s": elapsed}
+    if code_rc != 0:
+        return {"stdout": None, "error": f"mã thoát {code_rc}: {err.strip()[-300:]}", "elapsed_s": elapsed}
+    return {"stdout": out, "error": None, "elapsed_s": elapsed}
 
 
 def measure_coverage(profraw_glob_dir: str, binary_path: str) -> dict:

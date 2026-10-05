@@ -28,7 +28,7 @@ from src.judge.contest import build_icpc_submission
 from src.judge.integrity import assert_file_matches_source, submission_record
 from src.scorer.icpc_expert import score_compilation_error, score_submission
 from src.solver.brute import BruteForceResult, _attach_checker, _verify_samples, generate_brute_pair
-from src.static_analysis import complexity
+from src.static_analysis import boundary, complexity
 from src.static_analysis.analyzer import analyze_file
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +39,7 @@ SBFL_MAX_TESTS = 60  # số test tối đa đo coverage dòng từng test cho SB
 # TLE luôn do bản contest (g++ -O2) quyết định
 SAN_TIMEOUT_S = 6.0
 TLE_PROBE_S = 0.5  # input TLE thu nhỏ tới khi bản contest chạy xong trong ngần này rồi mới đo profile
+CONTEST_TL_S = 2.0  # TL bản contest (sandbox.run_with_input mặc định)
 
 
 def _report_dir() -> Path:
@@ -175,6 +176,24 @@ def _profile_tle(inp: str, constraints: dict, fast_bin: str, cov_bin: str, work:
     top = sorted(hits.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
     return {"line": top[0][0], "hot_lines": [{"line": ln, "hits": h} for ln, h in top],
             "input_chars": len(current), "original_chars": len(inp)}
+
+
+def _hot_line(inputs: list[str], cov_bin: str | None, work: Path, clang: dict | None) -> dict | None:
+    """Dòng nóng nhất cho mục tiêu perf của LLM: đếm số lần chạy từng dòng (bản coverage, TL nới) trên test
+    DÀI NHẤT của suite thuật toán — cùng cách _profile_tle; không đo được → đầu vòng lặp đầu tiên của
+    hàm có độ sâu lặp lớn nhất (Clang). Không có cả hai → None."""
+    if inputs and cov_bin:
+        hits = sandbox.line_coverage_per_test(cov_bin, [max(inputs, key=len)], str(work), timeout_s=SAN_TIMEOUT_S)[0]
+        if hits:
+            line, n = max(hits.items(), key=lambda kv: (kv[1], -kv[0]))
+            return {"line": line, "hits": n, "via": "profile"}
+    depth = (clang or {}).get("loop_depth") or {}
+    if depth and max(depth.values()) > 0:
+        fn = max(depth, key=depth.get)
+        loops = [b for b in clang.get("branches", []) if b.get("function") == fn and b["kind"] in ("for", "while", "do")]
+        if loops:
+            return {"line": loops[0]["line"], "via": "static"}
+    return None
 
 
 def _estimate_complexity(constraints: dict, run, seed: int, log) -> dict:
@@ -375,7 +394,10 @@ def _run(
     compile_mode = "asan" if use_asan else ("cov" if use_cov else None)
     llm_on = llm_branch.have_llm() and os.environ.get("DOANTN_LLM_BRANCH", "1") not in ("0", "false", "False")
     k_max = int(os.environ.get("DOANTN_KMAX", "3"))
+    spec_k = int(os.environ.get("DOANTN_SPEC_K", "1"))  # mục tiêu spec không có tín hiệu độ phủ → 1 lượt
+    objectives = llm_branch.objectives_from_env()
     result["config"] = {"gen_mode": gen_mode, "llm_branch": llm_on, "k_max": k_max,
+                        "llm_objectives": objectives if llm_on else [],
                         "oracle_mode": oracle_mode, "asan": use_asan, "seed": seed}
     log("ingest", f"config {result['config']}")
     lap("ingest")
@@ -893,11 +915,48 @@ def _run(
         stress_results.append({"input": inp, "kind": kind, "user": ur["stdout"],
                                "brute": exp, "correctness_checked": exp is not None})
     result["stress_tests"] = stress_results
+    stress_tle = {s["input"].strip() for s in stress_results if s["kind"] == "tle"}
     if stress_results:
         checked = sum(s["correctness_checked"] for s in stress_results)
         log("generator", f"large runtime checks={len(stress_results)} "
                          + (f"(reference so đúng/sai {checked} test)" if checked else "(no brute / no AC claim)"))
     lap("large")
+
+    # Độ phủ biên (mọi cấu hình, kể cả không LLM): bản đo biên = mã gốc cài lời gọi đo ở mọi so sánh/phép
+    # chia (boundary.py), biên dịch như bản contest; chỉ để đo, không dùng chấm. Test đã TLE ở bản
+    # contest chạy với TL contest (sự kiện của vòng lặp nóng đã ghi ngay), test khác TL nới.
+    bv_tracker = None
+    if user_runtime == "cpp":
+        try:
+            built = boundary.build(source_text, str(work))
+        except Exception as exc:  # thiếu libclang / parse lỗi → không đo biên, pipeline chạy tiếp
+            built = {"binary": None, "points": [], "skipped_points": 0, "note": f"bỏ qua: {exc}"[:200]}
+        result["boundary"] = {"points": len(built["points"]), "evaluated": None, "evaluated_before_llm": None,
+                              "eq_hit_before_llm": None, "eq_hit_after": None, "percent_before": None,
+                              "percent_after": None, "near_percent": None,
+                              "skipped_points": built["skipped_points"], "note": built["note"]}
+        if built["binary"]:
+            def _run_bv(inputs: list[str], _bin=built["binary"]) -> list[str]:
+                slow = [t for t in inputs if t.strip() in stress_tle
+                        or (outcomes.get(t.strip()) or {}).get("kind") == "tle"]
+                rest = [t for t in inputs if t not in slow]
+                return (sandbox.boundary_events(_bin, rest, timeout_s=SAN_TIMEOUT_S)
+                        + sandbox.boundary_events(_bin, slow, timeout_s=CONTEST_TL_S))
+
+            try:
+                bv_tracker = boundary.Tracker(built["points"], _run_bv)
+                bv_tracker.add([*tests_to_run, *large_suite])
+                before = bv_tracker.summary()
+                result["boundary"].update(evaluated_before_llm=before["evaluated"],
+                                          eq_hit_before_llm=before["eq_hit"], percent_before=before["percent"])
+                log("boundary", f"{len(built['points'])} điểm biên, sau suite thuật toán: {before['eq_hit']}/"
+                                f"{before['evaluated']} điểm đã chạm biên ({before['percent']}%)")
+            except Exception as exc:
+                bv_tracker = None
+                result["boundary"]["note"] = f"đo biên lỗi: {exc}"[:200]
+        if result["boundary"]["note"]:
+            log("boundary", result["boundary"]["note"])
+    lap("boundary")
 
     cov_ok = False
     if use_cov and user_runtime == "cpp":
@@ -913,13 +972,16 @@ def _run(
     lap("coverage")
 
     if cov_ok and llm_on:
-        # LLM bù các nhánh mà bộ sinh thuật toán chưa phủ (K_max vòng / nhánh). Vòng LLM có try
-        # riêng: lỗi API/sandbox giữa chừng không bị coi là lỗi llvm-cov, và input LLM đã chạy
-        # (judged) luôn được đưa vào suite + bugs trong finally — không mất lỗi đã xác nhận.
+        # LLM bù khoảng trống bộ sinh thuật toán để lại, theo thứ tự các loại mục tiêu (branch → boundary
+        # → perf → spec, llm_branch.fill_gaps; K_max vòng / mục tiêu). Vòng LLM có try riêng: lỗi
+        # API/sandbox giữa chừng không bị coi là lỗi llvm-cov, và input LLM đã chạy (judged) luôn được đưa
+        # vào suite + bugs trong finally — không mất lỗi đã xác nhận.
         judged = []
         phase = "llm_branch"
 
-        def _try_llm_input(extra: str) -> None:
+        def _try_llm_input(extra: str, objective: str = "branch") -> dict:
+            nonlocal phase
+            phase = f"llm_{objective}"  # giai đoạn của first_bug: llm_branch / llm_boundary / llm_perf / llm_spec
             ur = _run_user(extra)
             small = is_small_input(extra, constraints)
             exp = _safe_brute(extra)
@@ -927,20 +989,44 @@ def _run(
                              ur.get("asan_report"), ur["timed_out"], test_input=extra)
             _mark(extra, ok=kind == "ok", kind=kind, user=ur["stdout"], brute=exp)
             judged.append((extra, kind, ur, exp, small))
+            return {"kind": kind, "timed_out": ur["timed_out"], "elapsed_s": ur.get("elapsed_s")}
 
+        skip, hot = {}, None
+        if "perf" in objectives:
+            try:
+                size_var = complexity._size_field(fields(constraints)[1])
+            except ValueError:
+                size_var = None
+            if any(k == "tle" for k in [o["kind"] for o in outcomes.values()] + [b["kind"] for b in bugs]):
+                skip["perf"] = "suite thuật toán đã có TLE"
+            elif size_var is None:
+                skip["perf"] = "không có biến kích thước"
+            else:
+                try:
+                    hot = _hot_line([*tests_to_run, *large_suite], user_bin if user_bin != fast_bin else None,
+                                    work, clang)
+                except Exception as exc:
+                    log("generator", f"perf: không đo được dòng nóng ({str(exc)[:120]})")
         try:
-            fill = llm_branch.fill_uncovered(
+            fill = llm_branch.fill_gaps(
                 source_text, constraints, sample_tests,
                 measure=lambda: sandbox.branch_coverage(str(work), user_bin),
                 try_input=_try_llm_input,
+                objectives=objectives,
+                tracker=bv_tracker,
+                hot=hot,
+                run_gen=lambda code: sandbox.run_generator(code, str(work)),
+                statement=getattr(problem, "statement", ""),
+                skip=skip,
                 k_max=k_max,
+                spec_k=spec_k,
                 existing=[*outcomes, *(b["input"] for b in bugs)],
             )
         except Exception as exc:
             fill = {"targets": None, "covered": None, "rounds": [], "llm_calls": None, "tokens": None,
                     "context_reduction": None, "percent_before": branch_cov, "percent_after": None,
                     "error": f"{type(exc).__name__}: {exc}"[:300], "skipped_input_guards": [],
-                    "added_inputs": [extra for extra, *_ in judged]}
+                    "added_inputs": [extra for extra, *_ in judged], "objectives": {}}
         finally:
             phase = "small"
             for extra, kind, ur, exp, small in judged:
@@ -956,13 +1042,18 @@ def _run(
                     all_pass = False
         result["llm_branch"] = fill
         if fill.get("error"):
-            log("generator", f"LLM bù nhánh dừng giữa chừng ({fill['error'][:160]}) — giữ "
+            log("generator", f"LLM bù khoảng trống dừng giữa chừng ({fill['error'][:160]}) — giữ "
                              f"{len(judged)} input đã chấm")
-        log("generator", f"LLM bù nhánh: {fill['covered']}/{fill['targets']} nhánh, "
+        log("generator", f"LLM bù khoảng trống: {fill['covered']}/{fill['targets']} mục tiêu, "
                          f"branch {fill['percent_before']}% → {fill['percent_after']}%, "
                          f"{fill['llm_calls']} lần gọi LLM"
                          + (f", bỏ qua {len(fill['skipped_input_guards'])} nhánh đọc input (không phủ được "
                             "bằng input hợp lệ)" if fill["skipped_input_guards"] else ""))
+        for name, o in (fill.get("objectives") or {}).items():
+            log("generator", f"  {name}: {o['achieved']}/{o['targets']} mục tiêu, {o['calls']} lời gọi, "
+                             f"{o['added_inputs']} input mới" + (" — lộ lỗi" if o["found_bug"] else "")
+                             + (f" ({o['note']})" if o.get("note") else "")
+                             + (f", bỏ {o['dropped_targets']} mục tiêu vượt giới hạn" if o.get("dropped_targets") else ""))
         lap("llm_branch")
         try:
             cov_info = sandbox.measure_coverage(str(work), user_bin)
@@ -1009,6 +1100,19 @@ def _run(
         except Exception as exc:
             log("sandbox", f"llvm-cov skip: {exc}")
         lap("guided")
+
+    if bv_tracker is not None:
+        # Độ phủ biên cuối: thêm input LLM / guided (chạy bản đo trên input chưa đo)
+        try:
+            bv_tracker.add([*tests_to_run, *((result.get("llm_branch") or {}).get("added_inputs") or [])])
+            after = bv_tracker.summary()
+            result["boundary"].update(evaluated=after["evaluated"], eq_hit_after=after["eq_hit"],
+                                      percent_after=after["percent"], near_percent=after["near_percent"])
+            log("boundary", f"cuối: {after['eq_hit']}/{after['evaluated']} điểm đã chạm biên "
+                            f"({result['boundary'].get('percent_before')}% → {after['percent']}%), "
+                            f"|L−R|=1: {after['near_percent']}%")
+        except Exception as exc:
+            log("boundary", f"đo biên cuối lỗi: {str(exc)[:160]}")
 
     # Coverage GỘP (dòng + từng nhánh) của suite nhỏ + lớn + LLM + guided — cùng thời điểm với
     # coverage_llvm.branch_percent: tô CFG và cho hỏi đáp số lần chạy chính xác từng phía nhánh

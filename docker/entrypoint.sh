@@ -38,7 +38,9 @@ case "$cmd" in
     ;;
 
   run-py)
-    exec python3 "${1:?script required}"
+    # Chương trình Python (vd bộ sinh input do LLM viết): quá $2 giây → 124; stdout cắt ở $3 byte
+    script="${1:?script required}"
+    timeout -k 1 "${2:-5}" python3 -I "$script" | head -c "${3:-4194305}"
     ;;
 
   batch-run)
@@ -142,7 +144,7 @@ case "$cmd" in
 DoAnTN sandbox:
   compile <src.cpp> <out> [--asan|--cov]
   run <binary> [timeout_s]
-  run-py <script.py>
+  run-py <script.py> [timeout_s] [max_bytes]
   batch-run <binary> <tests.txt> <results.txt> [timeout_s]
   run-prof <binary> <profraw> [timeout_s]
   lcov <binary> <profraw>

@@ -1107,7 +1107,8 @@ brute-force -&gt; <span class="good">${escapeHtml(String(b0.brute))}</span></div
   bindGateButtons(gate);
 }
 
-/** Thẻ bằng chứng thêm: định vị lỗi (sanitizer/SBFL), độ phức tạp thực nghiệm, LLM bù nhánh. */
+/** Thẻ bằng chứng thêm: định vị lỗi (sanitizer/SBFL), độ phức tạp thực nghiệm, LLM bù khoảng trống
+ *  (theo loại mục tiêu) + độ phủ biên. */
 function insightCardsHtml(result) {
   const cards = [];
   const loc = result.localization;
@@ -1129,10 +1130,22 @@ function insightCardsHtml(result) {
       `n=${cx.max_n}: ~${cx.predicted_seconds}s (TL ${cx.time_limit_s}s) → ${cx.verdict}`]);
   }
   const fill = result.llm_branch;
+  const bd = result.boundary;
+  const bdLine = bd && bd.percent_before != null
+    ? `độ phủ biên ${bd.percent_before}% → ${bd.percent_after}% (${bd.eq_hit_after}/${bd.evaluated} điểm)`
+    : bd ? `độ phủ biên: ${bd.note || 'không đo được'}` : null;
   if (fill) {
-    cards.push(['LLM BÙ NHÁNH CHƯA PHỦ',
-      `${fill.covered}/${fill.targets} nhánh · branch ${fill.percent_before}% → ${fill.percent_after}%\n` +
-      `${fill.llm_calls} lần gọi · ${fill.tokens} token · ${(fill.added_inputs || []).length} input mới`]);
+    const objs = Object.entries(fill.objectives || {}).map(([name, o]) =>
+      `${name}: ${o.achieved}/${o.targets} đạt · ${o.calls} gọi · ${o.added_inputs} input` +
+      (o.found_bug ? ' · LỘ LỖI' : '') + (o.note ? ` (${o.note})` : ''));
+    cards.push(['LLM BÙ KHOẢNG TRỐNG', [
+      `${fill.covered}/${fill.targets} mục tiêu · branch ${fill.percent_before}% → ${fill.percent_after}%`,
+      bdLine,
+      `${fill.llm_calls} lần gọi · ${fill.tokens} token · ${(fill.added_inputs || []).length} input mới`,
+      ...objs
+    ].filter(Boolean).join('\n')]);
+  } else if (bdLine) {
+    cards.push(['ĐỘ PHỦ BIÊN', bdLine]);
   }
   if (!cards.length) return '';
   return `<div class="evidence">${cards.map(([title, body]) => `

@@ -68,6 +68,25 @@ class RowFromRunTests(unittest.TestCase):
         self.assertEqual((row["kmax"], row["oracle_mode"], row["total_seconds"]), ("3", "reference", "12.5"))
         self.assertEqual(list(row), worker.COLUMNS)
 
+    def test_boundary_and_per_objective_columns(self):
+        res = {"boundary": {"points": 6, "percent_before": 66.7, "percent_after": 83.3, "near_percent": 100.0},
+               "llm_branch": {"targets": 3, "covered": 2, "llm_calls": 4, "tokens": 90, "added_inputs": 2,
+                              "objectives": {
+                                  "branch": {"targets": 0, "achieved": 0, "calls": 0, "tokens": 0, "found_bug": False},
+                                  "boundary": {"targets": 2, "achieved": 1, "calls": 3, "tokens": 60, "found_bug": True},
+                                  "spec": {"targets": 1, "achieved": 1, "calls": 1, "tokens": 30, "found_bug": True}}},
+               "llm_stats": {"llm_branch": {"calls": 4, "missing": 0}}}
+        row = worker.row_from_run(_run(res, config="TL-branch+boundary+spec", kmax=3))
+        self.assertEqual((row["boundary_points"], row["boundary_percent_after_suite"], row["boundary_percent_final"],
+                          row["boundary_near_percent"]), ("6", "66.7", "83.3", "100.0"))
+        self.assertEqual((row["llm_boundary_targets"], row["llm_boundary_achieved"], row["llm_boundary_calls"],
+                          row["llm_boundary_tokens"]), ("2", "1", "3", "60"))
+        self.assertEqual((row["llm_perf_calls"], row["llm_spec_calls"], row["kmax"]), ("", "1", "3"))
+        self.assertEqual(row["found_by_objective"], "boundary;spec")
+        row = worker.row_from_run(_run({"boundary": res["boundary"]}))  # T: đo biên, không có cột LLM
+        self.assertEqual((row["boundary_percent_final"], row["llm_branch_calls"], row["found_by_objective"]),
+                         ("83.3", "", ""))
+
     def test_wrong_kind_is_not_detected(self):
         res = {"tests": [{"kind": "logic_mismatch", "src": "small"}], "stress_tests": [], "bugs": []}
         row = worker.row_from_run(_run(res, bug_type="memory"))
@@ -159,13 +178,27 @@ class PlanTests(unittest.TestCase):
         plan = runner.plan_runs(benches, ["R", "T", "TL", "RL"], [0, 1], [1, 3])
         per_bench = [r for r in plan if r["benchmark"] == benches[0]]
         got = sorted((r["config"], r["seed"], r["kmax"] if r["kmax"] is not None else -1) for r in per_bench)
-        self.assertEqual(got, [("R", 0, -1), ("R", 1, -1), ("RL", 0, 1), ("RL", 1, 1), ("T", 0, -1),
-                               ("TL", 0, 1), ("TL", 0, 3)])
+        self.assertEqual(got, [("R", 0, -1), ("R", 1, -1), ("RL-all", 0, 1), ("RL-all", 1, 1), ("T", 0, -1),
+                               ("TL-all", 0, 1), ("TL-all", 0, 3)])
         self.assertEqual(len(plan), 14)
         ids = {runner.run_id(r) for r in plan}
         self.assertEqual(len(ids), len(plan))
-        self.assertIn("p001_example__TL__s0__k3", ids)
+        self.assertIn("p001_example__TL-all__s0__k3", ids)
         self.assertIn("p001_example__R__s1", ids)
+
+    def test_objective_sets_become_llm_config_variants(self):
+        """--objectives: mỗi tập loại mục tiêu một biến thể TL/RL; worker đặt DOANTN_LLM_OBJECTIVES theo tên."""
+        plan = runner.plan_runs([ROOT / "benchmarks" / "p001_example"], ["T", "TL"], [0], [3],
+                                ["branch", "boundary+spec", "all"])
+        self.assertEqual([r["config"] for r in plan], ["T", "TL-branch", "TL-boundary+spec", "TL-all"])
+        env = worker.worker_env({"config": "TL-boundary+spec", "llm_mode": "off"})
+        self.assertEqual((env["DOANTN_LLM_OBJECTIVES"], env["DOANTN_LLM_BRANCH"]), ("boundary,spec", "1"))
+        self.assertEqual(worker.worker_env({"config": "TL"})["DOANTN_LLM_OBJECTIVES"],
+                         "branch,boundary,perf,spec")
+        self.assertEqual(worker.worker_env({"config": "T"})["DOANTN_LLM_BRANCH"], "0")
+        for bad in ("TL-loops", "T-branch", "X"):
+            with self.assertRaises(ValueError):
+                worker.split_config(bad)
 
 
 @unittest.skipUnless(HAVE_MPL, "cần matplotlib")
@@ -209,6 +242,34 @@ class SummarizeTests(unittest.TestCase):
         self.assertIn("| TL (truyền thống + LLM) | 0 | 0 | 0 | 1 |", text)  # 1 thiếu replay bị loại
         self.assertIn("Cảnh báo", text)
 
+    def test_boundary_and_objective_ablation_sections(self):
+        def llm(cfg, det, found, **objs):
+            row = self._row("p1", cfg, 0, det, "100", kmax="3", llm_missing="0", boundary_percent_after_suite="50",
+                            boundary_percent_final="75" if "boundary" in objs else "50", found_by_objective=found)
+            for o, (t, a, c) in objs.items():
+                row.update({f"llm_{o}_targets": str(t), f"llm_{o}_achieved": str(a), f"llm_{o}_calls": str(c),
+                            f"llm_{o}_tokens": str(10 * c)})
+            return row
+
+        rows = [self._row("p1", "T", 0, "0", "100", boundary_percent_after_suite="50", boundary_percent_final="50"),
+                llm("TL-branch", "0", "", branch=(0, 0, 0)),
+                llm("TL-all", "1", "boundary", branch=(0, 0, 0), boundary=(2, 1, 4), perf=(1, 0, 3), spec=(1, 0, 1))]
+        with tempfile.TemporaryDirectory() as d:
+            with open(Path(d) / "runs.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=worker.COLUMNS)
+                w.writeheader()
+                w.writerows(rows)
+            text = self.summ.summarize(Path(d)).read_text(encoding="utf-8")
+            self.assertTrue((Path(d) / "charts" / "boundary_coverage.png").is_file())
+        self.assertIn("## Độ phủ biên", text)
+        self.assertIn("| p1 | 50.0 → 50.0 (n=1) | 50.0 → 75.0 (n=1) | 50.0 → 50.0 (n=1) |", text)
+        self.assertIn("TL (truyền thống + LLM) [branch]", text)
+        self.assertLess(text.index("[all]"), text.index("[branch]"))  # thứ tự biến thể cố định: all trước
+        self.assertIn("## Ablation theo loại mục tiêu LLM", text)
+        self.assertIn("| TL (truyền thống + LLM) [all] | boundary | 1 | 2.0 (n=1) | 50.0 (n=1) | 4.0 (n=1) | 40 (n=1) | 1/1 |",
+                      text)
+        self.assertIn("| p1 | logic | boundary | — |", text)
+
 
 class MutationRowsTests(unittest.TestCase):
     def test_scores_use_union_as_non_equivalent(self):
@@ -244,6 +305,8 @@ class WorkerSmokeTests(unittest.TestCase):
         self.assertEqual(run["result"]["llm_stats"], {})
         row = worker.row_from_run(run)
         self.assertEqual((row["detected"], row["detected_kind"]), ("1", "logic_mismatch"))
+        self.assertEqual(row["boundary_points"], "1")  # độ phủ biên đo cả ở cấu hình T
+        self.assertNotEqual(row["boundary_percent_final"], "")
         self.assertEqual((row["oracle_mode"], row["loc_method"], row["error"]), ("reference", "sbfl-ochiai", ""))
         self.assertNotEqual(row["exam_score"], "")
 

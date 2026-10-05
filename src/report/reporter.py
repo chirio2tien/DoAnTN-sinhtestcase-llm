@@ -10,6 +10,8 @@ from src.explainer.qa import _KIND_VI
 
 _KIND_VI = {**_KIND_VI, "compile_error": "CE — lỗi biên dịch"}
 _SOURCE_VI = {"sanitizer": "sanitizer", "sbfl": "SBFL", "profile": "dòng nóng nhất (profile)"}
+_OBJECTIVE_VI = {"branch": "branch — nhánh chưa phủ", "boundary": "boundary — biên chưa chạm",
+                 "perf": "perf — input xấu nhất (TLE)", "spec": "spec — hộp đen theo đề"}
 
 
 def write_report(result: dict, path: str | Path) -> None:
@@ -33,8 +35,9 @@ def _table(head: list[str], rows: list[list], limit: int = 80) -> list[str]:
 
 
 def write_markdown(result: dict, path: str | Path) -> None:
-    """Báo cáo đọc được (đi kèm file JSON): verdict, cấu hình, phân tích tĩnh, độ phủ trước/sau LLM,
-    bảng lỗi (dòng + input tái hiện), sanitizer, SBFL top-5, độ phức tạp, độ trễ phát hiện, chi phí LLM.
+    """Báo cáo đọc được (đi kèm file JSON): verdict, cấu hình, phân tích tĩnh, độ phủ trước/sau LLM, độ phủ
+    biên, bảng lỗi (dòng + input tái hiện), sanitizer, SBFL top-5, độ phức tạp, độ trễ phát hiện, chi phí
+    LLM theo loại mục tiêu.
     Mục nào pipeline không chạy (CE, thiếu llvm-cov, Python…) thì bỏ qua."""
     r = result
     score = r.get("scorecard") or {}
@@ -86,10 +89,33 @@ def write_markdown(result: dict, path: str | Path) -> None:
                      + f" · pass_rate {r.get('pass_rate')}% (test có kết luận đúng/sai) · {cov}")
         fill = r.get("llm_branch")
         if fill:
-            lines.append(f"- LLM bù nhánh: branch {fill.get('percent_before')}% → {fill.get('percent_after')}% · "
-                         f"phủ thêm {fill.get('covered')}/{fill.get('targets')} nhánh mục tiêu · "
+            lines.append(f"- LLM bù khoảng trống: branch {fill.get('percent_before')}% → {fill.get('percent_after')}% · "
+                         f"đạt {fill.get('covered')}/{fill.get('targets')} mục tiêu · "
                          f"{len(fill.get('added_inputs') or [])} input mới")
         lines.append("")
+
+    bd = r.get("boundary")
+    if bd and not ce:
+        lines += ["## Độ phủ biên", "",
+                  "Điểm biên = phép so sánh giữa hai toán hạng số học (biên: hai vế bằng nhau) và phép chia/lấy "
+                  "dư nguyên (biên: số chia = 0) trong mã nộp, đo bằng bản cài lời gọi đo (chỉ để đo, không "
+                  "chấm). Độ phủ biên = điểm đã chạm biên / điểm đã được chạy tới.", ""]
+        if bd.get("percent_before") is None and bd.get("evaluated") is None:
+            lines += [f"Không đo được: {bd.get('note') or 'không có bản đo biên'} ({bd.get('points')} điểm).", ""]
+        else:
+            lines += _table(["Thời điểm", "Điểm được chạy tới", "Đã chạm biên", "Độ phủ biên (%)"],
+                            [["Sau suite thuật toán", bd.get("evaluated_before_llm"), bd.get("eq_hit_before_llm"),
+                              bd.get("percent_before")],
+                             ["Cuối (sau LLM / guided)", bd.get("evaluated"), bd.get("eq_hit_after"),
+                              bd.get("percent_after")]])
+            lines.append(f"- {bd.get('points')} điểm trong mã"
+                         + (f" · |L − R| = 1 ở {bd['near_percent']}% phép so sánh đã chạy tới"
+                            if bd.get("near_percent") is not None else "")
+                         + (f" · bỏ {bd['skipped_points']} điểm do bản đo không biên dịch được"
+                            if bd.get("skipped_points") else ""))
+            if bd.get("note"):
+                lines.append(f"- Ghi chú: {bd['note']}")
+            lines.append("")
 
     all_bugs = r.get("bugs") or []
     # Test thiếu Expected (oracle chưa verify) không phải lỗi đã xác nhận → mục riêng
@@ -198,8 +224,20 @@ def write_markdown(result: dict, path: str | Path) -> None:
         fill = r.get("llm_branch")
         if fill:
             cr = fill.get("context_reduction")
-            lines += [f"- LLM bù nhánh: {fill.get('llm_calls')} lời gọi · {fill.get('tokens')} token · "
+            lines += [f"- LLM bù khoảng trống: {fill.get('llm_calls')} lời gọi · {fill.get('tokens')} token · "
                       f"ngữ cảnh rút gọn {'—' if cr is None else f'{100 * cr:.0f}%'}", ""]
+            objs = fill.get("objectives") or {}
+            if objs:
+                lines += ["Theo loại mục tiêu (chạy theo thứ tự, loại sau chỉ nhắm phần còn trống):", ""]
+                lines += _table(["Loại mục tiêu", "Mục tiêu", "Đạt", "Lời gọi", "Token", "Input mới", "Lộ lỗi",
+                                 "Ghi chú"],
+                                [[_OBJECTIVE_VI.get(k, k), o.get("targets"), o.get("achieved"), o.get("calls"),
+                                  o.get("tokens"), o.get("added_inputs"), "có" if o.get("found_bug") else "không",
+                                  "; ".join(x for x in (
+                                      o.get("note"), o.get("error"),
+                                      f"bỏ {o['dropped_targets']} mục tiêu vượt giới hạn"
+                                      if o.get("dropped_targets") else None) if x)]
+                                 for k, o in objs.items()], limit=120)
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

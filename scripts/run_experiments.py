@@ -3,6 +3,7 @@
 
     python scripts/run_experiments.py                                  # lưới đầy đủ
     python scripts/run_experiments.py --benchmarks p001_example --configs T TL --out experiments/results/thu
+    python scripts/run_experiments.py --configs T TL --objectives all branch boundary   # ablation loại mục tiêu
 
 Mỗi lượt (benchmark, cấu hình, seed, K_max) chạy scripts/exp_worker.py trong một tiến trình con
 (cô lập: env, module, thư mục tạm) → <out>/runs/<id>.json (+ log <out>/logs/<id>.log).
@@ -11,7 +12,8 @@ lượt TL/RL còn thiếu câu trả lời LLM sau khi import ở chế độ r
 trong <out>/runs thành <out>/runs.csv (một dòng / lượt, cột: exp_worker.COLUMNS).
 
 R, RL chạy với từng seed của --seeds; T, TL chỉ seed 0. --kmax nhiều giá trị = quét K_max cho TL;
-RL dùng giá trị đầu tiên. Xem experiments/README.md cho định nghĩa chỉ số và quy trình replay LLM.
+RL dùng giá trị đầu tiên. --objectives: mỗi tập loại mục tiêu LLM (all | branch | boundary | perf | spec |
+ghép bằng +, vd branch+boundary) cho một biến thể TL/RL, tên cấu hình TL-<tập> (TL-all, TL-branch…). Xem experiments/README.md cho định nghĩa chỉ số và quy trình replay LLM.
 """
 
 from __future__ import annotations
@@ -56,14 +58,18 @@ def run_id(run: dict) -> str:
     return f"{run['benchmark'].name}__{run['config']}__s{run['seed']}{kmax}"
 
 
-def plan_runs(benchmarks: list[Path], configs: list[str], seeds: list[int], kmaxes: list[int]) -> list[dict]:
-    """Lưới lượt chạy: R/RL × seeds, T/TL seed 0; TL × kmaxes, RL kmaxes[0], R/T không có K_max."""
+def plan_runs(benchmarks: list[Path], configs: list[str], seeds: list[int], kmaxes: list[int],
+              objectives: list[str] = ("all",)) -> list[dict]:
+    """Lưới lượt chạy: R/RL × seeds, T/TL seed 0; TL × kmaxes, RL kmaxes[0], R/T không có K_max;
+    TL/RL × tập loại mục tiêu (tên cấu hình TL-<tập>)."""
     runs = []
     for bench in benchmarks:
         for config in configs:
-            for seed in (seeds if config in ("R", "RL") else [0]):
-                for kmax in {"TL": kmaxes, "RL": kmaxes[:1]}.get(config, [None]):
-                    runs.append({"benchmark": bench, "config": config, "seed": seed, "kmax": kmax})
+            labels = [f"{config}-{o}" for o in objectives] if config in exp_worker.LLM_CONFIGS else [config]
+            for label in labels:
+                for seed in (seeds if config in ("R", "RL") else [0]):
+                    for kmax in {"TL": kmaxes, "RL": kmaxes[:1]}.get(config, [None]):
+                        runs.append({"benchmark": bench, "config": label, "seed": seed, "kmax": kmax})
     return runs
 
 
@@ -133,6 +139,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--configs", nargs="+", default=["R", "T", "TL", "RL"], choices=list(exp_worker.CONFIGS))
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4], help="seed cho R/RL")
     ap.add_argument("--kmax", nargs="+", type=int, default=[3], help="K_max; nhiều giá trị = quét cho TL")
+    ap.add_argument("--objectives", nargs="+", default=["all"],
+                    help="tập loại mục tiêu LLM cho TL/RL: all | branch | boundary | perf | spec | ghép bằng + "
+                         "(vd branch+boundary); mỗi tập một biến thể TL-<tập>")
     ap.add_argument("--jobs", type=int, default=2, help="số lượt song song (TLE nhạy với tải CPU)")
     ap.add_argument("--timeout", type=float, default=600, help="giới hạn giây cho mỗi lượt")
     ap.add_argument("--llm-mode", default="replay", choices=["live", "replay", "off"],
@@ -143,6 +152,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--retry-llm-missing", action="store_true",
                     help="chạy lại các lượt TL/RL còn thiếu câu trả lời LLM (replay, sau khi import)")
     args = ap.parse_args(argv)
+    for o in args.objectives:
+        try:
+            exp_worker.split_config(f"TL-{o}")
+        except ValueError as exc:
+            ap.error(str(exc))
     # .env (DEEPSEEK_API_KEY, DOANTN_MODEL…) cho chế độ live; không ghi đè biến đã đặt. Biến cấu hình
     # thực nghiệm (DOANTN_GEN_MODE, DOANTN_ASAN…) do worker đặt lại cho từng lượt.
     load_dotenv(ROOT / ".env")
@@ -154,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.llm_mode == "off" and set(args.configs) & set(exp_worker.LLM_CONFIGS):
         print("CẢNH BÁO: --llm-mode off → TL/RL không gọi được LLM (trùng T/R).")
 
-    plan = plan_runs(benchmarks, args.configs, args.seeds, args.kmax)
+    plan = plan_runs(benchmarks, args.configs, args.seeds, args.kmax, args.objectives)
     todo = []
     for run in plan:
         path = out / "runs" / f"{run_id(run)}.json"

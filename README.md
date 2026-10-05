@@ -21,8 +21,24 @@ Người dùng chỉ đưa **code** + **đề CF**. Hệ thống chấm như cu�
 | S | Constraint random, BVA, special cases | Sinh input hợp lệ + biên + adversarial |
 | S | Diff vs brute (test nhỏ), ASan (test lớn), minimize | Phát hiện & thu nhỏ bug |
 | A | Coverage-guided + Clang AST/CFG | Tăng độ phủ / biên thông minh |
-| A | LLM bù nhánh (`src/generator/llm_branch.py`) | Chỉ sinh input cho nhánh thuật toán chưa phủ: prompt rút gọn, ≤K_max vòng/nhánh |
+| A | LLM bù khoảng trống (`src/generator/llm_branch.py`) | Chỉ sinh input cho khoảng trống ĐO ĐƯỢC mà thuật toán để lại (nhánh, biên, TLE, hộp đen): prompt rút gọn, ≤K_max vòng/mục tiêu |
 | — | LLM | Explainer + sinh brute oracle |
+
+## LLM bù khoảng trống & độ phủ biên
+
+Thuật toán (BVA/random/special) sinh phần lớn test; LLM chỉ được hỏi cho khoảng trống còn lại, theo thứ tự
+(`DOANTN_LLM_OBJECTIVES`, mặc định cả bốn; `DOANTN_KMAX` lượt / mục tiêu):
+
+1. **branch** — phía nhánh chưa phủ (llvm-cov).
+2. **boundary** — "testcase biên": so sánh `L op R` giữa hai số đã chạy tới mà chưa từng có `L == R`, phép
+   chia/lấy dư chưa từng có số chia `0`. Đo bằng `src/static_analysis/boundary.py` (viết lại mã bằng
+   libclang, bản đo biên dịch riêng, không dùng chấm). **Độ phủ biên** được đo cho mọi cấu hình, kể cả khi
+   tắt LLM (`result["boundary"]`).
+3. **perf** — chưa có TLE: LLM viết chương trình Python sinh input xấu nhất cho dòng nóng nhất; đạt khi quá TL.
+4. **spec** — hộp đen từ đề: ≤ 5 input hiểm (rò trạng thái giữa test, min/max, bằng nhau, chữ lặp…).
+
+Kết quả theo loại: `result["llm_branch"]["objectives"]`; lỗi do input LLM có `first_bug.stage` = `llm_<loại>`.
+Chi tiết và cấu hình thực nghiệm (TL-branch, TL-boundary, TL-all…): [`experiments/README.md`](experiments/README.md).
 
 ## Pipeline
 

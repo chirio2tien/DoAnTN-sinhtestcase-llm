@@ -1,21 +1,37 @@
 # -*- coding: utf-8 -*-
-"""LLM bù nhánh chưa phủ — chạy SAU bộ sinh thuật toán (BVA/random/special).
+"""LLM bù khoảng trống mà bộ sinh thuật toán (BVA/random/special) để lại — chạy SAU suite thuật toán.
 
-Vòng lặp khép kín theo độ phủ nhánh (llvm-cov):
-  chọn nhánh chưa phủ → prompt rút gọn (lát cắt ngược của điều kiện nếu có libclang,
-  không thì hàm chứa nhánh + main; kèm định dạng input) → LLM đề xuất input
-  → validator lọc → chạy sandbox → đo lại coverage.
-Mỗi nhánh mục tiêu thử tối đa K_max vòng; số nhánh mục tiêu bị chặn bởi max_targets,
-nên tổng số lần gọi LLM ≤ K_max · max_targets.
+Vòng lặp khép kín chung (_loop): mỗi mục tiêu thử tối đa K_max lượt hỏi LLM, số mục tiêu mỗi loại bị
+chặn (max_targets) nên tổng số lời gọi ≤ Σ K_max · số mục tiêu. Bốn loại mục tiêu ĐO ĐƯỢC, chạy theo
+thứ tự, loại sau chỉ nhắm phần còn trống sau loại trước (fill_gaps):
+
+  branch    phía nhánh chưa phủ (llvm-cov) → input làm điều kiện ra TRUE/FALSE; đo lại coverage.
+  boundary  điểm biên đã được tính tới mà chưa từng "bằng nhau" (so sánh L op R có L == R) hoặc
+            "số chia = 0" (src/static_analysis/boundary.py) → input chạm biên; chạy lại bản đo biên để kiểm.
+  perf      bài có biến kích thước mà chưa có TLE: dòng nóng nhất → LLM viết CHƯƠNG TRÌNH Python sinh
+            input xấu nhất (```gen — input lớn không viết tay được); đạt khi bản contest quá TL. Lượt sau
+            nhận số giây đo được của các lần trước.
+  spec      hộp đen, một mục tiêu / bài: từ đề + ràng buộc + sample xin ≤ 5 input hiểm (rò trạng thái
+            giữa các test, min/max, giá trị bằng nhau, chữ lặp…); không có tín hiệu độ phủ → mặc định
+            K = 1 lượt, đạt khi lộ lỗi bất kỳ.
+
+Ngữ cảnh rút gọn: branch, boundary → lát cắt ngược của dòng mục tiêu nếu có libclang, không thì hàm chứa
+nó + main; perf → hàm chứa dòng nóng + main; spec → không có mã. Mọi input qua validator, bỏ trùng với suite
+đã chấm, chấm cùng đường _run_user.
+Mọi loại dùng mục đích "llm_branch" của client LLM (DOANTN_LLM_PURPOSES, thống kê, replay).
 """
 
 from __future__ import annotations
 
 import importlib
+import os
 import re
 
 from src.generator.validation import validate_input
 from src.llm import client as llm
+
+OBJECTIVES = ("branch", "boundary", "perf", "spec")
+_NOT_FAIL = ("ok", "no_expected", "runtime_ok_unchecked")  # như orchestrator._NOT_FAIL
 
 
 def have_llm() -> bool:
@@ -25,6 +41,18 @@ def have_llm() -> bool:
 def call_llm(prompt: str) -> dict:
     """Qua client chung (DeepSeek / OpenAI / Ollama, cache đĩa) — xem src/llm/client.py."""
     return llm.chat(prompt, temperature=0.4, purpose="llm_branch")
+
+
+def objectives_from_env() -> list[str]:
+    """DOANTN_LLM_OBJECTIVES (vd "branch,boundary"; "all"; mặc định cả bốn) → danh sách theo thứ tự chạy."""
+    raw = (os.environ.get("DOANTN_LLM_OBJECTIVES") or "all").strip().lower()
+    wanted = {x.strip() for x in raw.replace("+", ",").split(",") if x.strip()}
+    if "all" in wanted:
+        return list(OBJECTIVES)
+    unknown = wanted - set(OBJECTIVES)
+    if unknown:
+        raise ValueError(f"DOANTN_LLM_OBJECTIVES: không biết {sorted(unknown)} (chọn trong {OBJECTIVES} hoặc all)")
+    return [o for o in OBJECTIVES if o in wanted]
 
 
 def uncovered_targets(cov: dict) -> list[dict]:
@@ -51,7 +79,9 @@ def _function_at(functions: list[dict], line: int) -> dict | None:
 
 
 def _numbered(lines: list[str], no: int, target: dict) -> str:
-    mark = f"   // <-- TARGET: cần nhánh {target['side'].upper()}" if no == target["line"] else ""
+    """target["mark"] (boundary/perf) hoặc phía nhánh (branch) ghi cạnh dòng mục tiêu."""
+    want = target.get("mark") or f"cần nhánh {target['side'].upper()}"
+    mark = f"   // <-- TARGET: {want}" if no == target["line"] else ""
     return f"{no:4d} | {lines[no - 1]}{mark}"
 
 
@@ -175,32 +205,182 @@ def is_input_guard(static: dict | None, target: dict) -> bool:
     return bool(cond and _INPUT_READ.search(cond))
 
 
-def build_prompt(context, target, constraints, samples, tried, cond=None, attempt=1) -> str:
+def _format_and_samples(constraints, samples) -> str:
     fmt = "\n".join(f"- {item}" for item in constraints.get("input_format", []))
     sample_txt = "\n".join(f"```input\n{s.strip()}\n```" for s in samples[:2])
-    tried_txt = "\n".join(f"```input\n{t.strip()}\n```" for t in tried[-6:]) or "(chưa có)"
+    return (f"Input format and constraints (every input MUST satisfy them):\n{fmt}\n\n"
+            f"Sample inputs:\n{sample_txt}\n\n")
+
+
+def _tried_text(tried) -> str:
+    return "\n".join(f"```input\n{t.strip()}\n```" for t in tried[-6:]) or "(chưa có)"
+
+
+def build_prompt(context, target, constraints, samples, tried, cond=None, attempt=1) -> str:
     cond_txt = f"Condition source: `{cond}`\n" if cond else ""
     return (
         "You generate stdin test inputs for a C++ program.\n"
         f"Goal: make the condition at line {target['line']} (column {target['col']}) "
         f"evaluate to {target['side'].upper()} at least once.\n{cond_txt}\n"
         f"Relevant code (other code omitted):\n{context}\n\n"
-        f"Input format and constraints (every input MUST satisfy them):\n{fmt}\n\n"
-        f"Sample inputs:\n{sample_txt}\n\n"
-        f"Attempt {attempt}. Already tried, did NOT reach the target:\n{tried_txt}\n\n"
+        + _format_and_samples(constraints, samples)
+        + f"Attempt {attempt}. Already tried, did NOT reach the target:\n{_tried_text(tried)}\n\n"
         "Reason briefly about which values reach the target, then output up to 3 "
         "different complete inputs, each in its own ```input fenced block."
     )
 
 
-def parse_inputs(text: str) -> list[str]:
-    blocks = re.findall(r"```input\s*\n(.*?)```", text or "", re.S)
+def build_boundary_prompt(context, point, constraints, samples, tried, attempt=1) -> str:
+    expr = f"{point['lhs']} {point['op']} {point['rhs']}"
+    if point["kind"] == "div":
+        goal = (f"Goal: make the divisor `{point['rhs']}` of `{expr}` at line {point['line']} equal to 0 at "
+                "least once when that division is evaluated (boundary value of the divisor).")
+    else:
+        goal = (f"Goal: make the two sides of the comparison `{expr}` at line {point['line']} "
+                f"(column {point['col']}) EQUAL at least once when it is evaluated, i.e. "
+                f"`{point['lhs']}` == `{point['rhs']}` (boundary value: off-by-one bugs hide exactly there).")
+    return (
+        "You generate stdin test inputs for a C++ program.\n"
+        f"{goal}\n\n"
+        f"Relevant code (other code omitted):\n{context}\n\n"
+        + _format_and_samples(constraints, samples)
+        + f"Attempt {attempt}. Already tried, did NOT reach the target:\n{_tried_text(tried)}\n\n"
+        "Reason briefly about which values reach the target, then output up to 3 "
+        "different complete inputs, each in its own ```input fenced block."
+    )
+
+
+def build_perf_prompt(context, hot, constraints, samples, history, attempt=1, time_limit_s=2.0) -> str:
+    """history: [{code, error, chars, seconds}] của các lần trước (giây đo trên bản contest)."""
+    past = []
+    for i, h in enumerate(history[-4:], 1):
+        if h.get("error"):
+            res = f"generator failed: {h['error']}"
+        elif h.get("seconds") is None:
+            res = f"{h.get('chars')} characters, not run"
+        else:
+            res = f"{h.get('chars')} characters, program ran {h['seconds']:.2f} s"
+        past.append(f"- attempt {i}: {res}\n```gen\n{h['code'].strip()[:1500]}\n```")
+    return (
+        "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether "
+        f"it exceeds the time limit of {time_limit_s} s of the judge.\n"
+        f"The hottest line on the largest test so far is line {hot['line']} (marked); make it execute as "
+        "many times as possible.\n\n"
+        f"Relevant code (other code omitted):\n{context}\n\n"
+        + _format_and_samples(constraints, samples)
+        + f"Attempt {attempt}. Previous attempts did NOT exceed the time limit:\n"
+        + ("\n".join(past) or "(chưa có)") + "\n\n"
+        "Reason briefly about the worst case (maximum sizes allowed, values that make the marked line run "
+        "longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid "
+        "input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s)."
+    )
+
+
+def build_spec_prompt(statement, constraints, samples, tried, attempt=1) -> str:
+    text = (statement or "").strip()
+    if len(text) > 4000:
+        text = text[:4000] + "\n…"
+    return (
+        "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\n"
+        f"Problem statement:\n{text}\n\n"
+        + _format_and_samples(constraints, samples)
+        + f"Attempt {attempt}. Already tried, no failure found:\n{_tried_text(tried)}\n\n"
+        "Propose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several "
+        "test cases, an order of test cases where state left over from a previous test case changes the "
+        "answer; minimum and maximum values; all values equal; repeated characters or letters; special "
+        "structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to "
+        "check by hand. Output each complete input in its own ```input fenced block."
+    )
+
+
+def _blocks(text: str, tag: str) -> list[str]:
     out = []
-    for b in blocks:
+    for b in re.findall(rf"```{tag}\s*\n(.*?)```", text or "", re.S):
         b = b.strip()
         if b and b + "\n" not in out:
             out.append(b + "\n")
     return out
+
+
+def parse_inputs(text: str) -> list[str]:
+    return _blocks(text, "input")
+
+
+def _failed(result) -> bool:
+    """Kết quả try_input là một lỗi đã xác nhận (WA/RE/TLE/ASan/UBSan…)."""
+    return isinstance(result, dict) and result.get("kind") not in (None, *_NOT_FAIL)
+
+
+def _loop(name, targets, constraints, *, prompt, propose, achieved, try_input, ask, k_max, seen,
+          max_inputs, already=None, already_note="đạt nhờ input của mục tiêu trước") -> dict:
+    """Vòng khép kín chung cho một loại mục tiêu.
+
+    prompt(target, tried, k) → (prompt, sizes) — sizes = {context_chars_full, context_chars_sent} hoặc {};
+    propose(text trả lời) → input ứng viên; achieved(target, results) → mục tiêu đạt sau lượt này
+    (results = [(input, kết quả try_input)] của các input MỚI vừa chạy); already(target) → đã đạt nhờ input
+    của mục tiêu trước (không hỏi LLM, ghi vòng 0). seen = tập stdin (strip) đã chấm, dùng chung mọi loại:
+    input trùng không chạy lại, không tính valid/added_inputs, chỉ vào "đã thử" của prompt sau.
+    Replay thiếu câu trả lời (missing) → dừng mục tiêu đó (prompt lượt sau phụ thuộc lượt này).
+    ask() lỗi (mất mạng, quota, 429…) → dừng cả vòng, trả kết quả từng phần kèm "error"; input đã chạy
+    vẫn nằm trong added_inputs. Bản ghi mỗi vòng có "objective"; "covered" = mục tiêu đạt."""
+    rounds, added, tokens, hits, found, error = [], [], 0, 0, False, None
+    for target in targets:
+        if error:
+            break
+        desc = {"objective": name, **target}
+        if already is not None and already(target):
+            hits += 1
+            rounds.append({**desc, "round": 0, "note": already_note})
+            continue
+        tried: list[str] = []
+        for k in range(1, k_max + 1):
+            text, sizes = prompt(target, tried, k)
+            try:
+                reply = ask(text)
+            except Exception as exc:  # lỗi API: các lượt sau cũng sẽ lỗi → dừng, giữ phần đã chạy
+                error = f"{type(exc).__name__}: {exc}"[:300]
+                rounds.append({**desc, "round": k, "proposed": 0, "valid": 0, "covered": False,
+                               "error": error, **sizes})
+                break
+            tokens += reply.get("tokens", 0)
+            proposed = propose(reply.get("text", ""))[:max_inputs]
+            fresh = [c for c in proposed if c not in tried and validate_input(c, constraints)]
+            valid = [c for c in fresh if c.strip() not in seen]
+            results = []
+            for c in valid:
+                results.append((c, try_input(c)))
+                seen.add(c.strip())
+                added.append(c)
+            found = found or any(_failed(r) for _, r in results)
+            tried += fresh
+            hit = achieved(target, results)
+            rounds.append({**desc, "round": k, "proposed": len(proposed), "valid": len(valid),
+                           "duplicate": len(fresh) - len(valid), "covered": hit,
+                           "missing": bool(reply.get("missing")), **sizes})
+            if hit:
+                hits += 1
+                break
+            if reply.get("missing"):
+                break
+    asked = [r for r in rounds if r["round"] > 0]
+    return {"targets": len(targets), "covered": hits, "added_inputs": added, "rounds": rounds,
+            "llm_calls": len(asked), "tokens": tokens, "context_reduction": _reduction(asked),
+            "error": error, "found_bug": found}
+
+
+def _reduction(rounds) -> float | None:
+    """1 − Σ ký tự ngữ cảnh gửi / Σ ký tự toàn bộ mã (cùng định dạng đánh số dòng)."""
+    full_sum = sum(r.get("context_chars_full", 0) for r in rounds)
+    sent_sum = sum(r.get("context_chars_sent", 0) for r in rounds)
+    return round(1 - sent_sum / full_sum, 3) if full_sum else None
+
+
+def _context(source, target, functions, static) -> tuple[str, dict]:
+    """(ngữ cảnh rút gọn, kích thước gửi/toàn bộ) cho dòng mục tiêu."""
+    lines = source.splitlines()
+    context = reduced_context(source, target, functions, static)
+    full = len(_render(lines, set(range(1, len(lines) + 1)), target))
+    return context, {"context_chars_full": full, "context_chars_sent": len(context)}
 
 
 def fill_uncovered(
@@ -214,79 +394,213 @@ def fill_uncovered(
     max_targets: int = 8,
     max_inputs_per_round: int = 3,
     existing=(),
+    seen: set | None = None,
 ) -> dict:
-    """measure() -> coverage dict (sandbox.branch_coverage); try_input(stdin) chạy & chấm 1 test.
-    ask(prompt) mặc định call_llm. context_reduction = 1 − Σ ký tự ngữ cảnh gửi / Σ ký tự toàn bộ mã
-    (cùng định dạng đánh số dòng) trên các prompt đã gửi.
+    """Mục tiêu branch. measure() -> coverage dict (sandbox.branch_coverage); try_input(stdin) chạy & chấm
+    1 test. ask(prompt) mặc định call_llm. context_reduction = 1 − Σ ký tự ngữ cảnh gửi / Σ ký tự toàn bộ
+    mã (cùng định dạng đánh số dòng) trên các prompt đã gửi.
 
-    existing = input đã chấm trước vòng LLM (suite thuật toán, sample): LLM đề xuất lại input
-    đã có (hoặc đã đề xuất cho nhánh trước) thì không chạy lại, không tính vào valid/added_inputs
-    — chỉ ghi vào "đã thử" của prompt sau. Replay thiếu câu trả lời (missing) → dừng nhánh đó
-    (prompt lượt sau phụ thuộc input lượt này). ask() lỗi (mất mạng, quota, 429…) → dừng cả vòng,
-    trả kết quả từng phần kèm "error"; input đã chạy trước đó vẫn nằm trong added_inputs.
-    Nhánh đọc input (is_input_guard) không làm mục tiêu → skipped_input_guards."""
+    existing = input đã chấm trước vòng LLM (suite thuật toán, sample) — hoặc seen (tập dùng chung giữa
+    các loại mục tiêu, bị cập nhật). Quy tắc trùng / replay miss / lỗi API: xem _loop.
+    Nhánh đọc input (is_input_guard) không làm mục tiêu → skipped_input_guards; nhánh vượt max_targets
+    → dropped_targets."""
     ask = ask or call_llm
-    cov = measure()
-    percent_before = cov.get("percent")
-    targets = uncovered_targets(cov)
+    state = {"cov": measure()}
+    percent_before = state["cov"].get("percent")
+    gaps = uncovered_targets(state["cov"])
+    static = _static_info(source) if gaps else None
+    guards = [t for t in gaps if is_input_guard(static, t)]
+    gaps = [t for t in gaps if t not in guards]
+    targets = gaps[:max_targets]
+    contexts: dict = {}
+
+    def prompt(target, tried, k):
+        key = (target["line"], target["col"], target["side"])
+        if key not in contexts:  # coverage lúc bắt đầu mục tiêu (hàm theo llvm-cov)
+            contexts[key] = _context(source, target, state["cov"].get("functions", []), static)
+        context, sizes = contexts[key]
+        return build_prompt(context, target, constraints, samples, tried, _condition(static, target), k), sizes
+
+    def achieved(target, results):
+        state["cov"] = measure()
+        return is_covered(state["cov"], target)
+
+    out = _loop("branch", targets, constraints, prompt=prompt, propose=parse_inputs, achieved=achieved,
+                try_input=try_input, ask=ask, k_max=k_max,
+                seen={e.strip() for e in existing} if seen is None else seen,
+                max_inputs=max_inputs_per_round, already=lambda t: is_covered(state["cov"], t),
+                already_note="phủ nhờ input của nhánh trước")
+    return {**out, "percent_before": percent_before, "percent_after": state["cov"].get("percent"),
+            "skipped_input_guards": guards, "dropped_targets": len(gaps) - len(targets)}
+
+
+def fill_boundary(source, constraints, samples, tracker, try_input, ask=None, k_max: int = 3,
+                  max_targets: int = 8, max_inputs_per_round: int = 3, seen: set | None = None) -> dict:
+    """Mục tiêu boundary. tracker = boundary.Tracker (độ phủ biên tích lũy, đã chạy mọi input trước đó).
+    Mục tiêu = điểm đã được tính tới mà chưa từng bằng nhau / chưa chia cho 0 (theo thứ tự trong mã);
+    đạt = chạy bản đo biên trên input mới thấy sự kiện eq (so sánh) / zero (phép chia)."""
+    ask = ask or call_llm
+    gaps = tracker.targets()
+    targets = gaps[:max_targets]
     static = _static_info(source) if targets else None
-    guards = [t for t in targets if is_input_guard(static, t)]
-    targets = [t for t in targets if t not in guards][:max_targets]
-    lines = source.splitlines()
+    functions = (static or {}).get("analysis", {}).get("functions", [])
+    contexts: dict = {}
+
+    def prompt(point, tried, k):
+        if point["id"] not in contexts:
+            want = (f"cần số chia `{point['rhs']}` = 0" if point["kind"] == "div"
+                    else f"cần `{point['lhs']}` == `{point['rhs']}`")
+            contexts[point["id"]] = _context(source, {"line": point["line"], "mark": want}, functions, static)
+        context, sizes = contexts[point["id"]]
+        return build_boundary_prompt(context, point, constraints, samples, tried, k), sizes
+
+    def achieved(point, results):
+        tracker.add([c for c, _ in results])
+        return tracker.achieved(point)
+
+    out = _loop("boundary", targets, constraints, prompt=prompt, propose=parse_inputs, achieved=achieved,
+                try_input=try_input, ask=ask, k_max=k_max, seen=set() if seen is None else seen,
+                max_inputs=max_inputs_per_round, already=tracker.achieved)
+    return {**out, "dropped_targets": len(gaps) - len(targets)}
+
+
+def fill_perf(source, constraints, samples, hot, run_gen, try_input, ask=None, k_max: int = 3,
+              seen: set | None = None, time_limit_s: float = 2.0) -> dict:
+    """Mục tiêu perf (một mục tiêu): hot = {"line": dòng nóng nhất, "via": "profile" | "static"}.
+    LLM trả chương trình ```gen (Python) → run_gen(code) → {stdout, error} (sandbox.run_generator) →
+    validator; cũng nhận ```input viết tay. Đạt = bản contest quá TL (kind "tle"). Prompt lượt sau kèm
+    chương trình và số giây đo được của các lần trước."""
+    ask = ask or call_llm
+    static = _static_info(source)
+    functions = (static or {}).get("analysis", {}).get("functions", [])
+    # Ngữ cảnh = cả hàm chứa dòng nóng + main (không lát cắt): điều kiện thoát sớm trong THÂN vòng lặp
+    # quyết định số vòng chạy nhưng không nằm trong lát cắt ngược của dòng nóng
+    context, sizes = _context(source, {"line": hot["line"], "mark": "dòng nóng nhất — cần chạy nhiều lần nhất"},
+                              functions, None)
+    history: list[dict] = []
+
+    def prompt(target, tried, k):
+        return build_perf_prompt(context, hot, constraints, samples, history, k, time_limit_s), sizes
+
+    def propose(text):
+        out = []
+        for code in _blocks(text, "gen")[:2]:
+            r = run_gen(code)
+            entry = {"code": code, "error": r.get("error"), "chars": None, "seconds": None}
+            if r.get("stdout") is not None:
+                inp = r["stdout"] if r["stdout"].endswith("\n") else r["stdout"] + "\n"
+                entry["chars"] = len(inp)
+                if validate_input(inp, constraints):
+                    entry["input"] = inp
+                    out.append(inp)
+                else:
+                    entry["error"] = "output không hợp lệ theo định dạng/ràng buộc của đề"
+            history.append(entry)
+        return out + parse_inputs(text)
+
+    def achieved(target, results):
+        for c, r in results:
+            for h in history:
+                if h.get("input") == c and isinstance(r, dict):
+                    h["seconds"] = r.get("elapsed_s")
+        return any(isinstance(r, dict) and (r.get("kind") == "tle" or r.get("timed_out")) for _, r in results)
+
+    return _loop("perf", [{"line": hot["line"]}], constraints, prompt=prompt, propose=propose, achieved=achieved,
+                 try_input=try_input, ask=ask, k_max=k_max, seen=set() if seen is None else seen, max_inputs=3)
+
+
+def fill_spec(statement, constraints, samples, try_input, ask=None, k: int = 1, seen: set | None = None) -> dict:
+    """Mục tiêu spec (hộp đen, một mục tiêu / bài): ≤ 5 input hiểm mỗi lượt; đạt = lộ lỗi bất kỳ."""
+    ask = ask or call_llm
+
+    def prompt(target, tried, attempt):
+        return build_spec_prompt(statement, constraints, samples, tried, attempt), {}
+
+    return _loop("spec", [{}], constraints, prompt=prompt, propose=parse_inputs,
+                 achieved=lambda target, results: any(_failed(r) for _, r in results),
+                 try_input=try_input, ask=ask, k_max=k, seen=set() if seen is None else seen, max_inputs=5)
+
+
+def _skipped(note: str) -> dict:
+    return {"targets": 0, "covered": 0, "added_inputs": [], "rounds": [], "llm_calls": 0, "tokens": 0,
+            "context_reduction": None, "error": None, "found_bug": False, "note": note}
+
+
+def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OBJECTIVES, tracker=None,
+              hot=None, run_gen=None, statement="", skip=None, ask=None, k_max: int = 3, spec_k: int = 1,
+              max_targets: int = 8, existing=()) -> dict:
+    """Chạy các loại mục tiêu theo thứ tự OBJECTIVES (chỉ loại có trong `objectives`), mỗi loại trên
+    khoảng trống còn lại sau các loại trước.
+
+    try_input(stdin, objective) chạy & chấm 1 test → dict có "kind" (+ timed_out, elapsed_s).
+    tracker: boundary.Tracker (None → bỏ boundary); hot: {"line", "via"} dòng nóng nhất (None → bỏ perf);
+    run_gen(code) chạy bộ sinh Python (sandbox.run_generator); skip: {loại: lý do caller bỏ qua}
+    (vd đã có TLE). perf cũng bị bỏ khi input LLM của loại trước đã gây TLE. ask() lỗi → dừng mọi
+    loại sau, giữ phần đã chạy (input đã chấm vẫn trong added_inputs).
+    → cùng dạng fill_uncovered (cộng dồn qua các loại; percent_before/after = độ phủ nhánh trước/sau toàn
+    bộ vòng LLM) + objectives: {loại: {targets, achieved, calls, tokens, added_inputs (số input),
+    found_bug, dropped_targets, context_reduction, note, error}}."""
+    ask = ask or call_llm
+    skip = dict(skip or {})
     seen = {e.strip() for e in existing}
-    rounds, added, tokens, covered, error = [], [], 0, 0, None
-    for target in targets:
-        if error:
-            break
-        if is_covered(cov, target):
-            covered += 1
-            rounds.append({**target, "round": 0, "note": "phủ nhờ input của nhánh trước"})
+    percent_before = measure().get("percent")
+    parts: dict[str, dict] = {}
+    added: list[str] = []
+    state = {"tle": False, "error": None}
+
+    for name in OBJECTIVES:
+        if name not in objectives:
             continue
-        context = reduced_context(source, target, cov.get("functions", []), static)
-        full_chars = len(_render(lines, set(range(1, len(lines) + 1)), target))
-        cond = _condition(static, target)
-        tried: list[str] = []
-        for k in range(1, k_max + 1):
-            sizes = {"context_chars_full": full_chars, "context_chars_sent": len(context)}
-            try:
-                reply = ask(build_prompt(context, target, constraints, samples, tried, cond, k))
-            except Exception as exc:  # lỗi API: các lượt sau cũng sẽ lỗi → dừng, giữ phần đã chạy
-                error = f"{type(exc).__name__}: {exc}"[:300]
-                rounds.append({**target, "round": k, "proposed": 0, "valid": 0, "covered": False,
-                               "error": error, **sizes})
-                break
-            tokens += reply.get("tokens", 0)
-            proposed = parse_inputs(reply.get("text", ""))[:max_inputs_per_round]
-            fresh = [c for c in proposed if c not in tried and validate_input(c, constraints)]
-            valid = [c for c in fresh if c.strip() not in seen]
-            for c in valid:
-                try_input(c)
-                seen.add(c.strip())
-                added.append(c)
-            tried += fresh
-            cov = measure()
-            hit = is_covered(cov, target)
-            rounds.append({**target, "round": k, "proposed": len(proposed),
-                           "valid": len(valid), "duplicate": len(fresh) - len(valid), "covered": hit,
-                           "missing": bool(reply.get("missing")), **sizes})
-            if hit:
-                covered += 1
-                break
-            if reply.get("missing"):
-                break
+
+        def run(c, name=name):
+            r = try_input(c, name)
+            state["tle"] = state["tle"] or (isinstance(r, dict) and r.get("kind") == "tle")
+            return r
+
+        note = skip.get(name)
+        if state["error"]:
+            note = "không chạy: lời gọi LLM lỗi ở loại trước"
+        elif name == "boundary" and tracker is None:
+            note = note or "không có bản đo biên"
+        elif name == "perf" and (hot is None or run_gen is None):
+            note = note or "không xác định được dòng nóng"
+        elif name == "perf" and state["tle"]:
+            note = "đã có TLE từ input LLM của loại trước"
+        if note:
+            parts[name] = _skipped(note)
+            continue
+        if name == "branch":
+            out = fill_uncovered(source, constraints, samples, measure, run, ask=ask, k_max=k_max,
+                                 max_targets=max_targets, seen=seen)
+        elif name == "boundary":
+            tracker.add(added)
+            out = fill_boundary(source, constraints, samples, tracker, run, ask=ask, k_max=k_max,
+                                max_targets=max_targets, seen=seen)
+        elif name == "perf":
+            out = fill_perf(source, constraints, samples, hot, run_gen, run, ask=ask, k_max=k_max, seen=seen)
+        else:
+            out = fill_spec(statement, constraints, samples, run, ask=ask, k=spec_k, seen=seen)
+        parts[name] = out
+        added += out["added_inputs"]
+        state["error"] = state["error"] or out.get("error")
+
+    rounds = [r for p in parts.values() for r in p["rounds"]]
     asked = [r for r in rounds if r["round"] > 0]
-    full_sum = sum(r["context_chars_full"] for r in asked)
-    sent_sum = sum(r["context_chars_sent"] for r in asked)
     return {
-        "targets": len(targets),
-        "covered": covered,
+        "targets": sum(p["targets"] for p in parts.values()),
+        "covered": sum(p["covered"] for p in parts.values()),
         "added_inputs": added,
         "rounds": rounds,
         "llm_calls": len(asked),
-        "tokens": tokens,
-        "context_reduction": round(1 - sent_sum / full_sum, 3) if full_sum else None,
+        "tokens": sum(p["tokens"] for p in parts.values()),
+        "context_reduction": _reduction(asked),
         "percent_before": percent_before,
-        "percent_after": cov.get("percent"),
-        "error": error,
-        "skipped_input_guards": guards,
+        "percent_after": measure().get("percent"),
+        "error": state["error"],
+        "skipped_input_guards": parts.get("branch", {}).get("skipped_input_guards", []),
+        "objectives": {name: {
+            "targets": p["targets"], "achieved": p["covered"], "calls": p["llm_calls"], "tokens": p["tokens"],
+            "added_inputs": len(p["added_inputs"]), "found_bug": p["found_bug"],
+            "dropped_targets": p.get("dropped_targets", 0), "context_reduction": p["context_reduction"],
+            "note": p.get("note"), "error": p["error"]} for name, p in parts.items()},
     }

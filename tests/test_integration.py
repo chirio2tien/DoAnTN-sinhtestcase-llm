@@ -1,9 +1,10 @@
 """End-to-end thật trên benchmark (không mock sandbox): g++ -O2 (contest) + clang++ ASan/UBSan/
 coverage, llvm-cov, SBFL, độ phức tạp, báo cáo JSON + Markdown.
 
-Chạy local (DOANTN_USE_DOCKER=0) và KHÔNG gọi LLM thật (DOANTN_LLM_MODE=off); vòng LLM bù nhánh
-dùng ask giả trả về `trigger` trong bug.yaml cho mọi prompt. Báo cáo ghi vào thư mục tạm
-(PROJECT_ROOT được patch) để không ghi đè experiments/results.
+Chạy local (DOANTN_USE_DOCKER=0) và KHÔNG gọi LLM thật (DOANTN_LLM_MODE=off); vòng LLM bù khoảng trống
+dùng ask giả: trả `trigger` trong bug.yaml cho mọi prompt, hoặc (các test theo loại mục tiêu) CHỈ cho prompt
+đúng loại mục tiêu — lỗi lộ ra chứng tỏ đúng loại mục tiêu đó nhắm tới khoảng trống chứa lỗi. Báo cáo ghi vào
+thư mục tạm (PROJECT_ROOT được patch) để không ghi đè experiments/results.
 """
 from __future__ import annotations
 
@@ -34,16 +35,20 @@ def _meta(name: str) -> dict:
 @unittest.skipUnless(HAVE_TOOLCHAIN, f"cần {', '.join(TOOLS)}")
 class EndToEndTests(unittest.TestCase):
     def run_bench(self, name: str, *, oracle: str = "auto", fake_trigger: str | None = None,
-                  path: Path | None = None):
-        """Chạy run_pipeline thật; fake_trigger → bật LLM bù nhánh với ask giả. Trả (result, prompts, thư mục báo cáo)."""
+                  path: Path | None = None, answer=None, objectives: str = "all"):
+        """Chạy run_pipeline thật; fake_trigger (trả cho mọi prompt) hoặc answer(prompt) → text → bật LLM với ask
+        giả, các loại mục tiêu = objectives. Không có cả hai → LLM tắt (cấu hình T). Trả (result, prompts, thư
+        mục báo cáo)."""
         env = {"DOANTN_USE_DOCKER": "0", "DOANTN_LLM_MODE": "off", "DOANTN_ASAN": "1", "DOANTN_COV": "1",
                "DOANTN_ORACLE": oracle, "DOANTN_GEN_MODE": "traditional", "DOANTN_SEED": "0",
-               "DOANTN_COMPLEXITY": "1", "DOANTN_LLM_BRANCH": "1", "DOANTN_KMAX": "3"}
+               "DOANTN_COMPLEXITY": "1", "DOANTN_LLM_BRANCH": "1", "DOANTN_KMAX": "3",
+               "DOANTN_LLM_OBJECTIVES": objectives}
         prompts: list[str] = []
 
         def ask(prompt: str) -> dict:
             prompts.append(prompt)
-            return {"text": f"```input\n{fake_trigger}```", "tokens": 0}
+            text = answer(prompt) if answer is not None else f"```input\n{fake_trigger}```"
+            return {"text": text, "tokens": 5}
 
         out = Path(tempfile.mkdtemp(prefix="doantn_it_"))
         self.addCleanup(shutil.rmtree, out, True)
@@ -51,7 +56,7 @@ class EndToEndTests(unittest.TestCase):
             stack.enter_context(patch.dict(os.environ, env))
             stack.enter_context(patch.object(runner, "USE_DOCKER", False))  # đọc lúc import module
             stack.enter_context(patch.object(pipeline, "PROJECT_ROOT", out))
-            if fake_trigger is not None:
+            if fake_trigger is not None or answer is not None:
                 stack.enter_context(patch.object(llm_branch, "have_llm", return_value=True))
                 stack.enter_context(patch.object(llm_branch, "call_llm", side_effect=ask))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
@@ -137,7 +142,7 @@ class EndToEndTests(unittest.TestCase):
         nhánh chưa phủ: nếu suite thuật toán đã phủ hết nhánh thì vòng LLM không có mục tiêu."""
         meta = _meta("p010_distracted")
         result, prompts, reports = self.run_bench("p010_distracted", oracle="reference",
-                                                  fake_trigger=meta["trigger"])
+                                                  fake_trigger=meta["trigger"], objectives="branch")
         self.assert_common(result, reports, "p010_distracted", "reference")
         self.assertTrue(result["config"]["llm_branch"])
         fill = result["llm_branch"]
@@ -158,9 +163,10 @@ class EndToEndTests(unittest.TestCase):
         """Nhánh duy nhất còn chưa phủ của p017 là `!(cin >> …)` (đọc lỗi) — không phủ được bằng input
         hợp lệ nên KHÔNG hỏi LLM (trước đây tốn K_max lời gọi và chỉ "tìm" ra lỗi vì ask giả luôn trả
         trigger). Lỗi chia cho 0 (a + b == n) là biên quan hệ, không nằm sau nhánh nào → mục tiêu độ phủ
-        không dẫn tới nó; báo cáo trung thực là bỏ sót."""
+        nhánh không dẫn tới nó (mục tiêu boundary thì có: test_p017_boundary_divisor_zero_finds_ub)."""
         meta = _meta("p017_water")
-        result, prompts, reports = self.run_bench("p017_water", oracle="reference", fake_trigger=meta["trigger"])
+        result, prompts, reports = self.run_bench("p017_water", oracle="reference", fake_trigger=meta["trigger"],
+                                                  objectives="branch")
         self.assert_common(result, reports, "p017_water", "reference")
         fill = result["llm_branch"]
         self.assertEqual(prompts, [])
@@ -195,6 +201,100 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual([b["input"].strip() for b in wa], ["595"])
         self.assertEqual(result["first_bug"]["stage"], "llm_branch")
         self.assertNotEqual(result["scorecard"]["verdict"], "AC")
+
+    @staticmethod
+    def only(marker: str, reply: str):
+        """answer giả: trả `reply` CHỈ cho prompt chứa `marker` (đúng loại mục tiêu), prompt khác trả rỗng."""
+        return lambda prompt: reply if marker in prompt else ""
+
+    def test_traditional_without_llm_misses_gap_bugs(self):
+        """Cấu hình T (LLM tắt): 5 lỗi khoảng trống vẫn lọt dù độ phủ nhánh đã cao; độ phủ biên vẫn được đo."""
+        cases = (("p017_water", "undefined_behavior"), ("p012_make_good", "logic_mismatch"),
+                 ("p021_odd_divisor", "tle"), ("p010_distracted", "logic_mismatch"),
+                 ("p022_alphabetical", "logic_mismatch"))
+        for name, kind in cases:
+            with self.subTest(name):
+                result, prompts, _ = self.run_bench(name, oracle="reference")
+                self.assertFalse(result["config"]["llm_branch"])
+                self.assertNotIn("llm_branch", result)
+                self.assertNotIn(kind, {b["kind"] for b in result["bugs"]})
+                bd = result["boundary"]
+                self.assertGreater(bd["points"], 0)
+                self.assertIsNotNone(bd["percent_before"])
+                self.assertIsNotNone(bd["percent_after"])
+        self.assertEqual(prompts, [])
+
+    def test_p017_boundary_divisor_zero_finds_ub(self):
+        """n / (n − a − b): không có nhánh nào dẫn tới a + b == n, nhưng phép chia là điểm biên chưa từng có số
+        chia 0 sau suite → mục tiêu boundary; LLM (giả, chỉ trả lời prompt "số chia = 0") → UBSan chia cho 0."""
+        meta = _meta("p017_water")
+        result, prompts, reports = self.run_bench(
+            "p017_water", oracle="reference",
+            answer=self.only("Goal: make the divisor `w` of `n / w` at line 6 equal to 0", f"```input\n{meta['trigger']}```"))
+        self.assert_common(result, reports, "p017_water", "reference")
+        objs = result["llm_branch"]["objectives"]
+        self.assertEqual((objs["branch"]["targets"], objs["boundary"]["targets"], objs["boundary"]["achieved"],
+                          objs["boundary"]["calls"]), (0, 1, 1, 1))
+        self.assertTrue(objs["boundary"]["found_bug"])
+        ub = [b for b in result["bugs"] if b["kind"] == "undefined_behavior"]
+        self.assertTrue(ub)
+        self.assertIn(ub[0]["line"], meta["bug_lines"])
+        self.assertEqual(result["first_bug"]["stage"], "llm_boundary")
+        bd = result["boundary"]
+        self.assertEqual((bd["points"], bd["eq_hit_before_llm"], bd["percent_before"], bd["eq_hit_after"],
+                          bd["percent_after"]), (1, 0, 0.0, 1, 100.0))
+        md = (reports / "p017_water_last.md").read_text(encoding="utf-8")
+        self.assertIn("## Độ phủ biên", md)
+        self.assertIn("| boundary — biên chưa chạm | 1 | 1 | 1 |", md)
+
+    def test_p012_suite_already_reaches_boundary_without_exposing_bug(self):
+        """Giới hạn đo được của tiêu chí "chạm biên ít nhất một lần": suite thuật toán đã làm hai vế bằng nhau ở
+        CẢ 4 điểm biên (gồm `a[pos - 1] > a[pos]`, dòng lỗi 6) mà không lộ lỗi — lỗi cần hai vế bằng nhau SAU ít
+        nhất một vòng lặp (vd 3 2 2 1). Mục tiêu boundary vì vậy không có mục tiêu, LLM không được hỏi."""
+        meta = _meta("p012_make_good")
+        result, prompts, _ = self.run_bench(
+            "p012_make_good", oracle="reference", objectives="boundary",
+            answer=self.only("`a[pos - 1] > a[pos]`", f"```input\n{meta['trigger']}```"))
+        bd = result["boundary"]
+        self.assertEqual((bd["points"], bd["eq_hit_before_llm"], bd["percent_before"]), (4, 4, 100.0))
+        self.assertEqual(result["llm_branch"]["objectives"]["boundary"]["targets"], 0)
+        self.assertEqual(prompts, [])
+        self.assertNotIn("logic_mismatch", {b["kind"] for b in result["bugs"]})
+
+    def test_p021_perf_generator_finds_tle(self):
+        """Lũy thừa của 2 lớn × 10^4 test: input ~150 KB không viết tay được → LLM (giả, chỉ trả lời prompt perf)
+        trả chương trình ```gen; sandbox chạy nó, validator nhận, bản contest quá TL."""
+        meta = _meta("p021_odd_divisor")
+        gen = f"```gen\nimport sys\nsys.stdout.write({meta['trigger_py']})\n```"
+        result, prompts, _ = self.run_bench("p021_odd_divisor", oracle="reference",
+                                            answer=self.only("WORST-CASE", gen))
+        perf = result["llm_branch"]["objectives"]["perf"]
+        self.assertEqual((perf["targets"], perf["achieved"], perf["calls"], perf["added_inputs"]), (1, 1, 1, 1))
+        self.assertTrue(perf["found_bug"])
+        self.assertTrue(any(b["kind"] == "tle" for b in result["bugs"]))
+        self.assertEqual(result["first_bug_by_kind"]["tle"]["stage"], "llm_perf")
+        self.assertEqual(result["scorecard"]["verdict"], "TLE")
+        perf_prompt = next(p for p in prompts if "WORST-CASE" in p)
+        self.assertIn("TARGET: dòng nóng nhất", perf_prompt)
+
+    def test_spec_black_box_finds_state_leak_and_repeated_letter(self):
+        """p010 (trạng thái không reset giữa các test) và p022 (chữ lặp): mọi nhánh và mọi điểm biên liên quan
+        đã phủ; LLM hộp đen (giả, chỉ trả lời prompt spec) đọc đề → input lộ WA ở giai đoạn llm_spec."""
+        for name in ("p010_distracted", "p022_alphabetical"):
+            with self.subTest(name):
+                meta = _meta(name)
+                result, prompts, _ = self.run_bench(name, oracle="reference",
+                                                    answer=self.only("WITHOUT seeing its code",
+                                                                     f"```input\n{meta['trigger']}```"))
+                spec = result["llm_branch"]["objectives"]["spec"]
+                self.assertEqual((spec["targets"], spec["calls"], spec["achieved"]), (1, 1, 1))
+                self.assertTrue(spec["found_bug"])
+                self.assertEqual((result["first_bug"]["stage"], result["first_bug"]["kind"]),
+                                 ("llm_spec", "logic_mismatch"))
+                spec_prompt = next(p for p in prompts if "WITHOUT seeing its code" in p)
+                self.assertIn("Problem statement:", spec_prompt)
+                self.assertNotIn("#include", spec_prompt)
+                self.assertNotIn(" | ", spec_prompt.split("Problem statement:")[0])  # không có dòng mã đánh số
 
     def test_p019_tle_reference(self):
         meta = _meta("p019_tprimes")

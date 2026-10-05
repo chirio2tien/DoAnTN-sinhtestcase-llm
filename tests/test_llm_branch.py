@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from src.generator import llm_branch
 from src.sandbox import runner as sandbox
+from src.static_analysis import boundary
 
 BENCH = Path(__file__).resolve().parents[1] / "benchmarks"
 
@@ -250,6 +251,188 @@ class SliceContextTests(unittest.TestCase):
         self.assertIn("dòng lược bỏ", ctx)
         self.assertNotIn("#include", ctx)
         self.assertEqual(llm_branch._condition(static, TARGET), "n == 7")
+
+
+class ObjectiveTests(unittest.TestCase):
+    """fill_gaps: branch → boundary → perf → spec, loại sau chỉ nhắm phần còn trống; LLM, sandbox, bản đo
+    biên đều giả lập."""
+
+    POINTS = [{"id": 0, "line": 4, "col": 9, "end_line": 4, "kind": "rel", "op": "==", "lhs": "n", "rhs": "7"},
+              {"id": 1, "line": 8, "col": 12, "end_line": 8, "kind": "rel", "op": "<", "lhs": "n", "rhs": "50"}]
+    EVENTS = {"3": ["0 eval", "1 eval"], "7": ["0 eval", "0 eq", "1 eval"], "50": ["0 eval", "1 eval", "1 eq"]}
+
+    def setup(self, kinds=None, ask=None, **kw):
+        ran, prompts = [], []
+        kinds = kinds or {}
+
+        def try_input(c, objective):
+            ran.append((objective, c))
+            return {"kind": kinds.get(c.strip(), "ok"), "timed_out": kinds.get(c.strip()) == "tle", "elapsed_s": 0.4}
+
+        def measure():
+            hit = int(any(c == "7\n" for _, c in ran))
+            return {"branches": [{"line": 4, "col": 9, "true_count": hit, "false_count": 1}], "percent": 50.0 + 50 * hit}
+
+        tracker = boundary.Tracker(self.POINTS, lambda inputs: [e for t in inputs for e in self.EVENTS.get(t.strip(), [])])
+        tracker.add(["3\n"])  # suite thuật toán
+
+        def recording(prompt):
+            prompts.append(prompt)
+            return ask(prompt)
+
+        out = llm_branch.fill_gaps(SRC, CONSTRAINTS, ["3\n"], measure=measure, try_input=try_input, tracker=tracker,
+                                   hot={"line": 4, "via": "static"}, statement="Print 1 if n is 7.",
+                                   ask=recording, existing=["3\n"], **kw)
+        return out, ran, prompts
+
+    @staticmethod
+    def answer(prompt):
+        if "evaluate to TRUE" in prompt:
+            return {"text": "```input\n7\n```", "tokens": 1}
+        if "Goal: make the two sides of the comparison `n < 50`" in prompt:
+            return {"text": "```input\n7\n```\n```input\n50\n```", "tokens": 2}
+        if "WORST-CASE" in prompt:
+            return {"text": "```gen\nprint(13)\n```", "tokens": 3}
+        if "WITHOUT seeing its code" in prompt:
+            return {"text": "".join(f"```input\n{v}\n```\n" for v in (13, 14, 15, 16, 17, 18, 19)), "tokens": 4}
+        return {"text": "", "tokens": 0}
+
+    def test_objectives_run_in_order_on_remaining_gaps(self):
+        out, ran, prompts = self.setup(kinds={"13": "tle", "14": "logic_mismatch"}, ask=self.answer,
+                                       run_gen=lambda code: {"stdout": "13", "error": None})
+        # branch phủ n == 7 → điểm biên 0 (n == 7) cũng đã chạm → boundary chỉ còn n < 50; "7" không chạy lại
+        self.assertEqual(ran, [("branch", "7\n"), ("boundary", "50\n"), ("perf", "13\n"), ("spec", "14\n"),
+                               ("spec", "15\n"), ("spec", "16\n"), ("spec", "17\n")])
+        objs = out["objectives"]
+        self.assertEqual(list(objs), ["branch", "boundary", "perf", "spec"])
+        self.assertEqual({k: (o["targets"], o["achieved"], o["calls"], o["added_inputs"], o["found_bug"])
+                          for k, o in objs.items()},
+                         {"branch": (1, 1, 1, 1, False), "boundary": (1, 1, 1, 1, False),
+                          "perf": (1, 1, 1, 1, True), "spec": (1, 1, 1, 4, True)})
+        self.assertEqual((out["targets"], out["covered"], out["llm_calls"], out["tokens"]), (4, 4, 4, 10))
+        self.assertEqual(out["added_inputs"], ["7\n", "50\n", "13\n", "14\n", "15\n", "16\n", "17\n"])
+        self.assertEqual((out["percent_before"], out["percent_after"]), (50.0, 100.0))
+        self.assertEqual([r["objective"] for r in out["rounds"]], ["branch", "boundary", "perf", "spec"])
+        spec_round = out["rounds"][-1]
+        self.assertEqual((spec_round["proposed"], spec_round["duplicate"]), (5, 1))  # ≤ 5 input / lượt; 13 trùng
+        self.assertIn("Print 1 if n is 7.", prompts[-1])
+        self.assertNotIn("cin >> n", prompts[-1])  # spec là hộp đen: không có mã
+        self.assertIn("`n` == `50`", prompts[1])
+        self.assertIn("TARGET: cần `n` == `50`", prompts[1])
+        self.assertIsNotNone(objs["boundary"]["context_reduction"])
+
+    def test_subset_and_skips(self):
+        def ask(prompt):
+            if "`n == 7`" in prompt:
+                return {"text": "```input\n50\n```\n```input\n7\n```", "tokens": 1}
+            return {"text": "", "tokens": 0}
+
+        out, ran, prompts = self.setup(ask=ask, objectives=["boundary", "spec"], skip={"spec": "tắt cho thử nghiệm"})
+        self.assertEqual(list(out["objectives"]), ["boundary", "spec"])
+        self.assertEqual(out["objectives"]["spec"]["note"], "tắt cho thử nghiệm")
+        # không có branch: n == 7 là mục tiêu biên; input của nó chạm luôn biên n < 50 (vòng 0, không hỏi LLM)
+        self.assertEqual(ran, [("boundary", "50\n"), ("boundary", "7\n")])
+        self.assertEqual({k: out["objectives"]["boundary"][k] for k in ("targets", "achieved", "calls")},
+                         {"targets": 2, "achieved": 2, "calls": 1})
+        self.assertEqual(out["rounds"][1]["note"], "đạt nhờ input của mục tiêu trước")
+        self.assertEqual(len(prompts), 1)
+        out = llm_branch.fill_gaps(SRC, CONSTRAINTS, [], measure=lambda: {}, try_input=lambda c, o: None,
+                                   objectives=["boundary"], ask=ask)
+        self.assertEqual(out["objectives"]["boundary"]["note"], "không có bản đo biên")
+
+    def test_perf_skipped_after_tle_and_without_hot_line(self):
+        out, ran, _ = self.setup(kinds={"7": "tle"}, ask=self.answer, objectives=["branch", "perf"],
+                                 run_gen=lambda code: {"stdout": "13", "error": None})
+        self.assertEqual(out["objectives"]["perf"]["note"], "đã có TLE từ input LLM của loại trước")
+        self.assertEqual(ran, [("branch", "7\n")])
+        out, _, _ = self.setup(ask=self.answer, objectives=["perf"])  # thiếu run_gen
+        self.assertEqual(out["objectives"]["perf"]["note"], "không xác định được dòng nóng")
+
+    def test_api_error_stops_later_objectives_but_keeps_inputs(self):
+        def ask(prompt):
+            if "Goal: make the two sides" in prompt:
+                raise ConnectionError("APIConnectionError")
+            return self.answer(prompt)
+
+        out, ran, _ = self.setup(ask=ask, run_gen=lambda code: {"stdout": "13", "error": None})
+        self.assertIn("APIConnectionError", out["error"])
+        self.assertEqual(out["objectives"]["boundary"]["error"], out["error"])
+        for name in ("perf", "spec"):
+            self.assertEqual(out["objectives"][name]["note"], "không chạy: lời gọi LLM lỗi ở loại trước")
+        self.assertEqual((out["added_inputs"], ran), (["7\n"], [("branch", "7\n")]))
+
+    def test_objectives_from_env(self):
+        for raw, want in ((None, list(llm_branch.OBJECTIVES)), ("all", list(llm_branch.OBJECTIVES)),
+                          ("spec, branch", ["branch", "spec"]), ("boundary+perf", ["boundary", "perf"])):
+            env = {} if raw is None else {"DOANTN_LLM_OBJECTIVES": raw}
+            with patch.dict(os.environ, env, clear=False):
+                if raw is None:
+                    os.environ.pop("DOANTN_LLM_OBJECTIVES", None)
+                self.assertEqual(llm_branch.objectives_from_env(), want)
+        with patch.dict(os.environ, {"DOANTN_LLM_OBJECTIVES": "branch,loops"}):
+            with self.assertRaises(ValueError):
+                llm_branch.objectives_from_env()
+
+
+class PerfObjectiveTests(unittest.TestCase):
+    C = {"input_format": [{"name": "t", "type": "int", "role": "test_count", "min": 1, "max": 5},
+                          {"name": "n", "type": "int", "min": 1, "max": 100}]}
+
+    def test_generator_output_validated_and_measured_seconds_fed_back(self):
+        gens = iter(["print('1'); print(5)", "while True: pass", "print('2\\n99\\n99')", "print('3\\n1\\n2\\n100')"])
+        outputs = {"print('1'); print(5)": {"stdout": "1\n5\n", "error": None},
+                   "while True: pass": {"stdout": None, "error": "quá 5.0s"},
+                   "print('2\\n99\\n99')": {"stdout": "2\n99\n999\n", "error": None},  # 999 > max
+                   "print('3\\n1\\n2\\n100')": {"stdout": "3\n1\n2\n100\n", "error": None}}
+        prompts, ran = [], []
+
+        def ask(prompt):
+            prompts.append(prompt)
+            code = next(gens)
+            if code == "while True: pass":
+                code += "\n```\n```gen\n" + next(gens)  # hai bộ sinh trong một câu trả lời
+            return {"text": f"```gen\n{code}\n```", "tokens": 1}
+
+        def try_input(c):
+            ran.append(c)
+            slow = c.startswith("3")
+            return {"kind": "tle" if slow else "ok", "timed_out": slow, "elapsed_s": 2.0 if slow else 0.25}
+
+        out = llm_branch.fill_perf(SRC, self.C, ["1\n5\n"], {"line": 4, "via": "profile"},
+                                   lambda code: outputs[code.strip()], try_input, ask=ask, k_max=3)
+        self.assertEqual(ran, ["1\n5\n", "3\n1\n2\n100\n"])
+        self.assertEqual((out["covered"], out["llm_calls"], out["found_bug"]), (1, 3, True))
+        self.assertIn("program ran 0.25 s", prompts[1])
+        self.assertIn("print('1'); print(5)", prompts[1])
+        self.assertIn("generator failed: quá 5.0s", prompts[2])
+        self.assertIn("generator failed: output không hợp lệ", prompts[2])
+        self.assertIn("TARGET: dòng nóng nhất", prompts[0])
+        self.assertIn("WORST-CASE", prompts[0])
+
+
+class GeneratorSandboxTests(unittest.TestCase):
+    """sandbox.run_generator (đường local, không Docker): stdout, quá giờ, vượt dung lượng, env sạch."""
+
+    def setUp(self):
+        p = patch.object(sandbox, "_docker_available", return_value=False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_stdout_timeout_cap_and_clean_env(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"DEEPSEEK_API_KEY": "sk-secret"}):
+            ok = sandbox.run_generator("import sys\nsys.stdout.write('2\\n' * 3)", d)
+            env = sandbox.run_generator("import os\nprint(sorted(os.environ))", d)
+            slow = sandbox.run_generator("while True: pass", d, timeout_s=1)
+            big = sandbox.run_generator("import sys\nwhile True: sys.stdout.write('x' * 65536)", d,
+                                        timeout_s=3, cap_bytes=1 << 20)
+            bad = sandbox.run_generator("raise SystemExit(3)", d)
+        self.assertEqual((ok["stdout"], ok["error"]), ("2\n2\n2\n", None))
+        self.assertNotIn("DEEPSEEK_API_KEY", env["stdout"])
+        self.assertIsNone(slow["stdout"])
+        self.assertIn("quá", slow["error"])
+        self.assertIsNone(big["stdout"])
+        self.assertIsNone(bad["stdout"])
+        self.assertIn("mã thoát 3", bad["error"])
 
 
 @unittest.skipUnless(_can_cover(), "cần clang++ + llvm-cov + profile runtime")
