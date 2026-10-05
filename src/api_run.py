@@ -70,8 +70,11 @@ def run_pipeline_live(
     code: str,
     language: str = "cpp",
     user_requested_hint: bool = False,
+    reference: str | None = None,
 ) -> dict:
-    """Materialize temp benchmark → gọi run_pipeline."""
+    """Materialize temp benchmark → gọi run_pipeline.
+
+    reference: code C++ tham chiếu (tuỳ chọn) → oracle = bản tham chiếu cho lượt chạy này."""
     from src.problem_ingest.ingest import SampleTest
 
     if not (code or "").strip():
@@ -111,6 +114,7 @@ def run_pipeline_live(
             language=language if language in ("cpp", "python") else "cpp",
             samples_override=sample_objs,
             constraints_yaml_override=constraints_yaml,
+            reference_source=reference,
         )
         result["run_id"] = uuid.uuid4().hex[:12]
         remember_run(result["run_id"], result, code)

@@ -748,7 +748,9 @@ const STAGE_MAP = {
   answer_gate: 6,
   scorer: 6,
   judge: 6,
-  report: 6
+  report: 6,
+  localize: 5,
+  complexity: 4
 };
 
 function setStage(i, state) {
@@ -780,6 +782,7 @@ function buildRunPayload(hint) {
   return {
     language: lang,
     code: buggyTa.value,
+    reference: ($('code-reference')?.value || '').trim() || undefined,
     hint: !!hint,
     problem: {
       title: PROBLEM.title,
@@ -1042,7 +1045,7 @@ function showResults(result) {
       <p class="sub">Giống ICPC: compiler từ chối → dừng, không chạy test. Sửa cú pháp rồi nộp lại.</p>
       <div class="evidence">
         <div class="evi-card">
-          <div class="evi-title">COMPILER LOG · clang++ -O2 -std=c++17 (${escapeHtml(via)})</div>
+          <div class="evi-title">COMPILER LOG · g++ -O2 -std=gnu++17 (${escapeHtml(via)})</div>
           <div class="evi-body"><pre class="ce-pre">${escapeHtml(stderr)}</pre></div>
         </div>
       </div>
@@ -1065,6 +1068,7 @@ function showResults(result) {
     $('bug-detail').innerHTML = `
       <h3>KHÔNG CÓ BUG TRÊN BỘ TEST HIỆN TẠI</h3>
       <p class="sub">${escapeHtml(result.oracle?.note || '')}</p>
+      ${insightCardsHtml(result)}
       ${chatHtml('SYSTEM', 'Suite hiện tại không phát hiện lệch so với oracle.')}
       ${renderGateHtml(gate)}`;
   } else {
@@ -1072,14 +1076,14 @@ function showResults(result) {
       <div class="bug-item ${i === 0 ? 'active' : ''}" data-bug="${i}">
         <span class="bug-kind">[${escapeHtml((b.kind || 'bug').toUpperCase())}]</span>
         <h4>stdin ${escapeHtml(String(b.input).trim())}</h4>
-        <p>${file} — user=${escapeHtml(String(b.user))} · brute=${escapeHtml(String(b.brute))}</p>
+        <p>${file}${b.line ? ':' + b.line : ''} — user=${escapeHtml(String(b.user))} · brute=${escapeHtml(String(b.brute))}</p>
       </div>`).join('');
 
     const b0 = bugs[0];
     const expl = result.explanation || 'Không có giải thích.';
     $('bug-detail').innerHTML = `
-      <h3>BUG #1 — ${escapeHtml(b0.kind || 'mismatch')}</h3>
-      <p class="sub">${file} — differential testing vs brute-force đã verify sample</p>
+      <h3>BUG #1 — ${escapeHtml(b0.kind || 'mismatch')}${b0.line ? ' · dòng ' + b0.line : ''}</h3>
+      <p class="sub">${file} — differential testing vs ${result.config?.oracle_mode === 'reference' ? 'code tham chiếu' : 'brute-force đã verify sample'}</p>
       <div class="evidence">
         <div class="evi-card">
           <div class="evi-title">TESTCASE TÁI HIỆN (STDIN)</div>
@@ -1091,6 +1095,7 @@ function showResults(result) {
 brute-force -&gt; <span class="good">${escapeHtml(String(b0.brute))}</span></div>
         </div>
       </div>
+      ${insightCardsHtml(result)}
       ${chatHtml('EXPLAINER', expl)}
       ${renderGateHtml(gate)}`;
   }
@@ -1100,6 +1105,40 @@ brute-force -&gt; <span class="good">${escapeHtml(String(b0.brute))}</span></div
 
   bindChat();
   bindGateButtons(gate);
+}
+
+/** Thẻ bằng chứng thêm: định vị lỗi (sanitizer/SBFL), độ phức tạp thực nghiệm, LLM bù nhánh. */
+function insightCardsHtml(result) {
+  const cards = [];
+  const loc = result.localization;
+  if (loc) {
+    const san = loc.sanitizer;
+    const top = (loc.ranking || []).filter((r) => r.score > 0).slice(0, 5)
+      .map((r) => `L${r.line} (${r.score})  ${r.code}`);
+    cards.push(['ĐỊNH VỊ LỖI · SANITIZER / SBFL', [
+      loc.line ? `→ dòng ${loc.line} [${loc.method}]: ${loc.code || ''}` : 'chưa định vị được dòng',
+      san ? `${String(san.tool || '').toUpperCase()} ${san.kind}: ${san.message || ''}` : null,
+      ...top
+    ].filter(Boolean).join('\n')]);
+  }
+  const cx = result.complexity;
+  if (cx && cx.label) {
+    cards.push(['ĐỘ PHỨC TẠP (THỰC NGHIỆM)',
+      `${cx.label} · k=${cx.slope} · R²=${cx.r2}\nn=${cx.max_n}: ~${cx.predicted_seconds}s (TL ${cx.time_limit_s}s) → ${cx.verdict}`]);
+  }
+  const fill = result.llm_branch;
+  if (fill) {
+    cards.push(['LLM BÙ NHÁNH CHƯA PHỦ',
+      `${fill.covered}/${fill.targets} nhánh · branch ${fill.percent_before}% → ${fill.percent_after}%\n` +
+      `${fill.llm_calls} lần gọi · ${fill.tokens} token · ${(fill.added_inputs || []).length} input mới`]);
+  }
+  if (!cards.length) return '';
+  return `<div class="evidence">${cards.map(([title, body]) => `
+        <div class="evi-card">
+          <div class="evi-title">${escapeHtml(title)}</div>
+          <div class="evi-body">${escapeHtml(body)}</div>
+        </div>`).join('')}
+      </div>`;
 }
 
 function renderGateHtml(gate) {

@@ -149,7 +149,7 @@ def score_submission(
             edge_score = min(edge_score, 8.0)
 
     # --- robustness (15) ---
-    crash_kinds = {"runtime_error", "re", "asan", "memory", "tle", "timeout", "time_limit"}
+    crash_kinds = {"runtime_error", "re", "asan", "memory", "undefined", "tle", "timeout", "time_limit"}
     crash_n = sum(1 for t in tests if not t.get("ok") and _kind_in(t.get("kind"), crash_kinds))
     crash_n += sum(1 for b in bugs if _kind_in(b.get("kind"), crash_kinds))
     if crash_n:
@@ -288,7 +288,7 @@ def _verdict(bugs: list[dict], tests: list[dict], pass_rate: float, kinds: set[s
         return "CE"
     if any(_kind_in(k, {"tle", "timeout", "time_limit"}) for k in kinds):
         return "TLE"
-    if any(_kind_in(k, {"runtime_error", "re", "asan", "memory"}) for k in kinds):
+    if any(_kind_in(k, {"runtime_error", "re", "asan", "memory", "undefined"}) for k in kinds):
         return "RE"
     n_pass = sum(1 for t in tests if t.get("ok"))
     n = len(tests)

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <div class="scanlines" aria-hidden="true"></div>
@@ -116,6 +116,11 @@
         <p class="hint">&gt; biên dịch trước — lỗi cú pháp = CE (không chạy test)</p>
       </div>
     </div>
+
+    <details class="paste-fallback" id="reference-box">
+      <summary>Code tham chiếu (tuỳ chọn) — lời giải C++ đúng dùng làm oracle thay brute-force</summary>
+      <textarea id="code-reference" spellcheck="false" placeholder="Dán lời giải đúng (C++) nếu có — phải khớp sample; khi đó mọi test (kể cả test lớn) đều có Expected."></textarea>
+    </details>
   </section>
 
   <!-- ======== 03 PIPELINE ======== -->
@@ -253,6 +258,6 @@
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

@@ -137,6 +137,7 @@ class Handler(SimpleHTTPRequestHandler):
             code=code,
             language=language,
             user_requested_hint=hint,
+            reference=data.get("reference") or None,
         )
         # Không spoil oracle code khi gate khóa
         oracle = result.get("oracle") or {}

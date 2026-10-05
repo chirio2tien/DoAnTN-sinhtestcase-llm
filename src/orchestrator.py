@@ -7,6 +7,8 @@ import json
 import os
 import shutil
 import tempfile
+import time
+from copy import deepcopy
 from pathlib import Path
 
 from src.answer_gate import evaluate_gate, hint_levels
@@ -14,18 +16,138 @@ from src.explainer.explainer import explain_bug
 from src.generator import llm_branch
 from src.generator.generator import next_params, random_case
 from src.generator.suites import generate_partitioned_suite, is_small_input, _bounded_constraints
-from src.generator.validation import validate_input
+from src.generator.validation import fields, validate_input
+from src.llm import client as llm_client
+from src.localize import sbfl
 from src.oracle.differential import checker_verdict, classify_failure, compare_outputs, minimize_input
 from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
-from src.report.reporter import write_report
+from src.report.reporter import write_markdown, write_report
 from src.sandbox import runner as sandbox
 from src.judge.contest import build_icpc_submission
 from src.judge.integrity import assert_file_matches_source, submission_record
 from src.scorer.icpc_expert import score_compilation_error, score_submission
-from src.solver.brute import generate_brute_pair
+from src.solver.brute import BruteForceResult, _verify_samples, generate_brute_pair
+from src.static_analysis import complexity
 from src.static_analysis.analyzer import analyze_file
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# Kind không phải lỗi của chương trình: pass / thiếu Expected / test lớn chỉ kiểm crash-TLE
+_NOT_FAIL = ("ok", "no_expected", "runtime_ok_unchecked")
+SBFL_MAX_TESTS = 60  # số test tối đa đo coverage dòng từng test (SBFL + tô CFG)
+
+
+def _random_partition(constraints: dict, seed: int, n_small: int = 12, n_large: int = 6) -> dict:
+    """Baseline thực nghiệm (DOANTN_GEN_MODE=random): chỉ random_case, không BVA/special/adversarial.
+
+    Cùng định dạng generate_partitioned_suite: vẫn lọc validator và chia small/large theo
+    is_small_input (input sinh ở miền "lớn" mà vẫn nhỏ thì vào small).
+    """
+    small, large, rejected, seen = [], [], 0, set()
+    for small_mode, count in ((True, n_small), (False, n_large)):
+        bounded = _bounded_constraints(constraints, small_mode)
+        if bounded is None:
+            continue
+        for i in range(count):
+            params = {"seed": seed * 1000 + i + (0 if small_mode else 500),
+                      "pattern": "uniform", "size_bias": 0.5}
+            key = random_case(bounded, params).strip()
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            text = key + "\n"
+            if not validate_input(text, constraints) or len(text.encode("utf-8")) > 1_000_000:
+                rejected += 1
+                continue
+            (small if is_small_input(text, constraints) else large).append(text)
+    return {"small": small, "large": large, "rejected": rejected}
+
+
+def _reference_oracle(reference_source: str, problem, work: Path, log) -> BruteForceResult | None:
+    """Oracle = bản cài đặt tham chiếu (DOANTN_ORACLE=reference hoặc code tham chiếu từ UI).
+
+    Biên dịch như contest (g++ -O2) và phải khớp mọi sample đề; không đạt → None để pipeline
+    quay về oracle auto thay vì chấm theo một bản tham chiếu sai.
+    """
+    src = work / "reference.cpp"
+    src.write_text(reference_source, encoding="utf-8")
+    try:
+        binary = sandbox.compile_program(str(src), work_dir=str(work))
+    except Exception as exc:
+        log("solver", f"reference: biên dịch lỗi — dùng oracle auto ({str(exc)[:160]})")
+        return None
+    if not _verify_samples(binary, problem.samples):
+        log("solver", "reference: sai sample đề — dùng oracle auto")
+        return None
+    return BruteForceResult(
+        code=reference_source, language="cpp", verified=True, attempts=1, binary_path=binary,
+        note="reference implementation (verified on samples)", runtime="cpp", source="reference",
+    )
+
+
+def _cfg_with_coverage(cfg: dict, hit_lines: set[int] | None) -> dict:
+    """CFG Clang + cờ covered cho từng nút (UI tô màu, qa.py suy nhánh chưa chạy).
+
+    Nút khối/điều kiện/vòng lặp: covered nếu có dòng nào trong [start, end] đã chạy;
+    entry/exit: covered nếu hàm đã chạy. hit_lines None (không đo được) → không gắn cờ.
+    """
+    graph = deepcopy(cfg)
+    if hit_lines is None:
+        return graph
+    for fn in graph.get("functions", []):
+        nodes = fn.get("nodes", [])
+        for n in nodes:
+            if n["kind"] not in ("entry", "exit"):
+                n["covered"] = any(ln in hit_lines for ln in range(n["start"], n["end"] + 1))
+        lo = min((n["start"] for n in nodes), default=0)
+        hi = max((n["end"] for n in nodes), default=-1)
+        ran = any(ln in hit_lines for ln in range(lo, hi + 1))
+        for n in nodes:
+            if n["kind"] in ("entry", "exit"):
+                n["covered"] = ran
+    return graph
+
+
+def _estimate_complexity(constraints: dict, run, seed: int, log) -> dict:
+    """Độ phức tạp thực nghiệm trên bản contest (complexity.estimate + predict).
+
+    Kích thước tăng ×4 từ min tới max của biến kích thước; dừng tăng khi một lần chạy > 1 s
+    hoặc đã đo quá 3 s (giữ tổng thời gian đo < ~4 s), rồi ngoại suy tới max với TL 2 s.
+    """
+    try:
+        var = complexity._size_field(fields(constraints)[1])
+    except ValueError:
+        var = None
+    if var is None:
+        log("complexity", "bỏ qua: không xác định được biến kích thước")
+        return {"note": "không xác định được biến kích thước"}
+    lo, hi = complexity._range(var)
+    sizes, size = [], max(lo, 1)
+    while size < hi:
+        sizes.append(size)
+        size *= 4
+    sizes.append(hi)
+    spent, slow = [0.0], [False]
+
+    def timed(inp: str) -> dict:
+        r = run(inp)
+        seconds = float(r.get("elapsed_s") or 0.0)
+        spent[0] += seconds
+        slow[0] = slow[0] or bool(r.get("timed_out")) or seconds > 1.0
+        return r
+
+    def sized(n: int) -> str | None:
+        if slow[0] or spent[0] > 3.0:
+            return None
+        return complexity.make_sized_input(constraints, n, seed=seed)
+
+    est = complexity.estimate(timed, sized, sizes)
+    if not est["points"]:
+        log("complexity", "bỏ qua: make_sized_input không sinh được input theo kích thước")
+        return {"note": "make_sized_input không sinh được input theo kích thước"}
+    pred = complexity.predict(est, hi, time_limit_s=2.0)
+    log("complexity", f"{est['label']} (k={est['slope']}, R²={est['r2']}, {len(est['points'])} điểm) "
+                      f"→ {var.get('name')}={hi}: ~{pred['predicted_seconds']}s [{pred['verdict']}]")
+    return {**est, **pred, "max_n": hi}
 
 
 def _finish_compilation_error(result, problem, source, stderr, *, via: str, log) -> dict:
@@ -56,7 +178,7 @@ def _finish_compilation_error(result, problem, source, stderr, *, via: str, log)
     result["compile_error"] = {"via": via, "stderr": (stderr or "")[:4000]}
     result["explanation"] = (
         f"[ICPC Judge] CE — Compilation Error ({via}). "
-        f"Compiler: clang++ -O2 -std=c++17 -pipe. "
+        f"Compiler contest: g++ -O2 -std=gnu++17 -pipe (như Codeforces). "
         f"Giống cuộc thi: không biên dịch được thì không chạy test.\n\n{stderr[:1200]}"
     )
     log("explainer", "CE — skip differential / logic explain")
@@ -90,7 +212,9 @@ def _finish_compilation_error(result, problem, source, stderr, *, via: str, log)
     log("judge", "submission %s verdict=CE" % result["icpc"]["submission_id"])
     out_json = PROJECT_ROOT / "experiments" / "results" / "ce_last.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
+    result["llm_stats"] = llm_client.stats()
     write_report(result, out_json)
+    write_markdown(result, out_json.with_suffix(".md"))
     return result
 
 
@@ -100,7 +224,13 @@ def run_pipeline(
     language: str = "cpp",
     samples_override: list | None = None,
     constraints_yaml_override: str | None = None,
+    reference_source: str | None = None,
 ) -> dict:
+    """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
+    Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
+    Chế độ auto (mặc định) KHÔNG đọc reference.cpp: pipeline không nhìn đáp án."""
+    t0 = time.time()
+    llm_client.reset_stats()  # đếm lời gọi/token LLM của riêng lượt chạy này
     root = Path(benchmark_dir).resolve()
     problem = load_from_benchmark_dir(root)
     # Web live: luôn ưu tiên sample/constraints từ UI (tránh mất Expected do parse md)
@@ -134,10 +264,18 @@ def run_pipeline(
         except UnicodeEncodeError:
             print(f"[{stage}] {msg.encode('ascii', 'replace').decode('ascii')}")
 
+    reference_source = reference_source if (reference_source or "").strip() else None
+    if reference_source is None and os.environ.get("DOANTN_ORACLE", "auto").strip().lower() == "reference":
+        ref = root / "reference.cpp"
+        if ref.exists():
+            reference_source = ref.read_text(encoding="utf-8", errors="replace")
+        else:
+            log("solver", "DOANTN_ORACLE=reference nhưng thiếu reference.cpp — dùng oracle auto")
+
     try:
         return _run(
             root, problem, constraints, buggy, work, result, log,
-            user_requested_hint, language=lang,
+            user_requested_hint, language=lang, reference_source=reference_source, t0=t0,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -146,8 +284,31 @@ def run_pipeline(
 def _run(
     root, problem, constraints, buggy, work, result, log,
     user_requested_hint: bool, language: str = "cpp",
+    reference_source: str | None = None, t0: float | None = None,
 ) -> dict:
+    t0 = t0 or time.time()
+    timing: dict[str, float] = {}
+    lap_t = [t0]
+
+    def lap(stage: str) -> None:
+        """Cộng dồn thời gian (giây) từ mốc trước vào giai đoạn `stage` → result["timing"]."""
+        now = time.time()
+        timing[stage] = round(timing.get(stage, 0.0) + now - lap_t[0], 3)
+        lap_t[0] = now
+
     log("ingest", f"{problem.title} | {len(problem.samples)} samples")
+    oracle_mode = "reference" if reference_source else "auto"
+    gen_mode = "random" if os.environ.get("DOANTN_GEN_MODE", "traditional").strip().lower() == "random" else "traditional"
+    seed = int(os.environ.get("DOANTN_SEED", "0") or 0)
+    use_asan = os.environ.get("DOANTN_ASAN", "1") in ("1", "true", "True")
+    use_cov = use_asan or os.environ.get("DOANTN_COV", "1") in ("1", "true", "True")
+    compile_mode = "asan" if use_asan else ("cov" if use_cov else None)
+    llm_on = llm_branch.have_llm() and os.environ.get("DOANTN_LLM_BRANCH", "1") not in ("0", "false", "False")
+    k_max = int(os.environ.get("DOANTN_KMAX", "3"))
+    result["config"] = {"gen_mode": gen_mode, "llm_branch": llm_on, "k_max": k_max,
+                        "oracle_mode": oracle_mode, "asan": use_asan, "seed": seed}
+    log("ingest", f"config {result['config']}")
+    lap("ingest")
 
     # Source gốc user — mọi bước sau phải bám file này, cấm rewrite/đoán
     source_text = Path(buggy).read_text(encoding="utf-8", errors="replace")
@@ -156,15 +317,34 @@ def _run(
     if analysis.get("source") != source_text:
         analysis["source"] = source_text
     constants = analysis["constants"]
-    log("static", f"constants={constants[:12]} cfg≈{analysis['cfg']}")
+    clang = analysis.get("clang")
+    backend = analysis.get("static_backend", "regex")
+    rough = analysis.get("cfg") or {}
+    result["static"] = {
+        "backend": backend,
+        "parse_ms": clang.get("parse_ms") if clang else None,
+        "functions": [
+            {"name": g["name"], "V": g["V"], "E": g["E"], "cyclomatic": g["cyclomatic"],
+             "loop_depth": (clang.get("loop_depth") or {}).get(g["name"], 0)}
+            for g in clang["cfg"]["functions"]
+        ] if clang else [],
+        # Số điểm rẽ nhánh: Clang (if/vòng lặp/&&/||/?:/case) hoặc regex (if + vòng lặp)
+        "branches": len(clang["branches"]) if clang else rough.get("ifs", 0) + rough.get("loops", 0),
+    }
+    log("static", f"[{backend}] constants={constants[:12]} cfg≈{analysis['cfg']}")
     result["submission"] = submission_record(
         source_text, language=language, executed_exact=False, runtime="pending"
     )
     log("judge", f"submission sha256={result['submission']['sha256'][:16]}… exact-source-only")
+    lap("static")
 
-    partition = generate_partitioned_suite(constraints, constants, n_random=12)
+    if gen_mode == "random":
+        partition = _random_partition(constraints, seed)
+    else:
+        partition = generate_partitioned_suite(constraints, constants, n_random=12)
     result["generation"] = {"small": len(partition["small"]), "large": len(partition["large"]), "rejected": partition["rejected"]}
-    log("generator", str(result["generation"]))
+    log("generator", f"{gen_mode} {result['generation']}")
+    lap("generation")
 
     # Sample đề = ground-truth Expected (ưu tiên hơn brute khi trùng stdin)
     sample_expected: dict[str, str] = {}
@@ -181,8 +361,11 @@ def _run(
     # Samples retain official expected output, independent of inferred schema.
     small_suite = list(dict.fromkeys(sample_tests + partition["small"]))
     large_suite = [t for t in partition["large"] if t.strip() not in sample_expected]
-    oracle_tests = [t for t in partition["small"] if is_small_input(t, constraints)]
-    oracle = generate_brute_pair(problem, oracle_tests, work_dir=str(work))
+    oracle = _reference_oracle(reference_source, problem, work, log) if reference_source else None
+    if oracle is None:
+        oracle_mode = result["config"]["oracle_mode"] = "auto"
+        oracle_tests = [t for t in partition["small"] if is_small_input(t, constraints)]
+        oracle = generate_brute_pair(problem, oracle_tests, work_dir=str(work))
     result["oracle"] = {
         "verified": oracle.verified,
         "degraded": oracle.degraded,
@@ -195,10 +378,7 @@ def _run(
             "solver",
             "CANH BAO: oracle chua verify — Expected chi co o sample; test sinh thieu Expected se JE (khong AC gia)",
         )
-
-    use_asan = os.environ.get("DOANTN_ASAN", "0") in ("1", "true", "True")
-    use_cov = use_asan or os.environ.get("DOANTN_COV", "1") in ("1", "true", "True")
-    compile_mode = "asan" if use_asan else ("cov" if use_cov else None)
+    lap("oracle")
 
     if language == "python":
         user_bin = str(work / "user.py")
@@ -206,6 +386,7 @@ def _run(
         assert_file_matches_source(user_bin, source_text)
         user_runtime = "python"
         use_cov = False
+        fast_bin = user_bin
         result["submission"] = submission_record(
             source_text,
             language="python",
@@ -227,11 +408,10 @@ def _run(
             )
 
         try:
-            # Biên dịch đúng file user.cpp vừa ghi từ submission
+            # Biên dịch đúng file user.cpp vừa ghi từ submission — bản contest (g++ -O2 như
+            # Codeforces) quyết định CE và dùng đo TLE/độ phức tạp
             assert_file_matches_source(user_src, source_text)
-            user_bin = sandbox.compile_program(
-                str(user_src), work_dir=str(work), mode=compile_mode
-            )
+            fast_bin = sandbox.compile_program(str(user_src), work_dir=str(work))
         except sandbox.CompileError as exc:
             raw = exc.stderr or str(exc)
             nice = sandbox.humanize_compile_stderr(raw)
@@ -255,6 +435,16 @@ def _run(
                 result, problem, source_text, msg, via="no-compiler", log=log
             )
 
+        # Bản chạy suite nhỏ/LLM: ASan+UBSan+coverage -g (lỗi bộ nhớ/UB có dòng nguồn, llvm-cov,
+        # SBFL) — hoặc chỉ coverage khi DOANTN_ASAN=0. Clang từ chối mà g++ nhận → chạy bản contest.
+        user_bin = fast_bin
+        if compile_mode:
+            try:
+                user_bin = sandbox.compile_program(str(user_src), work_dir=str(work), mode=compile_mode)
+            except Exception as exc:
+                log("sandbox", f"build {compile_mode} lỗi — chạy bản contest, không sanitizer/coverage: {str(exc)[:160]}")
+                use_cov = False
+
         # Sau compile: source trên disk vẫn phải khớp submission
         assert_file_matches_source(user_src, source_text)
         user_runtime = "cpp"
@@ -266,13 +456,28 @@ def _run(
             binary_or_script=user_bin,
         )
         log("sandbox", f"execute exact binary from user.cpp sha={result['submission']['sha256'][:12]}")
+    lap("compile")
 
     def _run_user(inp: str) -> dict:
         if user_runtime == "python":
             from src.sandbox import py_fallback
 
             return py_fallback.run_python(user_bin, inp)
-        return sandbox.run_with_input(user_bin, inp)
+        r = sandbox.run_with_input(user_bin, inp)
+        if r["timed_out"] and user_bin != fast_bin:
+            # TLE do bản contest quyết định: chậm vì ASan/coverage không phải TLE
+            fast = sandbox.run_with_input(fast_bin, inp)
+            if not fast["timed_out"]:
+                return fast
+        return r
+
+    def _run_fast(inp: str) -> dict:
+        """Bản contest (g++ -O2): test lớn (phán TLE) + đo độ phức tạp."""
+        if user_runtime == "python":
+            from src.sandbox import py_fallback
+
+            return py_fallback.run_python(user_bin, inp)
+        return sandbox.run_with_input(fast_bin, inp)
 
     def _run_brute(inp: str) -> dict:
         if not oracle.binary_path:
@@ -305,16 +510,21 @@ def _run(
                 return "ok"
         return kind
 
-    params = {"size_bias": 0.3, "pattern": "uniform", "seed": 7, "iteration": 0}
+    params = {"size_bias": 0.3, "pattern": "uniform", "seed": 7 + seed, "iteration": 0}
     covered_like = 0
     total_runs = 0
     bugs: list[dict] = []
     branch_cov: float | None = None
     # Kết quả từng stdin gốc (để CFG = đúng số test, đúng pass/fail)
     outcomes: dict[str, dict] = {}
+    # (giai đoạn, kind, giây từ t0) theo thứ tự test được chấm lần đầu → result["first_bug"]
+    timeline: list[tuple[str, str, float]] = []
+    phase = "small"
 
     def _mark(inp: str, *, ok: bool, kind: str, user=None, brute=None) -> None:
         key = inp.strip()
+        if key not in outcomes:
+            timeline.append(("sample" if key in sample_expected else phase, kind, time.time() - t0))
         # Expected: brute stdout → fallback sample đề
         if brute is None and key in sample_expected:
             brute = sample_expected[key]
@@ -338,7 +548,9 @@ def _run(
     def _safe_brute(inp: str) -> str | None:
         if inp.strip() in sample_expected:
             return sample_expected[inp.strip()]
-        if not is_small_input(inp, constraints) or not (oracle.verified and oracle.binary_path):
+        # Brute chỉ chạy test nhỏ (có thể rất chậm); bản tham chiếu đủ nhanh cho mọi test
+        small_enough = oracle_mode == "reference" or is_small_input(inp, constraints)
+        if not small_enough or not (oracle.verified and oracle.binary_path):
             return None
         try:
             br = _run_brute(inp)
@@ -357,7 +569,7 @@ def _run(
             return _classify(ur["exit_code"], ur["stdout"], exp,
                              ur.get("asan_report"), ur["timed_out"],
                              test_input=candidate) == original_kind
-        if original_kind not in ("logic_mismatch", "runtime_error", "memory_error", "tle"):
+        if original_kind not in ("logic_mismatch", "runtime_error", "memory_error", "undefined_behavior", "tle"):
             return inp
         return minimize_input(run_user, run_brute, inp, constraints=constraints,
                               failure_predicate=same_failure)
@@ -403,7 +615,8 @@ def _run(
                 kind = classify_failure(
                     ur['exit_code'], ur['stdout'], None, ur.get('asan_report'), ur['timed_out']
                 )
-                bugs.append({'input': inp, 'kind': kind, 'user': ur['stdout'], 'brute': exp})
+                bugs.append({'input': inp, 'kind': kind, 'user': ur['stdout'], 'brute': exp,
+                             'sanitizer': ur.get('sanitizer')})
                 _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
                 all_pass = False
                 continue
@@ -470,7 +683,8 @@ def _run(
                 kind = classify_failure(
                     ur['exit_code'], ur['stdout'], None, ur.get('asan_report'), ur['timed_out']
                 )
-                bugs.append({'input': inp, 'kind': kind, 'user': ur['stdout'], 'brute': exp})
+                bugs.append({'input': inp, 'kind': kind, 'user': ur['stdout'], 'brute': exp,
+                             'sanitizer': ur.get('sanitizer')})
                 _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
                 all_pass = False
                 continue
@@ -535,41 +749,44 @@ def _run(
         ur = _run_user(inp)
         if not compare_outputs(ur["stdout"], s.output_text):
             all_pass = False
+    lap("small")
 
     if use_cov and user_runtime == "cpp":
         try:
             cov_info = sandbox.measure_coverage(str(work), user_bin)
             branch_cov = cov_info.get("branch_percent")
             result["coverage_llvm"] = cov_info
-            llm_on = llm_branch.have_llm() and os.environ.get("DOANTN_LLM_BRANCH", "1") not in ("0", "false", "False")
             if llm_on:
                 # LLM bù các nhánh mà bộ sinh thuật toán chưa phủ (K_max vòng / nhánh)
                 judged = []
+                phase = "llm_branch"
 
                 def _try_llm_input(extra: str) -> None:
                     ur = _run_user(extra)
                     small = is_small_input(extra, constraints)
-                    exp = _safe_brute(extra) if small else None
+                    exp = _safe_brute(extra)
                     kind = _classify(ur["exit_code"], ur["stdout"], exp,
                                      ur.get("asan_report"), ur["timed_out"], test_input=extra)
+                    _mark(extra, ok=kind == "ok", kind=kind, user=ur["stdout"], brute=exp)
                     judged.append((extra, kind, ur, exp, small))
 
                 fill = llm_branch.fill_uncovered(
                     source_text, constraints, sample_tests,
                     measure=lambda: sandbox.branch_coverage(str(work), user_bin),
                     try_input=_try_llm_input,
-                    k_max=int(os.environ.get("DOANTN_KMAX", "3")),
+                    k_max=k_max,
                 )
+                phase = "small"
                 for extra, kind, ur, exp, small in judged:
                     if kind == "no_expected" and not small:
                         continue  # test lớn chạy ổn nhưng không có Expected → không tính AC
                     total_runs += 1
                     tests_to_run.append(extra)
-                    _mark(extra, ok=kind == "ok", kind=kind, user=ur["stdout"], brute=exp)
                     if kind == "ok":
                         covered_like += 1
                     else:
-                        bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp})
+                        bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp,
+                                     "sanitizer": ur.get("sanitizer")})
                         all_pass = False
                 result["llm_branch"] = fill
                 log("generator", f"LLM bù nhánh: {fill['covered']}/{fill['targets']} nhánh, "
@@ -604,7 +821,8 @@ def _run(
                 if kind == "ok":
                     covered_like += 1
                 else:
-                    bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp})
+                    bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp,
+                                 "sanitizer": ur.get("sanitizer")})
                     all_pass = False
                 cov_info = sandbox.measure_coverage(str(work), user_bin)
                 prev_cov = branch_cov
@@ -614,24 +832,42 @@ def _run(
                     break
         except Exception as exc:
             log("sandbox", f"llvm-cov skip: {exc}")
+    lap("llm_branch")
 
     stress_results = []
     for inp in large_suite:
-        ur = _run_user(inp)
+        ur = _run_fast(inp)
         kind = classify_failure(ur["exit_code"], ur["stdout"], None,
                                 ur.get("asan_report"), ur["timed_out"])
+        if not ur["timed_out"] and user_bin != fast_bin:
+            # Bản contest không TLE → chạy lại bản ASan/UBSan (nới thời gian ×3) chỉ để bắt lỗi bộ nhớ/UB
+            sr = sandbox.run_with_input(user_bin, inp, timeout_s=6.0)
+            if sr.get("asan_report"):
+                ur = sr
+                kind = classify_failure(sr["exit_code"], sr["stdout"], None, sr["asan_report"], False)
+        exp = None
+        if kind == "no_expected" and oracle_mode == "reference":
+            # Bản tham chiếu đủ nhanh → test lớn cũng có Expected (bắt được WA trên test lớn)
+            exp = _safe_brute(inp)
+            if exp is not None:
+                kind = _classify(ur["exit_code"], ur["stdout"], exp, None, False, test_input=inp)
         if kind == "no_expected":
             kind = "runtime_ok_unchecked"
-        else:
-            bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": None})
+        elif kind != "ok":
+            bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": exp,
+                         "sanitizer": ur.get("sanitizer")})
             all_pass = False
+        timeline.append(("large", kind, time.time() - t0))
         stress_results.append({"input": inp, "kind": kind, "user": ur["stdout"],
-                               "brute": None, "correctness_checked": False})
+                               "brute": exp, "correctness_checked": exp is not None})
     result["stress_tests"] = stress_results
     if not tests_to_run:
         all_pass = False
     if stress_results:
-        log("generator", f"large runtime checks={len(stress_results)} (no brute / no AC claim)")
+        checked = sum(s["correctness_checked"] for s in stress_results)
+        log("generator", f"large runtime checks={len(stress_results)} "
+                         + (f"(reference so đúng/sai {checked} test)" if checked else "(no brute / no AC claim)"))
+    lap("large")
 
     pass_rate = round(100.0 * covered_like / max(total_runs, 1), 1)
     result["pass_rate"] = pass_rate
@@ -688,6 +924,60 @@ def _run(
         })
     result["tests"] = tests_out
     result["tests_count"] = len(tests_out)
+
+    # Coverage dòng TỪNG test (≤ SBFL_MAX_TESTS, ưu tiên test fail): hợp các test nhỏ/LLM = coverage
+    # tích lũy để tô CFG; có test fail hoặc báo cáo sanitizer → SBFL định vị dòng nghi lỗi.
+    # Test TLE bị kill nên không có profile → bỏ; test lớn chỉ lấy test fail (WA/crash).
+    first_san = next((b["sanitizer"] for b in bugs if b.get("sanitizer")), None)
+    covered_lines: set[int] | None = None
+    if use_cov and user_runtime == "cpp":
+        try:
+            runs = [outcomes[k] for k in dict.fromkeys(t.strip() for t in tests_to_run) if k in outcomes]
+            runs += [s for s in stress_results if s["kind"] not in _NOT_FAIL]
+            runs = [r for r in runs if r["kind"] != "tle"]
+            failing = [r for r in runs if r["kind"] not in _NOT_FAIL]
+            picked = (failing + [r for r in runs if r["kind"] in _NOT_FAIL])[:SBFL_MAX_TESTS]
+            covs = sandbox.line_coverage_per_test(user_bin, [r["input"] for r in picked], str(work))
+            small_keys = {t.strip() for t in tests_to_run}
+            if any(covs):
+                covered_lines = {ln for r, cov in zip(picked, covs) if r["input"].strip() in small_keys
+                                 for ln, hits in cov.items() if hits > 0}
+            if failing or first_san:
+                # Test thiếu Expected không biết đúng/sai → không đưa vào phổ SBFL
+                rows = [(cov, r["kind"] not in _NOT_FAIL) for r, cov in zip(picked, covs) if r["kind"] != "no_expected"]
+                loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san)
+                result["localization"] = loc
+                top = ", ".join(f"L{r['line']}={r['score']}" for r in loc["ranking"][:5] if r["score"] > 0) or "—"
+                log("localize", f"{loc['method']} → dòng {loc['line']} | {len(rows)} test | top: {top}")
+        except Exception as exc:
+            log("localize", f"skip: {exc}")
+    loc = result.get("localization") or {}
+    top_sbfl = next((r["line"] for r in loc.get("ranking") or [] if r["score"] > 0), None)
+    for b in uniq:
+        san_line = (b.get("sanitizer") or {}).get("line")
+        if san_line:
+            b["line"], b["line_source"] = san_line, "sanitizer"
+        elif top_sbfl and b["kind"] not in ("tle", "no_expected"):
+            # TLE không có phổ coverage (bị kill) → không gán dòng SBFL của lỗi khác
+            b["line"], b["line_source"] = top_sbfl, "sbfl"
+    if clang and user_runtime == "cpp":
+        result["cfg_graph"] = _cfg_with_coverage(clang["cfg"], covered_lines)
+    lap("localization")
+
+    if user_runtime == "cpp" and os.environ.get("DOANTN_COMPLEXITY", "1") not in ("0", "false", "False"):
+        try:
+            result["complexity"] = _estimate_complexity(constraints, _run_fast, seed, log)
+        except Exception as exc:
+            log("complexity", f"skip: {exc}")
+    lap("complexity")
+
+    result["first_bug"] = None
+    for i, (stage, kind, seconds) in enumerate(timeline):
+        if kind not in _NOT_FAIL:
+            result["first_bug"] = {"stage": stage, "kind": kind, "tests_executed_before": i,
+                                   "seconds": round(seconds, 3)}
+            log("judge", f"lỗi đầu tiên: {kind} ở {stage} sau {i} test, {seconds:.2f}s")
+            break
 
     if uniq:
         b0 = uniq[0]
@@ -765,7 +1055,14 @@ def _run(
 
     out_json = PROJECT_ROOT / "experiments" / "results" / f"{root.name}_last.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_md = out_json.with_suffix(".md")
+    log("report", f"{out_json.name} + {out_md.name}")
+    lap("judge")
+    timing["total"] = round(time.time() - t0, 3)
+    result["timing"] = timing
+    result["llm_stats"] = llm_client.stats()
     write_report(result, out_json)
+    write_markdown(result, out_md)
     # Giữ code oracle nội bộ cho API unlock (không đưa vào answer_gate khi khóa)
     result["oracle"]["code"] = oracle.code if oracle.verified else None
     summary = {k: result[k] for k in ("problem", "coverage_estimate", "oracle", "answer_gate") if k in result}

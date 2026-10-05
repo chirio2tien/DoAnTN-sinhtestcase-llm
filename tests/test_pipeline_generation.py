@@ -22,7 +22,7 @@ class PipelineRoutingTests(unittest.TestCase):
         sample = "50\n" + " ".join(["5"] * 50) + "\n"
         problem = SimpleNamespace(title="routing", samples=[SampleTest(sample, "250\n")])
         brute_calls, user_calls = [], []
-        def execute(binary, inp):
+        def execute(binary, inp, **kwargs):
             self.assertTrue(validate_input(inp, c))
             if str(binary) == "oracle":
                 self.assertTrue(is_small_input(inp, c), "Large test reached brute")
@@ -44,7 +44,8 @@ class PipelineRoutingTests(unittest.TestCase):
             root = Path(temp)
             source = root / "buggy.cpp"
             source.write_text("int main() {return 0;}", encoding="utf-8")
-            stack.enter_context(patch.dict(os.environ, {"DOANTN_COV": "1" if coverage else "0", "DOANTN_ASAN": "0"}))
+            stack.enter_context(patch.dict(os.environ, {"DOANTN_COV": "1" if coverage else "0", "DOANTN_ASAN": "0",
+                                                        "DOANTN_LLM_MODE": "off"}))
             stack.enter_context(patch.object(pipeline, "PROJECT_ROOT", root))
             stack.enter_context(patch.object(pipeline, "analyze_file", return_value={"source": source.read_text(), "constants": [], "cfg": {}}))
             stack.enter_context(patch.object(pipeline, "generate_brute_pair", side_effect=make_oracle))
@@ -55,6 +56,8 @@ class PipelineRoutingTests(unittest.TestCase):
             stack.enter_context(patch.object(pipeline.sandbox, "run_with_input", side_effect=execute))
             stack.enter_context(patch.object(pipeline.sandbox, "batch_run", side_effect=lambda binary, tests: [execute(binary, t) for t in tests]))
             stack.enter_context(patch.object(pipeline.sandbox, "measure_coverage", return_value={"branch_percent": 20}))
+            stack.enter_context(patch.object(pipeline.sandbox, "line_coverage_per_test",
+                                             side_effect=lambda binary, inputs, work: [{} for _ in inputs]))
             stack.enter_context(patch("src.sandbox.py_fallback.run_python", side_effect=execute))
             with contextlib.redirect_stdout(io.StringIO()):
                 result = pipeline._run(root, problem, c, source, root, {}, lambda *args: None,

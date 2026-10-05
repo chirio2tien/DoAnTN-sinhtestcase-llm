@@ -569,7 +569,7 @@ footer {
 .ingest-status.ok { color: var(--neon); }
 .ingest-status.err { color: #ff6b7a; }
 .hud-item.live { border-color: var(--neon); color: var(--neon); }
-#problem-paste {
+#problem-paste, #code-reference {
   width: 100%;
   margin-top: 10px;
   min-height: 140px;
