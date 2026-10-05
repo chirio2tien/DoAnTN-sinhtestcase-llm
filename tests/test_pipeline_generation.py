@@ -91,6 +91,9 @@ class PipelineRoutingTests(unittest.TestCase):
         result = self.run_case(stress_crash=True)
         self.assertTrue(any(b["kind"] == "runtime_error" for b in result["bugs"]))
         self.assertFalse(result["answer_gate"]["unlocked"])
+        # Test lớn crash là test có kết luận → pass_rate không còn 100% cạnh verdict RE
+        self.assertLess(result["pass_rate"], 100.0)
+        self.assertEqual(self.run_case()["pass_rate"], 100.0)  # test lớn chỉ "chạy ổn" không tính
 
     def test_real_failure_ranked_before_no_expected(self):
         """Test sinh không có Expected (brute timeout) + crash trên test lớn: lỗi thật phải là bugs[0]
@@ -112,7 +115,8 @@ class TwoBuildRoutingTests(unittest.TestCase):
 
     C = {"input_format": [{"name": "w", "type": "int", "min": 1, "max": 100}]}
 
-    def run_builds(self, *, batch=False, hang=lambda w: False, wrong=lambda w: False):
+    def run_builds(self, *, batch=False, hang=lambda w: False, wrong=lambda w: False, llm_ask=None, san=None,
+                   env=None):
         problem = SimpleNamespace(title="two builds", samples=[SampleTest("8\n", "YES\n")])
         calls, lcov_kwargs, minimized = [], [], []
 
@@ -124,6 +128,8 @@ class TwoBuildRoutingTests(unittest.TestCase):
             if binary == "oracle":
                 return {"stdout": answer(w), "exit_code": 0, "timed_out": False}
             calls.append((Path(binary).suffix, w, timeout_s))
+            if san is not None and binary.endswith(".asan") and san(w) is not None:
+                return san(w)  # bản ASan/clang cho kết quả riêng (khác bản contest g++)
             # Bản ASan chạy 2.5 s: quá TL contest 2 s nhưng trong TL nới
             if hang(w) or (binary.endswith(".asan") and timeout_s < 2.5):
                 return {"stdout": "", "exit_code": -1, "timed_out": True}
@@ -148,7 +154,8 @@ class TwoBuildRoutingTests(unittest.TestCase):
             source = root / "buggy.cpp"
             source.write_text("int main() {return 0;}", encoding="utf-8")
             stack.enter_context(patch.dict(os.environ, {"DOANTN_ASAN": "1", "DOANTN_COV": "1",
-                                                        "DOANTN_LLM_MODE": "off", "DOANTN_COMPLEXITY": "0"}))
+                                                        "DOANTN_LLM_MODE": "off", "DOANTN_COMPLEXITY": "0",
+                                                        **(env or {})}))
             stack.enter_context(patch.object(pipeline, "PROJECT_ROOT", root))
             stack.enter_context(patch.object(pipeline, "analyze_file",
                                              return_value={"source": source.read_text(), "constants": [], "cfg": {}}))
@@ -166,6 +173,13 @@ class TwoBuildRoutingTests(unittest.TestCase):
                                                  execute(binary, t, timeout_s) for t in tests]))
             stack.enter_context(patch.object(pipeline.sandbox, "measure_coverage", return_value={"branch_percent": 95}))
             stack.enter_context(patch.object(pipeline.sandbox, "line_coverage_per_test", side_effect=line_cov))
+            if llm_ask is not None:
+                # Một phía nhánh không bao giờ phủ → LLM được hỏi đủ K_max vòng
+                stack.enter_context(patch.object(pipeline.llm_branch, "have_llm", return_value=True))
+                stack.enter_context(patch.object(pipeline.llm_branch, "call_llm", side_effect=llm_ask))
+                stack.enter_context(patch.object(pipeline.sandbox, "branch_coverage", return_value={
+                    "branches": [{"line": 1, "col": 1, "true_count": 0, "false_count": 1}],
+                    "functions": [], "percent": 50.0}))
             with contextlib.redirect_stdout(io.StringIO()):
                 t0 = time.time()
                 result = pipeline._run(root, problem, self.C, source, root, {}, lambda *args: None,
@@ -186,16 +200,101 @@ class TwoBuildRoutingTests(unittest.TestCase):
                 self.assertEqual({c[2] for c in san}, {pipeline.SAN_TIMEOUT_S})
                 # Bản contest đã quá TL → không tốn thêm một lượt chạy ASan treo
                 self.assertFalse([c for c in san if c[1] % 2 == 1])
-                self.assertTrue(lcov_kwargs)
-                self.assertTrue(all(kw.get("timeout_s") == pipeline.SAN_TIMEOUT_S for kw in lcov_kwargs))
+                # Chỉ có TLE (bị kill, không profile) → không cần coverage từng test cho SBFL; CFG tô
+                # từ profile gộp
+                self.assertEqual(lcov_kwargs, [])
 
     def test_first_bug_latency_excludes_minimization(self):
-        result, _, _, minimized = self.run_builds(wrong=lambda w: w < 8)
+        result, _, lcov_kwargs, minimized = self.run_builds(wrong=lambda w: w < 8)
         self.assertEqual(result["first_bug"]["kind"], "logic_mismatch")
+        # Có WA → coverage từng test cho SBFL, chạy bản ASan với TL nới
+        self.assertTrue(lcov_kwargs)
+        self.assertTrue(all(kw.get("timeout_s") == pipeline.SAN_TIMEOUT_S for kw in lcov_kwargs))
         self.assertTrue(minimized)
         # seconds làm tròn 3 chữ số; thu nhỏ (giả) mất 0.05 s → mốc sau thu nhỏ sẽ vượt ngưỡng này
         self.assertLess(result["first_bug"]["seconds"], minimized[0] + 0.025)
 
+
+    def test_first_bug_per_kind_and_report_dir(self):
+        """first_bug_by_kind: lần đầu của TỪNG loại lỗi (độ trễ đúng loại lỗi cài sẵn); báo cáo ghi vào
+        DOANTN_REPORT_DIR thay vì <repo>/experiments/results; coverage_after_suite có cho mọi cấu hình."""
+        with tempfile.TemporaryDirectory() as out:
+            result, _, _, _ = self.run_builds(hang=lambda w: w % 2 == 1 and w > 50, wrong=lambda w: w == 4,
+                                              env={"DOANTN_REPORT_DIR": out})
+            self.assertEqual(len(list(Path(out).glob("*_last.json"))), 1)
+            self.assertEqual(len(list(Path(out).glob("*_last.md"))), 1)
+        by_kind = result["first_bug_by_kind"]
+        self.assertEqual(set(by_kind), {"tle", "logic_mismatch"})
+        self.assertIs(result["first_bug"], min(by_kind.values(), key=lambda e: e["tests_executed_before"]))
+        self.assertEqual(result["coverage_after_suite"], 95)
+
+    def test_verdict_from_contest_build_not_clang(self):
+        """Thứ tự tính tham số không xác định: g++ -O2 in sai, clang (bản sanitizer) in đúng. Codeforces
+        chấm bằng g++ → phải WA, không AC giả theo output clang; test lệch được ghi compiler_dependent."""
+        def clang_right(w):
+            return {"stdout": "YES" if w > 2 and w % 2 == 0 else "NO", "exit_code": 0, "timed_out": False}
+
+        for batch in (False, True):
+            with self.subTest(batch=batch):
+                result, _, _, _ = self.run_builds(batch=batch, wrong=lambda w: w == 8, san=clang_right)
+                self.assertEqual(result["scorecard"]["verdict"], "WA" if len(result["tests"]) == 1 else "PARTIAL")
+                bad = [t for t in result["tests"] if not t["ok"]]
+                self.assertEqual([(t["input"].strip(), t["kind"], t["user"]) for t in bad],
+                                 [("8", "logic_mismatch", "NO")])
+                self.assertFalse(result["answer_gate"]["unlocked"])
+                self.assertEqual([(d["input"].strip(), d["contest"], d["clang"]) for d in result["compiler_dependent"]],
+                                 [("8", "NO", "YES")])
+
+    def test_sanitizer_report_fails_test_but_asan_only_stack_overflow_does_not(self):
+        """Báo cáo ASan thật (heap overflow) → memory_error có dòng nguồn dù bản contest in đúng; riêng
+        stack-overflow chỉ xảy ra ở bản instrument (bản contest exit 0) → không phải lỗi bài nộp."""
+        def san(w):
+            if w == 8:
+                return {"stdout": "", "exit_code": 1, "timed_out": False,
+                        "asan_report": "==1==ERROR: AddressSanitizer: stack-overflow on address",
+                        "sanitizer": {"tool": "asan", "kind": "stack-overflow", "line": 3}}
+            if w == 1:
+                return {"stdout": "", "exit_code": 1, "timed_out": False,
+                        "asan_report": "==1==ERROR: AddressSanitizer: heap-buffer-overflow on address",
+                        "sanitizer": {"tool": "asan", "kind": "heap-buffer-overflow", "line": 5}}
+            return None
+
+        result, _, _, _ = self.run_builds(san=san)
+        kinds = {t["input"].strip(): t["kind"] for t in result["tests"]}
+        self.assertEqual(kinds["8"], "ok")
+        self.assertEqual(kinds["1"], "memory_error")
+        self.assertEqual([(b["input"].strip(), b["kind"], b["line"], b["line_source"]) for b in result["bugs"]],
+                         [("1", "memory_error", 5, "sanitizer")])
+        self.assertEqual(result["scorecard"]["verdict"], "RE")
+
+    def test_llm_api_error_keeps_bugs_found_by_llm_inputs(self):
+        """Vòng LLM: lượt 1 đề xuất sample "8" (đã có) + một input lộ WA, lượt 2 lỗi mạng. Lỗi đã xác
+        nhận phải nằm trong bugs (không AC giả, không mở đáp án); input trùng suite không chạy lại."""
+        def quiet(prompt):
+            return {"text": "", "tokens": 0}
+
+        dry, _, _, _ = self.run_builds(llm_ask=quiet)
+        seen = {int(t["input"]) for t in dry["tests"]}
+        w = next(v for v in range(3, 101) if v not in seen)
+
+        def ask(prompt):
+            if "Attempt 2." in prompt:
+                raise ConnectionError("APIConnectionError")
+            return {"text": f"```input\n8\n```\n```input\n{w}\n```", "tokens": 0}
+
+        result, _, _, _ = self.run_builds(llm_ask=ask, wrong=lambda v: v == w)
+        fill = result["llm_branch"]
+        self.assertIn("APIConnectionError", fill["error"])
+        self.assertEqual(fill["added_inputs"], [f"{w}\n"])
+        self.assertEqual([b["input"].strip() for b in result["bugs"]], [str(w)])
+        self.assertEqual(result["bugs"][0]["kind"], "logic_mismatch")
+        self.assertEqual(result["first_bug"]["stage"], "llm_branch")
+        self.assertNotEqual(result["scorecard"]["verdict"], "AC")
+        self.assertFalse(result["answer_gate"]["unlocked"])
+        self.assertIsNone(result["answer_gate"]["solution"])
+        inputs = [t["input"].strip() for t in result["tests"]]
+        self.assertEqual(inputs.count("8"), 1)
+        self.assertEqual(inputs.count(str(w)), 1)
 
 
 class ReferenceOracleTests(unittest.TestCase):

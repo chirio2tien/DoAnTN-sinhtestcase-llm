@@ -410,7 +410,11 @@ class _Analyzer:
     def add_function(self, name, c, body):
         params = [p.spelling for p in c.get_children() if p.kind.name == "PARM_DECL" and p.spelling]
         rec = {"name": name, "start": c.extent.start.line, "end": c.extent.end.line, "params": params}
-        self.funcs.append((rec, _Cfg(self.s, name, c, body).result()))
+        t0 = time.perf_counter()
+        cfg = _Cfg(self.s, name, c, body).result()
+        # Thời gian dựng CFG riêng (không gồm parse header) — đối chiếu với |V|+|E| cho nhận định O(|V|+|E|)
+        cfg["cfg_ms"] = round((time.perf_counter() - t0) * 1000, 3)
+        self.funcs.append((rec, cfg))
         self.calls.setdefault(name, [])
         self.loop_depth.setdefault(name, 0)
 

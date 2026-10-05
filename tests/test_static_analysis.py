@@ -173,6 +173,7 @@ class ClangStructureTests(unittest.TestCase):
     def test_single_if_cyclomatic_two(self):
         g = _cfg(clang_ast.analyze_source(SINGLE_IF), "main")
         self.assertEqual((g["V"], g["E"], g["cyclomatic"]), (6, 6, 2))
+        self.assertGreaterEqual(g["cfg_ms"], 0)  # thời gian dựng CFG riêng, không gồm parse header
         self.assertEqual([n["kind"] for n in g["nodes"]].count("cond"), 1)
         self.assertEqual(sorted(e["label"] for e in g["edges"] if e["label"]), ["F", "T"])
 

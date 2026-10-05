@@ -453,21 +453,47 @@ def measure_coverage(profraw_glob_dir: str, binary_path: str) -> dict:
             "via": "docker",
         }
     local = branch_coverage(profraw_glob_dir, binary_path)
+    raw = len(list(work.glob("*.profraw")))
     if local.get("percent") is not None:
-        return {"branch_percent": local["percent"], "raw_files": len(list(work.glob("*.profraw"))),
-                "via": local["via"]}
-    return {"branch_percent": None, "note": "llvm-cov unavailable", "raw_files": 0, "via": "none"}
+        return {"branch_percent": local["percent"], "raw_files": raw, "via": local["via"]}
+    if local["via"] != "none":  # llvm-cov chạy được nhưng chương trình không có điểm rẽ nhánh
+        return {"branch_percent": None, "note": "không có nhánh", "raw_files": raw, "via": local["via"]}
+    return {"branch_percent": None, "note": "llvm-cov unavailable", "raw_files": raw, "via": "none"}
+
+
+def _line_hits(segments: list) -> dict[int, int]:
+    """{dòng: số lần chạy} từ segments [line, col, count, hasCount, isRegionEntry, isGapRegion] của
+    `llvm-cov export` — cùng quy tắc LineCoverageStats của llvm-cov (khớp DA: của lcov): dòng có
+    region (không phải gap) bắt đầu → max count của chúng và của segment bao từ dòng trước;
+    không có → count segment bao. Dòng không ánh xạ (comment, khai báo…) không có trong dict."""
+    hits: dict[int, int] = {}
+    if not segments:
+        return hits
+    wrapped, i = None, 0
+    for line in range(segments[0][0], segments[-1][0] + 1):
+        starts = []
+        while i < len(segments) and segments[i][0] == line:
+            starts.append(segments[i])
+            i += 1
+        entries = [g for g in starts if g[3] and g[4] and not (len(g) > 5 and g[5])]
+        skipped = bool(starts) and not starts[0][3] and starts[0][4]
+        if not skipped and ((wrapped is not None and wrapped[3]) or entries):
+            hits[line] = max([wrapped[2] if wrapped is not None else 0] + [g[2] for g in entries])
+        if starts:
+            wrapped = starts[-1]
+    return hits
 
 
 def branch_coverage(work_dir: str, binary_path: str, source_name: str = "user.cpp") -> dict:
-    """Coverage từng nhánh của file nguồn user (llvm-cov export JSON).
+    """Coverage gộp (mọi *.profraw trong work_dir) của file nguồn user (llvm-cov export JSON).
 
     Trả về branches: [{line, col, true_count, false_count}], functions: [{name, start, end}],
-    percent: % phía nhánh đã chạy. Rỗng nếu không có profraw / llvm-cov.
+    lines: {dòng: số lần chạy} (_line_hits), percent: % phía nhánh đã chạy (None nếu không có
+    nhánh). Rỗng (via "none") nếu không có profraw / llvm-cov.
     """
     work = Path(work_dir)
     bin_path = Path(binary_path).resolve()
-    empty = {"branches": [], "functions": [], "percent": None, "via": "none"}
+    empty = {"branches": [], "functions": [], "lines": {}, "percent": None, "via": "none"}
     if _docker_available():
         cid = _start_session(work)
         r = _exec(cid, ["coverage-json", f"/work/{bin_path.name}"], timeout=45)
@@ -491,10 +517,11 @@ def branch_coverage(work_dir: str, binary_path: str, source_name: str = "user.cp
     if not text:
         return empty
     data = json.loads(text)["data"][0]
-    branches = []
+    branches, lines = [], {}
     for f in data.get("files", []):
         if Path(f["filename"]).name != source_name:
             continue
+        lines = _line_hits(f.get("segments") or [])
         for b in f.get("branches", []):
             branches.append({"line": b[0], "col": b[1], "true_count": b[4], "false_count": b[5]})
     functions = []
@@ -506,7 +533,7 @@ def branch_coverage(work_dir: str, binary_path: str, source_name: str = "user.cp
     sides = 2 * len(branches)
     hit = sum((b["true_count"] > 0) + (b["false_count"] > 0) for b in branches)
     percent = round(100.0 * hit / sides, 1) if sides else None
-    return {"branches": branches, "functions": functions, "percent": percent, "via": via}
+    return {"branches": branches, "functions": functions, "lines": lines, "percent": percent, "via": via}
 
 
 def line_coverage_per_test(

@@ -26,33 +26,27 @@ def explain_bug(
     if ask:
         evidence += f"\nUser question: {ask}\n"
 
-    if not llm.available():
+    if not llm.available("explain"):
         return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
 
-    reply = llm.chat(
-        evidence,
-        system=(
-            "You explain programming contest bugs in Vietnamese. "
-            "Only use the provided evidence. Name the likely line and root cause."
-        ),
-        temperature=0.2,
-        purpose="explain",
-    )
-    if reply["missing"]:  # replay chưa có câu trả lời → giải thích offline
+    try:
+        reply = llm.chat(
+            evidence,
+            system=(
+                "You explain programming contest bugs in Vietnamese. "
+                "Only use the provided evidence. Name the likely line and root cause."
+            ),
+            temperature=0.2,
+            purpose="explain",
+        )
+    except Exception:  # mất mạng / hết quota / 429 → giải thích offline, không làm hỏng lượt chấm
+        return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
+    if reply["missing"] or not reply["text"].strip():  # replay chưa có câu trả lời → offline
         return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
     return reply["text"].strip()
 
 
 def _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask) -> str:
-    # Heuristic for watermelon-style even check
-    if "w % 2" in source or "w%2" in source:
-        return (
-            f"Phát hiện {bug_kind}. Với stdin={failing_input.strip()}, "
-            f"code in {user_out!r} trong khi oracle (brute đã verify sample) in {brute_out!r}. "
-            "Điều kiện chỉ kiểm tra số chẵn, thiếu ràng buộc phần > 0 chẵn (thường cần w>2). "
-            "Sample trong đề có thể không chứa case biên này nên dễ pass sample nhưng vẫn WA."
-            + (f"\n\nTrả lời thêm: {ask}" if ask else "")
-        )
     line_hint = ""
     m = re.search(r"for\s*\([^)]*n\s*-\s*1", source)
     if m:

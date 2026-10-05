@@ -498,7 +498,7 @@ def _llm():
     """Client LLM chung (src/llm/client) nếu dùng được, ngược lại None."""
     try:
         from src.llm import client
-        return client if client.available() else None
+        return client if client.available("qa") else None
     except (ImportError, ValueError):  # ValueError: DOANTN_LLM_MODE sai
         return None
 

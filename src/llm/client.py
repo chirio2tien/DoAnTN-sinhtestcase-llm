@@ -14,6 +14,12 @@ DOANTN_LLM_MODE:
          trả text "" và missing=True. Người vận hành trả lời offline bằng scripts/llm_pending.py.
   off    không bao giờ gọi; available() = False.
 
+DOANTN_LLM_PURPOSES (tùy chọn, vd "llm_branch" hoặc "llm_branch,qa"): chỉ các mục đích liệt kê
+được gọi LLM; mục đích khác coi như không có LLM (available(purpose) = False, chat → RuntimeError
+"LLM_PURPOSE_OFF") nên các module dùng nhánh offline. Mục đích: llm_branch, brute, checker,
+explain, scorer, qa, translate. Trống = mọi mục đích. Thực nghiệm T vs TL đặt "llm_branch" để
+oracle/checker/giải thích giống hệt nhau giữa hai cấu hình.
+
 Cache: DOANTN_LLM_CACHE (mặc định <repo>/.cache/llm), mỗi câu trả lời một file <key>.json,
 key = sha256(model|system|prompt|temperature). Vòng thử lại cùng prompt truyền `sample` = 1, 2…
 để mỗi lần thử là một mẫu riêng như khi chưa có cache (sample 0 giữ đúng công thức key trên).
@@ -21,16 +27,24 @@ key = sha256(model|system|prompt|temperature). Vòng thử lại cùng prompt tr
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import os
 import threading
 from pathlib import Path
 
+try:
+    import fcntl  # khóa file giữa các tiến trình (worker thực nghiệm --jobs N)
+except ImportError:  # Windows: chỉ khóa giữa các thread; read_pending vẫn bỏ dòng trùng key
+    fcntl = None
+
 _REPO = Path(__file__).resolve().parents[2]
 _MODES = ("live", "replay", "off")
 _LOCK = threading.Lock()
-_STATS: dict[str, dict] = {}
+# Thống kê theo ngữ cảnh (mỗi thread có context riêng): lượt chạy pipeline trong các thread của
+# web server (ThreadingHTTPServer) không xóa/trộn số lời gọi LLM của nhau
+_STATS: contextvars.ContextVar[dict | None] = contextvars.ContextVar("doantn_llm_stats", default=None)
 
 
 def mode() -> str:
@@ -58,9 +72,19 @@ def provider() -> dict | None:
     return None
 
 
-def available() -> bool:
+def purpose_allowed(purpose: str | None) -> bool:
+    """Mục đích được phép gọi LLM theo DOANTN_LLM_PURPOSES (trống = mọi mục đích)."""
+    raw = (os.environ.get("DOANTN_LLM_PURPOSES") or "").strip()
+    if not raw:
+        return True
+    return (purpose or "other") in {p.strip() for p in raw.split(",") if p.strip()}
+
+
+def available(purpose: str | None = None) -> bool:
+    """Có LLM để gọi không; purpose → còn phải được DOANTN_LLM_PURPOSES cho phép."""
     m = mode()
-    return m != "off" and (m == "replay" or provider() is not None)
+    return m != "off" and (m == "replay" or provider() is not None) and (
+        purpose is None or purpose_allowed(purpose))
 
 
 def cache_dir() -> Path:
@@ -116,17 +140,18 @@ def read_pending() -> list[dict]:
 
 
 def _append_pending(entry: dict) -> None:
+    """Ghi một prompt thiếu câu trả lời (không trùng key). Đọc-kiểm-ghi trong khóa thread + khóa
+    file (flock) nên nhiều tiến trình replay song song không ghi trùng dòng."""
     with _LOCK:
         path = pending_path()
-        try:
-            known = {json.loads(s)["key"] for s in path.read_text(encoding="utf-8").splitlines() if s.strip()}
-        except OSError:
-            known = set()
-        if entry["key"] in known:
-            return
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        with path.open("a+", encoding="utf-8") as f:
+            if fcntl is not None:
+                fcntl.flock(f, fcntl.LOCK_EX)  # nhả khi đóng file
+            f.seek(0)
+            known = {json.loads(s)["key"] for s in f.read().splitlines() if s.strip()}
+            if entry["key"] not in known:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
 def _call_api(prov: dict, system: str | None, prompt: str, temperature: float) -> tuple[str, int]:
@@ -140,8 +165,12 @@ def _call_api(prov: dict, system: str | None, prompt: str, temperature: float) -
 
 
 def _count(purpose: str, out: dict) -> None:
+    run = _STATS.get()
+    if run is None:
+        run = {}
+        _STATS.set(run)
     with _LOCK:
-        s = _STATS.setdefault(purpose or "other", {"calls": 0, "cached": 0, "missing": 0, "tokens": 0})
+        s = run.setdefault(purpose or "other", {"calls": 0, "cached": 0, "missing": 0, "tokens": 0})
         s["calls"] += 1
         s["cached"] += out["cached"]
         s["missing"] += out["missing"]
@@ -159,11 +188,14 @@ def chat(
     """Một lượt hỏi → {text, tokens, cached, model, missing}.
 
     tokens của câu trả lời lấy từ cache là số token lúc sinh ra nó (để số liệu live/replay khớp).
-    Chưa cấu hình provider (live) → RuntimeError("NO_API_KEY"); mode off → RuntimeError("LLM_OFF").
+    Chưa cấu hình provider (live) → RuntimeError("NO_API_KEY"); mode off → RuntimeError("LLM_OFF");
+    mục đích bị DOANTN_LLM_PURPOSES chặn → RuntimeError("LLM_PURPOSE_OFF") (không ghi pending/stats).
     """
     cur = mode()
     if cur == "off":
         raise RuntimeError("LLM_OFF")
+    if not purpose_allowed(purpose):
+        raise RuntimeError(f"LLM_PURPOSE_OFF: {purpose or 'other'}")
     model = _model()
     key = cache_key(model, system, prompt, temperature, sample)
     hit = read_cache(key)
@@ -187,11 +219,12 @@ def chat(
 
 
 def stats() -> dict:
-    """{purpose: {calls, cached, missing, tokens}} kể từ lần reset_stats() gần nhất."""
+    """{purpose: {calls, cached, missing, tokens}} của context hiện tại (thread / lượt chạy) kể từ lần
+    reset_stats() gần nhất trong context đó."""
     with _LOCK:
-        return {k: dict(v) for k, v in _STATS.items()}
+        return {k: dict(v) for k, v in (_STATS.get() or {}).items()}
 
 
 def reset_stats() -> None:
-    with _LOCK:
-        _STATS.clear()
+    """Bắt đầu đếm mới cho context hiện tại; lượt chạy ở thread khác không bị ảnh hưởng."""
+    _STATS.set({})

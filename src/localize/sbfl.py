@@ -13,13 +13,33 @@ Công thức nghi ngờ (Wong et al., "A Survey on Software Fault Localization",
 Mẫu số bằng 0 → điểm 0; riêng DStar khi ep + nf = 0 và ef > 0 (dòng được MỌI test fail
 và KHÔNG test pass nào chạy qua) → inf (nghi ngờ tối đa; lưu ý inf không phải JSON chuẩn).
 Hạn chế cố hữu: dòng mọi test đều chạy qua (vd. điều kiện vòng lặp sai) không phân biệt được.
+
+Phá hòa (tie-break). Phổ mức dòng thường cho cả nhóm dòng cùng điểm (mọi dòng trên một đường
+thẳng có cùng ef/ep), và thứ tự trong nhóm hòa quyết định hạng thực tế mà người sửa phải xem —
+Xu, Debroy, Wong & Guo, "Ties within Fault Localization Rankings: Exposing and Addressing the
+Problem", IJSEKE 21(6), 2011. Trong cùng điểm, rank_lines xếp:
+  1. dòng vị từ (điều kiện if/while/for/switch/?:) trước — lỗi logic hay nằm ở vị từ; ý tưởng
+     "vị từ trước" của gỡ lỗi thống kê theo vị từ (Liblit et al., PLDI 2005; Zhang et al.,
+     predicate switching, ICSE 2006);
+  2. dòng ít test chạy qua hơn (ef + ep nhỏ) — chứng cứ đặc hiệu hơn;
+  3. dòng mở hàm (`int main() {`) sau cùng — llvm-cov chỉ ghi "hàm được gọi", luôn hòa với
+     câu lệnh đầu thân hàm nên không mang thêm thông tin;
+  4. số dòng tăng dần.
+Phá hòa chỉ là heuristic: localize() vẫn báo kích thước nhóm hòa (tie_size, tied_lines);
+exam_score/top_k_hit luôn tính trường hợp xấu nhất của nhóm hòa nên không hưởng lợi từ nó.
 """
 
 from __future__ import annotations
 
 import math
+import re
 
 TOP_N = 10
+# Fallback khi không có libclang: bỏ chuỗi/ký tự/comment rồi nhận diện vị từ và dòng mở hàm
+_STRIP = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|//.*')
+_PREDICATE = re.compile(r"\b(?:if|while|for|switch)\s*\(|\?")
+_CONTROL = re.compile(r"\s*(?:if|else|while|for|switch|return|do)\b")
+_FUNC_HEAD = re.compile(r"^\s*(?:[\w:<>,*&]+\s+)+[*&]?\w+\s*\([^;]*\)\s*(?:const\s*)?\{?\s*$")
 
 
 def ochiai(ef: int, ep: int, nf: int, np_: int) -> float:
@@ -45,13 +65,15 @@ _FORMULAS = {"ochiai": ochiai, "tarantula": tarantula, "dstar": dstar}
 
 
 def rank_lines(
-    coverages: list[dict[int, int]], failed: list[bool], formula: str = "ochiai"
+    coverages: list[dict[int, int]], failed: list[bool], formula: str = "ochiai",
+    predicate_lines=(), header_lines=(),
 ) -> list[dict]:
     """Xếp hạng mọi dòng xuất hiện trong coverage: [{line, score, ef, ep, nf, np}].
 
     coverages[i] = {dòng: số lần chạy} của test i (0 = không chạy); failed[i] = test i sai.
     Test có coverage rỗng ({}: crash/timeout không ghi được profile) bị bỏ qua vì thiếu
-    dữ liệu, không coi là "không chạy dòng nào". Sắp giảm dần theo score, hòa → dòng tăng dần.
+    dữ liệu, không coi là "không chạy dòng nào". Sắp giảm dần theo score; hòa điểm → phá hòa
+    như docstring module (vị từ trước, ít test chạy qua trước, dòng mở hàm sau, dòng tăng dần).
     """
     if formula not in _FORMULAS:
         raise ValueError(f"formula phải là một trong {sorted(_FORMULAS)}")
@@ -67,8 +89,32 @@ def rank_lines(
         nf, np_ = total_failed - ef, total_passed - ep
         ranking.append({"line": ln, "score": score_fn(ef, ep, nf, np_),
                         "ef": ef, "ep": ep, "nf": nf, "np": np_})
-    ranking.sort(key=lambda r: (-r["score"], r["line"]))
+    preds, heads = set(predicate_lines), set(header_lines)
+    ranking.sort(key=lambda r: (-r["score"], r["line"] not in preds, r["ef"] + r["ep"],
+                                r["line"] in heads, r["line"]))
     return ranking
+
+
+def line_roles(source: str) -> tuple[set[int], set[int]]:
+    """(dòng vị từ, dòng mở hàm) của source cho phá hòa. Ưu tiên libclang (nhánh if/vòng lặp/
+    switch/?:/&&/|| và dòng khai báo hàm); thiếu libclang hoặc AST lỗi → regex trên từng dòng."""
+    try:
+        from src.static_analysis import clang_ast
+
+        if clang_ast.available():
+            a = clang_ast.analyze_source(source)
+            if not a.get("errors"):
+                return {b["line"] for b in a["branches"]}, {f["start"] for f in a["functions"]}
+    except Exception:
+        pass
+    preds, heads = set(), set()
+    for no, text in enumerate(source.splitlines(), 1):
+        code = _STRIP.sub("", text)
+        if _PREDICATE.search(code):
+            preds.add(no)
+        elif _FUNC_HEAD.match(code) and not _CONTROL.match(code):
+            heads.add(no)
+    return preds, heads
 
 
 def _worst_rank(ranking: list[dict], bug_lines) -> int | None:
@@ -109,8 +155,11 @@ def localize(
 ) -> dict:
     """Gói kết quả định vị cho báo cáo.
 
-    ranking = top TOP_N theo Ochiai kèm code dòng đó. line/code = dòng kết luận: ưu tiên
-    vị trí sanitizer (chỗ crash chính xác), không có thì dòng Ochiai cao nhất (> 0).
+    ranking = top TOP_N theo Ochiai (đã phá hòa, xem docstring module) kèm code dòng đó;
+    ranking_full = toàn bộ [[dòng, điểm chưa làm tròn]] cùng thứ tự (tính hạng/EXAM).
+    line/code = dòng kết luận: ưu tiên vị trí sanitizer (chỗ crash chính xác), không có thì
+    dòng Ochiai cao nhất (> 0) sau phá hòa. tie_size/tied_lines = nhóm dòng cùng điểm cao nhất
+    (> 1: Ochiai không phân biệt được, dòng kết luận chỉ là lựa chọn heuristic trong nhóm).
     method: "sanitizer" | "sbfl-ochiai" | "none".
     """
     src_lines = source.splitlines()
@@ -118,15 +167,20 @@ def localize(
     def code_at(ln: int | None) -> str:
         return src_lines[ln - 1].strip() if ln and 0 < ln <= len(src_lines) else ""
 
+    preds, heads = line_roles(source)
+    full = rank_lines(coverages, failed, "ochiai", predicate_lines=preds, header_lines=heads)
     ranking = [
         {"line": r["line"], "score": round(r["score"], 4), "code": code_at(r["line"])}
-        for r in rank_lines(coverages, failed, "ochiai")[:TOP_N]
+        for r in full[:TOP_N]
     ]
+    top = full[0]["score"] if full else 0.0
+    tied = [r["line"] for r in full if r["score"] == top] if top > 0 else []
     if sanitizer and sanitizer.get("line"):
         method, line = "sanitizer", sanitizer["line"]
-    elif ranking and ranking[0]["score"] > 0:
-        method, line = "sbfl-ochiai", ranking[0]["line"]
+    elif tied:
+        method, line = "sbfl-ochiai", tied[0]
     else:
         method, line = "none", None
     return {"method": method, "line": line, "code": code_at(line),
-            "ranking": ranking, "sanitizer": sanitizer}
+            "ranking": ranking, "ranking_full": [[r["line"], r["score"]] for r in full],
+            "tie_size": len(tied), "tied_lines": tied, "sanitizer": sanitizer}

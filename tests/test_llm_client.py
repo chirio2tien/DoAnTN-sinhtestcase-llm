@@ -172,6 +172,19 @@ class ReplayTests(_EnvCase):
         self.assertEqual(rows[1]["key"], llm.cache_key("deepseek-chat", "s", "p2", 0.2))
         self.assertLessEqual({"key", "purpose", "model", "system", "prompt"}, set(rows[1]))
 
+    def test_parallel_processes_write_each_pending_key_once(self):
+        """Worker thực nghiệm chạy song song (--jobs N): cùng prompt replay-miss ở nhiều tiến trình →
+        pending.jsonl chỉ một dòng mỗi key (khóa file, không chỉ khóa thread)."""
+        code = ("import sys; sys.path.insert(0, %r)\n"
+                "from src.llm import client as llm\n"
+                "for i in range(30): llm.chat('p%%d' %% i, purpose='llm_branch')\n") % str(ROOT)
+        env = {**os.environ, "DOANTN_LLM_MODE": "replay"}
+        procs = [subprocess.Popen([sys.executable, "-c", code], env=env) for _ in range(4)]
+        self.assertEqual([p.wait(timeout=120) for p in procs], [0] * 4)
+        keys = [json.loads(s)["key"] for s in self._pending_lines()]
+        self.assertEqual(len(keys), 30)
+        self.assertEqual(len(set(keys)), 30)
+
     def test_import_answers_then_replay_hits(self):
         llm.chat("p1", purpose="explain")
         llm.chat("p2", purpose="brute")
@@ -192,6 +205,26 @@ class ReplayTests(_EnvCase):
         self.assertEqual((entry["prompt"], entry["purpose"], entry["source"]), ("p1", "explain", "import"))
         self.assertEqual([r["prompt"] for r in llm.read_pending()], ["p2"])  # p1 đã có đáp án
         self.cls.assert_not_called()
+
+    def test_import_requires_tokens(self):
+        """Dòng đã trả lời nhưng thiếu tokens → từ chối (mã thoát 1), không ghi số token giả 0."""
+        llm.chat("p1", purpose="explain")
+        llm.chat("p2", purpose="explain")
+        script = _load_script()
+        exported = Path(self.tmp.name) / "pending.jsonl"
+        with contextlib.redirect_stdout(io.StringIO()):
+            script.main(["export", str(exported)])
+        rows = [json.loads(s) for s in exported.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r["tokens"] for r in rows], [None, None])  # trường cần điền hiện sẵn
+        rows[0]["text"], rows[1]["text"], rows[1]["tokens"] = "a1", "a2", 12
+        exported.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = script.main(["import", str(exported)])
+        self.assertEqual(code, 1)
+        self.assertIn("tokens", err.getvalue())
+        self.assertIsNone(llm.read_cache(rows[0]["key"]))
+        self.assertEqual(llm.read_cache(rows[1]["key"])["tokens"], 12)
 
     def test_cli_list_runs_as_script(self):
         llm.chat("p1", purpose="explain")
@@ -219,6 +252,30 @@ class StatsTests(_EnvCase):
         llm.reset_stats()
         self.assertEqual(llm.stats(), {})
 
+    def test_stats_are_per_thread_run(self):
+        """Hai lượt chạy song song (web server: mỗi request một thread) không xóa/trộn số liệu nhau."""
+        import threading
+
+        self.set_env(DOANTN_LLM_MODE="replay")
+        seen, gate = {}, threading.Barrier(2)
+
+        def run(name, n):
+            llm.reset_stats()
+            gate.wait()
+            for i in range(n):
+                llm.chat(f"{name}{i}", purpose=name)
+            gate.wait()
+            seen[name] = llm.stats()
+
+        threads = [threading.Thread(target=run, args=("explain", 2)), threading.Thread(target=run, args=("scorer", 1))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(seen["explain"], {"explain": {"calls": 2, "cached": 0, "missing": 2, "tokens": 0}})
+        self.assertEqual(seen["scorer"], {"scorer": {"calls": 1, "cached": 0, "missing": 1, "tokens": 0}})
+        self.assertEqual(llm.stats(), {})  # thread chính không bị cộng
+
 
 class CallerTests(_EnvCase):
     """Các module cũ đi qua client chung, giữ fallback offline."""
@@ -240,6 +297,35 @@ class CallerTests(_EnvCase):
         text = explain_bug("int main(){}", "1\n", "1", "2", "WA")
         self.assertIn("Phát hiện WA", text)
         self.assertEqual(llm.stats()["explain"]["missing"], 1)
+
+    def test_explainer_offline_when_api_fails(self):
+        """Mất mạng/quota khi giải thích lỗi: trả lời offline, không ném (trước đây làm mất cả lượt chấm)."""
+        from src.explainer.explainer import explain_bug
+
+        self.set_env(DEEPSEEK_API_KEY="sk-d")
+        _, cls = _fake_openai()
+        cls.return_value.chat.completions.create.side_effect = ConnectionError("Connection error.")
+        text = explain_bug("int main(){ int w; if (w % 2 == 0) {} }", "2\n", "YES", "NO", "logic_mismatch")
+        self.assertIn("Phát hiện logic_mismatch", text)
+        self.assertNotIn("w>2", text)  # không còn lời giải thích dựng sẵn cho đề Watermelon
+
+    def test_purposes_switch_limits_llm_use(self):
+        """DOANTN_LLM_PURPOSES=llm_branch: chỉ bù nhánh được gọi LLM; checker/explain/scorer coi như
+        không có LLM (nhánh offline), chat với mục đích khác bị chặn, không ghi pending/stats."""
+        from src.explainer.explainer import explain_bug
+        from src.solver import brute
+
+        self.set_env(DOANTN_LLM_MODE="replay", DOANTN_LLM_PURPOSES="llm_branch")
+        self.assertTrue(llm.available())
+        self.assertTrue(llm.available("llm_branch"))
+        self.assertFalse(llm.available("checker"))
+        self.assertFalse(brute._have_api("checker"))
+        self.assertIn("Phát hiện WA", explain_bug("int main(){}", "1\n", "1", "2", "WA"))
+        with self.assertRaisesRegex(RuntimeError, "LLM_PURPOSE_OFF"):
+            llm.chat("p", purpose="explain")
+        llm.chat("q", purpose="llm_branch")
+        self.assertEqual(list(llm.stats()), ["llm_branch"])
+        self.assertEqual([r["purpose"] for r in llm.read_pending()], ["llm_branch"])
 
     def test_brute_replay_miss_raises_and_have_api_follows_client(self):
         from src.problem_ingest.ingest import Problem

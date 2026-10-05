@@ -12,6 +12,8 @@ from unittest.mock import patch
 from src.generator import llm_branch
 from src.sandbox import runner as sandbox
 
+BENCH = Path(__file__).resolve().parents[1] / "benchmarks"
+
 SRC = """#include <iostream>
 using namespace std;
 int f(int n) {
@@ -90,6 +92,78 @@ class PureHelpersTests(unittest.TestCase):
         self.assertEqual(out["covered"], 0)
         self.assertEqual(out["tokens"], 30)
 
+    COV2 = {"branches": [{"line": 4, "col": 9, "true_count": 0, "false_count": 1},
+                         {"line": 8, "col": 5, "true_count": 1, "false_count": 0}], "percent": 50.0}
+
+    def test_api_error_stops_loop_and_keeps_inputs_already_run(self):
+        """Lượt 1 đề xuất input (đã chạy), lượt 2 lỗi mạng: trả kết quả từng phần + error, không ném."""
+        ran = []
+
+        def ask(prompt):
+            if "Attempt 2." in prompt:
+                raise ConnectionError("APIConnectionError")
+            return {"text": "```input\n5\n```", "tokens": 4}
+
+        out = llm_branch.fill_uncovered(SRC, CONSTRAINTS, [], lambda: self.COV2, ran.append, ask=ask, k_max=3)
+        self.assertEqual(ran, ["5\n"])
+        self.assertEqual(out["added_inputs"], ["5\n"])
+        self.assertIn("APIConnectionError", out["error"])
+        self.assertEqual(out["llm_calls"], 2)  # lời gọi lỗi vẫn là một lượt đã gửi
+        self.assertEqual(sum(r["round"] > 0 for r in out["rounds"]), out["llm_calls"])
+        self.assertEqual(out["rounds"][-1]["error"], out["error"])
+        self.assertEqual(out["tokens"], 4)
+
+    def test_replay_miss_stops_that_target_only(self):
+        """Replay thiếu câu trả lời: không hỏi Attempt 2 của nhánh đó (prompt sẽ lỗi thời), nhưng vẫn
+        hỏi Attempt 1 của nhánh sau."""
+        prompts = []
+
+        def ask(prompt):
+            prompts.append(prompt)
+            return {"text": "", "tokens": 0, "missing": True}
+
+        out = llm_branch.fill_uncovered(SRC, CONSTRAINTS, [], lambda: self.COV2, lambda inp: None,
+                                        ask=ask, k_max=3)
+        self.assertEqual(len(prompts), 2)
+        self.assertTrue(all("Attempt 1." in p for p in prompts))
+        self.assertEqual(out["llm_calls"], 2)
+        self.assertTrue(all(r["missing"] for r in out["rounds"]))
+        self.assertIsNone(out["error"])
+
+    def test_input_read_guard_is_not_a_target(self):
+        """`if (!(cin >> n)) return 0;`: phía TRUE (đọc lỗi) không phủ được bằng input hợp lệ → bỏ qua,
+        không tốn K_max lời gọi; nhánh thường vẫn được hỏi."""
+        static = _fake_static()
+        static["analysis"]["branches"] = [{"line": 4, "col": 9, "cond": "n == 7"},
+                                          {"line": 8, "col": 9, "cond": "!(cin >> n)"}]
+        cov = {"branches": [{"line": 4, "col": 9, "true_count": 0, "false_count": 1},
+                            {"line": 8, "col": 9, "true_count": 0, "false_count": 1}], "percent": 50.0}
+        prompts = []
+        with patch.object(llm_branch, "_static_info", return_value=static):
+            out = llm_branch.fill_uncovered(SRC, CONSTRAINTS, [], lambda: cov, lambda inp: None,
+                                            ask=lambda p: prompts.append(p) or {"text": ""}, k_max=2)
+        self.assertEqual(out["skipped_input_guards"], [{"line": 8, "col": 9, "side": "true"}])
+        self.assertEqual((out["targets"], out["llm_calls"]), (1, 2))
+        self.assertTrue(all("line 4" in p for p in prompts))
+        self.assertFalse(llm_branch.is_input_guard(None, {"line": 8, "col": 9, "side": "true"}))  # thiếu clang
+
+    def test_inputs_already_in_suite_are_not_rerun_or_counted(self):
+        """LLM đề xuất lại sample/input của suite: không chạy lại, không tính vào valid/added_inputs,
+        nhưng vẫn vào danh sách "đã thử" của prompt sau."""
+        ran, prompts = [], []
+
+        def ask(prompt):
+            prompts.append(prompt)
+            return {"text": "```input\n3\n```\n```input\n9\n```", "tokens": 0}
+
+        cov = {"branches": [{"line": 4, "col": 9, "true_count": 0, "false_count": 1}], "percent": 50.0}
+        out = llm_branch.fill_uncovered(SRC, CONSTRAINTS, ["3\n"], lambda: cov, ran.append, ask=ask,
+                                        k_max=2, existing=["3\n"])
+        self.assertEqual(ran, ["9\n"])
+        self.assertEqual(out["added_inputs"], ["9\n"])
+        self.assertEqual([(r["valid"], r["duplicate"]) for r in out["rounds"]], [(1, 1), (0, 0)])
+        self.assertIn("```input\n3\n```", prompts[1].split("Already tried")[1])
+
 
 class SliceContextTests(unittest.TestCase):
     def test_slice_keeps_slice_input_and_signatures_and_elides_the_rest(self):
@@ -101,7 +175,8 @@ class SliceContextTests(unittest.TestCase):
             "    // ... (2 dòng lược bỏ)",
             "   7 | int main() {",
             "   8 |     int n; cin >> n;",
-            "    // ... (2 dòng lược bỏ)",
+            '   9 |     cout << f(n) << "\\n";',  # dòng gọi f: tham số n tới từ đây
+            "    // ... (1 dòng lược bỏ)",
         ])
 
     def test_slice_error_or_empty_slice_falls_back_to_function_context(self):
@@ -152,6 +227,19 @@ class SliceContextTests(unittest.TestCase):
             out = llm_branch.fill_uncovered(SRC, CONSTRAINTS, [], lambda: cov, lambda inp: None, k_max=2)
         self.assertEqual(fake.call_count, 2)
         self.assertEqual(out["tokens"], 6)
+
+    @unittest.skipUnless(_clang_ast_usable(), "cần src.static_analysis.clang_ast + libclang")
+    def test_real_clang_slice_follows_call_chain_to_input(self):
+        """p009: nhánh `x < 2` trong isPrime — ngữ cảnh phải nối x ← from (nextPrime) ← d (smallestAnswer)
+        ← cin >> d (main); trước đây chỉ có isPrime + dòng đọc input."""
+        src = (BENCH / "p009_different_divisors" / "buggy.cpp").read_text(encoding="utf-8")
+        static = llm_branch._static_info(src)
+        ctx = llm_branch.reduced_context(src, {"line": 5, "col": 9, "side": "true"}, [], static)
+        for code in ("while (!isPrime(from))", "long long p = nextPrime(1 + d);",
+                     "long long q = nextPrime(p + d);", "cout << smallestAnswer(d)", "cin >> d;", "while (t--)"):
+            self.assertIn(code, ctx)
+        self.assertIn("dòng lược bỏ", ctx)
+        self.assertNotIn("#include", ctx)
 
     @unittest.skipUnless(_clang_ast_usable(), "cần src.static_analysis.clang_ast + libclang")
     def test_real_clang_slice_drops_untested_code(self):

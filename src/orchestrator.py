@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import shutil
@@ -16,7 +17,7 @@ from src.explainer.explainer import explain_bug
 from src.generator import llm_branch
 from src.generator.generator import next_params, random_case
 from src.generator.suites import generate_partitioned_suite, is_small_input, _bounded_constraints
-from src.generator.validation import fields, validate_input
+from src.generator.validation import fields, shrink_candidates, validate_input
 from src.llm import client as llm_client
 from src.localize import sbfl
 from src.oracle.differential import checker_verdict, classify_failure, compare_outputs, minimize_input
@@ -33,10 +34,18 @@ from src.static_analysis.analyzer import analyze_file
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # Kind không phải lỗi của chương trình: pass / thiếu Expected / test lớn chỉ kiểm crash-TLE
 _NOT_FAIL = ("ok", "no_expected", "runtime_ok_unchecked")
-SBFL_MAX_TESTS = 60  # số test tối đa đo coverage dòng từng test (SBFL + tô CFG)
+SBFL_MAX_TESTS = 60  # số test tối đa đo coverage dòng từng test cho SBFL (CFG tô theo profile gộp)
 # Bản ASan+UBSan+coverage chậm ~2-3× bản contest: TL nới (3× TL 2 s) chỉ để lấy sanitizer/profile,
 # TLE luôn do bản contest (g++ -O2) quyết định
 SAN_TIMEOUT_S = 6.0
+TLE_PROBE_S = 0.5  # input TLE thu nhỏ tới khi bản contest chạy xong trong ngần này rồi mới đo profile
+
+
+def _report_dir() -> Path:
+    """Thư mục báo cáo <benchmark>_last.json/.md: DOANTN_REPORT_DIR (thực nghiệm chạy song song,
+    không ghi vào repo) hoặc <repo>/experiments/results."""
+    env = (os.environ.get("DOANTN_REPORT_DIR") or "").strip()
+    return Path(env) if env else PROJECT_ROOT / "experiments" / "results"
 
 
 def _random_partition(constraints: dict, seed: int, n_small: int = 12, n_large: int = 6) -> dict:
@@ -90,11 +99,16 @@ def _reference_oracle(reference_source: str, problem, work: Path, log) -> BruteF
     return oracle
 
 
-def _cfg_with_coverage(cfg: dict, hit_lines: set[int] | None) -> dict:
+def _cfg_with_coverage(cfg: dict, hit_lines: set[int] | None, branches: list[dict] | None = None) -> dict:
     """CFG Clang + cờ covered cho từng nút (UI tô màu, qa.py suy nhánh chưa chạy).
 
-    Nút khối/điều kiện/vòng lặp: covered nếu có dòng nào trong [start, end] đã chạy;
-    entry/exit: covered nếu hàm đã chạy. hit_lines None (không đo được) → không gắn cờ.
+    hit_lines = dòng đã chạy theo profile GỘP của suite (không phải mẫu test SBFL). Nút khối/
+    điều kiện/vòng lặp: covered nếu có dòng nào trong [start, end] đã chạy; entry/exit: covered nếu
+    hàm đã chạy. Mức dòng không tách được hai phía của `if (c) { …; return 0; }` viết trên MỘT dòng,
+    nên với nút cond/loop có đúng một nhánh llvm-cov trong [start, end] (không &&/||/?: cùng dòng):
+    gắn true_count/false_count, cạnh T/F covered = phía đó có chạy, và nút mà mọi cạnh vào đều chết
+    (phía nhánh 0 lần, hoặc nút nguồn chưa chạy) bị hạ về covered=False (lan truyền tới điểm bất
+    động). hit_lines None (không đo được) → không gắn cờ.
     """
     graph = deepcopy(cfg)
     if hit_lines is None:
@@ -110,7 +124,57 @@ def _cfg_with_coverage(cfg: dict, hit_lines: set[int] | None) -> dict:
         for n in nodes:
             if n["kind"] in ("entry", "exit"):
                 n["covered"] = ran
+        for n in nodes:
+            if n["kind"] not in ("cond", "loop") or n["label"].startswith("switch"):
+                continue
+            inside = [b for b in branches or [] if n["start"] <= b["line"] <= n["end"]]
+            if len(inside) == 1:
+                n["true_count"], n["false_count"] = inside[0]["true_count"], inside[0]["false_count"]
+        by_id = {n["id"]: n for n in nodes}
+        for e in fn.get("edges", []):
+            src = by_id.get(e["src"], {})
+            if e.get("label") in ("T", "F") and "true_count" in src:
+                e["covered"] = src["true_count" if e["label"] == "T" else "false_count"] > 0
+        changed = True
+        while changed:
+            changed = False
+            for n in nodes:
+                if not n["covered"] or n["kind"] in ("entry", "exit"):
+                    continue
+                ins = [e for e in fn.get("edges", []) if e["dst"] == n["id"]]
+                if ins and all(e.get("covered") is False or by_id[e["src"]]["covered"] is False for e in ins):
+                    n["covered"], changed = False, True
     return graph
+
+
+def _profile_tle(inp: str, constraints: dict, fast_bin: str, cov_bin: str, work: Path,
+                 max_steps: int = 10) -> dict | None:
+    """Dòng nóng nhất của một test TLE. Tiến trình bị kill khi quá TL không ghi profile, nên thu nhỏ
+    input trước: mỗi bước lấy ứng viên của shrink_candidates gần NỬA độ dài nhất (bỏ nửa số test
+    case / nửa mảng — giữ nguyên các giá trị làm chậm) tới khi bản contest chạy xong trong
+    TLE_PROBE_S; rồi đếm số lần chạy từng dòng trên bản coverage và lấy dòng nhiều nhất.
+    Heuristic: dòng nóng là nơi tốn thời gian (vòng lặp trong), có thể khác lời gọi gây ra nó.
+    Không thu nhỏ được / không đo được → None."""
+    current = inp
+    for _ in range(max_steps):
+        if not sandbox.run_with_input(fast_bin, current, timeout_s=TLE_PROBE_S)["timed_out"]:
+            break
+        try:
+            cands = [c for c in itertools.islice(shrink_candidates(current, constraints), 6)
+                     if len(c) < len(current) and validate_input(c, constraints)]
+        except Exception:
+            return None
+        if not cands:
+            return None
+        current = min(cands, key=lambda c: abs(len(c) - len(current) / 2))
+    else:
+        return None
+    hits = sandbox.line_coverage_per_test(cov_bin, [current], str(work), timeout_s=SAN_TIMEOUT_S)[0]
+    if not hits:
+        return None
+    top = sorted(hits.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
+    return {"line": top[0][0], "hot_lines": [{"line": ln, "hits": h} for ln, h in top],
+            "input_chars": len(current), "original_chars": len(inp)}
 
 
 def _estimate_complexity(constraints: dict, run, seed: int, log) -> dict:
@@ -216,7 +280,7 @@ def _finish_compilation_error(result, problem, source, stderr, *, via: str, log)
     result["icpc"]["executed_exact"] = False
     log("scorer", f"ICPC CE 0/100 (Compilation Error) via={via}")
     log("judge", "submission %s verdict=CE" % result["icpc"]["submission_id"])
-    out_json = PROJECT_ROOT / "experiments" / "results" / "ce_last.json"
+    out_json = _report_dir() / "ce_last.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     result["llm_stats"] = llm_client.stats()
     write_report(result, out_json)
@@ -331,7 +395,7 @@ def _run(
         "parse_ms": clang.get("parse_ms") if clang else None,
         "functions": [
             {"name": g["name"], "V": g["V"], "E": g["E"], "cyclomatic": g["cyclomatic"],
-             "loop_depth": (clang.get("loop_depth") or {}).get(g["name"], 0)}
+             "loop_depth": (clang.get("loop_depth") or {}).get(g["name"], 0), "cfg_ms": g.get("cfg_ms")}
             for g in clang["cfg"]["functions"]
         ] if clang else [],
         # Số điểm rẽ nhánh: Clang (if/vòng lặp/&&/||/?:/case) hoặc regex (if + vòng lặp)
@@ -382,7 +446,7 @@ def _run(
     if not oracle.verified:
         log(
             "solver",
-            "CANH BAO: oracle chua verify — Expected chi co o sample; test sinh thieu Expected se JE (khong AC gia)",
+            "CẢNH BÁO: oracle chưa verify — Expected chỉ có ở sample; test sinh thiếu Expected sẽ JE (không AC giả)",
         )
     lap("oracle")
 
@@ -467,18 +531,41 @@ def _run(
     result["config"].update(asan=compile_mode == "asan" and user_bin != fast_bin, llm_branch=llm_on and use_cov)
     lap("compile")
 
+    compiler_diffs: list[dict] = []  # test mà g++ -O2 và clang (bản sanitizer) in khác nhau
+
+    def _merge_builds(fast: dict, san: dict, inp: str) -> dict:
+        """Kết quả một test từ hai bản build. Verdict (stdout, exit code, TLE) luôn theo bản contest
+        g++ -O2 như Codeforces; bản ASan/UBSan (clang -O1) chỉ góp báo cáo sanitizer (lỗi bộ nhớ/UB
+        thật → test fail, có dòng nguồn) và profile coverage. Hai bản đều chạy sạch mà in khác nhau
+        (thứ tự tính tham số, UB không bị bắt…) → ghi nhận "phụ thuộc compiler", vẫn chấm theo g++."""
+        out = dict(fast)
+        if san.get("timed_out"):
+            return out  # instrument chậm không phải TLE
+        report, info = san.get("asan_report"), san.get("sanitizer")
+        if report and fast.get("exit_code") == 0 and (info or {}).get("kind") == "stack-overflow":
+            # Khung stack bản ASan lớn hơn nhiều (redzone): đệ quy sâu chạy ổn ở bản contest mà tràn
+            # stack ở bản instrument → lỗi của công cụ, không phải của bài nộp
+            report = None
+        if report:
+            out["asan_report"], out["sanitizer"] = report, info
+        elif (fast.get("exit_code") == 0 and san.get("exit_code") == 0
+              and not compare_outputs(fast.get("stdout"), san.get("stdout"))):
+            out["compiler_dependent"] = True
+            if len(compiler_diffs) < 5 and all(d["input"].strip() != inp.strip() for d in compiler_diffs):
+                compiler_diffs.append({"input": inp, "contest": fast.get("stdout"), "clang": san.get("stdout")})
+        return out
+
     def _run_user(inp: str) -> dict:
         if user_runtime == "python":
             from src.sandbox import py_fallback
 
             return py_fallback.run_python(user_bin, inp)
         # TLE do bản contest quyết định (quá TL → không chạy bản ASan); bản ASan/coverage chạy với
-        # TL nới để lấy stdout + báo cáo sanitizer + profile (chậm vì instrument không phải TLE)
+        # TL nới chỉ để lấy báo cáo sanitizer + profile (chậm vì instrument không phải TLE)
         fast = sandbox.run_with_input(fast_bin, inp)
         if fast["timed_out"] or user_bin == fast_bin:
             return fast
-        r = sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S)
-        return fast if r["timed_out"] else r
+        return _merge_builds(fast, sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S), inp)
 
     def _batch_user(inputs: list[str]) -> list[dict]:
         """_run_user cho cả lô (Docker: mỗi bản một docker exec)."""
@@ -487,8 +574,7 @@ def _run(
             idx = [i for i, r in enumerate(outs) if not r["timed_out"]]
             san = sandbox.batch_run(user_bin, [inputs[i] for i in idx], timeout_s=SAN_TIMEOUT_S)
             for i, r in zip(idx, san):
-                if not r["timed_out"]:
-                    outs[i] = r
+                outs[i] = _merge_builds(outs[i], r, inputs[i])
         return outs
 
     def _run_fast(inp: str) -> dict:
@@ -775,54 +861,120 @@ def _run(
             all_pass = False
     lap("small")
 
+    # Suite thuật toán đầy đủ = test nhỏ + test lớn: chạy test lớn TRƯỚC khi đo độ phủ để LLM chỉ
+    # nhận các nhánh mà cả suite thuật toán (BVA/random/special, nhỏ lẫn lớn) chưa phủ
+    stress_results = []
+    for inp in large_suite:
+        ur = _run_fast(inp)
+        if not ur["timed_out"] and user_bin != fast_bin:
+            # Bản contest không TLE → chạy lại bản ASan/UBSan (nới thời gian ×3) chỉ để bắt lỗi bộ nhớ/UB
+            ur = _merge_builds(ur, sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S), inp)
+        kind = classify_failure(ur["exit_code"], ur["stdout"], None,
+                                ur.get("asan_report"), ur["timed_out"])
+        exp = None
+        if kind == "no_expected" and oracle_mode == "reference":
+            # Bản tham chiếu đủ nhanh → test lớn cũng có Expected (bắt được WA trên test lớn)
+            exp = _safe_brute(inp)
+            if exp is not None:
+                kind = _classify(ur["exit_code"], ur["stdout"], exp, None, False, test_input=inp)
+        if kind == "no_expected":
+            kind = "runtime_ok_unchecked"  # chạy ổn nhưng không biết đúng/sai → không vào pass_rate
+        else:
+            # pass_rate tính cả test lớn đã có kết luận (đúng theo reference, hoặc TLE/crash/WA):
+            # không còn "pass_rate 100%" cạnh verdict TLE/RE do lỗi chỉ lộ ở test lớn
+            total_runs += 1
+            if kind == "ok":
+                covered_like += 1
+            else:
+                bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": exp,
+                             "sanitizer": ur.get("sanitizer")})
+                all_pass = False
+        timeline.append(("large", kind, time.time() - t0))
+        stress_results.append({"input": inp, "kind": kind, "user": ur["stdout"],
+                               "brute": exp, "correctness_checked": exp is not None})
+    result["stress_tests"] = stress_results
+    if stress_results:
+        checked = sum(s["correctness_checked"] for s in stress_results)
+        log("generator", f"large runtime checks={len(stress_results)} "
+                         + (f"(reference so đúng/sai {checked} test)" if checked else "(no brute / no AC claim)"))
+    lap("large")
+
+    cov_ok = False
     if use_cov and user_runtime == "cpp":
         try:
             cov_info = sandbox.measure_coverage(str(work), user_bin)
             branch_cov = cov_info.get("branch_percent")
             result["coverage_llvm"] = cov_info
-            if llm_on:
-                # LLM bù các nhánh mà bộ sinh thuật toán chưa phủ (K_max vòng / nhánh)
-                judged = []
-                phase = "llm_branch"
+            cov_ok = True
+        except Exception as exc:
+            log("sandbox", f"llvm-cov skip: {exc}")
+    # Độ phủ ngay sau suite thuật toán nhỏ + lớn (trước LLM/guided) — so sánh suite-only giữa mọi cấu hình
+    result["coverage_after_suite"] = branch_cov
+    lap("coverage")
 
-                def _try_llm_input(extra: str) -> None:
-                    ur = _run_user(extra)
-                    small = is_small_input(extra, constraints)
-                    exp = _safe_brute(extra)
-                    kind = _classify(ur["exit_code"], ur["stdout"], exp,
-                                     ur.get("asan_report"), ur["timed_out"], test_input=extra)
-                    _mark(extra, ok=kind == "ok", kind=kind, user=ur["stdout"], brute=exp)
-                    judged.append((extra, kind, ur, exp, small))
+    if cov_ok and llm_on:
+        # LLM bù các nhánh mà bộ sinh thuật toán chưa phủ (K_max vòng / nhánh). Vòng LLM có try
+        # riêng: lỗi API/sandbox giữa chừng không bị coi là lỗi llvm-cov, và input LLM đã chạy
+        # (judged) luôn được đưa vào suite + bugs trong finally — không mất lỗi đã xác nhận.
+        judged = []
+        phase = "llm_branch"
 
-                fill = llm_branch.fill_uncovered(
-                    source_text, constraints, sample_tests,
-                    measure=lambda: sandbox.branch_coverage(str(work), user_bin),
-                    try_input=_try_llm_input,
-                    k_max=k_max,
-                )
-                phase = "small"
-                for extra, kind, ur, exp, small in judged:
-                    if kind == "no_expected" and not small:
-                        continue  # test lớn chạy ổn nhưng không có Expected → không tính AC
-                    total_runs += 1
-                    tests_to_run.append(extra)
-                    if kind == "ok":
-                        covered_like += 1
-                    else:
-                        bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp,
-                                     "sanitizer": ur.get("sanitizer")})
-                        all_pass = False
-                result["llm_branch"] = fill
-                log("generator", f"LLM bù nhánh: {fill['covered']}/{fill['targets']} nhánh, "
-                                 f"branch {fill['percent_before']}% → {fill['percent_after']}%, "
-                                 f"{fill['llm_calls']} lần gọi LLM")
-                cov_info = sandbox.measure_coverage(str(work), user_bin)
-                branch_cov = cov_info.get("branch_percent")
-                result["coverage_llvm"] = cov_info
-            # Không có LLM: vòng guided cũ (đổi seed/size_bias) với feedback llvm-cov thật,
-            # dừng khi coverage đủ cao hoặc hết ngân sách vòng lặp.
-            max_guided_rounds = 0 if llm_on else 5
-            for _round in range(max_guided_rounds):
+        def _try_llm_input(extra: str) -> None:
+            ur = _run_user(extra)
+            small = is_small_input(extra, constraints)
+            exp = _safe_brute(extra)
+            kind = _classify(ur["exit_code"], ur["stdout"], exp,
+                             ur.get("asan_report"), ur["timed_out"], test_input=extra)
+            _mark(extra, ok=kind == "ok", kind=kind, user=ur["stdout"], brute=exp)
+            judged.append((extra, kind, ur, exp, small))
+
+        try:
+            fill = llm_branch.fill_uncovered(
+                source_text, constraints, sample_tests,
+                measure=lambda: sandbox.branch_coverage(str(work), user_bin),
+                try_input=_try_llm_input,
+                k_max=k_max,
+                existing=[*outcomes, *(b["input"] for b in bugs)],
+            )
+        except Exception as exc:
+            fill = {"targets": None, "covered": None, "rounds": [], "llm_calls": None, "tokens": None,
+                    "context_reduction": None, "percent_before": branch_cov, "percent_after": None,
+                    "error": f"{type(exc).__name__}: {exc}"[:300], "skipped_input_guards": [],
+                    "added_inputs": [extra for extra, *_ in judged]}
+        finally:
+            phase = "small"
+            for extra, kind, ur, exp, small in judged:
+                if kind == "no_expected" and not small:
+                    continue  # test lớn chạy ổn nhưng không có Expected → không tính AC
+                total_runs += 1
+                tests_to_run.append(extra)
+                if kind == "ok":
+                    covered_like += 1
+                else:
+                    bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp,
+                                 "sanitizer": ur.get("sanitizer")})
+                    all_pass = False
+        result["llm_branch"] = fill
+        if fill.get("error"):
+            log("generator", f"LLM bù nhánh dừng giữa chừng ({fill['error'][:160]}) — giữ "
+                             f"{len(judged)} input đã chấm")
+        log("generator", f"LLM bù nhánh: {fill['covered']}/{fill['targets']} nhánh, "
+                         f"branch {fill['percent_before']}% → {fill['percent_after']}%, "
+                         f"{fill['llm_calls']} lần gọi LLM"
+                         + (f", bỏ qua {len(fill['skipped_input_guards'])} nhánh đọc input (không phủ được "
+                            "bằng input hợp lệ)" if fill["skipped_input_guards"] else ""))
+        lap("llm_branch")
+        try:
+            cov_info = sandbox.measure_coverage(str(work), user_bin)
+            branch_cov = cov_info.get("branch_percent")
+            result["coverage_llvm"] = cov_info
+        except Exception as exc:
+            log("sandbox", f"llvm-cov skip: {exc}")
+    elif cov_ok:
+        # Không có LLM: vòng guided cũ (đổi seed/size_bias) với feedback llvm-cov thật,
+        # dừng khi coverage đủ cao hoặc hết ngân sách vòng lặp.
+        try:
+            for _round in range(5):
                 if branch_cov is not None and branch_cov >= 90:
                     break
                 params = next_params(
@@ -856,42 +1008,29 @@ def _run(
                     break
         except Exception as exc:
             log("sandbox", f"llvm-cov skip: {exc}")
-    lap("llm_branch")
+        lap("guided")
 
-    stress_results = []
-    for inp in large_suite:
-        ur = _run_fast(inp)
-        kind = classify_failure(ur["exit_code"], ur["stdout"], None,
-                                ur.get("asan_report"), ur["timed_out"])
-        if not ur["timed_out"] and user_bin != fast_bin:
-            # Bản contest không TLE → chạy lại bản ASan/UBSan (nới thời gian ×3) chỉ để bắt lỗi bộ nhớ/UB
-            sr = sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S)
-            if sr.get("asan_report"):
-                ur = sr
-                kind = classify_failure(sr["exit_code"], sr["stdout"], None, sr["asan_report"], False)
-        exp = None
-        if kind == "no_expected" and oracle_mode == "reference":
-            # Bản tham chiếu đủ nhanh → test lớn cũng có Expected (bắt được WA trên test lớn)
-            exp = _safe_brute(inp)
-            if exp is not None:
-                kind = _classify(ur["exit_code"], ur["stdout"], exp, None, False, test_input=inp)
-        if kind == "no_expected":
-            kind = "runtime_ok_unchecked"
-        elif kind != "ok":
-            bugs.append({"input": inp, "kind": kind, "user": ur["stdout"], "brute": exp,
-                         "sanitizer": ur.get("sanitizer")})
-            all_pass = False
-        timeline.append(("large", kind, time.time() - t0))
-        stress_results.append({"input": inp, "kind": kind, "user": ur["stdout"],
-                               "brute": exp, "correctness_checked": exp is not None})
-    result["stress_tests"] = stress_results
+    # Coverage GỘP (dòng + từng nhánh) của suite nhỏ + lớn + LLM + guided — cùng thời điểm với
+    # coverage_llvm.branch_percent: tô CFG và cho hỏi đáp số lần chạy chính xác từng phía nhánh
+    # (không lấy từ mẫu ≤ SBFL_MAX_TESTS test của SBFL, vốn cắt mất input LLM thêm sau cùng).
+    cum_cov = None
+    if cov_ok:
+        try:
+            cum_cov = sandbox.branch_coverage(str(work), user_bin)
+            if cum_cov.get("via") == "none":
+                cum_cov = None
+            elif result.get("coverage_llvm") is not None:
+                result["coverage_llvm"]["branches"] = cum_cov["branches"]
+        except Exception as exc:
+            log("sandbox", f"llvm-cov skip: {exc}")
+
+    if compiler_diffs:
+        result["compiler_dependent"] = compiler_diffs
+        log("judge", f"CẢNH BÁO: {len(compiler_diffs)}+ test g++ -O2 và clang in khác nhau (thứ tự tính "
+                     f"tham số/UB không bị bắt) — chấm theo bản contest g++, vd stdin="
+                     f"{compiler_diffs[0]['input'].strip()[:40]!r}")
     if not tests_to_run:
         all_pass = False
-    if stress_results:
-        checked = sum(s["correctness_checked"] for s in stress_results)
-        log("generator", f"large runtime checks={len(stress_results)} "
-                         + (f"(reference so đúng/sai {checked} test)" if checked else "(no brute / no AC claim)"))
-    lap("large")
 
     pass_rate = round(100.0 * covered_like / max(total_runs, 1), 1)
     result["pass_rate"] = pass_rate
@@ -952,31 +1091,27 @@ def _run(
     result["tests"] = tests_out
     result["tests_count"] = len(tests_out)
 
-    # Coverage dòng TỪNG test (≤ SBFL_MAX_TESTS, ưu tiên test fail): hợp các test nhỏ/LLM = coverage
-    # tích lũy để tô CFG; có test fail hoặc báo cáo sanitizer → SBFL định vị dòng nghi lỗi.
-    # Test TLE bị kill nên không có profile → bỏ; test lớn chỉ lấy test fail (WA/crash).
+    # Có test fail hoặc báo cáo sanitizer → coverage dòng TỪNG test (≤ SBFL_MAX_TESTS, ưu tiên test
+    # fail) cho SBFL định vị dòng nghi lỗi. Test TLE bị kill nên không có profile → bỏ; test lớn chỉ
+    # lấy test fail (WA/crash).
     first_san = next((b["sanitizer"] for b in bugs if b.get("sanitizer")), None)
-    covered_lines: set[int] | None = None
     if use_cov and user_runtime == "cpp":
         try:
             runs = [outcomes[k] for k in dict.fromkeys(t.strip() for t in tests_to_run) if k in outcomes]
             runs += [s for s in stress_results if s["kind"] not in _NOT_FAIL]
             runs = [r for r in runs if r["kind"] != "tle"]
             failing = [r for r in runs if r["kind"] not in _NOT_FAIL]
-            picked = (failing + [r for r in runs if r["kind"] in _NOT_FAIL])[:SBFL_MAX_TESTS]
-            covs = sandbox.line_coverage_per_test(user_bin, [r["input"] for r in picked], str(work),
-                                                  timeout_s=SAN_TIMEOUT_S)
-            small_keys = {t.strip() for t in tests_to_run}
-            if any(covs):
-                covered_lines = {ln for r, cov in zip(picked, covs) if r["input"].strip() in small_keys
-                                 for ln, hits in cov.items() if hits > 0}
             if failing or first_san:
+                picked = (failing + [r for r in runs if r["kind"] in _NOT_FAIL])[:SBFL_MAX_TESTS]
+                covs = sandbox.line_coverage_per_test(user_bin, [r["input"] for r in picked], str(work),
+                                                      timeout_s=SAN_TIMEOUT_S)
                 # Test thiếu Expected không biết đúng/sai → không đưa vào phổ SBFL
                 rows = [(cov, r["kind"] not in _NOT_FAIL) for r, cov in zip(picked, covs) if r["kind"] != "no_expected"]
                 loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san)
                 result["localization"] = loc
                 top = ", ".join(f"L{r['line']}={r['score']}" for r in loc["ranking"][:5] if r["score"] > 0) or "—"
-                log("localize", f"{loc['method']} → dòng {loc['line']} | {len(rows)} test | top: {top}")
+                log("localize", f"{loc['method']} → dòng {loc['line']} (nhóm hòa {loc['tie_size']} dòng) | "
+                                f"{len(rows)} test | top: {top}")
         except Exception as exc:
             log("localize", f"skip: {exc}")
     loc = result.get("localization") or {}
@@ -988,8 +1123,25 @@ def _run(
         elif top_sbfl and b["kind"] not in ("tle", "no_expected"):
             # TLE không có phổ coverage (bị kill) → không gán dòng SBFL của lỗi khác
             b["line"], b["line_source"] = top_sbfl, "sbfl"
+    # TLE: không có phổ SBFL (bị kill) → dòng nóng nhất trên input TLE thu nhỏ (line_source "profile")
+    tle_bugs = [b for b in uniq if b["kind"] == "tle" and not b.get("line")]
+    if tle_bugs and use_cov and user_runtime == "cpp" and user_bin != fast_bin:
+        try:
+            prof = _profile_tle(tle_bugs[0]["input"], constraints, fast_bin, user_bin, work)
+        except Exception as exc:
+            prof = None
+            log("localize", f"TLE profile skip: {exc}")
+        if prof:
+            prof["code"] = (source_text.splitlines()[prof["line"] - 1].strip()
+                            if 0 < prof["line"] <= len(source_text.splitlines()) else "")
+            result["tle_profile"] = prof
+            for b in tle_bugs:
+                b["line"], b["line_source"] = prof["line"], "profile"
+            log("localize", f"TLE → dòng nóng nhất {prof['line']} `{prof['code'][:60]}` "
+                            f"(input thu nhỏ {prof['original_chars']} → {prof['input_chars']} ký tự)")
     if clang and user_runtime == "cpp":
-        result["cfg_graph"] = _cfg_with_coverage(clang["cfg"], covered_lines)
+        hit_lines = {ln for ln, h in cum_cov["lines"].items() if h > 0} if cum_cov else None
+        result["cfg_graph"] = _cfg_with_coverage(clang["cfg"], hit_lines, (cum_cov or {}).get("branches"))
     lap("localization")
 
     if user_runtime == "cpp" and os.environ.get("DOANTN_COMPLEXITY", "1") not in ("0", "false", "False"):
@@ -999,13 +1151,16 @@ def _run(
             log("complexity", f"skip: {exc}")
     lap("complexity")
 
-    result["first_bug"] = None
+    # Lỗi đầu tiên (mọi loại) + lần đầu của TỪNG loại (độ trễ phát hiện đúng loại lỗi cài sẵn)
+    result["first_bug"], result["first_bug_by_kind"] = None, {}
     for i, (stage, kind, seconds) in enumerate(timeline):
-        if kind not in _NOT_FAIL:
-            result["first_bug"] = {"stage": stage, "kind": kind, "tests_executed_before": i,
-                                   "seconds": round(seconds, 3)}
+        if kind in _NOT_FAIL or kind in result["first_bug_by_kind"]:
+            continue
+        entry = {"stage": stage, "kind": kind, "tests_executed_before": i, "seconds": round(seconds, 3)}
+        result["first_bug_by_kind"][kind] = entry
+        if result["first_bug"] is None:
+            result["first_bug"] = entry
             log("judge", f"lỗi đầu tiên: {kind} ở {stage} sau {i} test, {seconds:.2f}s")
-            break
 
     if uniq:
         b0 = uniq[0]
@@ -1081,7 +1236,7 @@ def _run(
         ),
     )
 
-    out_json = PROJECT_ROOT / "experiments" / "results" / f"{root.name}_last.json"
+    out_json = _report_dir() / f"{root.name}_last.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_md = out_json.with_suffix(".md")
     log("report", f"{out_json.name} + {out_md.name}")

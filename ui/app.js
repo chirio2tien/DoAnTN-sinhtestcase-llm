@@ -1118,6 +1118,7 @@ function insightCardsHtml(result) {
     cards.push(['ĐỊNH VỊ LỖI · SANITIZER / SBFL', [
       loc.line ? `→ dòng ${loc.line} [${loc.method}]: ${loc.code || ''}` : 'chưa định vị được dòng',
       san ? `${String(san.tool || '').toUpperCase()} ${san.kind}: ${san.message || ''}` : null,
+      loc.tie_size > 1 ? `đồng hạng Ochiai ${loc.tie_size} dòng: ${(loc.tied_lines || []).join(', ')}` : null,
       ...top
     ].filter(Boolean).join('\n')]);
   }

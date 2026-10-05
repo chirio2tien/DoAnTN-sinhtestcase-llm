@@ -102,14 +102,14 @@ def _offline_python_for_problem(problem: Problem) -> str | None:
     return pair[1] if pair else None
 
 
-def _have_api() -> bool:
-    return llm.available()
+def _have_api(purpose: str | None = None) -> bool:
+    return llm.available(purpose)
 
 
 def _ask_code(prompt: str, purpose: str, sample: int) -> str:
     """Hỏi LLM lấy code. `sample` = số thứ tự lần thử với cùng prompt: mỗi lần thử là một mẫu
     riêng trong cache (như khi chưa có cache). Replay chưa có câu trả lời → RuntimeError."""
-    if not llm.available():
+    if not llm.available(purpose):
         raise RuntimeError("NO_API_KEY")
     reply = llm.chat(prompt, temperature=0.2, purpose=purpose, sample=sample)
     if reply["missing"]:
@@ -247,7 +247,7 @@ def generate_checker(
     LLM đôi khi sinh code dở dang/lỗi logic — thử lại vài lần trước khi bỏ cuộc.
     Trả về (code, binary_path, verified). Không có API → (None, None, False).
     """
-    if not llm.available():
+    if not llm.available("checker"):
         return None, None, False
     work = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="checker_"))
     work.mkdir(parents=True, exist_ok=True)
@@ -331,8 +331,10 @@ def generate_brute(
 
     have_cxx = sandbox.has_local_cxx() or sandbox.docker_status().get("active", False)
 
-    # Offline trước (nhanh, ổn định cho đề demo)
-    offline_cpp = _offline_brute_for_problem(problem)
+    # Đáp án dựng sẵn cho vài đề demo (khớp tiêu đề) — CHỈ khi không có LLM sinh brute; note ghi rõ
+    # là đáp án có sẵn (registry), không phải oracle do hệ thống tự sinh
+    registry = not _have_api("brute")
+    offline_cpp = _offline_brute_for_problem(problem) if registry else None
     if offline_cpp and have_cxx:
         src = work / "brute_offline.cpp"
         src.write_text(offline_cpp, encoding="utf-8")
@@ -345,13 +347,15 @@ def generate_brute(
                     verified=True,
                     attempts=1,
                     binary_path=binary,
-                    note="oracle verified (offline C++)",
+                    note="oracle = đáp án dựng sẵn cho đề demo (offline registry C++, không phải oracle "
+                         "tự sinh) — verified on samples",
                     runtime="cpp",
                     source="offline",
                 )
         except Exception:
             pass
-    r = _python_oracle_result(problem, work, 1, "oracle verified (offline python)")
+    r = _python_oracle_result(problem, work, 1, "oracle = đáp án dựng sẵn cho đề demo (offline registry "
+                              "python, không phải oracle tự sinh) — verified on samples") if registry else None
     if r:
         return r
 
@@ -464,7 +468,7 @@ def _attach_checker(result: BruteForceResult, problem: Problem, work_dir: str | 
     Best-effort: không có API/không compile/không verify được thì bỏ qua, oracle vẫn
     dùng exact-compare như trước (không đổi hành vi mặc định).
     """
-    if not _have_api():
+    if not _have_api("checker"):
         return
     try:
         _code, checker_bin, ok = generate_checker(problem, work_dir=work_dir)
@@ -485,7 +489,7 @@ def generate_brute_pair(problem: Problem, tests: list[str], work_dir: str | None
         first.note = (first.note or "") + " | single oracle (python fallback)"
         _attach_checker(first, problem, work_dir)
         return first
-    if first.source == "offline" or not _have_api():
+    if first.source == "offline" or not _have_api("brute"):
         first.note = (first.note or "oracle verified") + " | single oracle (offline)"
         return first
 

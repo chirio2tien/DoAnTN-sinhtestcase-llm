@@ -19,7 +19,7 @@ from src.llm import client as llm
 
 
 def have_llm() -> bool:
-    return llm.available()
+    return llm.available("llm_branch")
 
 
 def call_llm(prompt: str) -> dict:
@@ -82,17 +82,40 @@ def _static_info(source: str) -> dict | None:
         return None
 
 
+def _call_lines(lines: list[str], fn: dict) -> list[int]:
+    """Dòng gọi hàm `fn` (theo tên, bỏ dòng khai báo và chuỗi/comment) — nối lát cắt qua lời gọi."""
+    pat = re.compile(rf"\b{re.escape(fn['name'])}\s*\(")
+    strip = re.compile(r'"(?:\\.|[^"\\])*"|//.*')
+    return [no for no, text in enumerate(lines, 1) if no != fn["start"] and pat.search(strip.sub("", text))]
+
+
 def _slice_context(source: str, target: dict, functions: list[dict], static: dict) -> str | None:
     """Mã đã kiểm thử bị loại khỏi ngữ cảnh: chỉ giữ lát cắt ngược của điều kiện mục tiêu
-    ∪ dòng đọc input ∪ dòng chữ ký của các hàm còn dòng được giữ."""
+    ∪ dòng đọc input ∪ dòng chữ ký của các hàm còn dòng được giữ.
+
+    Liên thủ tục (nối qua lời gọi, không phân biệt ngữ cảnh gọi): nhánh nằm trong hàm khác main
+    thì dữ liệu tới qua tham số — thêm mọi dòng gọi hàm đó cùng lát cắt ngược của dòng gọi trong
+    hàm gọi (tham số thực, điều kiện bao quanh lời gọi), lặp ngược theo chuỗi gọi tới main. Thiếu
+    phần này LLM không thấy input liên hệ thế nào với biến trong điều kiện (vd p009: x ← from ← d)."""
     lines = source.splitlines()
-    sliced = static["ast"].backward_slice(source, target["line"])
+    ast = static["ast"]
+    sliced = ast.backward_slice(source, target["line"])
     if not sliced:
         return None
     analysis = static["analysis"]
+    fns = analysis.get("functions") or functions
     base = set(sliced) | {target["line"]} | set(analysis.get("input_lines", []))
+    pending, done = [_function_at(fns, target["line"])], set()
+    while pending:
+        fn = pending.pop()
+        if fn is None or fn["name"] == "main" or fn["name"] in done:
+            continue
+        done.add(fn["name"])
+        for call in _call_lines(lines, fn):
+            base |= set(ast.backward_slice(source, call)) | {call}
+            pending.append(_function_at(fns, call))
     keep = set(base)
-    for fn in analysis.get("functions") or functions:
+    for fn in fns:
         if any(fn["start"] <= no <= fn["end"] for no in base):
             keep.add(fn["start"])
     return _render(lines, {no for no in keep if 1 <= no <= len(lines)}, target)
@@ -141,6 +164,17 @@ def _condition(static: dict | None, target: dict) -> str | None:
     return hits[0].get("cond") if hits else None
 
 
+_INPUT_READ = re.compile(r"\bcin\s*>>|\b(?:scanf|getline|getchar|getchar_unlocked)\s*\(")
+
+
+def is_input_guard(static: dict | None, target: dict) -> bool:
+    """Nhánh mà điều kiện chính là lệnh đọc input (`if (!(cin >> n)) return 0;`, `while (cin >> x)`):
+    phía chưa phủ là "đọc lỗi/hết input" — validator không bao giờ sinh input như vậy, nên không
+    phủ được bằng test hợp lệ (bỏ qua, không tốn K_max lời gọi). Cần clang_ast để biết điều kiện."""
+    cond = _condition(static, target)
+    return bool(cond and _INPUT_READ.search(cond))
+
+
 def build_prompt(context, target, constraints, samples, tried, cond=None, attempt=1) -> str:
     fmt = "\n".join(f"- {item}" for item in constraints.get("input_format", []))
     sample_txt = "\n".join(f"```input\n{s.strip()}\n```" for s in samples[:2])
@@ -179,18 +213,31 @@ def fill_uncovered(
     k_max: int = 3,
     max_targets: int = 8,
     max_inputs_per_round: int = 3,
+    existing=(),
 ) -> dict:
     """measure() -> coverage dict (sandbox.branch_coverage); try_input(stdin) chạy & chấm 1 test.
     ask(prompt) mặc định call_llm. context_reduction = 1 − Σ ký tự ngữ cảnh gửi / Σ ký tự toàn bộ mã
-    (cùng định dạng đánh số dòng) trên các prompt đã gửi."""
+    (cùng định dạng đánh số dòng) trên các prompt đã gửi.
+
+    existing = input đã chấm trước vòng LLM (suite thuật toán, sample): LLM đề xuất lại input
+    đã có (hoặc đã đề xuất cho nhánh trước) thì không chạy lại, không tính vào valid/added_inputs
+    — chỉ ghi vào "đã thử" của prompt sau. Replay thiếu câu trả lời (missing) → dừng nhánh đó
+    (prompt lượt sau phụ thuộc input lượt này). ask() lỗi (mất mạng, quota, 429…) → dừng cả vòng,
+    trả kết quả từng phần kèm "error"; input đã chạy trước đó vẫn nằm trong added_inputs.
+    Nhánh đọc input (is_input_guard) không làm mục tiêu → skipped_input_guards."""
     ask = ask or call_llm
     cov = measure()
     percent_before = cov.get("percent")
-    targets = uncovered_targets(cov)[:max_targets]
+    targets = uncovered_targets(cov)
     static = _static_info(source) if targets else None
+    guards = [t for t in targets if is_input_guard(static, t)]
+    targets = [t for t in targets if t not in guards][:max_targets]
     lines = source.splitlines()
-    rounds, added, tokens, covered = [], [], 0, 0
+    seen = {e.strip() for e in existing}
+    rounds, added, tokens, covered, error = [], [], 0, 0, None
     for target in targets:
+        if error:
+            break
         if is_covered(cov, target):
             covered += 1
             rounds.append({**target, "round": 0, "note": "phủ nhờ input của nhánh trước"})
@@ -200,21 +247,32 @@ def fill_uncovered(
         cond = _condition(static, target)
         tried: list[str] = []
         for k in range(1, k_max + 1):
-            reply = ask(build_prompt(context, target, constraints, samples, tried, cond, k))
+            sizes = {"context_chars_full": full_chars, "context_chars_sent": len(context)}
+            try:
+                reply = ask(build_prompt(context, target, constraints, samples, tried, cond, k))
+            except Exception as exc:  # lỗi API: các lượt sau cũng sẽ lỗi → dừng, giữ phần đã chạy
+                error = f"{type(exc).__name__}: {exc}"[:300]
+                rounds.append({**target, "round": k, "proposed": 0, "valid": 0, "covered": False,
+                               "error": error, **sizes})
+                break
             tokens += reply.get("tokens", 0)
             proposed = parse_inputs(reply.get("text", ""))[:max_inputs_per_round]
-            valid = [c for c in proposed if c not in tried and validate_input(c, constraints)]
+            fresh = [c for c in proposed if c not in tried and validate_input(c, constraints)]
+            valid = [c for c in fresh if c.strip() not in seen]
             for c in valid:
                 try_input(c)
-                tried.append(c)
+                seen.add(c.strip())
                 added.append(c)
+            tried += fresh
             cov = measure()
             hit = is_covered(cov, target)
             rounds.append({**target, "round": k, "proposed": len(proposed),
-                           "valid": len(valid), "covered": hit,
-                           "context_chars_full": full_chars, "context_chars_sent": len(context)})
+                           "valid": len(valid), "duplicate": len(fresh) - len(valid), "covered": hit,
+                           "missing": bool(reply.get("missing")), **sizes})
             if hit:
                 covered += 1
+                break
+            if reply.get("missing"):
                 break
     asked = [r for r in rounds if r["round"] > 0]
     full_sum = sum(r["context_chars_full"] for r in asked)
@@ -229,4 +287,6 @@ def fill_uncovered(
         "context_reduction": round(1 - sent_sum / full_sum, 3) if full_sum else None,
         "percent_before": percent_before,
         "percent_after": cov.get("percent"),
+        "error": error,
+        "skipped_input_guards": guards,
     }

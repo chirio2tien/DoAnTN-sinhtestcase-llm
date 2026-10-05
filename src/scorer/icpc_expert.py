@@ -379,7 +379,7 @@ def _llm_style_adjust_and_coach(
     style_note: str,
     gate_unlocked: bool,
 ) -> tuple[float, str | None]:
-    if not llm.available():
+    if not llm.available("scorer"):
         return 0.0, None
 
     try:

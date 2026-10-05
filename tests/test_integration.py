@@ -33,7 +33,8 @@ def _meta(name: str) -> dict:
 
 @unittest.skipUnless(HAVE_TOOLCHAIN, f"cần {', '.join(TOOLS)}")
 class EndToEndTests(unittest.TestCase):
-    def run_bench(self, name: str, *, oracle: str = "auto", fake_trigger: str | None = None):
+    def run_bench(self, name: str, *, oracle: str = "auto", fake_trigger: str | None = None,
+                  path: Path | None = None):
         """Chạy run_pipeline thật; fake_trigger → bật LLM bù nhánh với ask giả. Trả (result, prompts, thư mục báo cáo)."""
         env = {"DOANTN_USE_DOCKER": "0", "DOANTN_LLM_MODE": "off", "DOANTN_ASAN": "1", "DOANTN_COV": "1",
                "DOANTN_ORACLE": oracle, "DOANTN_GEN_MODE": "traditional", "DOANTN_SEED": "0",
@@ -54,7 +55,7 @@ class EndToEndTests(unittest.TestCase):
                 stack.enter_context(patch.object(llm_branch, "have_llm", return_value=True))
                 stack.enter_context(patch.object(llm_branch, "call_llm", side_effect=ask))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
-            result = pipeline.run_pipeline(str(BENCH / name))
+            result = pipeline.run_pipeline(str(path or BENCH / name))
         return result, prompts, out / "experiments" / "results"
 
     def assert_common(self, result: dict, reports: Path, name: str, oracle_mode: str) -> None:
@@ -91,12 +92,15 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(loc["method"], "sbfl-ochiai")
         ranking = loc["ranking"]
         self.assertGreater(ranking[0]["score"], 0)
-        # Trung thực: dòng lỗi (8) có điểm Ochiai CAO NHẤT nhưng đồng hạng với các dòng mọi test chẵn
-        # đều chạy (4, 5, 6, 10, 11) — Ochiai không tách được, nên "top-3 theo thứ tự dòng" không đạt.
+        # Dòng lỗi (8) có điểm Ochiai CAO NHẤT nhưng đồng hạng với các dòng mọi test chẵn đều chạy
+        # (4, 5, 6, 10, 11) — Ochiai không tách được; phá hòa "vị từ trước" chọn đúng dòng 8 (trước đây
+        # hòa → dòng nhỏ nhất = 4 `int main() {`) và nhóm hòa vẫn được báo.
         top_lines = [r["line"] for r in ranking if r["score"] == ranking[0]["score"]]
         self.assertTrue(set(meta["bug_lines"]) & set(top_lines), top_lines)
+        self.assertEqual(loc["tie_size"], len(top_lines))
         self.assertEqual(bug["line_source"], "sbfl")
-        self.assertIn(bug["line"], top_lines)
+        self.assertIn(bug["line"], meta["bug_lines"])
+        self.assertEqual(loc["line"], bug["line"])
         self.assertEqual(result["first_bug"]["kind"], "logic_mismatch")
         self.assertIn(result["first_bug"]["stage"], ("sample", "small"))
         md = (reports / "p001_example_last.md").read_text(encoding="utf-8")
@@ -150,28 +154,64 @@ class EndToEndTests(unittest.TestCase):
             self.assertIn(meta["trigger"], fill["added_inputs"])
             self.assertTrue(any(b["kind"] == "logic_mismatch" for b in result["bugs"]))
 
-    def test_p017_llm_input_exposes_ub(self):
-        """Nhánh `!(cin >> …)` không phủ được bằng input hợp lệ → LLM (giả) được hỏi đủ K_max vòng;
-        input nó đề xuất (trigger bug.yaml) làm chia cho 0 → UBSan bắt ở giai đoạn llm_branch."""
+    def test_p017_input_guard_is_not_an_llm_target(self):
+        """Nhánh duy nhất còn chưa phủ của p017 là `!(cin >> …)` (đọc lỗi) — không phủ được bằng input
+        hợp lệ nên KHÔNG hỏi LLM (trước đây tốn K_max lời gọi và chỉ "tìm" ra lỗi vì ask giả luôn trả
+        trigger). Lỗi chia cho 0 (a + b == n) là biên quan hệ, không nằm sau nhánh nào → mục tiêu độ phủ
+        không dẫn tới nó; báo cáo trung thực là bỏ sót."""
         meta = _meta("p017_water")
         result, prompts, reports = self.run_bench("p017_water", oracle="reference", fake_trigger=meta["trigger"])
         self.assert_common(result, reports, "p017_water", "reference")
         fill = result["llm_branch"]
-        self.assertGreater(fill["targets"], 0)
+        self.assertEqual(prompts, [])
+        self.assertEqual((fill["targets"], fill["llm_calls"]), (0, 0))
+        self.assertEqual([(g["line"], g["side"]) for g in fill["skipped_input_guards"]], [(11, "true")])
+
+    def test_llm_input_covers_hidden_branch_and_exposes_wa(self):
+        """Benchmark tạm: WA nằm sau nhánh `n % 97 == 13 && n > 500` mà suite thuật toán (nhỏ + lớn) không
+        phủ. LLM (giả) trả 595 → phủ nhánh, lộ WA ở giai đoạn llm_branch, dòng lỗi định vị được."""
+        bench = Path(tempfile.mkdtemp(prefix="doantn_hidden_"))
+        self.addCleanup(shutil.rmtree, bench, True)
+        (bench / "problem.md").write_text(
+            "# Echo\n\nPrint n.\n\n## Input\nOne integer n (1 ≤ n ≤ 1000).\n\n## Output\nPrint n.\n\n"
+            "## Samples\n### Sample 1\nInput:\n```\n5\n```\nOutput:\n```\n5\n```\n", encoding="utf-8")
+        (bench / "constraints.yaml").write_text(
+            "input_format:\n  - name: n\n    type: int\n    min: 1\n    max: 1000\n", encoding="utf-8")
+        (bench / "reference.cpp").write_text(
+            "#include <iostream>\nint main() { long long n; std::cin >> n; std::cout << n << \"\\n\"; }\n",
+            encoding="utf-8")
+        (bench / "buggy.cpp").write_text(
+            "#include <iostream>\nint main() {\n    long long n;\n    std::cin >> n;\n"
+            "    if (n % 97 == 13 && n > 500) {\n        std::cout << n + 1 << \"\\n\";\n        return 0;\n    }\n"
+            "    std::cout << n << \"\\n\";\n}\n", encoding="utf-8")
+        result, prompts, reports = self.run_bench(bench.name, oracle="reference", fake_trigger="595\n", path=bench)
+        self.assert_common(result, reports, bench.name, "reference")
+        fill = result["llm_branch"]
+        self.assertLess(result["coverage_after_suite"], 100.0)
+        self.assertGreater(fill["covered"], 0)
         self.assertEqual(fill["llm_calls"], len(prompts))
-        self.assertIn(meta["trigger"], fill["added_inputs"])
-        self.assertIsNotNone(fill["context_reduction"])
-        ub = [b for b in result["bugs"] if b["kind"] == "undefined_behavior"]
-        self.assertTrue(ub)
-        self.assertIn(ub[0]["line"], meta["bug_lines"])
+        self.assertEqual(fill["added_inputs"], ["595\n"])  # cùng đề xuất cho nhánh sau → không chạy lại
+        wa = [b for b in result["bugs"] if b["kind"] == "logic_mismatch"]
+        self.assertEqual([b["input"].strip() for b in wa], ["595"])
         self.assertEqual(result["first_bug"]["stage"], "llm_branch")
+        self.assertNotEqual(result["scorecard"]["verdict"], "AC")
 
     def test_p019_tle_reference(self):
+        meta = _meta("p019_tprimes")
         result, _, reports = self.run_bench("p019_tprimes", oracle="reference")
         self.assert_common(result, reports, "p019_tprimes", "reference")
         tle_large = any(s["kind"] == "tle" for s in result["stress_tests"])
         tle_risk = (result.get("complexity") or {}).get("verdict") == "tle_risk"
         self.assertTrue(tle_large or tle_risk, (result["stress_tests"], result.get("complexity")))
+        if tle_large:
+            # TLE bị kill không có profile: dòng nóng nhất đo trên input TLE thu nhỏ = vòng thử chia (dòng 6)
+            tle = [b for b in result["bugs"] if b["kind"] == "tle"]
+            self.assertTrue(tle and all(b["line_source"] == "profile" for b in tle))
+            self.assertIn(tle[0]["line"], meta["bug_lines"])
+            self.assertEqual(result["scorecard"]["verdict"], "TLE")
+            self.assertLess(result["pass_rate"], 100.0)
+            md = (reports / "p019_tprimes_last.md").read_text(encoding="utf-8")
+            self.assertIn("## Định vị TLE", md)
 
 
 if __name__ == "__main__":

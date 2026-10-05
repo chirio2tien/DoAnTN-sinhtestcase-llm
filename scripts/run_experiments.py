@@ -1,123 +1,204 @@
 # -*- coding: utf-8 -*-
-"""Thực nghiệm đối chứng: random vs BVA+special vs coverage-ish vs full."""
+"""Thực nghiệm đối chứng: R / T / TL / RL trên các benchmark có bug.yaml.
+
+    python scripts/run_experiments.py                                  # lưới đầy đủ
+    python scripts/run_experiments.py --benchmarks p001_example --configs T TL --out experiments/results/thu
+
+Mỗi lượt (benchmark, cấu hình, seed, K_max) chạy scripts/exp_worker.py trong một tiến trình con
+(cô lập: env, module, thư mục tạm) → <out>/runs/<id>.json (+ log <out>/logs/<id>.log).
+Resume: lượt đã có JSON thì bỏ qua (--retry-errors chạy lại lượt hỏng, --retry-llm-missing chạy lại
+lượt TL/RL còn thiếu câu trả lời LLM sau khi import ở chế độ replay). Xong thì gom mọi JSON
+trong <out>/runs thành <out>/runs.csv (một dòng / lượt, cột: exp_worker.COLUMNS).
+
+R, RL chạy với từng seed của --seeds; T, TL chỉ seed 0. --kmax nhiều giá trị = quét K_max cho TL;
+RL dùng giá trị đầu tiên. Xem experiments/README.md cho định nghĩa chỉ số và quy trình replay LLM.
+"""
 
 from __future__ import annotations
 
+import argparse
 import csv
-import shutil
+import json
+import os
+import platform
+import subprocess
 import sys
 import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 
-from dotenv import load_dotenv
+import exp_worker  # noqa: E402
+from dotenv import load_dotenv  # noqa: E402
 
-load_dotenv()
-
-from src.generator.generator import boundary_cases, generate_suite, random_case, special_cases
-from src.generator.suites import _bounded_constraints, is_small_input
-from src.generator.validation import validate_input
-from src.oracle.differential import compare_outputs
-from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
-from src.sandbox import runner as sandbox
-from src.solver.brute import generate_brute
-from src.static_analysis.analyzer import analyze_file
+BENCH_ROOT = ROOT / "benchmarks"
+WORKER = ROOT / "scripts" / "exp_worker.py"
 
 
-def eval_config(root: Path, mode: str) -> dict:
-    problem = load_from_benchmark_dir(root)
-    constraints = parse_constraints_yaml(problem.constraints_yaml)
-    analysis = analyze_file(str(root / "buggy.cpp"))
-    work = Path(tempfile.mkdtemp(prefix="exp_"))
-    try:
-        return _eval(root, mode, problem, constraints, analysis, work)
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
+def default_benchmarks() -> list[Path]:
+    return sorted(p for p in BENCH_ROOT.glob("p*") if (p / "bug.yaml").is_file())
 
 
-def _eval(root, mode, problem, constraints, analysis, work) -> dict:
-    from src.sandbox import py_fallback
-
-    oracle = generate_brute(problem, work_dir=str(work))
-
-    user_runtime = "cpp"
-    try:
-        user_src = work / "u.cpp"
-        shutil.copy(root / "buggy.cpp", user_src)
-        user_bin = sandbox.compile_program(str(user_src), work_dir=str(work))
-    except Exception:
-        alt = root / "buggy.py"
-        if not alt.exists():
-            raise
-        user_bin = str(work / "u.py")
-        shutil.copy(alt, user_bin)
-        user_runtime = "python"
-
-    original_constraints = constraints
-    constraints = _bounded_constraints(constraints, True)
-    if constraints is None:
-        tests = []
-    elif mode == "random":
-        tests = [random_case(constraints, {"seed": i, "pattern": "uniform"}) for i in range(12)]
-    elif mode == "bva_special":
-        tests = boundary_cases(constraints, analysis["constants"]) + special_cases(constraints)
-    else:
-        tests = generate_suite(constraints, analysis["constants"], n_random=10)
-    tests = list(dict.fromkeys(t for t in tests if validate_input(t, original_constraints)
-                              and is_small_input(t, original_constraints)))
-
-    bugs = 0
-    if oracle.verified and oracle.binary_path:
-        can_batch = (
-            user_runtime == "cpp"
-            and getattr(oracle, "runtime", "cpp") == "cpp"
-            and sandbox.docker_status().get("active")
-        )
-        if can_batch:
-            user_outs = sandbox.batch_run(user_bin, tests)
-            brute_outs = sandbox.batch_run(oracle.binary_path, tests)
-            for ur, br in zip(user_outs, brute_outs):
-                if ur["exit_code"] != 0 or not compare_outputs(ur["stdout"], br["stdout"]):
-                    bugs += 1
-        else:
-            for t in tests:
-                if user_runtime == "python":
-                    ur = py_fallback.run_python(user_bin, t)
-                else:
-                    ur = sandbox.run_with_input(user_bin, t)
-                if oracle.runtime == "python":
-                    br = py_fallback.run_python(oracle.binary_path, t)
-                else:
-                    br = sandbox.run_with_input(oracle.binary_path, t)
-                if ur["exit_code"] != 0 or not compare_outputs(ur["stdout"], br["stdout"]):
-                    bugs += 1
-
-    return {
-        "benchmark": root.name,
-        "mode": mode,
-        "n_tests": len(tests),
-        "bugs_triggered": bugs,
-        "oracle_verified": oracle.verified,
-    }
+def resolve_benchmark(name: str) -> Path:
+    path = Path(name) if Path(name).is_dir() else BENCH_ROOT / name
+    if not (path / "bug.yaml").is_file():
+        raise SystemExit(f"Không phải benchmark có bug.yaml: {name}")
+    return path.resolve()
 
 
-def main():
-    bench_root = Path(__file__).resolve().parents[1] / "benchmarks"
-    benches = [p for p in bench_root.iterdir() if p.is_dir() and (p / "buggy.cpp").exists()]
+def run_id(run: dict) -> str:
+    kmax = f"__k{run['kmax']}" if run["kmax"] is not None else ""
+    return f"{run['benchmark'].name}__{run['config']}__s{run['seed']}{kmax}"
+
+
+def plan_runs(benchmarks: list[Path], configs: list[str], seeds: list[int], kmaxes: list[int]) -> list[dict]:
+    """Lưới lượt chạy: R/RL × seeds, T/TL seed 0; TL × kmaxes, RL kmaxes[0], R/T không có K_max."""
+    runs = []
+    for bench in benchmarks:
+        for config in configs:
+            for seed in (seeds if config in ("R", "RL") else [0]):
+                for kmax in {"TL": kmaxes, "RL": kmaxes[:1]}.get(config, [None]):
+                    runs.append({"benchmark": bench, "config": config, "seed": seed, "kmax": kmax})
+    return runs
+
+
+def execute(run: dict, out: Path, args) -> dict:
+    """Chạy một lượt qua exp_worker (tiến trình con, có timeout); luôn để lại <id>.json."""
+    rid = run_id(run)
+    path = out / "runs" / f"{rid}.json"
+    cfg = {"config": run["config"], "seed": run["seed"], "kmax": run["kmax"],
+           "llm_mode": args.llm_mode, "use_docker": "1" if args.docker else "0"}
+    log = out / "logs" / f"{rid}.log"
+    path.unlink(missing_ok=True)  # chạy lại (--retry-*): không để JSON cũ che lỗi của lần này
+    t0 = time.time()
+    error = None
+    with log.open("w", encoding="utf-8") as f:
+        try:
+            proc = subprocess.run([sys.executable, str(WORKER), str(run["benchmark"]), json.dumps(cfg), str(path)],
+                                  stdout=f, stderr=subprocess.STDOUT, timeout=args.timeout,
+                                  cwd=tempfile.gettempdir(), env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            if not path.exists():
+                error = f"worker thoát mã {proc.returncode} không ghi kết quả (xem {log.name})"
+        except subprocess.TimeoutExpired:
+            error = f"timeout sau {args.timeout}s"
+    if error:
+        exp_worker.write_json(path, {
+            "benchmark": run["benchmark"].name, "benchmark_dir": str(run["benchmark"]), "config": run["config"],
+            "seed": run["seed"], "kmax": run["kmax"], "meta": exp_worker.load_meta(run["benchmark"]),
+            "result": None, "error": error, "wall_seconds": round(time.time() - t0, 3)})
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def collect_rows(out: Path) -> list[dict]:
     rows = []
-    for b in benches:
-        for m in ("random", "bva_special", "coverage_guided", "full"):
-            print("run", b.name, m)
-            rows.append(eval_config(b, m))
-    out = Path(__file__).resolve().parents[1] / "experiments" / "results" / "compare.csv"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+    for path in sorted((out / "runs").glob("*.json")):
+        rows.append(exp_worker.row_from_run(json.loads(path.read_text(encoding="utf-8"))))
+    return rows
+
+
+def write_csv(rows: list[dict], path: Path) -> None:
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=exp_worker.COLUMNS)
         w.writeheader()
         w.writerows(rows)
-    print("wrote", out)
+
+
+def _git_head() -> str | None:
+    try:
+        # "-dirty" = cây làm việc có thay đổi chưa commit lúc chạy
+        r = subprocess.run(["git", "describe", "--always", "--dirty", "--abbrev=12"], cwd=ROOT,
+                           capture_output=True, text=True, timeout=10)
+        return r.stdout.strip() or None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _status(run: dict) -> str:
+    if run.get("error"):
+        return "LỖI " + run["error"].splitlines()[0][:100]
+    row = exp_worker.row_from_run(run)
+    extra = f" llm_missing={row['llm_missing']}" if row["llm_missing"] not in ("", "0") else ""
+    return (f"detected={row['detected']} first@{row['tests_before_first_bug'] or '-'} "
+            f"cov={row['branch_cov_final'] or '-'}%{extra}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Thực nghiệm đối chứng R / T / TL / RL (mỗi lượt một tiến trình).")
+    ap.add_argument("--benchmarks", nargs="+", help="tên (p001_example) hoặc đường dẫn; mặc định mọi benchmarks/p*/ có bug.yaml")
+    ap.add_argument("--configs", nargs="+", default=["R", "T", "TL", "RL"], choices=list(exp_worker.CONFIGS))
+    ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4], help="seed cho R/RL")
+    ap.add_argument("--kmax", nargs="+", type=int, default=[3], help="K_max; nhiều giá trị = quét cho TL")
+    ap.add_argument("--jobs", type=int, default=2, help="số lượt song song (TLE nhạy với tải CPU)")
+    ap.add_argument("--timeout", type=float, default=600, help="giới hạn giây cho mỗi lượt")
+    ap.add_argument("--llm-mode", default="replay", choices=["live", "replay", "off"],
+                    help="DOANTN_LLM_MODE cho TL/RL (R/T luôn off)")
+    ap.add_argument("--docker", action="store_true", help="DOANTN_USE_DOCKER=1 (mặc định chạy local)")
+    ap.add_argument("--out", default=str(ROOT / "experiments" / "results" / "full"))
+    ap.add_argument("--retry-errors", action="store_true", help="chạy lại các lượt có JSON lỗi")
+    ap.add_argument("--retry-llm-missing", action="store_true",
+                    help="chạy lại các lượt TL/RL còn thiếu câu trả lời LLM (replay, sau khi import)")
+    args = ap.parse_args(argv)
+    # .env (DEEPSEEK_API_KEY, DOANTN_MODEL…) cho chế độ live; không ghi đè biến đã đặt. Biến cấu hình
+    # thực nghiệm (DOANTN_GEN_MODE, DOANTN_ASAN…) do worker đặt lại cho từng lượt.
+    load_dotenv(ROOT / ".env")
+
+    benchmarks = [resolve_benchmark(b) for b in args.benchmarks] if args.benchmarks else default_benchmarks()
+    out = Path(args.out).resolve()
+    (out / "runs").mkdir(parents=True, exist_ok=True)
+    (out / "logs").mkdir(parents=True, exist_ok=True)
+    if args.llm_mode == "off" and set(args.configs) & set(exp_worker.LLM_CONFIGS):
+        print("CẢNH BÁO: --llm-mode off → TL/RL không gọi được LLM (trùng T/R).")
+
+    plan = plan_runs(benchmarks, args.configs, args.seeds, args.kmax)
+    todo = []
+    for run in plan:
+        path = out / "runs" / f"{run_id(run)}.json"
+        if path.exists():
+            row = exp_worker.row_from_run(json.loads(path.read_text(encoding="utf-8")))
+            if not ((args.retry_errors and row["error"])
+                    or (args.retry_llm_missing and row["llm_missing"] not in ("", "0"))):
+                continue
+        todo.append(run)
+    (out / "harness.json").write_text(json.dumps({
+        "argv": sys.argv[1:] if argv is None else argv, "started_utc": datetime.now(timezone.utc).isoformat(),
+        "git_head": _git_head(), "python": sys.version.split()[0], "platform": platform.platform(),
+        "llm_model": os.environ.get("DOANTN_MODEL") or "deepseek-chat (mặc định client)",
+        "llm_mode": args.llm_mode, "planned": len(plan), "to_run": len(todo)}, ensure_ascii=False, indent=1),
+        encoding="utf-8")
+    print(f"{len(plan)} lượt trong lưới, {len(plan) - len(todo)} đã có kết quả, chạy {len(todo)} "
+          f"(jobs={args.jobs}) → {out}")
+
+    lock, done, t_start = threading.Lock(), [0], time.time()
+
+    def task(run: dict) -> None:
+        t0 = time.time()
+        result = execute(run, out, args)
+        with lock:
+            done[0] += 1
+            print(f"[{done[0]}/{len(todo)}] {run_id(run)}: {_status(result)} ({time.time() - t0:.1f}s, "
+                  f"tổng {time.time() - t_start:.0f}s)", flush=True)
+
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        list(pool.map(task, todo))
+
+    rows = collect_rows(out)
+    write_csv(rows, out / "runs.csv")
+    errors = sum(1 for r in rows if r["error"])
+    missing = sum(1 for r in rows if r["llm_missing"] not in ("", "0"))
+    print(f"runs.csv: {len(rows)} dòng ({errors} lượt lỗi) → {out / 'runs.csv'}")
+    if missing:
+        print(f"{missing} lượt TL/RL thiếu câu trả lời LLM (replay): python scripts/llm_pending.py export "
+              f"pending.jsonl → trả lời → import → chạy lại lệnh này kèm --retry-llm-missing (experiments/README.md).")
+    print(f"Tổng hợp: python scripts/summarize_experiments.py {out}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main())

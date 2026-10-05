@@ -37,8 +37,11 @@ def classify_failure(
     if timed_out:
         return "tle"
     if asan_log:
-        # asan_log = báo cáo sanitizer (stderr) hoặc chỉ cờ "AddressSanitizer" từ image cũ
-        if "AddressSanitizer" not in asan_log and "runtime error:" in asan_log:
+        # asan_log = báo cáo sanitizer (stderr) hoặc chỉ cờ "AddressSanitizer" từ image cũ.
+        # UBSan "index … out of bounds for type" (-fsanitize=bounds, mảng tĩnh/stack) là tràn chỉ số
+        # mảng — lỗi bộ nhớ mà UBSan bắt trước ASan → memory_error, không phải UB khác
+        if ("AddressSanitizer" not in asan_log and "runtime error:" in asan_log
+                and "out of bounds for type" not in asan_log):
             return "undefined_behavior"
         return "memory_error"
     if user_exit != 0:

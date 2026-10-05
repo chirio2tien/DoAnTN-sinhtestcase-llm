@@ -61,6 +61,7 @@ cp .env.example .env   # DEEPSEEK_API_KEY (solver + explainer; không bắt bu�
 
 $env:DOANTN_USE_DOCKER="1"
 $env:DOANTN_COV="1"          # llvm-cov branch % (mặc định bật trong pipeline)
+$env:DOANTN_ASAN="1"         # lớp 1 ASan/UBSan (mặc định bật); 0 = TẮT lớp phát hiện lỗi bộ nhớ/UB
 python scripts/docker_status.py
 python scripts/run_one.py benchmarks/p001_example
 

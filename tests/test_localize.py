@@ -12,8 +12,9 @@ from unittest.mock import patch
 from src.localize import sbfl
 from src.localize.sanitizer import parse_sanitizer_report
 from src.oracle.differential import classify_failure
-from src.oracle.icpc_verdict import kind_to_verdict
+from src.oracle.icpc_verdict import aggregate_verdict, kind_to_verdict
 from src.sandbox import runner as sandbox
+from src.scorer.icpc_expert import score_submission
 
 ENTRYPOINT = Path(__file__).resolve().parents[1] / "docker" / "entrypoint.sh"
 
@@ -101,6 +102,12 @@ def _local():
     return patch.object(sandbox, "_docker_available", return_value=False)
 
 
+def _clang_ok() -> bool:
+    from src.static_analysis import clang_ast
+
+    return clang_ast.available()
+
+
 class SbflMathTests(unittest.TestCase):
     # T1,T2 fail; T3,T4 pass; T5 fail nhưng coverage rỗng (crash) → bị bỏ qua.
     # dòng 1: mọi test · dòng 2: chỉ T1,T2 · dòng 3: T1,T3 · dòng 4: T3,T4 (count 0 = không chạy)
@@ -122,11 +129,50 @@ class SbflMathTests(unittest.TestCase):
         self.assertEqual(s[4], 0.0)
         self.assertEqual([r["line"] for r in sbfl.rank_lines(self.COVS, self.FAILED)], [2, 1, 3, 4])
 
-    def test_tarantula_by_hand_ties_by_line(self):
+    def test_tarantula_by_hand_ties_fewer_tests_first(self):
         s = self.scores("tarantula")
         self.assertEqual((s[1], s[2], s[3], s[4]), (0.5, 1.0, 0.5, 0.0))
         ranking = sbfl.rank_lines(self.COVS, self.FAILED, "tarantula")
-        self.assertEqual([r["line"] for r in ranking], [2, 1, 3, 4])
+        # dòng 1 và 3 hòa 0.5: dòng 3 chỉ 2 test chạy qua (dòng 1: cả 4) → đứng trước
+        self.assertEqual([r["line"] for r in ranking], [2, 3, 1, 4])
+
+    def test_tie_break_predicate_first_header_last(self):
+        """Ba dòng cùng phổ (cùng điểm, cùng số test): vị từ trước, dòng mở hàm sau cùng."""
+        covs = [{1: 1, 2: 1, 3: 1, 4: 1}, {1: 1, 2: 1, 3: 1}, {1: 1, 2: 1, 3: 1, 4: 1}]
+        failed = [True, False, False]
+        plain = sbfl.rank_lines(covs, failed)
+        self.assertEqual([r["line"] for r in plain], [4, 1, 2, 3])  # 4: ít test chạy qua hơn
+        broken = sbfl.rank_lines(covs, failed, predicate_lines={3}, header_lines={1})
+        self.assertEqual([r["line"] for r in broken], [4, 3, 2, 1])
+        # phá hòa không đổi điểm → EXAM/top-k (trường hợp xấu nhất) giữ nguyên
+        self.assertEqual(sbfl.exam_score(broken, [3], 4), sbfl.exam_score(plain, [3], 4))
+
+    P001 = ("#include <iostream>\nusing namespace std;\n\nint main() {\n    int w;\n    cin >> w;\n"
+            "    // Bug\n    if (w % 2 == 0) cout << \"YES\\n\";\n    else cout << \"NO\\n\";\n"
+            "    return 0;\n}\n")
+
+    def test_localize_p001_picks_predicate_in_tie(self):
+        """p001: dòng lỗi 8 (vị từ) hòa Ochiai với 4, 5, 6, 10, 11 — trước đây kết luận dòng 4
+        `int main() {`; phá hòa chọn vị từ và vẫn báo nhóm hòa 6 dòng."""
+        even, odd = {4: 1, 5: 1, 6: 1, 8: 1, 10: 1, 11: 1}, {4: 1, 5: 1, 6: 1, 8: 1, 9: 1, 10: 1, 11: 1}
+        covs, failed = [even, even, odd], [True, False, False]
+        for clang in (True, False):
+            with self.subTest(clang=clang), patch("src.static_analysis.clang_ast.available",
+                                                  return_value=clang and _clang_ok()):
+                out = sbfl.localize(self.P001, covs, failed)
+                self.assertEqual((out["method"], out["line"]), ("sbfl-ochiai", 8))
+                self.assertEqual(out["code"], 'if (w % 2 == 0) cout << "YES\\n";')
+                self.assertEqual((out["tie_size"], sorted(out["tied_lines"])), (6, [4, 5, 6, 8, 10, 11]))
+                self.assertEqual(out["tied_lines"][-1], 4)  # dòng mở hàm cuối nhóm hòa
+                self.assertEqual([ln for ln, _ in out["ranking_full"]][:6], out["tied_lines"])
+                self.assertEqual(out["ranking_full"][-1], [9, 0.0])
+
+    def test_line_roles_regex_fallback(self):
+        src = ("int f(int x) {\n  return x ? 1 : 2;\n}\nvector<int> g(const vector<int>& v) {\n"
+               "  for (int y : v) cout << \"if (\" << y;\n  // while (x)\n  else if (x) {\n  foo(a, b);\n}\n")
+        with patch("src.static_analysis.clang_ast.available", return_value=False):
+            preds, heads = sbfl.line_roles(src)
+        self.assertEqual((preds, heads), ({2, 5, 7}, {1, 4}))
 
     def test_dstar_by_hand(self):
         s = self.scores("dstar")
@@ -172,12 +218,32 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(classify_failure(1, "", "1", "AddressSanitizer"), "memory_error")  # image cũ
         self.assertEqual(classify_failure(1, "", "1", self.UBSAN), "undefined_behavior")
         self.assertEqual(classify_failure(1, "", "1", None), "runtime_error")
+        # -fsanitize=bounds (UBSan) bắt tràn mảng tĩnh/stack trước ASan → vẫn là lỗi bộ nhớ (vd p018)
+        oob = "/work/user.cpp:11:9: runtime error: index 20 out of bounds for type 'int[20]'\n"
+        self.assertEqual(parse_sanitizer_report(oob)["kind"], "out-of-bounds-index")
+        self.assertEqual(classify_failure(1, "", "1", oob), "memory_error")
 
     def test_sanitizer_kinds_are_runtime_errors(self):
         self.assertEqual(kind_to_verdict("undefined_behavior"), "RE")
         self.assertEqual(kind_to_verdict("memory_error"), "RE")
         self.assertEqual(kind_to_verdict("mle"), "MLE")
         self.assertEqual(kind_to_verdict("logic_mismatch"), "WA")
+
+    def test_confirmed_failure_beats_missing_expected(self):
+        """Chế độ auto chưa có oracle: test sinh thiếu Expected (JE) không được che RE/TLE/WA đã xác
+        nhận (sanitizer/quá TL không cần oracle); chỉ thiếu Expected thì vẫn là JE (không AC giả)."""
+        je = {"ok": False, "kind": "no_expected"}
+        for kind, verdict in (("memory_error", "RE"), ("undefined_behavior", "RE"), ("tle", "TLE"),
+                              ("logic_mismatch", "WA")):
+            with self.subTest(kind=kind):
+                tests = [je, {"ok": False, "kind": kind}, je]
+                self.assertEqual(aggregate_verdict(tests=tests, bugs=[{"kind": kind}, {"kind": "no_expected"}]),
+                                 verdict)
+                card = score_submission("t", "int main(){}", tests, [{"kind": kind}, {"kind": "no_expected"}])
+                self.assertEqual(card["verdict"], verdict)
+        self.assertEqual(aggregate_verdict(tests=[{"ok": True, "kind": "ok"}, je], bugs=[{"kind": "no_expected"}]),
+                         "JE")
+        self.assertEqual(aggregate_verdict(compile_error={"stderr": "x"}, tests=[je]), "CE")
 
     def test_parse_without_symbols_or_report(self):
         self.assertIsNone(parse_sanitizer_report("plain stderr\n"))
@@ -302,6 +368,85 @@ class EndToEndSbflTests(unittest.TestCase):
             ok, crash = sandbox.line_coverage_per_test(binary, ["5 2 3\n", "7 0 0\n"], d)
             self.assertEqual(ok[_line(BUGGY, "cout << x + y")], 1)
             self.assertEqual(crash, {})  # profraw rỗng (SEGV trước khi ghi), không phải "0 dòng chạy"
+
+
+ONE_LINE_IF = """#include <iostream>
+using namespace std;
+
+int main() {
+    int w;
+    cin >> w;
+    if (w > 1000) { cout << "NO\\n"; return 0; }
+    if (w % 2 == 0) cout << "YES\\n";
+    else cout << "NO\\n";
+    for (int i = 0; i < w; i++)
+        if (i == 5) cout << "";
+    return 0;
+}
+"""
+
+
+class MergedLineHitsTests(unittest.TestCase):
+    def test_segments_to_line_hits_match_lcov(self):
+        """Segments thật của llvm-cov 18 cho ONE_LINE_IF (w = 3, 4, 6) → đúng các dòng DA: của lcov."""
+        seg = [[4, 12, 3, True, True, False], [7, 9, 3, True, True, False], [7, 17, 3, True, False, False],
+               [7, 18, 0, True, False, True], [7, 19, 0, True, True, False], [7, 48, 3, True, False, True],
+               [8, 5, 3, True, True, False], [8, 9, 3, True, True, False], [8, 19, 3, True, False, False],
+               [8, 20, 2, True, False, True], [8, 21, 2, True, True, False], [8, 36, 3, True, False, False],
+               [8, 37, 1, True, False, True], [9, 10, 1, True, True, False], [9, 24, 3, True, False, False],
+               [10, 21, 16, True, True, False], [10, 26, 3, True, False, False], [10, 28, 13, True, True, False],
+               [10, 31, 3, True, False, False], [10, 32, 13, True, False, True], [11, 9, 13, True, True, False],
+               [11, 13, 13, True, True, False], [11, 19, 13, True, False, False], [11, 20, 1, True, False, True],
+               [11, 21, 1, True, True, False], [11, 31, 3, True, False, False], [13, 2, 0, False, False, False]]
+        self.assertEqual(sandbox._line_hits(seg),
+                         {4: 3, 5: 3, 6: 3, 7: 3, 8: 3, 9: 1, 10: 16, 11: 13, 12: 3, 13: 3})
+        self.assertEqual(sandbox._line_hits([]), {})
+
+
+@unittest.skipUnless(HAS_TOOLS and _clang_ok(), "cần clang++ + llvm-cov + libclang")
+class CfgCoverageTests(unittest.TestCase):
+    """CFG tô theo profile gộp + số lần từng phía nhánh: `if (…) { …; return 0; }` trên MỘT dòng chưa
+    từng đúng thì khối then KHÔNG được coi là đã chạy (mức dòng không tách được)."""
+
+    def test_one_line_then_block_not_covered(self):
+        from src.explainer import qa
+        from src.orchestrator import _cfg_with_coverage
+        from src.static_analysis import clang_ast
+
+        with tempfile.TemporaryDirectory() as d, _local():
+            src = Path(d) / "user.cpp"
+            src.write_text(ONE_LINE_IF)
+            binary = sandbox.compile_program(str(src), work_dir=d, mode="cov")
+            for w in ("3\n", "4\n", "6\n"):
+                sandbox.run_with_input(binary, w)
+            cum = sandbox.branch_coverage(d, binary)
+            per_test = sandbox.line_coverage_per_test(binary, ["3\n", "4\n", "6\n"], d)
+        # profile gộp == hợp coverage từng test (cùng quy tắc dòng của llvm-cov)
+        union = {ln for cov in per_test for ln, h in cov.items() if h > 0}
+        self.assertEqual({ln for ln, h in cum["lines"].items() if h > 0}, union)
+        static = clang_ast.analyze_source(ONE_LINE_IF)
+        hit = {ln for ln, h in cum["lines"].items() if h > 0}
+        main = _cfg_with_coverage(static["cfg"], hit, cum["branches"])["functions"][0]
+        cond7 = next(n for n in main["nodes"] if n["kind"] == "cond" and n["start"] == 7)
+        then7 = next(n for n in main["nodes"] if n["kind"] == "block" and n["start"] == 7)
+        self.assertEqual((cond7["covered"], cond7["true_count"], cond7["false_count"]), (True, 0, 3))
+        self.assertFalse(then7["covered"])
+        self.assertEqual({e["label"]: e["covered"] for e in main["edges"] if e["src"] == cond7["id"]},
+                         {"T": False, "F": True})
+        # Chỉ mức dòng (không có số lần từng nhánh) thì khối then bị tô nhầm là đã chạy
+        self.assertTrue(next(n for n in _cfg_with_coverage(static["cfg"], hit)["functions"][0]["nodes"]
+                             if n["id"] == then7["id"])["covered"])
+        facts = qa._branch_facts({"cfg_graph": {"functions": [main]}}, static, 7, 7)
+        self.assertEqual([(f["line"], f["never"]) for f in facts], [(7, ["T"])])
+
+    def test_branchless_program_is_not_llvm_cov_unavailable(self):
+        with tempfile.TemporaryDirectory() as d, _local():
+            src = Path(d) / "user.cpp"
+            src.write_text("#include <iostream>\nint main() { long long x; std::cin >> x; std::cout << x / 5; }\n")
+            binary = sandbox.compile_program(str(src), work_dir=d, mode="cov")
+            sandbox.run_with_input(binary, "7\n")
+            cov = sandbox.measure_coverage(d, binary)
+        self.assertEqual((cov["branch_percent"], cov["note"], cov["raw_files"]), (None, "không có nhánh", 1))
 
 
 def _fake_docker_exec(work: str):

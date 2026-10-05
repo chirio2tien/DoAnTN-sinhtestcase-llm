@@ -5,14 +5,16 @@ from __future__ import annotations
 
 from typing import Any
 
-# Ưu tiên nặng → nhẹ (như bảng xếp hạng lỗi contest)
+# Ưu tiên nặng → nhẹ (như bảng xếp hạng lỗi contest). JE (test thiếu Expected) xếp dưới mọi lỗi đã
+# xác nhận: RE/TLE (sanitizer, quá TL) không cần oracle, WA đã so với oracle — thiếu Expected ở test
+# khác không được che các lỗi đó; JE chỉ là verdict khi không có lỗi xác nhận nào.
 _PRIORITY = {
-    "JE": 110,
     "CE": 100,
     "MLE": 80,
     "RE": 70,
     "TLE": 60,
     "WA": 50,
+    "JE": 45,
     "PARTIAL": 40,
     "AC": 0,
 }

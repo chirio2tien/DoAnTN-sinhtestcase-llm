@@ -12,7 +12,7 @@ from src.llm import client as llm
 
 
 def _via_llm(text: str) -> str | None:
-    if not llm.available():
+    if not llm.available("translate"):
         return None
     prompt = (
         "Dịch đề bài lập trình thi đấu sau sang tiếng Việt.\n"

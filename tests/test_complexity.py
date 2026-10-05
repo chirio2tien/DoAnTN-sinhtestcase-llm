@@ -11,7 +11,6 @@ from src.static_analysis.complexity import estimate, make_sized_input, predict
 
 SIZES = [100, 1000, 2000, 4000, 8000, 16000]
 MODELS = {
-    "O(1)": lambda n: 0.001,
     "O(log n)": lambda n: 0.001 + 0.004 * math.log(n),
     "O(n)": lambda n: 0.001 + 2e-6 * n,
     "O(n log n)": lambda n: 0.001 + 2e-7 * n * math.log(n),
@@ -52,10 +51,19 @@ class LabelTests(unittest.TestCase):
 
         self.assertEqual(estimate(noisy, str, SIZES, repeats=3)["label"], "O(n)")
 
-    def test_below_timer_resolution_is_constant(self):
-        est = estimate(fake(lambda n: 0.001 + 1e-9 * n), str, SIZES)
-        self.assertEqual(est["label"], "O(1)")
-        self.assertEqual(est["slope"], 0.0)
+    def test_below_timer_resolution_is_undetermined(self):
+        """O(n) với n nhỏ (vd p013) hay hằng số: mọi điểm trong nhiễu khởi động → KHÔNG ghi O(1)
+        (không phân biệt được bậc), nhưng dự đoán vẫn "ok" vì đã đo nhanh tới kích thước lớn nhất."""
+        for model in (lambda n: 0.001 + 1e-9 * n, lambda n: 0.001):
+            est = estimate(fake(model), str, SIZES)
+            self.assertEqual((est["label"], est["slope"], est["r2"]), (None, None, None))
+            self.assertIn("ngưỡng đo", est["note"])
+            self.assertEqual(predict(est, 16000, 2.0)["verdict"], "ok")
+
+    def test_measurable_flat_times_are_constant(self):
+        """O(1) chỉ khi thời gian ĐO ĐƯỢC (vượt baseline) mà phẳng theo kích thước."""
+        est = estimate(fake(lambda n: 0.001 if n == 100 else 0.05), str, SIZES)
+        self.assertEqual((est["label"], est["slope"]), ("O(1)", 0.0))
 
     def test_skips_unbuildable_sizes_and_stops_on_timeout(self):
         seen = []

@@ -180,7 +180,12 @@ def estimate(run, make_input, sizes, repeats: int = 3, min_time_s: float = 0.002
     if len(fit) >= 2:
         slope, r2 = _least_squares([x for x, _ in fit], [y for _, y in fit])
     elif not fit and len(points) >= 3:
-        slope, r2 = 0.0, 0.0  # ≥ 2 kích thước sau baseline mà thời gian không tăng quá min_time_s
+        # Mọi kích thước đều chạy trong nhiễu khởi động tiến trình (không vượt baseline quá
+        # min_time_s): biết chương trình nhanh tới kích thước đo được, nhưng KHÔNG phân biệt được
+        # O(1) với O(n)… → không gán nhãn bậc (predict vẫn dùng các điểm đo → "ok")
+        return {"points": points, "slope": None, "label": None, "r2": None, "baseline_s": base,
+                "note": f"thời gian không vượt ngưỡng đo ({min_time_s * 1000:g} ms trên baseline) — "
+                        "không phân biệt được bậc"}
     else:
         # < 3 điểm (vd. điểm đầu đã timeout/chậm) hoặc chỉ 1 điểm vượt min_time_s: không khớp được
         # độ dốc → không gán nhãn bậc (predict vẫn dùng các điểm đo, timeout → tle_risk)
