@@ -79,6 +79,20 @@ case "$cmd" in
     llvm-cov report "$bin" "-instr-profile=$merged"
     ;;
 
+  coverage-json)
+    # Coverage từng nhánh (JSON) cho vòng LLM bù nhánh chưa phủ
+    bin="${1:?binary required}"
+    merged="${2:-/work/merged.profdata}"
+    shopt -s nullglob
+    profs=(/work/*.profraw)
+    if (( ${#profs[@]} == 0 )); then
+      echo "NO_PROFRAW" >&2
+      exit 2
+    fi
+    llvm-profdata merge -sparse "${profs[@]}" -o "$merged"
+    llvm-cov export "$bin" "-instr-profile=$merged" -format=text -skip-expansions
+    ;;
+
   version)
     echo "doantn-sandbox"
     clang++ --version | head -n1
@@ -94,6 +108,7 @@ DoAnTN sandbox:
   run-py <script.py>
   batch-run <binary> <tests.txt> <results.txt>
   coverage <binary>
+  coverage-json <binary>
   version
 EOF
     ;;

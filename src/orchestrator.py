@@ -11,6 +11,7 @@ from pathlib import Path
 
 from src.answer_gate import evaluate_gate, hint_levels
 from src.explainer.explainer import explain_bug
+from src.generator import llm_branch
 from src.generator.generator import next_params, random_case
 from src.generator.suites import generate_partitioned_suite, is_small_input, _bounded_constraints
 from src.generator.validation import validate_input
@@ -540,9 +541,46 @@ def _run(
             cov_info = sandbox.measure_coverage(str(work), user_bin)
             branch_cov = cov_info.get("branch_percent")
             result["coverage_llvm"] = cov_info
-            # Vòng guided lặp với feedback llvm-cov thật, dừng khi coverage đủ cao
-            # hoặc hết ngân sách vòng lặp (tránh chạy vô hạn khi bài không thể phủ 100%).
-            max_guided_rounds = 5
+            llm_on = llm_branch.have_llm() and os.environ.get("DOANTN_LLM_BRANCH", "1") not in ("0", "false", "False")
+            if llm_on:
+                # LLM bù các nhánh mà bộ sinh thuật toán chưa phủ (K_max vòng / nhánh)
+                judged = []
+
+                def _try_llm_input(extra: str) -> None:
+                    ur = _run_user(extra)
+                    small = is_small_input(extra, constraints)
+                    exp = _safe_brute(extra) if small else None
+                    kind = _classify(ur["exit_code"], ur["stdout"], exp,
+                                     ur.get("asan_report"), ur["timed_out"], test_input=extra)
+                    judged.append((extra, kind, ur, exp, small))
+
+                fill = llm_branch.fill_uncovered(
+                    source_text, constraints, sample_tests,
+                    measure=lambda: sandbox.branch_coverage(str(work), user_bin),
+                    try_input=_try_llm_input,
+                    k_max=int(os.environ.get("DOANTN_KMAX", "3")),
+                )
+                for extra, kind, ur, exp, small in judged:
+                    if kind == "no_expected" and not small:
+                        continue  # test lớn chạy ổn nhưng không có Expected → không tính AC
+                    total_runs += 1
+                    tests_to_run.append(extra)
+                    _mark(extra, ok=kind == "ok", kind=kind, user=ur["stdout"], brute=exp)
+                    if kind == "ok":
+                        covered_like += 1
+                    else:
+                        bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp})
+                        all_pass = False
+                result["llm_branch"] = fill
+                log("generator", f"LLM bù nhánh: {fill['covered']}/{fill['targets']} nhánh, "
+                                 f"branch {fill['percent_before']}% → {fill['percent_after']}%, "
+                                 f"{fill['llm_calls']} lần gọi LLM")
+                cov_info = sandbox.measure_coverage(str(work), user_bin)
+                branch_cov = cov_info.get("branch_percent")
+                result["coverage_llvm"] = cov_info
+            # Không có LLM: vòng guided cũ (đổi seed/size_bias) với feedback llvm-cov thật,
+            # dừng khi coverage đủ cao hoặc hết ngân sách vòng lặp.
+            max_guided_rounds = 0 if llm_on else 5
             for _round in range(max_guided_rounds):
                 if branch_cov is not None and branch_cov >= 90:
                     break

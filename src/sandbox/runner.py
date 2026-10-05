@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import atexit
 import base64
+import json
 import os
 import re
 import shutil
@@ -344,6 +345,9 @@ def run_with_input(
         cmd = [str(bin_path)]
     env = os.environ.copy()
     env["ASAN_OPTIONS"] = "detect_leaks=0:abort_on_error=0:halt_on_error=0"
+    if bin_path.suffix in (".cov", ".asan"):
+        # Mỗi lần chạy một file profraw riêng (giống Docker) để gộp coverage tích lũy
+        env["LLVM_PROFILE_FILE"] = str(bin_path.parent / "local_%p.profraw")
     try:
         # input bytes (không text=True): tránh Windows universal-newlines dịch \n -> \r\n
         # khi ghi stdin, phá chương trình so sánh string literal (vd. checker).
@@ -423,7 +427,61 @@ def measure_coverage(profraw_glob_dir: str, binary_path: str) -> dict:
             "raw_files": len(list(work.glob("*.profraw"))),
             "via": "docker",
         }
+    local = branch_coverage(profraw_glob_dir, binary_path)
+    if local.get("percent") is not None:
+        return {"branch_percent": local["percent"], "raw_files": len(list(work.glob("*.profraw"))),
+                "via": local["via"]}
     return {"branch_percent": None, "note": "llvm-cov unavailable", "raw_files": 0, "via": "none"}
+
+
+def branch_coverage(work_dir: str, binary_path: str, source_name: str = "user.cpp") -> dict:
+    """Coverage từng nhánh của file nguồn user (llvm-cov export JSON).
+
+    Trả về branches: [{line, col, true_count, false_count}], functions: [{name, start, end}],
+    percent: % phía nhánh đã chạy. Rỗng nếu không có profraw / llvm-cov.
+    """
+    work = Path(work_dir)
+    bin_path = Path(binary_path).resolve()
+    empty = {"branches": [], "functions": [], "percent": None, "via": "none"}
+    if _docker_available():
+        cid = _start_session(work)
+        r = _exec(cid, ["coverage-json", f"/work/{bin_path.name}"], timeout=45)
+        text, via = (r.stdout if r.returncode == 0 else ""), "docker"
+    else:
+        profs = [str(p) for p in work.glob("*.profraw")]
+        if not profs or not shutil.which("llvm-profdata") or not shutil.which("llvm-cov"):
+            return empty
+        merged = work / "merged.profdata"
+        try:
+            m = subprocess.run(["llvm-profdata", "merge", "-sparse", *profs, "-o", str(merged)],
+                               capture_output=True, text=True, timeout=45)
+            if m.returncode != 0:
+                return empty
+            r = subprocess.run(["llvm-cov", "export", str(bin_path), f"-instr-profile={merged}",
+                                "-format=text", "-skip-expansions"],
+                               capture_output=True, text=True, timeout=45)
+        except (OSError, subprocess.TimeoutExpired):
+            return empty
+        text, via = (r.stdout if r.returncode == 0 else ""), "local"
+    if not text:
+        return empty
+    data = json.loads(text)["data"][0]
+    branches = []
+    for f in data.get("files", []):
+        if Path(f["filename"]).name != source_name:
+            continue
+        for b in f.get("branches", []):
+            branches.append({"line": b[0], "col": b[1], "true_count": b[4], "false_count": b[5]})
+    functions = []
+    for fn in data.get("functions", []):
+        if not fn.get("regions") or Path(fn["filenames"][0]).name != source_name:
+            continue
+        reg = fn["regions"][0]
+        functions.append({"name": fn["name"], "start": reg[0], "end": reg[2]})
+    sides = 2 * len(branches)
+    hit = sum((b["true_count"] > 0) + (b["false_count"] > 0) for b in branches)
+    percent = round(100.0 * hit / sides, 1) if sides else None
+    return {"branches": branches, "functions": functions, "percent": percent, "via": via}
 
 
 def _ok_result(r: subprocess.CompletedProcess, t0: float, via: str) -> dict:

@@ -21,7 +21,8 @@ Người dùng chỉ đưa **code** + **đề CF**. Hệ thống chấm như cu�
 | S | Constraint random, BVA, special cases | Sinh input hợp lệ + biên + adversarial |
 | S | Diff vs brute (test nhỏ), ASan (test lớn), minimize | Phát hiện & thu nhỏ bug |
 | A | Coverage-guided + Clang AST/CFG | Tăng độ phủ / biên thông minh |
-| — | LLM | Không sinh test; explainer + sinh brute oracle |
+| A | LLM bù nhánh (`src/generator/llm_branch.py`) | Chỉ sinh input cho nhánh thuật toán chưa phủ: prompt rút gọn, ≤K_max vòng/nhánh |
+| — | LLM | Explainer + sinh brute oracle |
 
 ## Pipeline
 
