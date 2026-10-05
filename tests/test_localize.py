@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -187,6 +188,14 @@ class ClassifyTests(unittest.TestCase):
         rep = parse_sanitizer_report("C:\\tmp\\user.cpp:9:3: runtime error: shift exponent 40 is too large\n")
         self.assertEqual((rep["kind"], rep["file"], rep["line"], rep["col"]), ("invalid-shift", "user.cpp", 9, 3))
 
+    def test_ubsan_path_with_spaces(self):
+        # Thư mục tạm Windows theo tên user có dấu cách: vẫn phải lấy được dòng lỗi
+        rep = parse_sanitizer_report(
+            "C:\\Users\\Nguyen Van A\\AppData\\Local\\Temp\\doantn_run_x\\user.cpp:5:21: runtime error: "
+            "signed integer overflow: 1000000000 * 1000000000 cannot be represented in type 'int'\n")
+        self.assertEqual((rep["tool"], rep["kind"], rep["file"], rep["line"], rep["col"]),
+                         ("ubsan", "signed-integer-overflow", "user.cpp", 5, 21))
+
 
 @unittest.skipUnless(HAS_TOOLS, "cần clang++ (ASan/UBSan/coverage) + llvm-cov")
 class RealSanitizerReportTests(unittest.TestCase):
@@ -336,6 +345,40 @@ class DockerEntrypointPathTests(unittest.TestCase):
             self.assertEqual((covs[0][add], covs[0][div]), (1, 0))
             self.assertEqual((covs[1][add], covs[1][div]), (0, 1))
             self.assertEqual(covs[2], {})  # run-prof KILL khi quá giờ → không có profile
+
+    def test_hung_test_is_stopped_inside_container(self):
+        """Entrypoint tự dừng test quá TL (timeout → 124): batch-run không treo cả lô và đánh cờ
+        timed_out; run không để tiến trình chạy tiếp trong container dùng chung."""
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(sandbox, "_docker_available", return_value=True), \
+                patch.object(sandbox, "_start_session", return_value="cid"), \
+                patch.object(sandbox, "_exec", side_effect=_fake_docker_exec(d)):
+            src = Path(d) / "user.cpp"
+            src.write_text(BUGGY)
+            binary = sandbox.compile_program(str(src), work_dir=d, mode="asan")
+            hung, ok = sandbox.batch_run(binary, ["6 1 0\n", "5 2 3\n"], timeout_s=0.5)
+            self.assertTrue(hung["timed_out"])
+            self.assertEqual((ok["stdout"], ok["timed_out"]), ("5", False))
+            self.assertTrue(sandbox.run_with_input(binary, "6 1 0\n", timeout_s=0.5)["timed_out"])
+            start = time.time()
+            direct = subprocess.run(["bash", str(ENTRYPOINT), "run", binary, "0.5"], input=b"6 1 0\n",
+                                    capture_output=True, timeout=10)
+            self.assertEqual(direct.returncode, 124)
+            self.assertLess(time.time() - start, 5)
+
+
+class BatchRunFallbackTests(unittest.TestCase):
+    def test_exec_timeout_falls_back_to_single_runs(self):
+        """docker exec của cả lô quá giờ (vd. image cũ không có TL từng test) → chạy lại từng test với
+        cùng TL, không ném TimeoutExpired làm hỏng pipeline."""
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(sandbox, "_docker_available", return_value=True), \
+                patch.object(sandbox, "_start_session", return_value="cid"), \
+                patch.object(sandbox, "_exec", side_effect=subprocess.TimeoutExpired("docker", 1)), \
+                patch.object(sandbox, "run_with_input",
+                             side_effect=lambda binary, inp, timeout_s=2.0: {"input": inp, "timeout_s": timeout_s}):
+            out = sandbox.batch_run(str(Path(d) / "user.bin"), ["1\n", "2\n"], timeout_s=0.5)
+        self.assertEqual(out, [{"input": "1\n", "timeout_s": 0.5}, {"input": "2\n", "timeout_s": 0.5}])
 
 
 if __name__ == "__main__":

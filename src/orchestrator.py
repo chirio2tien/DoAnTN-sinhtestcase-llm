@@ -26,7 +26,7 @@ from src.sandbox import runner as sandbox
 from src.judge.contest import build_icpc_submission
 from src.judge.integrity import assert_file_matches_source, submission_record
 from src.scorer.icpc_expert import score_compilation_error, score_submission
-from src.solver.brute import BruteForceResult, _verify_samples, generate_brute_pair
+from src.solver.brute import BruteForceResult, _attach_checker, _verify_samples, generate_brute_pair
 from src.static_analysis import complexity
 from src.static_analysis.analyzer import analyze_file
 
@@ -34,6 +34,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # Kind không phải lỗi của chương trình: pass / thiếu Expected / test lớn chỉ kiểm crash-TLE
 _NOT_FAIL = ("ok", "no_expected", "runtime_ok_unchecked")
 SBFL_MAX_TESTS = 60  # số test tối đa đo coverage dòng từng test (SBFL + tô CFG)
+# Bản ASan+UBSan+coverage chậm ~2-3× bản contest: TL nới (3× TL 2 s) chỉ để lấy sanitizer/profile,
+# TLE luôn do bản contest (g++ -O2) quyết định
+SAN_TIMEOUT_S = 6.0
 
 
 def _random_partition(constraints: dict, seed: int, n_small: int = 12, n_large: int = 6) -> dict:
@@ -78,10 +81,13 @@ def _reference_oracle(reference_source: str, problem, work: Path, log) -> BruteF
     if not _verify_samples(binary, problem.samples):
         log("solver", "reference: sai sample đề — dùng oracle auto")
         return None
-    return BruteForceResult(
+    oracle = BruteForceResult(
         code=reference_source, language="cpp", verified=True, attempts=1, binary_path=binary,
         note="reference implementation (verified on samples)", runtime="cpp", source="reference",
     )
+    # Đề nhiều đáp án đúng: checker (special judge) như chế độ auto; không có LLM → giữ so exact
+    _attach_checker(oracle, problem, str(work))
+    return oracle
 
 
 def _cfg_with_coverage(cfg: dict, hit_lines: set[int] | None) -> dict:
@@ -145,7 +151,7 @@ def _estimate_complexity(constraints: dict, run, seed: int, log) -> dict:
         log("complexity", "bỏ qua: make_sized_input không sinh được input theo kích thước")
         return {"note": "make_sized_input không sinh được input theo kích thước"}
     pred = complexity.predict(est, hi, time_limit_s=2.0)
-    log("complexity", f"{est['label']} (k={est['slope']}, R²={est['r2']}, {len(est['points'])} điểm) "
+    log("complexity", f"{est['label'] or 'chưa suy được bậc'} (k={est['slope']}, R²={est['r2']}, {len(est['points'])} điểm) "
                       f"→ {var.get('name')}={hi}: ~{pred['predicted_seconds']}s [{pred['verdict']}]")
     return {**est, **pred, "max_n": hi}
 
@@ -456,6 +462,9 @@ def _run(
             binary_or_script=user_bin,
         )
         log("sandbox", f"execute exact binary from user.cpp sha={result['submission']['sha256'][:12]}")
+    # Cấu hình THỰC TẾ cho thực nghiệm: Python / clang từ chối build → không chạy ASan, không có
+    # coverage nên cũng không có vòng LLM bù nhánh
+    result["config"].update(asan=compile_mode == "asan" and user_bin != fast_bin, llm_branch=llm_on and use_cov)
     lap("compile")
 
     def _run_user(inp: str) -> dict:
@@ -463,13 +472,24 @@ def _run(
             from src.sandbox import py_fallback
 
             return py_fallback.run_python(user_bin, inp)
-        r = sandbox.run_with_input(user_bin, inp)
-        if r["timed_out"] and user_bin != fast_bin:
-            # TLE do bản contest quyết định: chậm vì ASan/coverage không phải TLE
-            fast = sandbox.run_with_input(fast_bin, inp)
-            if not fast["timed_out"]:
-                return fast
-        return r
+        # TLE do bản contest quyết định (quá TL → không chạy bản ASan); bản ASan/coverage chạy với
+        # TL nới để lấy stdout + báo cáo sanitizer + profile (chậm vì instrument không phải TLE)
+        fast = sandbox.run_with_input(fast_bin, inp)
+        if fast["timed_out"] or user_bin == fast_bin:
+            return fast
+        r = sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S)
+        return fast if r["timed_out"] else r
+
+    def _batch_user(inputs: list[str]) -> list[dict]:
+        """_run_user cho cả lô (Docker: mỗi bản một docker exec)."""
+        outs = sandbox.batch_run(fast_bin, inputs)
+        if user_bin != fast_bin:
+            idx = [i for i, r in enumerate(outs) if not r["timed_out"]]
+            san = sandbox.batch_run(user_bin, [inputs[i] for i in idx], timeout_s=SAN_TIMEOUT_S)
+            for i, r in zip(idx, san):
+                if not r["timed_out"]:
+                    outs[i] = r
+        return outs
 
     def _run_fast(inp: str) -> dict:
         """Bản contest (g++ -O2): test lớn (phán TLE) + đo độ phức tạp."""
@@ -521,10 +541,12 @@ def _run(
     timeline: list[tuple[str, str, float]] = []
     phase = "small"
 
-    def _mark(inp: str, *, ok: bool, kind: str, user=None, brute=None) -> None:
+    def _mark(inp: str, *, ok: bool, kind: str, user=None, brute=None, at: float | None = None) -> None:
         key = inp.strip()
         if key not in outcomes:
-            timeline.append(("sample" if key in sample_expected else phase, kind, time.time() - t0))
+            # at = giây từ t0 lúc test bị phân loại lỗi lần đầu (trước chạy lại + thu nhỏ phản ví dụ)
+            timeline.append(("sample" if key in sample_expected else phase, kind,
+                             time.time() - t0 if at is None else at))
         # Expected: brute stdout → fallback sample đề
         if brute is None and key in sample_expected:
             brute = sample_expected[key]
@@ -601,7 +623,7 @@ def _run(
 
     all_pass = True
     if can_batch:
-        user_outs = sandbox.batch_run(user_bin, tests_to_run)
+        user_outs = _batch_user(tests_to_run)
         brute_inputs = [t for t in tests_to_run if t.strip() not in sample_expected and is_small_input(t, constraints)]
         brute_map = dict(zip(brute_inputs, sandbox.batch_run(oracle.binary_path, brute_inputs))) if brute_inputs else {}
         brute_outs = [brute_map.get(t, {"timed_out": False, "exit_code": 0, "stdout": None}) for t in tests_to_run]
@@ -644,6 +666,7 @@ def _run(
                 _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
                 all_pass = False
                 continue
+            found = time.time() - t0  # độ trễ phát hiện tính tới lần phân loại đầu
             ur_c = _run_user(inp)
             exp_c = _safe_brute(inp)
             kind2 = _classify(
@@ -672,7 +695,7 @@ def _run(
                 'user': ur2['stdout'],
                 'brute': exp2,
             })
-            _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
+            _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp, at=found)
             all_pass = False
     else:
         for inp in tests_to_run:
@@ -695,6 +718,7 @@ def _run(
                     test_input=inp,
                 )
                 if kind != 'ok':
+                    found = time.time() - t0  # độ trễ phát hiện tính tới lần phân loại đầu
                     ur_c = _run_user(inp)
                     exp_c = _safe_brute(inp)
                     kind2 = _classify(
@@ -724,7 +748,7 @@ def _run(
                             'user': ur2['stdout'],
                             'brute': exp2,
                         })
-                        _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
+                        _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp, at=found)
                     else:
                         bugs.append({
                             'input': inp, 'kind': kind,
@@ -841,7 +865,7 @@ def _run(
                                 ur.get("asan_report"), ur["timed_out"])
         if not ur["timed_out"] and user_bin != fast_bin:
             # Bản contest không TLE → chạy lại bản ASan/UBSan (nới thời gian ×3) chỉ để bắt lỗi bộ nhớ/UB
-            sr = sandbox.run_with_input(user_bin, inp, timeout_s=6.0)
+            sr = sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S)
             if sr.get("asan_report"):
                 ur = sr
                 kind = classify_failure(sr["exit_code"], sr["stdout"], None, sr["asan_report"], False)
@@ -882,6 +906,9 @@ def _run(
         f"bugs={len(bugs)}",
     )
 
+    # Lỗi thật (WA/RE/ASan/UBSan/TLE, kể cả trên test lớn) đứng trước test chỉ thiếu Expected:
+    # bugs[0] là lỗi được giải thích, gán dòng và tái hiện trong báo cáo
+    bugs.sort(key=lambda b: b["kind"] in _NOT_FAIL)
     seen: set[str] = set()
     uniq = []
     for b in bugs:
@@ -937,7 +964,8 @@ def _run(
             runs = [r for r in runs if r["kind"] != "tle"]
             failing = [r for r in runs if r["kind"] not in _NOT_FAIL]
             picked = (failing + [r for r in runs if r["kind"] in _NOT_FAIL])[:SBFL_MAX_TESTS]
-            covs = sandbox.line_coverage_per_test(user_bin, [r["input"] for r in picked], str(work))
+            covs = sandbox.line_coverage_per_test(user_bin, [r["input"] for r in picked], str(work),
+                                                  timeout_s=SAN_TIMEOUT_S)
             small_keys = {t.strip() for t in tests_to_run}
             if any(covs):
                 covered_lines = {ln for r, cov in zip(picked, covs) if r["input"].strip() in small_keys

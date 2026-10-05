@@ -347,6 +347,17 @@ class AnalyzerFallbackTests(unittest.TestCase):
             r = analyzer.analyze_file(self._write(d, SINGLE_IF))
         self.assertEqual((r["static_backend"], r["clang"]), ("regex", None))
 
+    def test_python_source_skips_libclang(self):
+        """Bài nộp Python: không parse bằng libclang (báo cáo không được ghi backend libclang)."""
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(clang_ast, "available", return_value=True), \
+                patch.object(clang_ast, "analyze_source") as parse:
+            path = Path(d, "buggy.py")
+            path.write_text("w = int(input())\nif w % 2 == 0:\n    print('YES')\n")
+            r = analyzer.analyze_file(str(path))
+        parse.assert_not_called()
+        self.assertEqual((r["static_backend"], r["clang"]), ("regex", None))
+
     @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
     def test_missing_header_is_fatal_and_falls_back(self):
         text = "#include <no_such_header_doantn.h>\nint main() { if (1 > 0) return 0; }\n"

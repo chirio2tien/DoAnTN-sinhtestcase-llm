@@ -15,8 +15,9 @@ MAX_FRAMES = 10
 _ASAN_HEAD = re.compile(r"ERROR: AddressSanitizer: (?P<msg>.*)")
 # "SUMMARY: AddressSanitizer: double-free ..." — tên loại lỗi chuẩn của ASan
 _ASAN_SUMMARY = re.compile(r"SUMMARY: AddressSanitizer: (?P<kind>\S+)")
-# "/work/user.cpp:5:15: runtime error: signed integer overflow: ..."
-_UBSAN_HEAD = re.compile(r"^(?P<file>\S+?):(?P<line>\d+):(?P<col>\d+): runtime error: (?P<msg>.*)$")
+# "/work/user.cpp:5:15: runtime error: signed integer overflow: ..." — đường dẫn có thể chứa dấu
+# cách (thư mục tạm Windows "C:\Users\Nguyen Van A\...")
+_UBSAN_HEAD = re.compile(r"^(?P<file>.+?):(?P<line>\d+):(?P<col>\d+): runtime error: (?P<msg>.*)$")
 # "    #0 0x55... in get(std::vector<int>&, int) /work/user.cpp:4:12"
 _FRAME_ANY = re.compile(r"^\s*#\d+ 0x[0-9a-fA-F]+ ")
 _FRAME = re.compile(

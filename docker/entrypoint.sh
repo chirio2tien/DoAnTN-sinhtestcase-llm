@@ -32,7 +32,9 @@ case "$cmd" in
     export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
     # LLVM profile khi binary có instrumentation
     export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/default_%p.profraw}"
-    exec "$bin"
+    # Quá TL ($2 giây): TERM (timeout trả 124 = TLE), còn chạy sau 1 s thì KILL — không để tiến
+    # trình treo chiếm CPU của container dùng chung (kill docker CLI không dừng được nó)
+    exec timeout -k 1 "${2:-2}" "$bin"
     ;;
 
   run-py)
@@ -43,6 +45,7 @@ case "$cmd" in
     bin="${1:?binary required}"
     tests="${2:?tests file required}"
     out="${3:?results file required}"
+    tl="${4:-2}"
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
     export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
     export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/batch_%p_%m.profraw}"
@@ -52,7 +55,8 @@ case "$cmd" in
     while IFS= read -r line || [[ -n "$line" ]]; do
       if [[ "$line" == "---" ]]; then
         set +e
-        result=$(printf '%s' "$block" | "$bin" 2>/tmp/doantn_err)
+        # TL từng test như lệnh run: quá giờ → 124 → cờ quá TL (cột 5)
+        result=$(printf '%s' "$block" | timeout -k 1 "$tl" "$bin" 2>/tmp/doantn_err)
         ec=$?
         set -e
         err=$(cat /tmp/doantn_err 2>/dev/null || true)
@@ -64,7 +68,9 @@ case "$cmd" in
         if (( asan == 1 )); then
           errb64=$(printf '%s' "$err" | base64 -w0 2>/dev/null || printf '%s' "$err" | base64)
         fi
-        printf '%s|%s|%s|%s\n' "$ec" "$b64" "$asan" "$errb64" >> "$out"
+        to=0
+        (( ec == 124 )) && to=1
+        printf '%s|%s|%s|%s|%s\n' "$ec" "$b64" "$asan" "$errb64" "$to" >> "$out"
         block=""
         idx=$((idx + 1))
       else
@@ -135,9 +141,9 @@ case "$cmd" in
     cat <<'EOF'
 DoAnTN sandbox:
   compile <src.cpp> <out> [--asan|--cov]
-  run <binary>
+  run <binary> [timeout_s]
   run-py <script.py>
-  batch-run <binary> <tests.txt> <results.txt>
+  batch-run <binary> <tests.txt> <results.txt> [timeout_s]
   run-prof <binary> <profraw> [timeout_s]
   lcov <binary> <profraw>
   coverage <binary>

@@ -1045,7 +1045,7 @@ function showResults(result) {
       <p class="sub">Giống ICPC: compiler từ chối → dừng, không chạy test. Sửa cú pháp rồi nộp lại.</p>
       <div class="evidence">
         <div class="evi-card">
-          <div class="evi-title">COMPILER LOG · g++ -O2 -std=gnu++17 (${escapeHtml(via)})</div>
+          <div class="evi-title">${via === 'lint' || via === 'no-compiler' ? 'JUDGE LOG' : 'COMPILER LOG'}${via === 'docker' || via === 'g++' ? ' · g++ -O2 -std=gnu++17' : ''} (${escapeHtml(via)})</div>
           <div class="evi-body"><pre class="ce-pre">${escapeHtml(stderr)}</pre></div>
         </div>
       </div>
@@ -1122,9 +1122,10 @@ function insightCardsHtml(result) {
     ].filter(Boolean).join('\n')]);
   }
   const cx = result.complexity;
-  if (cx && cx.label) {
+  if (cx && (cx.points || []).length) {
     cards.push(['ĐỘ PHỨC TẠP (THỰC NGHIỆM)',
-      `${cx.label} · k=${cx.slope} · R²=${cx.r2}\nn=${cx.max_n}: ~${cx.predicted_seconds}s (TL ${cx.time_limit_s}s) → ${cx.verdict}`]);
+      `${cx.label ? `${cx.label} · k=${cx.slope} · R²=${cx.r2}` : 'chưa suy được bậc (thiếu điểm đo)'}\n` +
+      `n=${cx.max_n}: ~${cx.predicted_seconds}s (TL ${cx.time_limit_s}s) → ${cx.verdict}`]);
   }
   const fill = result.llm_branch;
   if (fill) {

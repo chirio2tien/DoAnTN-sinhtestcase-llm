@@ -11,7 +11,8 @@ cần nhỏ hơn hẳn các kích thước còn lại. Điểm có t − t0 < mi
 đồng hồ / nhiễu hệ điều hành) bị loại khỏi phép khớp.
 
 Ngưỡng nhãn theo k (giá trị lý thuyết khi n ~ 1e3..1e5 trong ngoặc):
-    O(1)        < 2 điểm vượt min_time_s, hoặc k < 0.15
+    O(1)        ≥ 3 điểm đo mà không điểm nào vượt min_time_s, hoặc k < 0.15
+    None        < 3 điểm đo, hoặc chỉ 1 điểm vượt min_time_s (không đủ dữ liệu để khớp)
     O(log n)    0.15 ≤ k < 0.6    (sau khi trừ baseline: ≈ 0.3)
     O(n)        0.6  ≤ k < 1.08   (1.0)
     O(n log n)  1.08 ≤ k < 1.5    (1 + 1/ln n ≈ 1.09–1.15)
@@ -176,10 +177,14 @@ def estimate(run, make_input, sizes, repeats: int = 3, min_time_s: float = 0.002
     base = points[0]["seconds"]
     fit = [(math.log(p["size"]), math.log(p["seconds"] - base))
            for p in points[1:] if p["seconds"] - base >= min_time_s]
-    if len(fit) < 2:
-        slope, r2 = 0.0, 0.0
-    else:
+    if len(fit) >= 2:
         slope, r2 = _least_squares([x for x, _ in fit], [y for _, y in fit])
+    elif not fit and len(points) >= 3:
+        slope, r2 = 0.0, 0.0  # ≥ 2 kích thước sau baseline mà thời gian không tăng quá min_time_s
+    else:
+        # < 3 điểm (vd. điểm đầu đã timeout/chậm) hoặc chỉ 1 điểm vượt min_time_s: không khớp được
+        # độ dốc → không gán nhãn bậc (predict vẫn dùng các điểm đo, timeout → tle_risk)
+        return {"points": points, "slope": None, "label": None, "r2": None, "baseline_s": base}
     return {"points": points, "slope": round(slope, 3), "label": _label(slope),
             "r2": round(r2, 3), "baseline_s": base}
 

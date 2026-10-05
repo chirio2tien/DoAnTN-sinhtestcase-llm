@@ -70,6 +70,18 @@ class LabelTests(unittest.TestCase):
         self.assertNotIn(8000, seen)
         self.assertEqual(predict(est, 200000, 2.0)["verdict"], "tle_risk")
 
+    def test_too_few_points_has_no_label(self):
+        """Điểm đầu đã timeout (1 điểm) hay chỉ 1 điểm vượt baseline: không đủ để khớp → không ghi O(1)."""
+        est = estimate(lambda inp: {"elapsed_s": 2.0, "timed_out": True}, str, SIZES)
+        self.assertEqual(len(est["points"]), 1)
+        self.assertEqual((est["label"], est["slope"], est["r2"]), (None, None, None))
+        self.assertEqual(predict(est, 200000, 2.0)["verdict"], "tle_risk")
+        est = estimate(fake(MODELS["O(n)"]), str, [100, 16000])
+        self.assertIsNone(est["label"])
+        est = estimate(lambda inp: 0.5 if int(inp) == 16000 else 0.001, str, SIZES)
+        self.assertIsNone(est["label"])
+        self.assertEqual(predict(est, 32000, 1.0)["predicted_seconds"], 0.5)
+
     def test_no_points(self):
         est = estimate(fake(MODELS["O(n)"]), lambda s: None, SIZES)
         self.assertIsNone(est["label"])

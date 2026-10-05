@@ -34,9 +34,9 @@ docker compose -f docker/docker-compose.yml build
 docker run --rm doantn-sandbox help
 docker run --rm doantn-sandbox version
 docker run --rm -v ${PWD}:/work doantn-sandbox compile /work/a.cpp /work/a.bin --asan
-echo 8 | docker run --rm -i -v ${PWD}:/work doantn-sandbox run /work/a.bin
-# nhiều test trong 1 lần:
-# batch-run <binary> <tests.txt> <results.txt>  (khối phân cách bởi dòng ---)
+echo 8 | docker run --rm -i -v ${PWD}:/work doantn-sandbox run /work/a.bin 2   # TL 2 s, quá giờ → mã 124
+# nhiều test trong 1 lần (TL từng test, mặc định 2 s):
+# batch-run <binary> <tests.txt> <results.txt> [timeout_s]  (khối phân cách bởi dòng ---)
 ```
 
 ## Pipeline Python

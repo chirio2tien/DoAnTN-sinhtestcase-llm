@@ -22,7 +22,7 @@ def _cell(value, limit: int = 80) -> str:
 
 
 def _table(head: list[str], rows: list[list]) -> list[str]:
-    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    out = ["| " + " | ".join(_cell(h) for h in head) + " |", "|" + "---|" * len(head)]
     out += ["| " + " | ".join(_cell(v) for v in row) + " |" for row in rows]
     return out + [""]
 
@@ -45,6 +45,11 @@ def write_markdown(result: dict, path: str | Path) -> None:
         lines.append(f"- Oracle: verified={oracle.get('verified')} · {oracle.get('note') or ''}")
     lines.append("")
 
+    ce = r.get("compile_error")
+    if ce:
+        lines += ["## Lỗi biên dịch", "", f"Từ chối biên dịch ({ce.get('via')}) — không chạy test nào.", "",
+                  "```text", (ce.get("stderr") or "").rstrip(), "```", ""]
+
     cfg = r.get("config")
     if cfg:
         lines += ["## Cấu hình", ""]
@@ -60,10 +65,11 @@ def write_markdown(result: dict, path: str | Path) -> None:
                             [[f["name"], f["V"], f["E"], f["cyclomatic"], f["loop_depth"]] for f in st["functions"]])
 
     gen = r.get("generation")
-    if gen or r.get("coverage_estimate") is not None:
+    if (gen or r.get("coverage_estimate") is not None) and not ce:
         lines += ["## Sinh test & độ phủ", ""]
         if gen:
-            lines.append(f"- Suite: {gen.get('small')} test nhỏ (có oracle) · {gen.get('large')} test lớn · "
+            lines.append(f"- Suite: {gen.get('small')} test nhỏ{' (có oracle)' if oracle.get('verified') else ''} · "
+                         f"{gen.get('large')} test lớn · "
                          f"{gen.get('rejected')} input bị validator loại")
         lines.append(f"- Đã chấm {r.get('tests_count', 0)} test · pass_rate {r.get('pass_rate')}% · "
                      f"độ phủ {r.get('coverage_estimate')}% ({r.get('coverage_source')})")
@@ -107,10 +113,11 @@ def write_markdown(result: dict, path: str | Path) -> None:
             lines += ["Không có phổ SBFL (test fail đều crash/TLE nên không ghi được coverage).", ""]
 
     cx = r.get("complexity") or {}
-    if cx.get("label"):
+    if cx.get("points"):
+        bac = (f"{cx['label']} · độ dốc log-log k={cx.get('slope')} · R²={cx.get('r2')}" if cx.get("label")
+               else "chưa suy được bậc (không đủ điểm đo để khớp độ dốc)")
         lines += ["## Độ phức tạp (thực nghiệm)", "",
-                  f"- {cx['label']} · độ dốc log-log k={cx.get('slope')} · R²={cx.get('r2')} · "
-                  f"{len(cx.get('points') or [])} điểm đo",
+                  f"- {bac} · {len(cx['points'])} điểm đo",
                   f"- Dự đoán tại n={cx.get('max_n')}: ~{cx.get('predicted_seconds')} s "
                   f"(TL {cx.get('time_limit_s')} s) → **{cx.get('verdict')}**", ""]
     elif cx.get("note"):

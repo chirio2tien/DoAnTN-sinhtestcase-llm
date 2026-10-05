@@ -52,7 +52,7 @@ def analyze_file(path: str) -> dict:
     constants = extract_constants_from_source(source)
     cfg = rough_cfg_nodes(source)
     clang = None
-    if clang_ast.available():
+    if clang_ast.available() and Path(path).suffix != ".py":  # libclang chỉ cho C++; Python → regex
         try:
             clang = clang_ast.analyze_source(source)
         except Exception:  # thiếu header/parse fatal… → không làm hỏng pipeline, giữ regex

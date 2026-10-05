@@ -339,12 +339,16 @@ def run_with_input(
     if _docker_available() and language == "cpp":
         cid = _start_session(bin_path.parent)
         try:
+            # TL truyền vào container: quá giờ thì `timeout` dừng tiến trình ngay trong container
+            # (kill docker CLI không dừng được nó) và trả mã 124
             r = _exec(
-                cid, ["run", f"/work/{bin_path.name}"],
+                cid, ["run", f"/work/{bin_path.name}", str(timeout_s)],
                 input_text=inp,
                 timeout=max(timeout_s + 1.0, timeout_s * 1.2),
             )
         except subprocess.TimeoutExpired:
+            return _timeout_result(t0, "docker")
+        if r.returncode == 124:
             return _timeout_result(t0, "docker")
         return _ok_result(r, t0, "docker", _source_name(bin_path))
 
@@ -372,15 +376,19 @@ def run_with_input(
         return _timeout_result(t0, "local")
 
 
-def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 60.0) -> list[dict]:
-    """Chạy nhiều test trong MỘT docker exec (nhanh hơn N lần run riêng)."""
+def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> list[dict]:
+    """Chạy nhiều test trong MỘT docker exec (nhanh hơn N lần run riêng).
+
+    timeout_s = TL của TỪNG test (như run_with_input): entrypoint dừng test quá giờ và đánh cờ
+    timed_out, nên một test treo không làm hỏng cả lô.
+    """
     if not inputs:
         return []
     bin_path = Path(binary_path).resolve()
     work = bin_path.parent
 
     if not _docker_available():
-        return [run_with_input(str(bin_path), t) for t in inputs]
+        return [run_with_input(str(bin_path), t, timeout_s=timeout_s) for t in inputs]
 
     tests_file = work / "_batch_tests.txt"
     results_file = work / "_batch_results.txt"
@@ -391,38 +399,44 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 60.0) -> l
     tests_file.write_text("".join(parts), encoding="utf-8")
 
     cid = _start_session(work)
-    r = _exec(
-        cid,
-        ["batch-run", f"/work/{bin_path.name}", "/work/_batch_tests.txt", "/work/_batch_results.txt"],
-        timeout=timeout_s,
-    )
-    if r.returncode != 0 and not results_file.exists():
+    try:
+        # Mỗi test bị chặn timeout_s trong container → tổng thời gian của lô có chặn trên
+        r = _exec(
+            cid,
+            ["batch-run", f"/work/{bin_path.name}", "/work/_batch_tests.txt", "/work/_batch_results.txt",
+             str(timeout_s)],
+            timeout=10 + len(inputs) * (timeout_s + 2),
+        )
+    except subprocess.TimeoutExpired:
+        r = None  # image cũ (không có TL từng test) gặp test treo → chạy lại từng test
+    if r is None or (r.returncode != 0 and not results_file.exists()):
         # fallback từng cái
-        return [run_with_input(str(bin_path), t) for t in inputs]
+        return [run_with_input(str(bin_path), t, timeout_s=timeout_s) for t in inputs]
 
     lines = results_file.read_text(encoding="utf-8", errors="replace").splitlines()
     out: list[dict] = []
     for i, line in enumerate(lines):
         try:
-            # ec|b64(stdout)|cờ sanitizer|b64(stderr khi có sanitizer) — image cũ chỉ có 3 cột
-            ec_s, b64, asan_s, *rest = line.split("|", 3)
+            # ec|b64(stdout)|cờ sanitizer|b64(stderr khi có sanitizer)|cờ quá TL — image cũ chỉ có 3–4 cột
+            ec_s, b64, asan_s, *rest = line.split("|", 4)
             stdout = base64.b64decode(b64.encode("ascii")).decode("utf-8", errors="replace").strip()
             err = base64.b64decode(rest[0].encode("ascii")).decode("utf-8", errors="replace") if rest else ""
+            timed_out = rest[1:] == ["1"]
             out.append({
                 "stdout": stdout,
                 "stderr": err,
-                "exit_code": int(ec_s),
-                "timed_out": False,
+                "exit_code": -1 if timed_out else int(ec_s),
+                "timed_out": timed_out,
                 "asan_report": (err or "AddressSanitizer") if asan_s == "1" else None,
                 "sanitizer": parse_sanitizer_report(err, _source_name(bin_path)) if err else None,
                 "elapsed_s": 0.0,
                 "via": "docker-batch",
             })
         except Exception:
-            out.append(run_with_input(str(bin_path), inputs[i] if i < len(inputs) else ""))
+            out.append(run_with_input(str(bin_path), inputs[i] if i < len(inputs) else "", timeout_s=timeout_s))
     # pad if short
     while len(out) < len(inputs):
-        out.append(run_with_input(str(bin_path), inputs[len(out)]))
+        out.append(run_with_input(str(bin_path), inputs[len(out)], timeout_s=timeout_s))
     return out[: len(inputs)]
 
 
