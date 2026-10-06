@@ -3,6 +3,14 @@
 Đồ án tốt nghiệp: sinh test case tự động cho bài Codeforces bằng LLM + oracle nội bộ,
 chấm kiểu ICPC Judge. Xem [README.md](README.md) để biết pipeline và cấu trúc thư mục đầy đủ.
 
+## Ngữ cảnh repo: dùng Graft trước khi đọc mã
+
+Repo được lập chỉ mục bằng [Graft](https://github.com/trailhq/Graft) (skill `.claude/skills/graft`, hook trong
+`.claude/settings.json`, MCP trong `.mcp.json`). Trước khi grep hay mở file nguồn, lấy ngữ cảnh từ đồ thị:
+`graft ask "<câu hỏi>" --source`, `graft skeleton <file>`, `graft callers <symbol>`, `graft grep "<chuỗi>"`.
+Chỉ mở file tại đúng `file:dòng` Graft chỉ ra — không đọc lại cả file. Máy mới: `npm i -g @nanonets/graft`
+rồi `graft build` (thư mục `graft/` là cache cục bộ, không commit; telemetry: `graft telemetry disable`).
+
 ## Karpathy behavioral guidelines
 
 Nguyên tắc hành vi để giảm lỗi thường gặp khi code bằng LLM. Áp dụng khi viết, review,

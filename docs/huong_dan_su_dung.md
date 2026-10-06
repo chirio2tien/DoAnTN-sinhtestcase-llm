@@ -421,3 +421,17 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |
 | Windows: `Activate.ps1 cannot be loaded` | Execution policy | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Windows: ký tự tiếng Việt lỗi trong console | Code page của console | `chcp 65001` và/hoặc `$env:PYTHONIOENCODING="utf-8"` |
+
+## Phụ lục — Môi trường phát triển với Claude Code + Graft
+
+Repo chỉ giữ cấu hình cho Claude Code (`.claude/`, `CLAUDE.md`); cấu hình của các agent khác đã được gỡ. Để Claude Code
+không phải đọc lại mã nhiều lần, repo được nối với Graft (đồ thị ngữ cảnh: mỗi node mô tả một phần hệ thống kèm `file:dòng`):
+
+```bash
+npm install -g @nanonets/graft
+graft telemetry disable        # tắt gửi dữ liệu ẩn danh
+graft build                    # dựng đồ thị vào graft/ (cache cục bộ, đã gitignore; không cần API key)
+graft ask "vòng LLM bù khoảng trống" --source   # ví dụ truy vấn
+```
+
+Hook trong `.claude/settings.json` tự đồng bộ đồ thị sau mỗi lượt sửa mã; MCP server khai báo trong `.mcp.json`.
