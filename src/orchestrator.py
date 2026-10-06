@@ -178,6 +178,25 @@ def _profile_tle(inp: str, constraints: dict, fast_bin: str, cov_bin: str, work:
             "input_chars": len(current), "original_chars": len(inp)}
 
 
+def _straight_line(clang: dict | None) -> bool:
+    """True khi Clang xác nhận file nộp không có vòng lặp và không có đệ quy (chu trình trong đồ thị gọi
+    hàm): số lệnh thực thi bị chặn bởi hằng số, input lớn không thể gây TLE → mục tiêu perf vô nghĩa.
+    Thiếu phân tích Clang → False (không đủ căn cứ để bỏ)."""
+    if not clang or not clang.get("loop_depth"):
+        return False
+    if any(clang["loop_depth"].values()):
+        return False
+    graph = clang.get("call_graph") or {}
+
+    def reaches(start: str, goal: str, seen: set) -> bool:
+        for callee in graph.get(start, []):
+            if callee == goal or (callee not in seen and reaches(callee, goal, seen | {callee})):
+                return True
+        return False
+
+    return not any(reaches(fn, fn, {fn}) for fn in graph)
+
+
 def _hot_line(inputs: list[str], cov_bin: str | None, work: Path, clang: dict | None) -> dict | None:
     """Dòng nóng nhất cho mục tiêu perf của LLM: đếm số lần chạy từng dòng (bản coverage, TL nới) trên test
     DÀI NHẤT của suite thuật toán — cùng cách _profile_tle; không đo được → đầu vòng lặp đầu tiên của
@@ -1001,6 +1020,8 @@ def _run(
                 skip["perf"] = "suite thuật toán đã có TLE"
             elif size_var is None:
                 skip["perf"] = "không có biến kích thước"
+            elif _straight_line(clang):
+                skip["perf"] = "không có vòng lặp/đệ quy — thời gian chạy không phụ thuộc kích thước input"
             else:
                 try:
                     hot = _hot_line([*tests_to_run, *large_suite], user_bin if user_bin != fast_bin else None,

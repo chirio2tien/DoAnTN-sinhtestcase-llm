@@ -314,3 +314,28 @@ class ReferenceOracleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StraightLineTests(unittest.TestCase):
+    """Bỏ mục tiêu perf khi Clang xác nhận không có vòng lặp/đệ quy (số lệnh chạy bị chặn bởi hằng số)."""
+
+    def test_no_loop_no_recursion_is_straight_line(self):
+        self.assertTrue(pipeline._straight_line({"loop_depth": {"main": 0, "f": 0},
+                                                 "call_graph": {"main": ["f"], "f": []}}))
+
+    def test_loop_or_recursion_or_missing_analysis_is_not(self):
+        self.assertFalse(pipeline._straight_line({"loop_depth": {"main": 1}, "call_graph": {"main": []}}))
+        self.assertFalse(pipeline._straight_line({"loop_depth": {"main": 0, "fib": 0},
+                                                  "call_graph": {"main": ["fib"], "fib": ["fib"]}}))
+        self.assertFalse(pipeline._straight_line({"loop_depth": {"main": 0, "a": 0, "b": 0},
+                                                  "call_graph": {"main": ["a"], "a": ["b"], "b": ["a"]}}))
+        self.assertFalse(pipeline._straight_line(None))
+
+    def test_real_benchmarks(self):
+        from src.static_analysis import clang_ast
+        if not clang_ast.available():
+            self.skipTest("cần libclang")
+        bench = Path(__file__).resolve().parents[1] / "benchmarks"
+        read = lambda b: clang_ast.analyze_source((bench / b / "buggy.cpp").read_text())
+        self.assertTrue(pipeline._straight_line(read("p001_example")))
+        self.assertFalse(pipeline._straight_line(read("p021_odd_divisor")))
