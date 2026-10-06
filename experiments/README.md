@@ -19,7 +19,7 @@ Mọi kết quả nằm trong `experiments/results/<tên>/` (thư mục đã n�
 | Cấu hình | Sinh test (`DOANTN_GEN_MODE`) | LLM bù khoảng trống | Seed | K_max |
 |---|---|---|---|---|
 | **R** | `random`: chỉ `random_case` (12 nhỏ + 6 lớn), không BVA/special | tắt (`DOANTN_LLM_MODE=off`) | `--seeds` (mặc định 0..4) | — |
-| **T** | `traditional`: `generate_partitioned_suite` (BVA + special + random + hằng số từ phân tích tĩnh) | tắt | 0 | — |
+| **T** | `traditional`: `generate_partitioned_suite` (BVA + special + adversarial + random; hằng số từ phân tích tĩnh) | tắt | 0 | — |
 | **TL-<tập>** | `traditional` | bật, `DOANTN_LLM_MODE=--llm-mode`, loại mục tiêu = `<tập>` | 0 | `--kmax` (quét được) |
 | **RL-<tập>** | `random` | bật | `--seeds` | giá trị đầu của `--kmax` |
 
@@ -49,7 +49,7 @@ lỗi đã tìm.
 |---|---|---|---|---|
 | `branch` | phía nhánh chưa phủ (llvm-cov), trừ nhánh đọc input | lát cắt ngược của điều kiện | phía nhánh được phủ | 8 · K_max |
 | `boundary` | điểm biên đã chạy tới mà chưa từng chạm biên: so sánh `L op R` chưa từng có `L == R`, phép chia/lấy dư nguyên chưa từng có số chia `0` | lát cắt ngược + biểu thức `L`, `R` | bản đo biên ghi sự kiện `eq` / `zero` | 8 · K_max |
-| `perf` | bài có biến kích thước mà suite chưa có TLE: dòng nóng nhất (profile dòng trên test dài nhất; không đo được → vòng lặp sâu nhất theo Clang) | hàm chứa dòng nóng + main; số giây đo được của các lần trước | bản contest quá TL (TLE) | 1 · K_max |
+| `perf` | bài có biến kích thước mà suite chưa có TLE: dòng nóng nhất (profile dòng trên test dài nhất; không đo được → vòng lặp đầu tiên của hàm có độ sâu lặp lớn nhất theo Clang) | hàm chứa dòng nóng + main; số giây đo được của các lần trước | bản contest quá TL (TLE) | 1 · K_max |
 | `spec` | hộp đen, một mục tiêu / bài: đề + ràng buộc + sample → ≤ 5 input hiểm (rò trạng thái giữa test, min/max, bằng nhau, chữ lặp, cấu trúc đặc biệt) | không có mã | lộ lỗi bất kỳ | 1 · `DOANTN_SPEC_K` (mặc định 1) |
 
 `perf`: input xấu nhất thường quá lớn để LLM viết ra, nên câu trả lời là một chương trình Python trong khối
@@ -61,7 +61,7 @@ mã nộp được viết lại (libclang) để mỗi so sánh giữa hai toán
 (hai vế bằng nhau), `near` (|L − R| = 1) và mỗi phép chia nguyên ghi `zero` (số chia = 0, ghi TRƯỚC khi chia);
 mỗi sự kiện ghi + fflush ở lần đầu nên crash/quá giờ sau đó không mất. Bỏ qua: biểu thức từ macro, ngữ cảnh hằng
 (constexpr, static_assert, case, kích thước mảng, đối số template…), so sánh hai hằng, phép chia cho hằng.
-Bản đo biên dịch như bản contest, chạy với TL nới, không dùng để chấm; không biên dịch được → bỏ điểm trên dòng
+Bản đo biên dịch như bản contest, chạy với TL nới (test đã TLE ở bản contest: TL contest 2 s), không dùng để chấm; không biên dịch được → bỏ điểm trên dòng
 lỗi và thử lại (≤ 3 lần), vẫn lỗi thì tắt (ghi `note`). Độ phủ biên = điểm đã chạm biên / điểm được chạy tới.
 
 Giới hạn đã đo được (ghi vào quyển): tiêu chí "chạm biên ít nhất một lần" là điều kiện CẦN, chưa đủ. Vd p012
@@ -86,7 +86,7 @@ Kiểm soát thực nghiệm trong `exp_worker.py` (không sửa `src/`):
 
 | Cột | Định nghĩa |
 |---|---|
-| `detected` | 1 nếu pipeline báo đúng loại lỗi của `bug.yaml` ở bất kỳ test nào (test nhỏ, test LLM, test lớn, phản ví dụ): logic → `logic_mismatch`, memory → `memory_error`, ub → `undefined_behavior`, tle → `tle`. Riêng memory còn tính khi UBSan báo `out-of-bounds-index` (tràn chỉ số mảng tĩnh/stack bị `-fsanitize=bounds` bắt trước ASan, pipeline phân loại `undefined_behavior`; vd p018). `detected_kind` = kind khớp (`undefined_behavior:out-of-bounds-index` cho trường hợp này); `failure_kinds` = mọi kind lỗi đã thấy |
+| `detected` | 1 nếu pipeline báo đúng loại lỗi của `bug.yaml` ở bất kỳ test nào (test nhỏ, test LLM, test lớn, phản ví dụ): logic → `logic_mismatch`, memory → `memory_error`, ub → `undefined_behavior`, tle → `tle`. Tràn chỉ số mảng tĩnh/stack thường bị UBSan (`-fsanitize=bounds`) bắt trước ASan với loại `out-of-bounds-index` (vd p018); `classify_failure` đã xếp báo cáo đó vào `memory_error`. Worker còn giữ quy tắc dự phòng (`MEMORY_UB_KINDS`): memory cũng tính khi có lỗi `undefined_behavior` mà loại sanitizer là `out-of-bounds-index`. `detected_kind` = kind khớp (`undefined_behavior:out-of-bounds-index` khi khớp nhờ quy tắc dự phòng); `failure_kinds` = mọi kind lỗi đã thấy |
 | `any_failure` | 1 nếu có kind lỗi bất kỳ (khác `ok`, `no_expected`, `runtime_ok_unchecked`) |
 | `first_bug_*` | Từ `result["first_bug"]`: lỗi đầu tiên theo thứ tự chấm (sample → suite nhỏ → test lớn → LLM hoặc guided). `first_bug_stage` của lỗi do input LLM là `llm_<loại>` (`llm_branch`, `llm_boundary`, `llm_perf`, `llm_spec`). `result["first_bug_by_kind"]` có lần đầu của từng loại lỗi. `tests_before_first_bug` = số test đã chấm trước nó; `seconds_to_first_bug` = giây từ đầu pipeline (gồm phân tích tĩnh, biên dịch) tới lúc test đó bị phân loại lỗi |
 | `n_tests_small` | Số mục trong `result["tests"]` không phải input LLM và không phải lỗi test lớn chép lại (sample + suite nhỏ + guided + phản ví dụ thu nhỏ) |
@@ -120,7 +120,7 @@ Tổng hợp trong `summary.md`:
 - Độ trễ: chỉ lượt `detected` = 1 có `first_bug_kind` = `detected_kind` (lượt phát hiện nhưng lỗi đầu
   khác loại được đếm riêng). Lưu ý: tập lượt khác nhau giữa các cấu hình.
 - Định vị: chỉ lượt `detected` = 1 có chạy định vị.
-- TL quét nhiều K_max: bảng chính dùng K_max = 3, mục "Quét K_max" liệt kê từng giá trị (mỗi biến thể TL-<tập>).
+- TL quét nhiều K_max: bảng chính dùng K_max = 3 (không có thì K nhỏ nhất), mục "Quét K_max" liệt kê từng giá trị (mỗi biến thể TL-<tập>).
 - Độ phủ biên: bảng benchmark × cấu hình (sau suite → cuối) + biểu đồ trung bình `charts/boundary_coverage.png`.
 - Ablation theo loại mục tiêu: với mỗi biến thể TL/RL và mỗi loại — mục tiêu / lượt, % đạt, lời gọi, token, số
   lượt có input của loại đó lộ lỗi; kèm bảng benchmark × biến thể liệt kê `found_by_objective`.

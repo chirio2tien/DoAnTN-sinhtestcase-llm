@@ -172,7 +172,7 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
   `docker/entrypoint.sh`). `src/localize/sanitizer.py` parse báo cáo ASan/UBSan → `{tool, kind, file, line, col,
   message, frames}`, lấy khung stack đầu tiên thuộc file người dùng. `oracle/differential.classify_failure`: báo cáo
   ASan hoặc UBSan "index … out of bounds for type" → `memory_error`; UBSan khác → `undefined_behavior`. Gộp với bản
-  contest ở `orchestrator._merge_builds`; `stack-overflow` chỉ có ở bản ASan trong khi bản contest chạy sạch thì bị bỏ
+  contest ở `_merge_builds` (hàm lồng trong `orchestrator._run`); `stack-overflow` chỉ có ở bản ASan trong khi bản contest chạy sạch thì bị bỏ
   (khung stack ASan lớn hơn nhiều).
 - **Kiểm chứng (test).** `tests.test_localize.RealSanitizerReportTests` (`test_heap_array_overflow`,
   `test_vector_operator_index_points_to_user_line`, `test_signed_overflow_is_ubsan`, `test_division_by_zero_is_ubsan`);
@@ -184,8 +184,9 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
   cáo sanitizer).
 - **Kiểm chứng (thực nghiệm).** `detected` trên nhóm `memory`, `ub`; `sanitizer_line_ok`.
 - **Trạng thái.** Đạt.
-- **Ghi chú.** Tràn chỉ số mảng tĩnh/trên stack thường bị UBSan (`-fsanitize=bounds`) bắt trước ASan; thực nghiệm vẫn
-  tính là phát hiện lỗi bộ nhớ (`MEMORY_UB_KINDS` trong `exp_worker.py`, test
+- **Ghi chú.** Tràn chỉ số mảng tĩnh/trên stack thường bị UBSan (`-fsanitize=bounds`) bắt trước ASan; `classify_failure`
+  xếp báo cáo đó vào `memory_error` (`tests.test_localize.ClassifyTests.test_sanitizer_kinds`), và thực nghiệm còn giữ
+  quy tắc dự phòng tính là phát hiện lỗi bộ nhớ (`MEMORY_UB_KINDS` trong `exp_worker.py`, test
   `tests.test_experiments.RowFromRunTests.test_memory_bug_caught_by_ubsan_bounds_check`).
 
 ### MT2.2 — "… trong sandbox Docker"

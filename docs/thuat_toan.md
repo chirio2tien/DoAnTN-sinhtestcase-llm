@@ -255,9 +255,10 @@ giá trị đầu của $C(n)$; `nm_array` — ba giá trị đầu của $C(n)$
 kích thước nhỏ nhất.
 
 **Ví dụ minh họa** (`benchmarks/p001_example`, Watermelon: $w\in[1, 100]$, lỗi tại dòng 8
-`if (w % 2 == 0)` thiếu điều kiện `w > 2`). Phần trích bằng regex quét toàn văn bản (kể cả chú thích)
-nên thu được các số $0, 1, 2$; Clang thu $0$ (vế hằng của `==`) và $2$ (số chia hằng). Vậy
-$\mathcal{K} = \{0, 1, 2\}$ và theo công thức trên $C(w) = \{1, 2, 3, 99, 100\}$ (suy ra bằng cách đọc
+`if (w % 2 == 0)` thiếu điều kiện `w > 2`). Phần trích bằng regex quét toàn văn bản (kể cả chú thích;
+`buggy.cpp` hiện không còn chú thích nào) nên thu được các số $0, 2$ (từ `w % 2 == 0` và `return 0`);
+Clang thu $0$ (vế hằng của `==`) và $2$ (số chia hằng). Vậy
+$\mathcal{K} = \{0, 2\}$ và theo công thức trên $C(w) = \{1, 2, 3, 99, 100\}$ (suy ra bằng cách đọc
 mã, xem `boundary_cases` và `_bounds`); test $w = 2$ làm chương trình in `YES` trong khi đáp án là
 `NO`. Cả hai nguồn ứng viên đều chạm lỗi: hằng $2$ trong điều kiện ($c = 2$) và ứng viên cố định $2$.
 
@@ -286,7 +287,7 @@ pivot cố định suy biến), đồ thị đường thẳng (đệ quy DFS sâ
 | Cấu trúc | Ca đặc biệt (`special_cases`) | Ca đối kháng (`adversarial_cases`) | Lỗi nhắm tới |
 |---|---|---|---|
 | Mảng | $n\in\{1, 2, \min(5, hi)\}$, $hi = \min(n_{max}, 8)$; 4 mẫu: toàn min, tăng, giảm, xen kẽ min/max | $n = n_{max}$: tăng dần, giảm dần, toàn giá trị max | Suy biến; quicksort pivot cố định; tràn số khi cộng dồn |
-| Chuỗi | $n\in\{1, 2, \min(5, n_{max})\}$: toàn một ký tự, xen kẽ, ngẫu nhiên | Độ dài max: lặp một ký tự; palindrome | KMP/Z-function/hash xấu nhất; giả định không đối xứng |
+| Chuỗi | $n\in\{1, 2, \min(5, n_{max})\}$: toàn một ký tự, xen kẽ (thêm ngẫu nhiên với `n_string`) | Độ dài max: lặp một ký tự; palindrome | KMP/Z-function/hash xấu nhất; giả định không đối xứng |
 | Ký tự | Ký tự đầu, cuối, giữa bảng chữ | — | Biên bảng chữ |
 | Lưới | $1\times1$, $2\times3$, $3\times3$ dạng bàn cờ | Kích thước max: toàn một ký tự; bàn cờ | Giả định "có ít nhất 2 loại ô"; flood-fill nhiều thành phần nhất |
 | Đồ thị | $(n, m)\in\{(2,1), (3,2), (4,3)\}$ ngẫu nhiên | Đường thẳng $1\!-\!2\!-\!\dots\!-\!n$; hình sao; đồ thị dày gần $m_{max}$ | Đệ quy sâu; bậc lệch; xấu nhất theo số cạnh |
@@ -394,7 +395,8 @@ người sửa lỗi, (ii) thực thi ít dòng hơn nên phổ SBFL sắc nét 
 gọn trong báo cáo. Ý tưởng kế thừa *delta debugging* (Zeller & Hildebrandt, 2002): lặp lại việc bỏ
 bớt một phần input, giữ thay đổi nếu lỗi vẫn còn.
 
-**Lân cận $N(x)$** (`validation.shrink_candidates`), theo thứ tự sinh:
+**Lân cận $N(x)$** (`validation.shrink_candidates`), theo thứ tự sinh (bước 1 trước; các bước 2–5 được
+lặp theo từng test con, trong mỗi test con theo từng trường của đặc tả):
 
 1. Bỏ test con (bài nhiều test): bỏ từng khối $\lfloor t/2\rfloor$ test liên tiếp, rồi từng test một.
 2. Đồ thị: bỏ một đỉnh $v$ (thử từ $n$ xuống 1) cùng mọi cạnh kề, đánh số lại các đỉnh $> v$, cập
@@ -848,8 +850,9 @@ Mỗi câu trả lời được xử lý qua một chuỗi lọc cố định:
    `RLIMIT_FSIZE`) và stdout của nó là input ứng viên.
 2. Cắt còn $I$ input đầu ($I = 3$ cho `branch`, `boundary`, `perf`; $I = 5$ cho `spec`).
 3. `fresh`: chưa có trong danh sách đã thử của mục tiêu và **qua validator**.
-4. `new`: `fresh` mà chưa có trong `seen` — tập stdin (đã strip) của *mọi* test đã chấm, khởi tạo bằng
-   suite thuật toán + phản ví dụ và **dùng chung giữa các loại mục tiêu**. Input trùng không chạy lại
+4. `new`: `fresh` mà chưa có trong `seen` — tập stdin (đã strip) của các test đã chấm, khởi tạo bằng
+   các test của suite nhỏ (kể cả sample) + input trong danh sách lỗi (phản ví dụ, test lớn gây lỗi; test
+   lớn chạy ổn không có trong `seen`) và **dùng chung giữa các loại mục tiêu**. Input trùng không chạy lại
    (không tính `valid`, không vào `added_inputs`) nhưng vẫn vào danh sách "đã thử" để prompt sau
    biết.
 5. Mỗi input mới được chạy và chấm bằng **cùng đường** với suite (`_try_llm_input` → `_run_user`:
@@ -881,7 +884,8 @@ Trong đó `Đạt_branch` đo lại llvm-cov; `Đạt_boundary` nạp input m�
 `Đạt_perf` là có kết quả `tle`/quá giờ; `Đạt_spec` là có kết quả lỗi đã xác nhận (khác `ok`,
 `no_expected`, `runtime_ok_unchecked`). Phản hồi khép kín nằm ở hai chỗ: (i) độ phủ được **đo lại sau
 mỗi lượt** để quyết định dừng hay hỏi tiếp; (ii) prompt lượt $k+1$ chứa tối đa 6 input đã thử mà
-*chưa* đạt mục tiêu (`perf`: chương trình sinh và số giây đo được), để LLM điều chỉnh.
+*chưa* đạt mục tiêu (`perf`: tối đa 4 chương trình sinh gần nhất, kèm số ký tự output và số giây đo được
+hoặc thông báo lỗi), để LLM điều chỉnh.
 
 `fill_gaps` gọi Thuật toán 9 cho từng loại theo thứ tự, áp quy tắc bỏ qua (thiếu bản đo biên ⇒ bỏ
 `boundary`; không có dòng nóng hoặc đã có TLE ⇒ bỏ `perf`; lỗi API ở loại trước ⇒ bỏ mọi loại sau), và
@@ -1021,7 +1025,8 @@ gắn với $f_B$, $f_\Pi$; chúng chỉ chịu chặn ngân sách của Định
 ### 3.11 Giới hạn
 
 Chất lượng phụ thuộc mô hình LLM và prompt; $M = 8$ cố định trong pipeline (không có biến môi trường);
-input không hợp lệ không được báo lại cho LLM (chỉ input hợp lệ mới vào danh sách đã thử); phải có
+input không hợp lệ không được báo lại cho LLM (chỉ input hợp lệ mới vào danh sách đã thử; riêng `perf`
+ghi lại chương trình sinh ra output không hợp lệ kèm thông báo lỗi); phải có
 coverage mới chạy (bài Python không có vòng LLM); số lời gọi tăng tuyến tính theo $K$ nên quét $K$ là
 một trục thực nghiệm: **[SỐ LIỆU → `docs/thuc_nghiem.md`: quét $K_{max}$ và ablation theo loại mục tiêu]**.
 
@@ -1165,8 +1170,8 @@ Mã nguồn: `src/sandbox/runner.py`, `docker/entrypoint.sh`, `docker/Dockerfile
 | Bản build | Lệnh (trong container) | Vai trò |
 |---|---|---|
 | Contest (`.bin`) | `g++ -O2 -std=gnu++17 -pipe` | **Quyết định verdict**: stdout, mã thoát, TLE (TL 2 s); CE |
-| Sanitizer + coverage (`.asan`) | `clang++ -O1 -g -std=c++17 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping` | Báo cáo ASan/UBSan có file:dòng; profile llvm-cov (nhánh, dòng); TL nới 6 s |
-| Chỉ coverage (`.cov`, khi `DOANTN_ASAN=0`) | `clang++ -O1 -g -std=c++17` + cờ coverage | Tắt lớp 1, vẫn đo độ phủ |
+| Sanitizer + coverage (`.asan`) | `clang++ -O1 -g -std=c++17 -pipe -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping` | Báo cáo ASan/UBSan có file:dòng; profile llvm-cov (nhánh, dòng); TL nới 6 s |
+| Chỉ coverage (`.cov`, khi `DOANTN_ASAN=0`) | `clang++ -O1 -g -std=c++17 -pipe` + cờ coverage | Tắt lớp 1, vẫn đo độ phủ |
 | Đo biên (`user_bv.bin`) | Như bản contest | Chỉ đo độ phủ biên (§4) |
 
 **Sandbox Docker** (`runner._start_session`): một container mỗi phiên với `--network=none`,
@@ -1687,8 +1692,8 @@ không đưa bất kỳ con số nào chưa đo.
 12. Lemieux, C., Inala, J. P., Lahiri, S. K., & Sen, S. CodaMosa: Escaping Coverage Plateaus in Test
     Generation with Pre-trained Large Language Models. *ICSE*, 2023.
 13. Pizzorno, J. A., & Berger, E. D. CoverUp: Coverage-Guided LLM-Based Test Generation. arXiv, 2024.
-14. CodeContests+: High-Quality Test Case Generation for Competitive Programming. *Findings of EMNLP*,
-    2025.
+14. CodeContests+: High-Quality Test Case Generation for Competitive Programming. arXiv, 2025 (cần kiểm
+    tra lại tác giả và nơi công bố chính thức).
 
 **Phát hiện lỗi**
 

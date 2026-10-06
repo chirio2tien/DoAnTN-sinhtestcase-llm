@@ -299,9 +299,9 @@ không khẳng định điều chưa đo.
 ### B. Lý thuyết
 
 **B1. "Định lý hội tụ của hàm mục tiêu" là gì, chứng minh thế nào?**
-- Hàm mục tiêu f(T) = số phía nhánh đã phủ (tính trên profile tích lũy) / số điểm biên đã chạm. Test chỉ được thêm ⇒
-  f không giảm (Bổ đề 3.2); f nguyên và bị chặn ⇒ chỉ tăng ngặt hữu hạn lần rồi đứng yên (Mệnh đề 3.3); vòng lặp
-  dừng sau ≤ K(2M+1)+K_s lượt bất kể LLM trả lời gì (Định lý 3.4).
+- Hai hàm mục tiêu: f_B(T) = số phía nhánh đã phủ (tính trên profile tích lũy), f_Π(T) = số điểm biên đã chạm (đếm,
+  không phải tỷ lệ). Test chỉ được thêm ⇒ f không giảm (Bổ đề 3.2); f nguyên và bị chặn ⇒ chỉ tăng ngặt hữu hạn
+  lần rồi đứng yên (Mệnh đề 3.3); vòng lặp dừng sau ≤ K(2M+1)+K_s lượt bất kể LLM trả lời gì (Định lý 3.4).
 - **Không** đảm bảo đạt 100% hay tối ưu: tính khả thi của một nhánh không quyết định được (định lý Rice); có nhánh
   không khả thi trên input hợp lệ. Tỷ lệ độ phủ biên có thể giảm (mẫu số tăng); số điểm đã chạm thì không.
 - Bằng chứng: [`thuat_toan.md` §3.9](thuat_toan.md).

@@ -76,7 +76,9 @@ thư mục tạm không có `reference.cpp`; oracle tham chiếu chỉ tồn t�
 1. Sao chép một thư mục cùng loại lỗi (vd `p017_water`) thành `pNNN_<tên>`.
 2. Viết `problem.md` đúng định dạng mục 1 (sample trong khối ```` ``` ````) và `constraints.yaml`; kiểm tra sample
    hợp lệ theo validator.
-3. Viết `reference.cpp` (đúng mọi sample) và `buggy.cpp` (một lỗi duy nhất, ghi rõ dòng).
+3. Viết `reference.cpp` (đúng mọi sample) và `buggy.cpp` (một lỗi duy nhất). Dòng lỗi chỉ ghi ở `bug.yaml` /
+   `bug_info.md`; **không** để comment chỉ ra lỗi trong `buggy.cpp` — mã này được đưa vào prompt LLM (p001–p005 đã bỏ
+   các comment như vậy, giữ nguyên số dòng).
 4. Điền `bug.yaml` (mục 2) và `bug_info.md`.
 5. Chạy `python -m unittest tests.test_benchmarks -v` — bài mới phải qua mọi kiểm tra (trigger hợp lệ và thật sự lộ
    lỗi). Với bài `memory`/`ub`, máy cần `clang++` có ASan/UBSan, nếu không phần kiểm tra lộ lỗi bị bỏ qua.

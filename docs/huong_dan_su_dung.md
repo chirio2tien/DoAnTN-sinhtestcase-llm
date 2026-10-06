@@ -222,6 +222,9 @@ Thêm benchmark mới: sao chép một thư mục `pXXX_*`, thay `problem.md`, `
 `bug.yaml`, `bug_info.md`. Cú pháp `constraints.yaml` (kiểu trường, `relations`, `small_budget`/`large_budget`):
 [`test_generation.md`](test_generation.md).
 
+> Lưu ý: không viết comment gợi ý lỗi trong `buggy.cpp` (vd. `// Bug: ...`). Mã nguồn được đưa vào prompt
+> của LLM, nên comment như vậy làm lộ đáp án và làm sai lệch thực nghiệm. Nếu cần ghi chú, đặt trong `bug_info.md`.
+
 ---
 
 ## 7. Giao diện web
@@ -239,9 +242,10 @@ Server chỉ nghe `127.0.0.1` (dùng một người, không xác thực). Quy tr
    và validator dùng; trích tự động từ đề có thể thiếu — sửa tay nếu cần.
 2. **[02] CODE NGƯỜI DÙNG** — chọn C++ hoặc PYTHON, dán bài nộp. Tùy chọn: mở "Code tham chiếu (tuỳ chọn)" và dán một
    lời giải đúng → oracle chế độ tham chiếu cho lượt chạy này (phải khớp sample). Bấm **NỘP BÀI // ICPC JUDGE**.
-3. **[03] PIPELINE** — nhật ký thời gian thực, đồng hồ độ phủ, CFG 3D của chương trình (từ `result.cfg_graph` của
-   libclang; nút xanh = đã chạy, đỏ = chưa chạy theo coverage gộp). Kéo để xoay, lăn để zoom, bấm một nút để xem chi
-   tiết. Không có CFG (thiếu libclang, bài Python) → bố cục dự phòng "1 nút = 1 test".
+3. **[03] PIPELINE** — nhật ký các giai đoạn (phát lại từ `result.stages` sau khi `/api/run` trả kết quả, không phải
+   luồng trực tiếp), đồng hồ độ phủ, CFG 3D của chương trình (từ `result.cfg_graph` của libclang; nút xanh = đã
+   chạy, đỏ = chưa chạy theo coverage gộp). Kéo để xoay, lăn để zoom, bấm một nút để xem chi tiết. Không có CFG
+   (thiếu libclang, bài Python) → bố cục dự phòng "1 nút = 1 test".
 4. **[04] ICPC JUDGE** — verdict, bảng protocol từng test (bấm một dòng để xem input/output/Expected), scorecard, danh
    sách lỗi kèm dòng, khung khóa đáp án với nút **CẦN GỢI Ý**, và khung hỏi đáp (mục 8).
 
@@ -338,7 +342,8 @@ python scripts/run_experiments.py --out experiments/results/full --retry-llm-mis
 
 Vì sao phải lặp: vòng LLM là vòng thích nghi — prompt lượt k chứa các input đã thử ở lượt k−1, và loại mục tiêu sau
 phụ thuộc input của loại trước, nên prompt mới chỉ xuất hiện sau khi lượt trước có câu trả lời. Câu trả lời cho mục
-tiêu `perf` phải là một khối ```` ```gen ```` chứa chương trình Python in ra input.
+tiêu `perf` nên là một khối ```` ```gen ```` chứa chương trình Python in ra input (tối đa 2 khối `gen` mỗi lượt được
+chạy; khối ```` ```input ```` viết tay cũng được nhận).
 
 ### 9.3. Chạy live với DeepSeek
 

@@ -18,7 +18,7 @@ Lưu ý về nguồn đề:
 | Loại lỗi (`type`) | Số bài | Bài | Pipeline phải báo (`detected`) |
 |---|---|---|---|
 | `logic` | 15 | p001–p012, p022, p023, p024 | `logic_mismatch` (WA) |
-| `memory` | 4 | p013, p014, p015, p018 | `memory_error` (ASan), hoặc `undefined_behavior` với loại UBSan `out-of-bounds-index` |
+| `memory` | 4 | p013, p014, p015, p018 | `memory_error` (ASan, hoặc UBSan `out-of-bounds-index` — `classify_failure` xếp vào `memory_error`); harness còn chấp nhận `undefined_behavior` với loại UBSan `out-of-bounds-index` (quy tắc dự phòng) |
 | `ub` | 2 | p016, p017 | `undefined_behavior` (UBSan) |
 | `tle` | 3 | p019, p020, p021 | `tle` (bản contest quá TL 2 s) |
 

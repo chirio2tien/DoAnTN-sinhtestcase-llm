@@ -12,9 +12,9 @@
 Người dùng chỉ đưa **mã nguồn bài nộp** (C++) và **đề bài Codeforces**. Hệ thống phân tích tĩnh mã nguồn (libclang:
 AST, CFG, lát cắt chương trình), sinh testcase bằng **thuật toán** (phân tích giá trị biên, ca đặc biệt, ca đối kháng,
 ngẫu nhiên có ràng buộc — qua validator), rồi chỉ hỏi **LLM** cho những **khoảng trống đo được** mà thuật toán để lại:
-phía nhánh chưa phủ → điểm biên chưa chạm → input xấu nhất (TLE) → ca hiểm theo đề. Mỗi mục tiêu tối đa K_max lượt,
-ngữ cảnh gửi LLM là lát cắt ngược của điều kiện mục tiêu. Bài nộp được chấm như ICPC trong sandbox Docker; báo cáo chỉ
-ra **dòng lệnh nghi lỗi** kèm **testcase tái hiện**.
+phía nhánh chưa phủ → điểm biên chưa chạm → input xấu nhất (TLE) → ca hiểm theo đề. Mỗi mục tiêu tối đa K_max lượt;
+với mục tiêu nhánh/biên, ngữ cảnh gửi LLM là lát cắt ngược của điều kiện mục tiêu. Bài nộp được chấm như ICPC trong
+sandbox Docker; báo cáo chỉ ra **dòng lệnh nghi lỗi** kèm **testcase tái hiện**.
 
 Điểm chính:
 
@@ -62,7 +62,7 @@ Chi tiết từng giai đoạn, sơ đồ tuần tự và lý do thiết kế: [
 | `src/problem_ingest/`, `src/report/` | Tải/parse/dịch đề; báo cáo JSON + Markdown |
 | `ui/`, `scripts/serve_web.py`, `src/api_run.py` | Giao diện web + HTTP API |
 | `docker/` | Image sandbox (g++, clang-14/llvm-14, python3) |
-| `benchmarks/p001..p024` | 24 bài Codeforces (rating 800–1600) có lỗi cài sẵn, `reference.cpp`, `bug.yaml` |
+| `benchmarks/p001..p024` | 24 bài có lỗi cài sẵn (18 đề Codeforces + 6 đề tự soạn kiểu CF p013–p018; danh mục: [`benchmarks/CATALOG.md`](benchmarks/CATALOG.md)), `reference.cpp`, `bug.yaml` |
 | `scripts/` | Chạy một bài, thực nghiệm, mutation, tổng hợp, replay LLM, xem CFG |
 | `experiments/` | Tài liệu harness thực nghiệm; kết quả trong `experiments/results/` (không commit) |
 | `tests/` | Kiểm thử tự động (`unittest`) |
@@ -90,6 +90,11 @@ Không có LLM: pipeline vẫn chạy (oracle dựng sẵn cho đề demo hoặc
 |---|---|
 | [`docs/kien_truc.md`](docs/kien_truc.md) | Kiến trúc, luồng xử lý, hai bản build, oracle, sandbox, client LLM, JSON kết quả, Web API, xử lý lỗi, giới hạn |
 | [`docs/huong_dan_su_dung.md`](docs/huong_dan_su_dung.md) | Cài đặt Linux/Windows, Docker, biến môi trường, chạy benchmark, web, hỏi đáp, thực nghiệm, xử lý sự cố |
+| [`docs/thuat_toan.md`](docs/thuat_toan.md) | Thuật toán: sinh test, AST/CFG O(\|V\|+\|E\|), lát cắt, vòng LLM đa mục tiêu, độ phủ biên, SBFL, độ phức tạp, đột biến |
+| [`docs/doi_chieu_de_cuong.md`](docs/doi_chieu_de_cuong.md) | Đối chiếu từng mục đề cương → mã nguồn → cách kiểm chứng → trạng thái |
+| [`docs/dan_y_bao_cao.md`](docs/dan_y_bao_cao.md) | Dàn ý quyển báo cáo và nguồn tư liệu cho từng mục |
+| [`docs/bao_ve_demo.md`](docs/bao_ve_demo.md) | Kịch bản demo khi bảo vệ và các câu hỏi thường gặp |
+| [`benchmarks/CATALOG.md`](benchmarks/CATALOG.md) | Danh mục 24 benchmark, loại lỗi, dòng lỗi |
 | [`docs/test_generation.md`](docs/test_generation.md) | Validator, schema `constraints.yaml`, ngân sách small/large, thu nhỏ phản ví dụ |
 | [`experiments/README.md`](experiments/README.md) | Cấu hình R/T/TL/RL, định nghĩa chỉ số, quy trình replay LLM |
 | [`docker/README.md`](docker/README.md) | Image sandbox, cờ cô lập, lệnh entrypoint |
