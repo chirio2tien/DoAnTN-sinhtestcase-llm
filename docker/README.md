@@ -1,50 +1,112 @@
 # Docker sandbox (`doantn-sandbox`)
 
-Môi trường cô lập để biên dịch/chạy testcase đồ án.
+Môi trường cô lập để biên dịch và chạy mã không tin cậy của đồ án: bài nộp, brute/checker do LLM viết (C++), chương
+trình sinh input của mục tiêu `perf`. Lý do thiết kế: [`docs/kien_truc.md` mục 6 và 8](../docs/kien_truc.md#8-sandbox-docker-cô-lập-và-giới-hạn-tài-nguyên).
 
-- **Contest compile:** `g++ -O2 -std=gnu++17` (gần Codeforces — chấp nhận `main()` với `#define int long long`)
-- **ASan / llvm-cov:** `clang++`
+## Nội dung image
 
-## Bảo mật (host flags)
+`Dockerfile`: Ubuntu 22.04 +
 
-| Flag | Mục đích |
-|------|----------|
-| `--network=none` | Cấm mạng (không gọi API / không tải file) |
-| `--memory=512m` | Giới hạn RAM |
-| `--cpus=1` | Giới hạn CPU |
-| `--pids-limit=128` | Chống fork bomb |
-| `--cap-drop ALL` | Bỏ Linux capabilities |
-| `--security-opt no-new-privileges` | Không escalate privilege |
-| `tmpfs /tmp` | Thư mục tạm trong RAM |
+- `g++` — bản **contest** `g++ -O2 -std=gnu++17` (như Codeforces): quyết định CE, output, TLE;
+- `clang-14`, `llvm-14` — bản **sanitizer/coverage** (ASan + UBSan + `-fprofile-instr-generate -fcoverage-mapping`),
+  `llvm-profdata`, `llvm-cov`, `llvm-symbolizer` (liên kết tên không kèm số phiên bản trong `/usr/local/bin`);
+- `python3` — chạy chương trình sinh input do LLM viết (`run-py`).
+
+Biến môi trường sẵn trong image: `ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0`,
+`UBSAN_OPTIONS=print_stacktrace=1`, `ASAN_SYMBOLIZER_PATH=/usr/local/bin/llvm-symbolizer`.
 
 ## Build
 
-```powershell
-# PowerShell (khuyến nghị trên Windows)
-.\scripts\build_sandbox.ps1
-
-# hoặc
+```bash
 docker build -t doantn-sandbox docker/
-docker compose -f docker/docker-compose.yml build
+docker compose -f docker/docker-compose.yml build      # tương đương
 ```
 
-## Entrypoint
+```powershell
+.\scripts\build_sandbox.ps1      # Windows: build + smoke test (compile và chạy một chương trình mẫu)
+```
+
+Kiểm tra: `docker run --rm doantn-sandbox version` hoặc `python scripts/docker_status.py` (tự build nếu thiếu image).
+**Build lại sau mỗi lần `entrypoint.sh` thay đổi** — image cũ thiếu các lệnh mới (`run-py`, `run-prof`, `lcov`,
+`coverage-json`).
+
+## Pipeline dùng container thế nào
+
+`src/sandbox/runner.py` không dùng compose. Với mỗi thư mục làm việc tạm của một lượt chạy, nó khởi động **một**
+container dài hạn rồi gửi từng lệnh bằng `docker exec`:
+
+```bash
+docker run -d --rm --name doantn-<id> \
+  --network=none --memory=512m --cpus=1 --pids-limit=128 \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+  -v <thư mục tạm>:/work -w /work \
+  -e ASAN_OPTIONS=... -e UBSAN_OPTIONS=... \
+  --entrypoint sleep doantn-sandbox infinity
+
+docker exec -i <container> /opt/doantn/entrypoint.sh <lệnh> ...
+```
+
+Container bị xóa khi tiến trình Python thoát. Khởi động một container cho mỗi test sẽ tốn hàng trăm ms mỗi lần; một lượt
+chạy có hàng chục tới hàng trăm lần biên dịch/chạy nên dùng chung một container.
+
+| Cờ | Mục đích | Biến môi trường (mặc định) |
+|---|---|---|
+| `--network=none` | Cấm mạng | — |
+| `--memory` | Giới hạn RAM của container | `DOANTN_MEMORY` (`512m`) |
+| `--cpus` | Giới hạn CPU | `DOANTN_CPUS` (`1`) |
+| `--pids-limit` | Chống fork bomb | `DOANTN_PIDS` (`128`) |
+| `--cap-drop ALL` | Bỏ mọi Linux capability | — |
+| `--security-opt no-new-privileges:true` | Không leo thang quyền | — |
+| `--tmpfs /tmp:rw,noexec,nosuid,size=64m` | Thư mục tạm trong RAM, không thực thi được | — |
+| `-v <thư mục tạm>:/work` | Chỉ gắn thư mục làm việc của lượt chạy | — |
+
+Các biến khác: `DOANTN_USE_DOCKER` (`1`; `0` = chạy local, không cô lập), `DOANTN_SANDBOX_IMAGE` (`doantn-sandbox`),
+`DOANTN_DOCKER_COMPILE_TIMEOUT` (`90` giây). Các biến này được đọc khi import `runner.py`.
+
+## Lệnh của entrypoint
+
+| Lệnh | Tác dụng |
+|---|---|
+| `compile <src.cpp> <out> [--asan\|--cov]` | Không cờ: `g++ -O2 -std=gnu++17 -pipe`. `--asan`: `clang++ -O1 -g -std=c++17 -pipe -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping`. `--cov`: `clang++ -O1 -g -std=c++17 -pipe` + hai cờ coverage |
+| `run <binary> [timeout_s=2]` | Chạy với stdin; quá TL: `timeout -k 1` gửi TERM, sau 1 s KILL, mã thoát **124** = TLE. Profile ghi vào `/work/default_%p.profraw` |
+| `batch-run <binary> <tests.txt> <results.txt> [timeout_s=2]` | Nhiều test trong một lần `exec`, TL áp cho **từng** test. Profile: `/work/batch_%p_%m.profraw` |
+| `run-py <script.py> [timeout_s=5] [max_bytes]` | Chạy `python3 -I` (cô lập khỏi biến môi trường Python), quá giờ → 124, stdout cắt ở `max_bytes` (mặc định 4194305) |
+| `run-prof <binary> <profraw> [timeout_s=2]` | Chạy một test với file profile riêng (coverage từng test cho SBFL); quá giờ → KILL |
+| `lcov <binary> <profraw>` | Coverage dòng (định dạng lcov) của đúng một profile; profile rỗng (tiến trình bị kill) → `EMPTY_PROFRAW`, mã 2 |
+| `coverage <binary>` | Gộp mọi `/work/*.profraw` → `llvm-cov report` (pipeline lấy % nhánh ở dòng TOTAL); không có profile → `NO_PROFRAW`, mã 2 |
+| `coverage-json <binary>` | Như trên nhưng `llvm-cov export` JSON (số lần chạy từng phía nhánh, từng dòng) cho vòng LLM và tô CFG |
+| `version` | In phiên bản clang++, llvm-cov, python3 |
+
+TL được thực thi **bên trong** container: nếu chỉ kill tiến trình `docker` phía host thì chương trình trong container
+vẫn chạy và chiếm CPU của container dùng chung.
+
+**Định dạng `batch-run`.** `tests.txt`: các test nối tiếp, mỗi test kết thúc bằng một dòng `---`. `results.txt`: mỗi
+test một dòng
+
+```
+<exit_code>|<base64(stdout)>|<cờ sanitizer 0/1>|<base64(stderr) khi có sanitizer>|<cờ quá TL 0/1>
+```
+
+Cờ sanitizer bật khi stderr chứa `AddressSanitizer` hoặc `runtime error:` (UBSan). Base64 tránh xung đột với ký tự
+phân cách và xuống dòng. Bản đo biên dùng cùng lệnh `batch-run` với biến `DOANTN_BV_OUT` truyền qua `docker exec --env`.
+
+## Dùng tay (gỡ lỗi)
 
 ```bash
 docker run --rm doantn-sandbox help
-docker run --rm doantn-sandbox version
-docker run --rm -v ${PWD}:/work doantn-sandbox compile /work/a.cpp /work/a.bin --asan
-echo 8 | docker run --rm -i -v ${PWD}:/work doantn-sandbox run /work/a.bin 2   # TL 2 s, quá giờ → mã 124
-# nhiều test trong 1 lần (TL từng test, mặc định 2 s):
-# batch-run <binary> <tests.txt> <results.txt> [timeout_s]  (khối phân cách bởi dòng ---)
+docker run --rm -v "$PWD":/work doantn-sandbox compile /work/a.cpp /work/a.bin
+docker run --rm -v "$PWD":/work doantn-sandbox compile /work/a.cpp /work/a.asan --asan
+echo 8 | docker run --rm -i -v "$PWD":/work doantn-sandbox run /work/a.bin 2      # TL 2 s; quá giờ → mã 124
+docker run --rm -v "$PWD":/work doantn-sandbox batch-run /work/a.bin /work/tests.txt /work/results.txt 2
 ```
 
-## Pipeline Python
+(PowerShell: thay `"$PWD"` bằng `"${PWD}"`.) Ví dụ trên không kèm các cờ giới hạn tài nguyên; pipeline luôn chạy với
+đủ cờ ở bảng trên. `docker-compose.yml` chỉ để build và smoke test (`docker compose -f docker/docker-compose.yml run
+--rm sandbox version`), gắn repo ở `/host` chế độ chỉ đọc.
 
-```powershell
-$env:DOANTN_USE_DOCKER="1"
-python scripts/docker_status.py
-python scripts/run_one.py benchmarks/p001_example
-```
+## Khi không có Docker
 
-Nếu Docker Desktop tắt: set `DOANTN_USE_DOCKER=0` (fallback local/Python).
+`DOANTN_USE_DOCKER=0`, hoặc daemon/image không sẵn sàng → pipeline biên dịch và chạy bằng `g++`/`clang++`/`llvm-cov`
+trên máy chủ, **không cô lập**. Chỉ dùng cho mã tin cậy (vd benchmark của đồ án; harness thực nghiệm mặc định chạy
+local). Không có cả Docker lẫn trình biên dịch → pipeline từ chối chấm (CE `no-compiler`), không đoán kết quả.

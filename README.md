@@ -1,99 +1,96 @@
-# DoAnTN — Kiểm thử code + đề Codeforces (không cần đáp án)
+# Xây dựng Hệ thống Sinh Testcase Biên và Phát hiện Lỗi Logic bằng Mô hình Ngôn ngữ Lớn
+
+*Kiểm thử code + đề Codeforces, không cần đáp án.*
 
 Đồ án tốt nghiệp — ĐH Thủ Dầu Một, Viện Công nghệ số.
 
 - **Sinh viên:** Phan Trọng Tiến — 2224801030035 — D22KTPM03
 - **GVHD:** ThS. Trần Hữu Duật
 
-## Ý tưởng (v4) — hệ thống kiểu ICPC Judge
+## Tóm tắt
 
-Người dùng chỉ đưa **code** + **đề CF**. Hệ thống chấm như cuộc thi:
+Người dùng chỉ đưa **mã nguồn bài nộp** (C++) và **đề bài Codeforces**. Hệ thống phân tích tĩnh mã nguồn (libclang:
+AST, CFG, lát cắt chương trình), sinh testcase bằng **thuật toán** (phân tích giá trị biên, ca đặc biệt, ca đối kháng,
+ngẫu nhiên có ràng buộc — qua validator), rồi chỉ hỏi **LLM** cho những **khoảng trống đo được** mà thuật toán để lại:
+phía nhánh chưa phủ → điểm biên chưa chạm → input xấu nhất (TLE) → ca hiểm theo đề. Mỗi mục tiêu tối đa K_max lượt,
+ngữ cảnh gửi LLM là lát cắt ngược của điều kiện mục tiêu. Bài nộp được chấm như ICPC trong sandbox Docker; báo cáo chỉ
+ra **dòng lệnh nghi lỗi** kèm **testcase tái hiện**.
 
-1. **Compile** (`clang++ -O2 -std=c++17`) → CE nếu lỗi cú pháp.
-2. Sinh test (BVA/random/special) + **oracle nội bộ** (brute verify sample) → chấm từng test: AC/WA/RE/TLE/MLE.
-3. **Protocol** từng test + scorecard chuyên gia ICPC; LLM giải thích khi có bug.
-4. Chỉ khi **~100%** hoặc **“Cần gợi ý”** mới mở đáp án.
+Điểm chính:
 
-## Stack sinh test (ICPC / stress-test)
-
-| Tier | Thuật toán | Vai trò |
-|------|------------|---------|
-| S | Constraint random, BVA, special cases | Sinh input hợp lệ + biên + adversarial |
-| S | Diff vs brute (test nhỏ), ASan (test lớn), minimize | Phát hiện & thu nhỏ bug |
-| A | Coverage-guided + Clang AST/CFG | Tăng độ phủ / biên thông minh |
-| A | LLM bù khoảng trống (`src/generator/llm_branch.py`) | Chỉ sinh input cho khoảng trống ĐO ĐƯỢC mà thuật toán để lại (nhánh, biên, TLE, hộp đen): prompt rút gọn, ≤K_max vòng/mục tiêu |
-| — | LLM | Explainer + sinh brute oracle |
-
-## LLM bù khoảng trống & độ phủ biên
-
-Thuật toán (BVA/random/special) sinh phần lớn test; LLM chỉ được hỏi cho khoảng trống còn lại, theo thứ tự
-(`DOANTN_LLM_OBJECTIVES`, mặc định cả bốn; `DOANTN_KMAX` lượt / mục tiêu):
-
-1. **branch** — phía nhánh chưa phủ (llvm-cov).
-2. **boundary** — "testcase biên": so sánh `L op R` giữa hai số đã chạy tới mà chưa từng có `L == R`, phép
-   chia/lấy dư chưa từng có số chia `0`. Đo bằng `src/static_analysis/boundary.py` (viết lại mã bằng
-   libclang, bản đo biên dịch riêng, không dùng chấm). **Độ phủ biên** được đo cho mọi cấu hình, kể cả khi
-   tắt LLM (`result["boundary"]`).
-3. **perf** — chưa có TLE: LLM viết chương trình Python sinh input xấu nhất cho dòng nóng nhất; đạt khi quá TL.
-4. **spec** — hộp đen từ đề: ≤ 5 input hiểm (rò trạng thái giữa test, min/max, bằng nhau, chữ lặp…).
-
-Kết quả theo loại: `result["llm_branch"]["objectives"]`; lỗi do input LLM có `first_bug.stage` = `llm_<loại>`.
-Chi tiết và cấu hình thực nghiệm (TL-branch, TL-boundary, TL-all…): [`experiments/README.md`](experiments/README.md).
+- **Phát hiện lỗi hai lớp** — lớp 1: lỗi bộ nhớ/vượt biên/UB bằng AddressSanitizer + UndefinedBehaviorSanitizer; lớp 2:
+  lỗi logic bằng kiểm thử đối chứng với oracle.
+- **Hai bản build** — `g++ -O2` (như Codeforces) quyết định verdict và TLE; bản `clang++` ASan + UBSan + coverage chỉ góp
+  báo cáo sanitizer (có file:dòng) và độ phủ — không có TLE giả do instrument.
+- **Oracle** — `reference` (bản cài đặt tham chiếu) hoặc `auto` (brute do LLM viết, phải qua sample); chế độ `auto`
+  không bao giờ đọc lời giải tham chiếu.
+- **Định vị lỗi** — vị trí sanitizer → SBFL (Ochiai, phá hòa ưu tiên dòng điều kiện) → dòng nóng nhất khi TLE.
+- **Độ đo** — độ phủ nhánh (llvm-cov) và độ phủ biên (cài đo mọi phép so sánh/phép chia), đo cho mọi cấu hình.
+- **Tái lập** — một client LLM duy nhất (DeepSeek API / OpenAI-compatible / model mã nguồn mở qua Ollama) với cache đĩa
+  và chế độ `live` / `replay` / `off`.
+- **Giao diện web** + **chatbot hỏi đáp** trả lời dựa trên bằng chứng thực thi, không lộ đáp án khi người học đang sửa.
 
 ## Pipeline
 
-```
-Đề CF → ingest → solver(brute ẩn) → static → generator → Docker sandbox
-    → oracle diff → explainer → report → [100% | xin gợi ý] → mở đáp án
+```mermaid
+flowchart LR
+    A["Đề CF + code"] --> B["Phân tích tĩnh<br/>AST, CFG, lát cắt"]
+    B --> C["Sinh test thuật toán<br/>BVA, special, random"]
+    C --> D["Oracle<br/>reference / auto"]
+    D --> E["Sandbox Docker<br/>g++ -O2 + clang ASan/UBSan/cov"]
+    E --> F["LLM bù khoảng trống<br/>branch → boundary → perf → spec"]
+    F --> E
+    E --> G["Định vị lỗi<br/>sanitizer, SBFL, profile"]
+    G --> H["Báo cáo JSON + Markdown<br/>giải thích, hỏi đáp"]
 ```
 
-## Cấu trúc
+Chi tiết từng giai đoạn, sơ đồ tuần tự và lý do thiết kế: [`docs/kien_truc.md`](docs/kien_truc.md).
+
+## Cấu trúc thư mục
 
 | Thư mục | Vai trò |
-|---------|---------|
-| `docker/` | Image sandbox clang + ASan + llvm-cov |
-| `src/sandbox/` | Session Docker + batch-run (nhanh, giới hạn tài nguyên) |
-| `src/problem_ingest/` | URL / dán tay → statement + samples + constraints |
-| `src/solver/` | Sinh + verify brute-force (oracle ẩn) |
-| `src/generator/` | BVA + random + special + coverage-guided |
-| `src/oracle/` | Diff + minimize + phân loại lỗi |
-| `src/static_analysis/` | AST/CFG, trích ngưỡng |
-| `src/explainer/` | LLM giải thích + hỏi đáp |
-| `src/answer_gate/` | Khóa/mở đáp án & gợi ý |
-| `benchmarks/` | 5 bài CF ≤1600 + buggy (+ reference chỉ chấm oracle) |
-| `experiments/` | Đối chứng random vs full |
-| `ui/` | Demo hacker + CFG 3D |
-| `docs/` | Đề cương, kịch bản bảo vệ |
+|---|---|
+| `src/orchestrator.py` | Điều phối pipeline đầu-cuối |
+| `src/static_analysis/` | libclang AST/CFG, McCabe, lát cắt ngược (`clang_ast.py`), độ phủ biên (`boundary.py`), độ phức tạp thực nghiệm (`complexity.py`) |
+| `src/generator/` | Sinh test thuật toán, validator, chia small/large; LLM bù khoảng trống (`llm_branch.py`) |
+| `src/solver/`, `src/oracle/` | Oracle brute (auto), so sánh output, phân loại lỗi, thu nhỏ phản ví dụ |
+| `src/sandbox/` | Session Docker, biên dịch, chạy theo lô, coverage |
+| `src/localize/` | Parse báo cáo sanitizer, SBFL |
+| `src/llm/` | Client LLM chung: provider, cache, live/replay/off |
+| `src/explainer/` | Giải thích lỗi, hỏi đáp (`qa.py`) |
+| `src/judge/`, `src/scorer/`, `src/answer_gate/` | Verdict ICPC, scorecard, khóa/mở đáp án |
+| `src/problem_ingest/`, `src/report/` | Tải/parse/dịch đề; báo cáo JSON + Markdown |
+| `ui/`, `scripts/serve_web.py`, `src/api_run.py` | Giao diện web + HTTP API |
+| `docker/` | Image sandbox (g++, clang-14/llvm-14, python3) |
+| `benchmarks/p001..p024` | 24 bài Codeforces (rating 800–1600) có lỗi cài sẵn, `reference.cpp`, `bug.yaml` |
+| `scripts/` | Chạy một bài, thực nghiệm, mutation, tổng hợp, replay LLM, xem CFG |
+| `experiments/` | Tài liệu harness thực nghiệm; kết quả trong `experiments/results/` (không commit) |
+| `tests/` | Kiểm thử tự động (`unittest`) |
 
 ## Chạy nhanh
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate     # Windows: py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env   # DEEPSEEK_API_KEY (solver + explainer; không bắt buộc cho demo offline)
-
-# Build sandbox Docker (khuyến nghị — Windows: Docker Desktop đang chạy)
-.\scripts\build_sandbox.ps1
-# hoặc: docker build -t doantn-sandbox docker/
-
-$env:DOANTN_USE_DOCKER="1"
-$env:DOANTN_COV="1"          # llvm-cov branch % (mặc định bật trong pipeline)
-$env:DOANTN_ASAN="1"         # lớp 1 ASan/UBSan (mặc định bật); 0 = TẮT lớp phát hiện lỗi bộ nhớ/UB
+cp .env.example .env                                   # khóa LLM (không bắt buộc), xem docs/huong_dan_su_dung.md
+docker build -t doantn-sandbox docker/                 # Windows: .\scripts\build_sandbox.ps1
 python scripts/docker_status.py
-python scripts/run_one.py benchmarks/p001_example
 
-# Thực nghiệm đối chứng (5 bài × 4 mode)
-python scripts/run_experiments.py
-python scripts/oracle_accuracy.py benchmarks/p001_example
-
-# UI + API (tải đề · dịch VI · chạy pipeline thật)
-python scripts/serve_web.py
-# mở http://127.0.0.1:8765/
-# 1) TẢI ĐỀ  2) sửa code  3) KHỞI CHẠY PIPELINE
-# (Docker Desktop + image doantn-sandbox để chạy C++ đầy đủ)
+python scripts/run_one.py benchmarks/p001_example      # → experiments/results/p001_example_last.json/.md
+python scripts/serve_web.py                            # → http://127.0.0.1:8765/
+python scripts/run_experiments.py --benchmarks p001_example --configs R T --seeds 0 --out experiments/results/thu
 ```
 
-Chi tiết sandbox: [`docker/README.md`](docker/README.md).  
-`DOANTN_USE_DOCKER=0` = fallback local/Python khi không có Docker.
+Không có Docker: `DOANTN_USE_DOCKER=0` dùng g++/clang++/llvm-cov trên máy (không cô lập — chỉ cho mã tin cậy).
+Không có LLM: pipeline vẫn chạy (oracle dựng sẵn cho đề demo hoặc chỉ dùng sample, giải thích và hỏi đáp offline).
 
-## Gates
-1 Docker+coverage · 2 bắt 1 bug không spoil · 3 oracle ≥80% · 4 BVA>random · 5 coverage tăng · 6 explainer đúng dòng · 7 oracle accuracy ≥85% · 8 quyển duyệt
+## Tài liệu
+
+| Tài liệu | Nội dung |
+|---|---|
+| [`docs/kien_truc.md`](docs/kien_truc.md) | Kiến trúc, luồng xử lý, hai bản build, oracle, sandbox, client LLM, JSON kết quả, Web API, xử lý lỗi, giới hạn |
+| [`docs/huong_dan_su_dung.md`](docs/huong_dan_su_dung.md) | Cài đặt Linux/Windows, Docker, biến môi trường, chạy benchmark, web, hỏi đáp, thực nghiệm, xử lý sự cố |
+| [`docs/test_generation.md`](docs/test_generation.md) | Validator, schema `constraints.yaml`, ngân sách small/large, thu nhỏ phản ví dụ |
+| [`experiments/README.md`](experiments/README.md) | Cấu hình R/T/TL/RL, định nghĩa chỉ số, quy trình replay LLM |
+| [`docker/README.md`](docker/README.md) | Image sandbox, cờ cô lập, lệnh entrypoint |
+| [`docs/thuc_nghiem.md`](docs/thuc_nghiem.md) | Kết quả thực nghiệm — *sẽ bổ sung sau khi lưới thực nghiệm hoàn tất* |

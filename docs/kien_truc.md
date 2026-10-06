@@ -1,0 +1,708 @@
+# Kiến trúc hệ thống
+
+Tài liệu mô tả kiến trúc của hệ thống **"Xây dựng Hệ thống Sinh Testcase Biên và Phát hiện Lỗi Logic bằng Mô hình
+Ngôn ngữ Lớn"**: các thành phần, luồng xử lý đầu-cuối, cấu trúc dữ liệu kết quả, các quyết định thiết kế và lý do
+của chúng. Mọi tên hàm, biến môi trường, giá trị mặc định và giới hạn trong tài liệu được lấy trực tiếp từ mã nguồn
+(đường dẫn ghi kèm để đối chiếu). Hướng dẫn cài đặt và vận hành: [`huong_dan_su_dung.md`](huong_dan_su_dung.md).
+Số liệu thực nghiệm **không** nằm ở đây — xem [`thuc_nghiem.md`](thuc_nghiem.md) (sẽ bổ sung khi lưới thực nghiệm
+chạy xong).
+
+Mục lục
+
+1. [Bài toán và ánh xạ đề cương → mã nguồn](#1-bài-toán-và-ánh-xạ-đề-cương--mã-nguồn)
+2. [Sơ đồ ngữ cảnh](#2-sơ-đồ-ngữ-cảnh)
+3. [Bản đồ module](#3-bản-đồ-module)
+4. [Luồng xử lý đầu-cuối](#4-luồng-xử-lý-đầu-cuối)
+5. [Sinh test: thuật toán trước, LLM bù khoảng trống](#5-sinh-test-thuật-toán-trước-llm-bù-khoảng-trống)
+6. [Thiết kế hai bản build](#6-thiết-kế-hai-bản-build)
+7. [Oracle: hai chế độ](#7-oracle-hai-chế-độ)
+8. [Sandbox Docker: cô lập và giới hạn tài nguyên](#8-sandbox-docker-cô-lập-và-giới-hạn-tài-nguyên)
+9. [Định vị lỗi](#9-định-vị-lỗi)
+10. [Client LLM](#10-client-llm)
+11. [Cấu trúc JSON kết quả](#11-cấu-trúc-json-kết-quả)
+12. [Web API](#12-web-api)
+13. [Xử lý lỗi và đường lui](#13-xử-lý-lỗi-và-đường-lui)
+14. [Giới hạn đã biết](#14-giới-hạn-đã-biết)
+
+---
+
+## 1. Bài toán và ánh xạ đề cương → mã nguồn
+
+**Đầu vào:** mã nguồn bài nộp (C++; Python được hỗ trợ ở chế độ rút gọn — mục 14) và đề bài Codeforces
+(URL, dán tay, hoặc thư mục benchmark). **Không** yêu cầu đáp án. **Đầu ra:** verdict kiểu ICPC
+(AC/WA/RE/TLE/CE…), danh sách lỗi kèm **dòng lệnh nghi lỗi** và **testcase tái hiện** (phản ví dụ sai kết quả được thu nhỏ), độ phủ
+nhánh, độ phủ biên, giải thích bằng tiếng Việt, báo cáo JSON + Markdown.
+
+| Yêu cầu đề cương | Hiện thực | Vị trí |
+|---|---|---|
+| Phân tích tĩnh → AST + CFG, O(\|V\|+\|E\|) | libclang (Python bindings `clang.cindex`) dựng AST; CFG tự dựng bằng **một** lượt duyệt có cấu trúc trên AST, mỗi câu lệnh thăm một lần, mỗi cạnh tạo một lần; McCabe = E − V + 2; thời gian dựng CFG từng hàm ghi ở `cfg_ms` để đối chiếu | `src/static_analysis/clang_ast.py` (`_Cfg`, `analyze_source`) |
+| Mô hình hóa ngữ nghĩa: đồ thị gọi hàm, lát cắt chương trình | `call_graph` trong kết quả phân tích; `backward_slice` (lát cắt ngược trong hàm) + nối liên thủ tục qua các dòng gọi hàm | `clang_ast.py`, `src/generator/llm_branch.py` (`_slice_context`) |
+| Vòng lặp sinh testcase giá trị biên bằng LLM, phản hồi khép kín theo độ phủ nhánh, rút gọn ngữ cảnh, giới hạn K_max vòng/nhánh | `llm_branch.fill_gaps`: bốn loại mục tiêu branch → boundary → perf → spec; mỗi mục tiêu ≤ K_max lượt (`DOANTN_KMAX`, mặc định 3); đo lại độ phủ sau mỗi lượt; ngữ cảnh = lát cắt ngược | `src/generator/llm_branch.py` |
+| "Loại mã đã kiểm thử khỏi ngữ cảnh" | Chỉ gửi lát cắt ngược của điều kiện mục tiêu (+ dòng đọc input, chữ ký hàm); chỉ mục tiêu **chưa** phủ mới được hỏi; đo bằng `context_reduction` | `llm_branch.reduced_context`, `_reduction` |
+| Phát hiện lỗi lớp 1: vượt biên/bộ nhớ bằng ASan (+UBSan) trong Docker | Bản build clang `-fsanitize=address,undefined` chạy cạnh bản contest | `src/sandbox/runner.py`, `docker/entrypoint.sh`, `src/localize/sanitizer.py` |
+| Phát hiện lỗi lớp 2: lỗi logic bằng kiểm thử đối chứng với bản tham chiếu | Oracle `reference` (bản cài đặt tham chiếu) hoặc `auto` (brute do LLM viết, phải qua sample) | `src/orchestrator.py` (`_reference_oracle`), `src/solver/brute.py` |
+| Báo cáo định danh dòng lỗi + testcase tái hiện | `bugs[].line`, `bugs[].line_source` (sanitizer / SBFL / profile), `bugs[].input` (phản ví dụ; lỗi sai kết quả được thu nhỏ) | `orchestrator.py`, `src/localize/sbfl.py`, `src/report/reporter.py` |
+| Phạm vi lỗi: bộ nhớ, vượt mảng, TLE, vi phạm logic | `memory_error`, `undefined_behavior`, `runtime_error`, `tle`, `logic_mismatch` | `src/oracle/differential.py` (`classify_failure`) |
+| Độ phức tạp vòng lặp kiểm thử O(T_exec · N_iter) | N_iter bị chặn bởi K_max × số mục tiêu tối đa của mỗi loại (mục 5.3) | `llm_branch._loop` |
+| Thực nghiệm đối chứng truyền thống vs LLM | Cấu hình R / T / TL / RL trên 24 benchmark có `bug.yaml` | `scripts/run_experiments.py`, `experiments/README.md` |
+| Công nghệ: LLVM/Clang, ASan+UBSan, LLM mã nguồn mở, Docker | libclang ≥ 16, clang-14/llvm-14 trong image; client OpenAI-compatible hỗ trợ Ollama (model mã nguồn mở chạy local) | `requirements.txt`, `docker/Dockerfile`, `src/llm/client.py` |
+
+---
+
+## 2. Sơ đồ ngữ cảnh
+
+```mermaid
+flowchart LR
+    U["Người dùng<br/>(thí sinh, người học)"]
+    R["Người làm thực nghiệm"]
+    subgraph SYS["Hệ thống (repo này)"]
+        UI["Web UI ui/<br/>+ scripts/serve_web.py"]
+        CLI["CLI<br/>scripts/run_one.py<br/>scripts/run_experiments.py"]
+        CORE["Pipeline<br/>src/orchestrator.py"]
+    end
+    CF["Codeforces<br/>(tải đề theo URL)"]
+    MM["MyMemory<br/>(dịch đề dự phòng)"]
+    LLM["Nhà cung cấp LLM<br/>DeepSeek API, OpenAI-compatible,<br/>Ollama chạy local"]
+    DK["Docker Engine<br/>image doantn-sandbox"]
+    FS[("benchmarks/<br/>.cache/llm/<br/>experiments/results/")]
+    U --> UI
+    R --> CLI
+    UI --> CORE
+    CLI --> CORE
+    UI -. "ingest URL" .-> CF
+    UI -. "dịch khi không có LLM" .-> MM
+    CORE -- "prompt, câu trả lời (qua cache)" --> LLM
+    CORE -- "biên dịch, chạy test, llvm-cov" --> DK
+    CORE <--> FS
+```
+
+Ranh giới tin cậy: **mã bài nộp** và **mã do LLM viết** (brute, checker, chương trình sinh input của mục tiêu `perf`)
+là mã không tin cậy, được biên dịch/chạy trong container Docker (mục 8) khi Docker sẵn sàng; ngoại lệ là các đường
+dự phòng chạy Python trên máy chủ (mục 14). Mọi lời gọi LLM đi qua một client duy nhất có cache đĩa (mục 10), nên
+một lượt chạy có thể tái lập mà không cần mạng.
+
+---
+
+## 3. Bản đồ module
+
+| Module | Trách nhiệm | Đầu vào → đầu ra chính |
+|---|---|---|
+| `src/orchestrator.py` | Điều phối toàn bộ pipeline, gộp kết quả hai bản build, phân loại lỗi, ghi báo cáo | thư mục benchmark (+ override từ UI) → `result` (dict) + `<benchmark>_last.json/.md` |
+| `src/problem_ingest/` | Tải đề CF theo URL (`fetch_from_url`), parse đề dán tay (`parse_pasted`), suy cấu trúc stdin → `constraints.yaml` (`structure.py`), dịch đề sang tiếng Việt (`translate.py`: LLM, dự phòng MyMemory) | URL / văn bản → `Problem(title, statement, samples, constraints_yaml)` |
+| `src/static_analysis/clang_ast.py` | AST bằng libclang, CFG tự dựng, McCabe, độ sâu vòng lặp, nhánh (cùng vị trí với branch region của llvm-cov), hằng số biên, gợi ý BVA, đồ thị gọi hàm, dòng đọc input, lát cắt ngược | mã C++ → dict phân tích |
+| `src/static_analysis/analyzer.py` | Cổng vào phân tích tĩnh: libclang nếu có, lỗi/thiếu → regex | file → `{constants, cfg, clang, static_backend}` |
+| `src/static_analysis/boundary.py` | Cài đo độ phủ biên: viết lại mọi so sánh số học và phép chia nguyên thành lời gọi ghi sự kiện `eval/eq/near/zero`; `Tracker` tích lũy | mã C++ → bản đo `user_bv.bin` + danh sách điểm biên |
+| `src/static_analysis/complexity.py` | Độ phức tạp thực nghiệm: đo thời gian theo kích thước, hồi quy log-log, gán nhãn O(·), ngoại suy tới kích thước tối đa | hàm chạy + bộ sinh input theo kích thước → `{slope, label, r2, predicted_seconds, verdict}` |
+| `src/generator/generator.py` | Sinh test thuật toán: `boundary_cases` (BVA), `special_cases`, `adversarial_cases`, `random_case`; `next_params` (điều chỉnh tham số theo phản hồi độ phủ) | `constraints` + hằng số → danh sách stdin |
+| `src/generator/validation.py` | Parse/validate input theo schema (không thực thi biểu thức, không LLM), `shrink_candidates` cho thu nhỏ | stdin + schema → hợp lệ / ứng viên nhỏ hơn |
+| `src/generator/suites.py` | Chia suite thành **small** (đủ nhỏ để chạy brute) và **large** (chỉ kiểm crash/TLE, trừ khi có oracle tham chiếu) | `generate_partitioned_suite` → `{small, large, rejected}` |
+| `src/generator/llm_branch.py` | LLM bù khoảng trống: `fill_gaps` theo thứ tự branch → boundary → perf → spec, vòng khép kín `_loop`, ngữ cảnh rút gọn | khoảng trống đo được → input mới + thống kê từng loại |
+| `src/solver/brute.py` | Oracle chế độ `auto`: LLM viết brute (C++, dự phòng Python), verify trên sample, cặp brute để đối chiếu chéo, checker cho đề nhiều đáp án; registry đáp án dựng sẵn cho 5 đề demo khi không có LLM | `Problem` → `BruteForceResult` |
+| `src/oracle/differential.py` | So sánh output (chuẩn hóa khoảng trắng/CRLF), `classify_failure`, `minimize_input`, `checker_verdict` | kết quả chạy → loại lỗi |
+| `src/oracle/icpc_verdict.py`, `src/judge/`, `src/scorer/` | Ánh xạ loại lỗi → verdict ICPC, bảng protocol từng test, chống chấm sai nguồn (`integrity.py`: sha256 + so khớp file), scorecard 0–100 | tests + bugs → `icpc`, `scorecard` |
+| `src/sandbox/runner.py` | Session container Docker, biên dịch, chạy test (đơn lẻ / lô), coverage gộp & từng test, chạy bản đo biên, chạy chương trình sinh input | lệnh → `{stdout, exit_code, timed_out, asan_report, sanitizer, elapsed_s}` |
+| `src/sandbox/py_fallback.py` | Chạy Python trên máy chủ (oracle Python dự phòng, bài nộp Python) | — |
+| `src/localize/sanitizer.py` | Parse báo cáo ASan/UBSan → `{tool, kind, file, line, col, message, frames}` (chỉ khung thuộc file người dùng) | stderr → vị trí lỗi |
+| `src/localize/sbfl.py` | SBFL: Ochiai / Tarantula / DStar, phá hòa ưu tiên dòng vị từ, EXAM/top-k | coverage từng test + pass/fail → xếp hạng dòng |
+| `src/explainer/explainer.py` | Giải thích lỗi đầu tiên bằng tiếng Việt (LLM, dự phòng offline) | bằng chứng → văn bản |
+| `src/explainer/qa.py` | Chatbot hỏi đáp bám bằng chứng (`answer`): phân loại ý định, trích vùng code, gom bằng chứng, LLM hoặc trả lời tất định | câu hỏi + `result` + source → câu trả lời |
+| `src/answer_gate/` | Khóa/mở đáp án và gợi ý | trạng thái pass + yêu cầu gợi ý → gate |
+| `src/llm/client.py` | Client LLM duy nhất: chọn provider, cache đĩa, chế độ live/replay/off, công tắc mục đích, thống kê | prompt → `{text, tokens, cached, model, missing}` |
+| `src/report/reporter.py` | Ghi JSON và Markdown | `result` → file |
+| `src/api_run.py`, `scripts/serve_web.py`, `ui/` | Web: dựng benchmark tạm từ payload UI, giữ lượt chạy cho hỏi đáp, HTTP server + giao diện | HTTP ↔ pipeline |
+| `scripts/` | CLI: `run_one.py`, `run_experiments.py` + `exp_worker.py`, `summarize_experiments.py`, `mutation_experiment.py` + `mutate.py`, `oracle_accuracy.py`, `llm_pending.py`, `dump_cfg.py`, `docker_status.py`, `build_sandbox.ps1` | — |
+| `benchmarks/p001..p024` | 24 bài CF (rating 800–1600), mỗi bài: `problem.md`, `constraints.yaml`, `buggy.cpp`, `reference.cpp`, `bug.yaml` (loại lỗi, dòng lỗi, `deep_branch`…), `bug_info.md` | — |
+
+```mermaid
+flowchart LR
+    API["api_run / serve_web"] --> ORC["orchestrator"]
+    ORC --> ING["problem_ingest"]
+    ORC --> STA["static_analysis"]
+    ORC --> GEN["generator"]
+    ORC --> SOL["solver.brute"]
+    ORC --> ORA["oracle.differential"]
+    ORC --> SBX["sandbox.runner"]
+    ORC --> LOC["localize"]
+    ORC --> EXP["explainer"]
+    ORC --> JUD["judge / scorer / answer_gate"]
+    ORC --> REP["report"]
+    GEN --> LLMC["llm.client"]
+    SOL --> LLMC
+    EXP --> LLMC
+    JUD --> LLMC
+    ING --> LLMC
+    STA --> SBX
+    SOL --> SBX
+    SBX --> DOCK["Docker / trình biên dịch local"]
+    LOC --> STA
+    GEN --> STA
+    STA --> GEN
+```
+
+---
+
+## 4. Luồng xử lý đầu-cuối
+
+### 4.1. Các giai đoạn
+
+Hàm vào: `run_pipeline(benchmark_dir, user_requested_hint, language, samples_override, constraints_yaml_override,
+reference_source)` trong `src/orchestrator.py`. Mỗi giai đoạn ghi một dòng nhật ký vào `result["stages"]` và cộng
+thời gian vào `result["timing"][<giai đoạn>]`.
+
+```mermaid
+flowchart TD
+    A["ingest<br/>problem.md + constraints.yaml, hoặc payload UI<br/>đọc cấu hình từ biến môi trường"] --> B["static<br/>libclang: AST, CFG, nhánh, hằng số<br/>(lỗi → regex)"]
+    B --> C["generation<br/>BVA + special + adversarial + random<br/>→ validator → small / large"]
+    C --> D["oracle<br/>reference (nếu có và qua sample)<br/>hoặc auto: brute do LLM viết"]
+    D --> E{"compile<br/>lint + g++ -O2 (bản contest)"}
+    E -- "lỗi" --> CE["Kết thúc sớm: CE<br/>ce_last.json/.md"]
+    E -- "OK" --> F["build bản sanitizer<br/>clang ASan + UBSan + coverage"]
+    F --> G["small<br/>sample + suite nhỏ + ≤ 3 test guided<br/>so với oracle, xác nhận lại, thu nhỏ"]
+    G --> H["large<br/>bản contest phán TLE<br/>bản sanitizer bắt lỗi bộ nhớ/UB"]
+    H --> I["boundary<br/>bản đo biên: độ phủ biên sau suite"]
+    I --> J{"coverage<br/>có bản build coverage<br/>và lệnh đo không lỗi?"}
+    J -- "không" --> N
+    J -- "có" --> K{"có LLM cho llm_branch<br/>và DOANTN_LLM_BRANCH bật?"}
+    K -- "có" --> L["llm_branch<br/>branch → boundary → perf → spec"]
+    K -- "không" --> M["guided<br/>≤ 5 vòng random theo phản hồi llvm-cov"]
+    L --> N["độ phủ biên cuối + coverage gộp"]
+    M --> N
+    N --> O["localization<br/>sanitizer → SBFL Ochiai → profile TLE"]
+    O --> P["complexity<br/>độ phức tạp thực nghiệm (bản contest)"]
+    P --> Q["judge<br/>first_bug, giải thích, answer gate,<br/>scorecard, protocol ICPC"]
+    Q --> RP["report<br/>JSON + Markdown"]
+```
+
+Diễn giải từng bước (khóa `timing` tương ứng trong ngoặc):
+
+1. **ingest** — `load_from_benchmark_dir` đọc `problem.md` (đề + sample) và `constraints.yaml`; từ UI thì sample và
+   constraints do người dùng sửa được ưu tiên. Cấu hình lượt chạy (`result["config"]`) đọc từ biến môi trường.
+2. **static** — `analyze_file`: libclang nếu có, ngược lại regex. Kết quả: hằng số (cho BVA), CFG, số điểm rẽ nhánh.
+   Ghi `submission.sha256` của mã nộp: mọi bước sau phải chạy **đúng** nội dung này (`assert_file_matches_source`).
+3. **generation** — `generate_partitioned_suite` (chế độ `traditional`) hoặc `_random_partition` (chế độ `random`,
+   mốc thực nghiệm). Mọi input qua validator; input > 1 MB bị loại; chia small/large theo `small_budget`.
+4. **oracle** — xem mục 7.
+5. **compile** — `lint_cpp_syntax` (bắt các lỗi dán nhầm hiển nhiên) rồi biên dịch **bản contest** g++ -O2. Lỗi →
+   `_finish_compilation_error`: verdict CE, không chạy test nào (đúng như cuộc thi). Sau đó biên dịch **bản sanitizer**
+   (mục 6).
+6. **small** — sample đề + suite nhỏ + tối đa 3 test "guided" sinh trước vòng đo. Có Docker và oracle C++ đã verify
+   thì chạy theo lô (`batch_run`, một `docker exec` cho cả lô). Test crash/TLE/có báo cáo sanitizer được ghi nhận
+   ngay. Test cho kết quả **sai** (khác Expected) được **chạy lại** để loại lỗi chập chờn, rồi **thu nhỏ**
+   (`minimize_input`, ≤ 60 lần kiểm tra) với điều kiện giữ nguyên loại lỗi; thu nhỏ làm đổi loại lỗi thì giữ phản ví
+   dụ gốc. Ở đường chạy theo lô, khi danh sách lỗi đã có từ 3 mục trở lên thì lỗi sai kết quả tiếp theo được ghi nhận
+   luôn, không chạy lại/thu nhỏ (giới hạn thời gian).
+7. **large** — test lớn chạy bản contest (phán TLE); không TLE thì chạy thêm bản sanitizer (TL nới) để bắt lỗi bộ
+   nhớ/UB. Không có Expected (oracle brute không chạy test lớn) → `runtime_ok_unchecked`: chạy ổn nhưng **không**
+   tính là AC và không vào `pass_rate`.
+8. **boundary** — dựng bản đo biên, chạy mọi test đã có → `boundary.percent_before`.
+9. **coverage** — `measure_coverage` (llvm-cov, profile gộp) → `coverage_after_suite`: độ phủ nhánh của riêng suite
+   thuật toán, so sánh được giữa mọi cấu hình.
+10. **llm_branch** hoặc **guided** — xem mục 5. Không có LLM: tối đa 5 vòng `random_case` với `next_params` theo
+    phản hồi llvm-cov, dừng khi độ phủ ≥ 90% hoặc không tăng.
+11. Độ phủ biên cuối (`percent_after`, `near_percent`) và coverage gộp cuối (tô CFG, cho hỏi đáp).
+12. **localization** — mục 9.
+13. **complexity** — `_estimate_complexity`: kích thước tăng ×4 từ min tới max của biến kích thước, dừng khi một lần
+    chạy > 1 s hoặc tổng đo > 3 s, ngoại suy tới max với TL 2 s.
+14. **judge** — `first_bug` / `first_bug_by_kind` (độ trễ phát hiện), giải thích lỗi `bugs[0]`, answer gate,
+    scorecard, protocol ICPC.
+15. **report** — `write_report` + `write_markdown` vào `DOANTN_REPORT_DIR` (mặc định `<repo>/experiments/results/`)
+    với tên `<benchmark>_last.json/.md`. Thư mục làm việc tạm `doantn_run_*` bị xóa trong `finally`.
+
+### 4.2. Sơ đồ tuần tự (lượt chạy từ Web UI)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Người dùng
+    participant UI as ui/app.js
+    participant S as serve_web.py
+    participant A as api_run.py
+    participant O as orchestrator
+    participant SA as static_analysis
+    participant G as generator
+    participant BR as solver (oracle)
+    participant SB as sandbox.runner
+    participant D as Container Docker
+    participant L as llm.client
+    participant LO as localize
+    participant RP as reporter
+    U->>UI: Tải đề, dán code, bấm NỘP BÀI
+    UI->>S: POST /api/run (problem, code, language, reference)
+    S->>A: run_pipeline_live(...)
+    A->>A: Tạo benchmark tạm (problem.md, constraints.yaml, buggy.cpp)
+    A->>O: run_pipeline(dir, samples_override, reference_source)
+    O->>SA: analyze_file(buggy.cpp)
+    SA-->>O: AST, CFG, nhánh, hằng số
+    O->>G: generate_partitioned_suite(constraints, constants)
+    G-->>O: small, large (đã qua validator)
+    O->>BR: _reference_oracle hoặc generate_brute_pair
+    BR->>L: chat(purpose brute) khi chế độ auto
+    BR->>SB: Biên dịch brute, verify trên sample
+    O->>SB: compile_program (contest) và compile_program(mode asan)
+    SB->>D: docker exec entrypoint.sh compile
+    loop Mỗi lô test
+        O->>SB: batch_run bản contest, rồi bản sanitizer
+        SB->>D: batch-run (TL từng test)
+        D-->>SB: exit code, stdout, cờ sanitizer, cờ quá TL
+    end
+    O->>SB: measure_coverage / branch_coverage
+    opt Có LLM và đo được coverage
+        loop Mỗi mục tiêu, tối đa K_max lượt
+            O->>L: chat(ngữ cảnh rút gọn, purpose llm_branch)
+            L-->>O: Input ứng viên (từ cache hoặc API)
+            O->>SB: Chạy, chấm input mới, đo lại độ phủ
+        end
+    end
+    O->>LO: sbfl.localize(coverage từng test, sanitizer)
+    O->>L: chat(purpose explain) cho lỗi đầu tiên
+    O->>RP: write_report, write_markdown
+    O-->>A: result
+    A-->>S: result + run_id (giữ trong RAM cho hỏi đáp)
+    S-->>UI: ok, result, run_id
+    U->>UI: Hỏi "tại sao sai?"
+    UI->>S: POST /api/ask (run_id, question, history)
+    S->>A: ask(run_id, question, history)
+    A-->>S: intent, answer, evidence, llm, focus_lines
+    S-->>UI: Câu trả lời kèm bằng chứng
+```
+
+### 4.3. Phân loại kết quả một test
+
+`classify_failure` (`src/oracle/differential.py`) xét theo thứ tự:
+
+| Điều kiện | `kind` | Verdict ở protocol |
+|---|---|---|
+| Bản contest quá TL | `tle` | TLE |
+| Có báo cáo sanitizer: ASan, hoặc UBSan "index … out of bounds for type" (tràn chỉ số mảng tĩnh) | `memory_error` | RE |
+| Có báo cáo UBSan khác (tràn số có dấu, chia cho 0, dịch bit sai…) | `undefined_behavior` | RE |
+| Mã thoát ≠ 0 | `runtime_error` | RE |
+| Không có Expected | `no_expected` | JE |
+| Output khác Expected (sau chuẩn hóa khoảng trắng/CRLF) | `logic_mismatch` — nếu có checker đã verify thì hỏi checker trước khi kết luận | WA |
+| Còn lại | `ok` | AC |
+
+Expected của một test lấy theo ưu tiên: **output sample chính thức** (khi stdin trùng sample) → output oracle. Không
+có Expected thì **không bao giờ** coi là AC (tránh "mọi đề đều đúng").
+
+---
+
+## 5. Sinh test: thuật toán trước, LLM bù khoảng trống
+
+### 5.1. Vì sao "thuật toán trước"
+
+Phần lớn test do thuật toán sinh (BVA từ ràng buộc + hằng số trích bởi phân tích tĩnh, special, adversarial,
+random có ràng buộc) vì chúng **rẻ, tất định và có thể kiểm chứng**. LLM chỉ được hỏi cho **khoảng trống đo được** mà
+suite thuật toán (cả test nhỏ lẫn test lớn) để lại. Hệ quả:
+
+- Số lời gọi LLM tỉ lệ với số khoảng trống, không tỉ lệ với số test → chi phí có chặn trên.
+- Mọi mục tiêu của LLM là một **sự kiện đo được** (phía nhánh, sự kiện biên, TLE, lỗi lộ ra), nên "LLM có giúp
+  không" trả lời được bằng số liệu, không bằng cảm nhận.
+- Input LLM đề xuất qua cùng validator và cùng đường chấm (`_run_user`) như test thuật toán: LLM không thể làm
+  "AC giả" hay đưa input sai đề vào.
+
+### 5.2. Bốn loại mục tiêu
+
+`fill_gaps` chạy các loại theo thứ tự `OBJECTIVES = ("branch", "boundary", "perf", "spec")`, chỉ loại có trong
+`DOANTN_LLM_OBJECTIVES` (mặc định `all`). Loại sau chỉ nhắm phần còn trống sau loại trước.
+
+| Loại | Khoảng trống | Ngữ cảnh gửi LLM | Đạt khi | Số mục tiêu tối đa · số lượt |
+|---|---|---|---|---|
+| `branch` | Phía (true/false) của nhánh chưa từng chạy theo llvm-cov; bỏ nhánh mà điều kiện là lệnh đọc input (`is_input_guard`) vì input hợp lệ không bao giờ phủ được | Lát cắt ngược của điều kiện + mã nguồn điều kiện | Phía nhánh được phủ sau khi đo lại | 8 · K_max |
+| `boundary` | Điểm biên đã được tính tới mà chưa từng "chạm biên": so sánh `L op R` chưa từng có `L == R`; phép chia/lấy dư chưa từng có số chia 0 | Lát cắt ngược + biểu thức `L`, `R` | Bản đo biên ghi sự kiện `eq` / `zero` | 8 · K_max |
+| `perf` | Bài có biến kích thước mà suite chưa có TLE: dòng nóng nhất (đếm số lần chạy từng dòng trên test dài nhất; không đo được → vòng lặp của hàm có độ sâu lặp lớn nhất) | Hàm chứa dòng nóng + `main` (không cắt lát: điều kiện thoát sớm trong thân vòng lặp quyết định số vòng); số giây đo được của các lần trước | Bản contest quá TL | 1 · K_max |
+| `spec` | Hộp đen, một mục tiêu / bài | Đề + ràng buộc + sample, **không** có mã | Lộ lỗi bất kỳ | 1 · `DOANTN_SPEC_K` (mặc định 1) |
+
+Với `perf`, input xấu nhất thường quá lớn để viết tay, nên LLM trả **chương trình Python** trong khối
+```` ```gen ````; chương trình chạy trong sandbox (`run_generator`: timeout 5 s, output ≤ 4 MB) rồi qua validator.
+
+Các tham số cố định trong mã: tối đa 3 input mới mỗi lượt cho `branch`/`boundary`, 5 cho `spec`, tối đa 2 chương
+trình sinh mỗi lượt cho `perf`; nhiệt độ lấy mẫu 0.4 cho mọi mục tiêu `llm_branch`.
+
+### 5.3. Vòng lặp khép kín `_loop`
+
+```mermaid
+flowchart TD
+    S["Danh sách mục tiêu của loại hiện tại<br/>(đã chặn max_targets)"] --> T{"Còn mục tiêu?"}
+    T -- "không" --> X["Sang loại kế tiếp"]
+    T -- "có" --> AL{"Đã đạt nhờ input trước?"}
+    AL -- "có (ghi round 0)" --> T
+    AL -- "không" --> P["Dựng prompt lượt k:<br/>ngữ cảnh rút gọn + ràng buộc + sample<br/>+ input đã thử mà chưa đạt"]
+    P --> Q["llm.chat(purpose llm_branch)"]
+    Q -- "lỗi API" --> STOP["Dừng mọi loại sau,<br/>giữ input đã chấm"]
+    Q -- "trả lời" --> V["Tách input → validator → bỏ trùng với suite"]
+    V --> RU["Chạy và chấm như test thường"]
+    RU --> M{"Đạt mục tiêu?"}
+    M -- "có" --> T
+    M -- "chưa, còn lượt (k nhỏ hơn K_max)" --> P
+    M -- "chưa, k = K_max hoặc replay thiếu câu trả lời" --> T
+```
+
+**Tính dừng và chặn trên chi phí.** Mỗi mục tiêu tốn tối đa K_max lời gọi; số mục tiêu mỗi loại bị chặn
+(`max_targets = 8` cho branch/boundary, 1 cho perf và spec). Vì vậy số lời gọi LLM của một lượt chạy
+
+```
+N_LLM ≤ 8·K_max (branch) + 8·K_max (boundary) + K_max (perf) + DOANTN_SPEC_K (spec)
+```
+
+và số input mới trong vòng LLM ≤ N_LLM × (số input tối đa mỗi lượt). Mỗi input chạy tối đa hai bản build (thêm bản
+đo biên với mục tiêu boundary) và mỗi lượt có một lần đo lại độ phủ — đây là thành phần N_iter trong ước lượng
+O(T_exec · N_iter) của đề cương. Hàm mục tiêu (độ phủ nhánh, độ phủ biên) được tính trên **tập profile tích lũy**
+(mọi `*.profraw` trong thư mục làm việc; `Tracker` chỉ thêm sự kiện, không xóa) nên không giảm khi thêm input và bị
+chặn trên bởi 100%; kết hợp với số lượt hữu hạn, vòng lặp luôn dừng. Phần trình bày hình thức (hội tụ của hàm mục tiêu) thuộc quyển báo cáo.
+
+**Rút gọn ngữ cảnh.** `reduced_context`: có libclang → lát cắt ngược (`backward_slice`) của dòng mục tiêu ∪ dòng đọc
+input ∪ chữ ký các hàm còn dòng được giữ; nhánh nằm trong hàm khác `main` thì nối thêm lát cắt của mọi dòng gọi hàm
+đó, lặp ngược theo chuỗi gọi tới `main` (liên thủ tục, không phân biệt ngữ cảnh gọi). Không có libclang → hàm chứa
+mục tiêu + `main`; không xác định được hàm → cửa sổ ±15 dòng. Chỉ số `context_reduction = 1 − Σ ký tự gửi / Σ ký tự
+toàn bộ mã` (cùng định dạng đánh số dòng) ghi trong kết quả. Lý do: mã đã được kiểm thử và không liên quan tới điều
+kiện mục tiêu chỉ làm loãng prompt và tăng token; lát cắt giữ đúng phần dữ liệu và điều khiển quyết định điều kiện.
+
+**Độ phủ biên** (`boundary.py`) được đo cho **mọi** cấu hình, kể cả khi tắt LLM: mã nộp được viết lại để mỗi so sánh
+giữa hai toán hạng số học thành `__doantn_bv_rel<id, op>(L, R)` (mỗi toán hạng tính đúng một lần, trả về đúng `L op R`)
+và mỗi phép chia nguyên thành `L / __doantn_bv_div<id>(R)` (ghi "số chia = 0" **trước** khi chia). Mỗi sự kiện ghi
+và `fflush` ngay lần đầu nên chương trình crash/bị kill sau đó không làm mất sự kiện. Chỉ thị `#line` giữ nguyên số
+dòng của mã gốc. Bản đo biên dịch như bản contest và **không** dùng để chấm. Giới hạn: "chạm biên ít nhất một lần"
+là điều kiện cần, chưa đủ để lộ lỗi off-by-one (ví dụ đã ghi trong `experiments/README.md`, bài p012).
+
+---
+
+## 6. Thiết kế hai bản build
+
+| Bản build | Trình biên dịch và cờ | File | Dùng để |
+|---|---|---|---|
+| **Contest** | `g++ -O2 -std=gnu++17 -pipe` | `user.bin` | Quyết định CE, stdout, mã thoát, TLE (TL 2 s); test lớn; đo độ phức tạp; dò dòng nóng khi TLE |
+| **Sanitizer** (`mode="asan"`, mặc định) | `clang++ -O1 -g -std=c++17 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping` | `user.asan` | Báo cáo ASan/UBSan có file:dòng; profile llvm-cov (độ phủ nhánh, coverage từng test cho SBFL) |
+| Coverage (`mode="cov"`, khi `DOANTN_ASAN=0`) | `clang++ -O1 -g -std=c++17` + cờ coverage | `user.cov` | Chỉ coverage, tắt lớp sanitizer |
+| Đo biên (phụ) | Như bản contest, trên mã đã cài đo | `user_bv.bin` | Sự kiện biên; không dùng chấm |
+
+Gộp kết quả một test (`_merge_builds`):
+
+1. Chạy bản contest trước. Quá TL → kết luận TLE, **không** chạy bản sanitizer.
+2. Bản sanitizer chạy với TL nới `SAN_TIMEOUT_S = 6.0` s (3 × TL 2 s); nó quá giờ thì bỏ qua (chậm do instrument
+   không phải TLE).
+3. Có báo cáo sanitizer → gắn vào kết quả (test thành lỗi `memory_error` / `undefined_behavior`, có dòng nguồn).
+   Ngoại lệ: `stack-overflow` chỉ ở bản ASan trong khi bản contest thoát 0 → bỏ qua (khung stack của bản ASan lớn hơn
+   nhiều do redzone, đệ quy sâu hợp lệ cũng có thể tràn — lỗi của công cụ, không phải của bài nộp).
+4. Cả hai bản chạy sạch mà in khác nhau → đánh dấu `compiler_dependent` (ghi tối đa 5 ví dụ vào
+   `result["compiler_dependent"]`), vẫn chấm theo bản contest.
+
+**Vì sao cần hai bản:**
+
+- *Trung thực với môi trường chấm.* Codeforces chấm bằng g++; Clang khắt khe hơn (ví dụ `#define int long long` với
+  `main()`) và có thể khác ở thứ tự tính tham số, hành vi khi có UB. Verdict phải phản ánh đúng những gì giám khảo
+  thấy.
+- *Không có TLE giả.* ASan/UBSan và coverage làm chương trình chậm đáng kể (chú thích trong mã ước ~2–3 lần); phán TLE
+  trên bản instrument sẽ báo oan. Vì vậy TLE chỉ do bản contest quyết định.
+- *Có vị trí chính xác.* Báo cáo sanitizer cần `-g` và khung stack (`-fno-omit-frame-pointer`, `-O1`); bản `-O2`
+  không cho dòng nguồn đáng tin.
+- *Coverage nguồn* (`-fprofile-instr-generate -fcoverage-mapping`, llvm-cov) là công cụ của LLVM — cần clang.
+- *Phát hiện thêm.* Hai bản in khác nhau là dấu hiệu UB không bị sanitizer bắt (được ghi lại để người dùng xem).
+
+Chi phí: mỗi test chạy hai lần. Giảm bằng chạy theo lô (`batch_run`: một `docker exec` cho cả lô) và bỏ bản sanitizer
+khi bản contest đã TLE. Clang từ chối mã mà g++ nhận → pipeline ghi log và chạy riêng bản contest (không sanitizer,
+không coverage, không vòng LLM).
+
+---
+
+## 7. Oracle: hai chế độ
+
+```mermaid
+flowchart TD
+    S["Bắt đầu giai đoạn oracle"] --> R1{"UI gửi code tham chiếu?"}
+    R1 -- "có" --> REF["_reference_oracle:<br/>biên dịch g++ -O2, chạy mọi sample"]
+    R1 -- "không" --> R2{"DOANTN_ORACLE=reference<br/>và có reference.cpp?"}
+    R2 -- "có" --> REF
+    R2 -- "không" --> AUTO
+    REF -- "qua sample" --> OKR["oracle_mode = reference<br/>chạy được cho mọi test, kể cả test lớn"]
+    REF -- "CE hoặc sai sample" --> AUTO["auto: generate_brute_pair"]
+    AUTO --> A1{"Có LLM cho mục đích brute?"}
+    A1 -- "không" --> REG["Registry đáp án dựng sẵn<br/>(5 đề demo, khớp theo tiêu đề)"]
+    A1 -- "có" --> A2["LLM viết brute C++ (≤ 3 lần thử)<br/>biên dịch, verify trên mọi sample<br/>dự phòng: brute Python"]
+    A2 --> A3["Bản brute thứ hai → đối chiếu chéo trên ≤ 5 test nhỏ"]
+    A3 --> CH["Checker (special judge) nếu sinh và verify được"]
+    REG --> V{"verified?"}
+    CH --> V
+    V -- "không" --> DEG["degraded: chỉ sample có Expected,<br/>test sinh ra → no_expected (JE)"]
+    V -- "có" --> OKA["Brute chỉ chạy test nhỏ (is_small_input)"]
+```
+
+| | `reference` | `auto` (mặc định) |
+|---|---|---|
+| Nguồn | Code tham chiếu từ UI, hoặc `reference.cpp` khi `DOANTN_ORACLE=reference` | Brute do LLM viết từ **đề + ràng buộc + sample** (không xem mã bài nộp) |
+| Điều kiện dùng | Biên dịch được và khớp **mọi** sample; không đạt → tự quay về `auto` | Verify trên mọi sample; có cặp brute thì đối chiếu chéo |
+| Phạm vi | Mọi test (đủ nhanh) → test lớn cũng có Expected, bắt được WA trên test lớn | Chỉ test nhỏ; test lớn chỉ kiểm crash/TLE/lỗi bộ nhớ |
+| Đề nhiều đáp án đúng | Checker (special judge) do LLM viết, phải chấp nhận output sample; không có thì so khớp chính xác | Như cột bên |
+| Dùng khi | Thực nghiệm (cô lập biến "chất lượng sinh test" khỏi "chất lượng oracle"); người dùng có lời giải đúng | Kịch bản sản phẩm: người dùng không có đáp án |
+
+**Vì sao chế độ `auto` không bao giờ đọc `reference.cpp`.** Trong pipeline (`src/`), `reference.cpp` của benchmark chỉ
+được đọc ở một nhánh duy nhất: `run_pipeline` khi `reference_source` rỗng **và** `DOANTN_ORACLE` = `reference`
+(`src/orchestrator.py`). Các script harness (`oracle_accuracy.py`, `mutation_experiment.py`) đọc file này để **đo**,
+không đi qua đường chấm của sản phẩm. Lý do:
+
+1. *Đúng bài toán.* Đề cương yêu cầu hệ thống hoạt động **không cần đáp án**; nếu chế độ mặc định lén dùng lời giải
+   chuẩn thì mọi kết quả "phát hiện lỗi" đều dựa vào thông tin người dùng thực tế không có.
+2. *Không rò đáp án.* Khi gate mở, `answer_gate.solution` là mã của oracle; dùng `reference.cpp` ngầm sẽ đưa lời giải
+   chính thức ra giao diện. Trên web, benchmark tạm không có `reference.cpp`, nên code tham chiếu chỉ tồn tại khi
+   người dùng **tự** dán vào.
+3. *Tính hợp lệ của thực nghiệm.* Hai chế độ là hai điều kiện thí nghiệm tách bạch: độ chính xác của oracle `auto`
+   được đo riêng bằng `scripts/oracle_accuracy.py` (so brute tự sinh với `reference.cpp` ở harness), còn thực nghiệm
+   sinh test dùng `reference` để mọi cấu hình có cùng oracle. Không có đường nào để "đáp án" lọt vào chế độ `auto`.
+4. *Độc lập với lỗi của bài nộp.* Prompt viết brute không chứa mã bài nộp, nên brute không "học" theo lỗi của bài
+   nộp; brute chỉ phải đúng, chạy trên test nhỏ nên được phép chậm.
+
+Khi oracle chưa verify, pipeline **không** đoán đáp án: test sinh ra mang `no_expected`, báo cáo có mục riêng "Test
+chưa có Expected", gate không mở.
+
+---
+
+## 8. Sandbox Docker: cô lập và giới hạn tài nguyên
+
+### 8.1. Mô hình session
+
+`src/sandbox/runner.py` khởi động **một container dài hạn cho mỗi thư mục làm việc** (`docker run -d --rm
+--entrypoint sleep doantn-sandbox infinity`) rồi gửi mọi lệnh bằng `docker exec … /opt/doantn/entrypoint.sh <lệnh>`.
+Lý do: khởi động container cho từng test tốn hàng trăm ms, trong khi một lượt chạy có hàng chục tới hàng trăm lần
+biên dịch/chạy. Container bị xóa khi tiến trình Python thoát (`atexit` → `docker rm -f`). Trạng thái Docker (daemon +
+image) được cache 60 s để không gọi `docker info` cho mỗi test.
+
+### 8.2. Cờ cô lập và giới hạn
+
+| Cờ `docker run` | Giá trị | Mục đích | Cấu hình |
+|---|---|---|---|
+| `--network=none` | — | Mã không tin cậy không gọi mạng, không tải/đẩy dữ liệu | cố định |
+| `--memory` | `512m` | Giới hạn RAM của cả container | `DOANTN_MEMORY` |
+| `--cpus` | `1` | Giới hạn CPU (đo TLE ổn định hơn khi chạy song song) | `DOANTN_CPUS` |
+| `--pids-limit` | `128` | Chặn fork bomb | `DOANTN_PIDS` |
+| `--cap-drop ALL` | — | Bỏ mọi Linux capability | cố định |
+| `--security-opt no-new-privileges:true` | — | Không leo thang quyền (setuid) | cố định |
+| `--tmpfs /tmp` | `rw,noexec,nosuid,size=64m` | Thư mục tạm trong RAM, không thực thi được | cố định |
+| `-v <thư mục làm việc>:/work` | — | Chỉ thư mục tạm của lượt chạy được gắn vào | cố định |
+| `-e ASAN_OPTIONS`, `UBSAN_OPTIONS` | `detect_leaks=0:abort_on_error=0:halt_on_error=0`, `print_stacktrace=1` | Báo cáo sanitizer đầy đủ, có stack | cố định |
+
+### 8.3. Giới hạn thời gian
+
+| Thao tác | Giới hạn | Nguồn |
+|---|---|---|
+| TL một test, bản contest | 2 s; trong container `timeout -k 1 <TL>` (TERM, sau 1 s KILL, mã 124 = TLE) | `run_with_input(timeout_s=2.0)`, `CONTEST_TL_S` |
+| Phía host chờ `docker exec` một test | max(TL + 1, 1.2 × TL) | `run_with_input` |
+| TL bản sanitizer / đo coverage từng test | 6 s | `SAN_TIMEOUT_S` |
+| Lô test (`batch-run`) | TL áp cho **từng** test trong container; host chờ 10 + n × (TL + 2) s | `batch_run` |
+| Biên dịch trong Docker | 90 s | `DOANTN_DOCKER_COMPILE_TIMEOUT` |
+| Biên dịch local | 60 s | `compile_program` |
+| Chương trình sinh input (`perf`) | 5 s, stdout ≤ 4 MB (`GEN_CAP_BYTES`) | `run_generator` |
+| Dò dòng nóng khi TLE | Thu nhỏ input tới khi bản contest chạy xong trong 0.5 s (≤ 10 bước) | `TLE_PROBE_S`, `_profile_tle` |
+
+TL được truyền **vào** container: nếu chỉ kill tiến trình `docker` phía host thì chương trình trong container vẫn
+chạy và chiếm CPU của container dùng chung.
+
+### 8.4. Giao thức `batch-run`
+
+Host ghi các test vào `/work/_batch_tests.txt`, mỗi test kết thúc bằng dòng `---`. Container ghi mỗi test một dòng
+`exit_code|base64(stdout)|cờ_sanitizer|base64(stderr khi có sanitizer)|cờ_quá_TL` vào `/work/_batch_results.txt`.
+Base64 tránh mọi vấn đề ký tự phân cách/xuống dòng; parse lỗi ở dòng nào thì chạy lại riêng test đó. Image cũ chỉ có
+3–4 cột vẫn đọc được.
+
+### 8.5. Image `doantn-sandbox`
+
+Ubuntu 22.04 + `g++` (chấm như Codeforces) + `clang-14`, `llvm-14` (ASan/UBSan, `llvm-profdata`, `llvm-cov`,
+`llvm-symbolizer`) + `python3` (chạy chương trình sinh input). Chi tiết lệnh entrypoint: [`docker/README.md`](../docker/README.md).
+
+### 8.6. Khi không có Docker
+
+`DOANTN_USE_DOCKER=0` hoặc daemon/image không sẵn sàng → biên dịch và chạy **trực tiếp trên máy chủ** bằng
+g++/clang++/llvm-cov local, **không có cô lập** (không giới hạn mạng/RAM/PID). Chế độ này chỉ dành cho mã tin cậy (ví
+dụ benchmark của chính đồ án; harness thực nghiệm mặc định chạy local để nhanh). Chương trình sinh input của LLM khi
+không có Docker chạy bằng `python -I` với biến môi trường tối thiểu, trong thư mục tạm, giới hạn kích thước file ghi
+(`RLIMIT_FSIZE`, chỉ trên POSIX).
+
+---
+
+## 9. Định vị lỗi
+
+Mỗi lỗi trong `bugs[]` được gán `line` và `line_source` theo thứ tự ưu tiên:
+
+1. **`sanitizer`** — vị trí trong báo cáo ASan/UBSan; nếu lỗi nổ trong thư viện (vd `<vector>`), lấy khung stack
+   đầu tiên thuộc file người dùng. Đây là vị trí chính xác nhất (chỗ truy cập sai thực sự).
+2. **`sbfl`** — khi có test fail hoặc báo cáo sanitizer: đo coverage dòng **từng test** (≤ `SBFL_MAX_TESTS = 60`
+   test, ưu tiên test fail; profile riêng trong `pertest/` để không lẫn profile gộp), xếp hạng Ochiai
+   `ef / sqrt((ef + nf)(ef + ep))`. Hòa điểm → phá hòa: dòng vị từ (điều kiện) trước, dòng ít test chạy qua trước,
+   dòng mở hàm sau cùng, rồi số dòng tăng dần. `localization.tie_size` / `tied_lines` công bố kích thước nhóm hòa để
+   không che giấu độ bất định. Không gán dòng SBFL cho lỗi `tle` (bị kill nên không có profile) và `no_expected`.
+3. **`profile`** — lỗi TLE: thu nhỏ input (mỗi bước lấy ứng viên dài gần một nửa) tới khi bản contest chạy xong
+   trong 0.5 s, chạy bản coverage và lấy dòng có số lần chạy lớn nhất (`result["tle_profile"]`). Đây là heuristic:
+   dòng nóng là nơi tốn thời gian, có thể khác lời gọi gây ra nó.
+
+Vì sao xếp theo thứ tự này: sanitizer là bằng chứng trực tiếp; SBFL là bằng chứng thống kê (mạnh khi có nhiều test
+pass/fail khác đường đi, yếu với dòng mà mọi test đều chạy qua — hạn chế cố hữu được ghi trong `sbfl.py`); profile chỉ
+áp dụng cho TLE, nơi hai phương pháp kia không có dữ liệu.
+
+---
+
+## 10. Client LLM
+
+Mọi lời gọi LLM trong dự án đi qua `src/llm/client.py` (`chat`), API kiểu OpenAI (thư viện `openai`).
+
+**Chọn provider** (ưu tiên từ trên xuống, theo biến môi trường có giá trị khác rỗng):
+
+| Biến | Provider | `base_url` mặc định | Model mặc định |
+|---|---|---|---|
+| `DEEPSEEK_API_KEY` | `deepseek` | `DEEPSEEK_BASE_URL` hoặc `https://api.deepseek.com` | `deepseek-chat` |
+| `OPENAI_API_KEY` | `openai` | `OPENAI_BASE_URL` hoặc `https://api.openai.com/v1` | `gpt-4o-mini` |
+| `DOANTN_LLM_BASE_URL` | `ollama` (api_key `"ollama"`) | giá trị biến, vd `http://localhost:11434/v1` | `deepseek-coder:6.7b` |
+
+`DOANTN_MODEL` ghi đè tên model. Nhờ chuẩn OpenAI-compatible, cùng một client dùng được dịch vụ API lẫn model mã
+nguồn mở chạy local qua Ollama (DeepSeek-Coder, Llama…) — đúng yêu cầu công nghệ của đề cương.
+
+**Chế độ** `DOANTN_LLM_MODE`:
+
+| Chế độ | Cache trúng | Cache trượt |
+|---|---|---|
+| `live` (mặc định) | trả câu trả lời đã lưu | gọi API rồi ghi cache |
+| `replay` | trả câu trả lời đã lưu | **không** gọi mạng: ghi prompt vào `<cache>/pending.jsonl` (không trùng key), trả `text=""`, `missing=True` |
+| `off` | — | không bao giờ gọi; `available()` = False, `chat` → `RuntimeError("LLM_OFF")` |
+
+**Cache.** Mỗi câu trả lời là một file `<key>.json` trong `DOANTN_LLM_CACHE` (mặc định `<repo>/.cache/llm`), với
+`key = sha256(model | system | prompt | temperature)`; vòng thử lại cùng prompt truyền `sample = 1, 2, …` để mỗi lần
+thử là một mẫu riêng. File được ghi qua file tạm rồi `os.replace` (tiến trình khác không đọc phải file dở);
+`pending.jsonl` được khóa bằng `flock` trên POSIX (nhiều worker thực nghiệm chạy song song). Câu trả lời lấy từ cache
+mang số token lúc nó được sinh, nên số liệu chi phí giữa live và replay khớp nhau.
+
+*Vì sao cần cache + replay:* LLM không tất định và có chi phí; thực nghiệm phải **tái lập được**. Chạy live một lần,
+chép thư mục cache sang máy khác và chạy `replay` sẽ cho đúng các câu trả lời đó mà không cần mạng/khóa API. Chế độ
+replay cũng cho phép trả lời các prompt còn thiếu **offline** (`scripts/llm_pending.py export/import`); vì tên model
+nằm trong key nên phải đặt `DOANTN_MODEL` đúng model thật sự trả lời (quy trình: `experiments/README.md` mục 4).
+
+**Công tắc mục đích** `DOANTN_LLM_PURPOSES` (trống = tất cả). Mục đích: `llm_branch` (vòng bù khoảng trống, mọi loại
+mục tiêu), `brute`, `checker` (oracle auto), `explain` (giải thích lỗi), `scorer` (nhận xét, chỉnh ±5 điểm phong
+cách), `qa` (hỏi đáp), `translate` (dịch đề). Mục đích bị tắt được xem như không có LLM, module đó đi nhánh offline.
+*Vì sao:* thực nghiệm T vs TL cần **chỉ một biến thay đổi** (vòng LLM); nếu oracle/checker/giải thích cũng gọi LLM thì
+hai cấu hình khác nhau ở nhiều chỗ. (Harness thực nghiệm đạt cùng mục đích bằng cách bọc `chat` trong
+`scripts/exp_worker.py`.)
+
+**Thống kê** `stats()` theo `contextvars`: mỗi lượt chạy (kể cả trong các thread của web server) đếm riêng
+`{calls, cached, missing, tokens}` theo mục đích → `result["llm_stats"]`.
+
+---
+
+## 11. Cấu trúc JSON kết quả
+
+File `<DOANTN_REPORT_DIR>/<benchmark>_last.json` (lượt CE: `ce_last.json`) là dict `result`. Các khóa chính:
+
+| Khóa | Nội dung |
+|---|---|
+| `problem`, `benchmark` | Tiêu đề đề bài, đường dẫn thư mục benchmark |
+| `stages` | Nhật ký `[{stage, msg}]` theo thứ tự (cũng in ra console) |
+| `config` | Cấu hình **thực tế** đã chạy: `gen_mode`, `llm_branch`, `k_max`, `llm_objectives`, `oracle_mode`, `asan`, `seed` (vd `asan=false` nếu clang từ chối build) |
+| `static` | `backend` (`libclang`/`regex`), `parse_ms`, `functions[]` (`name`, `V`, `E`, `cyclomatic`, `loop_depth`, `cfg_ms`), `branches` |
+| `submission` | `sha256`, `bytes`, `lines`, `language`, `runtime`, `executed_exact`, `policy: exact-source-only` |
+| `generation` | `small`, `large`, `rejected` (số test theo nhóm, số bị validator loại) |
+| `oracle` | `verified`, `degraded`, `attempts`, `note` (mã oracle **không** ghi vào file) |
+| `tests[]` | Mỗi test đã chấm: `id`, `input`, `ok`, `kind`, `user` (output bài nộp), `brute` (Expected) |
+| `stress_tests[]` | Test lớn: `input`, `kind`, `user`, `brute`, `correctness_checked` |
+| `bugs[]` | ≤ 5 lỗi khác input, lỗi thật xếp trước `no_expected`: `input` (testcase tái hiện; lỗi sai kết quả đã thu nhỏ), `kind`, `user`, `brute`, `sanitizer`, `line`, `line_source` |
+| `pass_rate`, `coverage_estimate`, `coverage_source` | % test đúng trên số test đã chấm (không tính test lớn chỉ được kiểm crash/TLE); độ phủ nhánh (`llvm-cov`) hoặc dùng tạm `pass_rate` khi không đo được |
+| `coverage_after_suite` | % phía nhánh đã chạy ngay sau suite thuật toán (trước LLM/guided) |
+| `coverage_llvm` | `branch_percent` cuối, báo cáo llvm-cov, `branches[]` (`line`, `col`, `true_count`, `false_count`) |
+| `boundary` | `points`, `evaluated`, `percent_before`, `percent_after`, `near_percent`, `eq_hit_before_llm`, `eq_hit_after`, `skipped_points`, `note` |
+| `llm_branch` | `targets`, `covered`, `added_inputs`, `rounds[]`, `llm_calls`, `tokens`, `context_reduction`, `percent_before/after`, `error`, `skipped_input_guards`, `objectives.{branch,boundary,perf,spec}` (`targets`, `achieved`, `calls`, `tokens`, `added_inputs`, `found_bug`, `dropped_targets`, `note`, `error`) |
+| `localization` | `method` (`sanitizer`/`sbfl-ochiai`/`none`), `line`, `code`, `ranking` (top 10), `ranking_full`, `tie_size`, `tied_lines`, `sanitizer` |
+| `tle_profile` | `line`, `code`, `hot_lines[]`, `input_chars`, `original_chars` |
+| `cfg_graph` | CFG từng hàm với cờ `covered` cho nút/cạnh và `true_count`/`false_count` (UI tô màu, hỏi đáp suy nhánh chưa chạy) |
+| `complexity` | `points`, `slope`, `r2`, `label` (O(·)), `predicted_seconds`, `verdict` (`ok`/`tle_risk`/`unknown`), `max_n` — hoặc `note` khi bỏ qua |
+| `first_bug`, `first_bug_by_kind` | Lỗi đầu tiên: `stage` (`sample`/`small`/`large`/`llm_<loại>`), `kind`, `tests_executed_before`, `seconds` |
+| `compiler_dependent` | Test mà g++ và clang in khác nhau (nếu có) |
+| `explanation` | Giải thích lỗi đầu tiên (LLM hoặc offline) |
+| `answer_gate` | `unlocked`, `reason`, `can_show_solution`, `hints`, `solution` |
+| `scorecard`, `judge`, `icpc` | Điểm 0–100 theo 4 chiều, verdict, bảng protocol từng test |
+| `compile_error` | Chỉ khi CE: `via`, `stderr` |
+| `timing` | Giây theo giai đoạn + `total` |
+| `llm_stats` | `{mục đích: {calls, cached, missing, tokens}}` |
+| `run_id` | Chỉ lượt chạy qua web |
+
+Báo cáo Markdown cùng tên trình bày lại các khóa trên cho người đọc: verdict, cấu hình, phân tích tĩnh, độ phủ trước/sau
+LLM, độ phủ biên, bảng lỗi (dòng + input tái hiện), sanitizer, SBFL top-5, định vị TLE, độ phức tạp, độ trễ phát
+hiện, chi phí LLM.
+
+---
+
+## 12. Web API
+
+`scripts/serve_web.py` (ThreadingHTTPServer, lắng nghe `127.0.0.1`, cổng mặc định 8765 hoặc tham số dòng lệnh) phục
+vụ tĩnh thư mục `ui/` và các endpoint JSON:
+
+| Phương thức, đường dẫn | Body | Trả về |
+|---|---|---|
+| `GET /api/health` | — | `{ok, service, ingest, pipeline}` |
+| `POST /api/ingest/url` | `{url}` | `{ok, problem, via: "url"}` — `problem` gồm `title`, `statement`, `samples[]`, `constraints_yaml`, `source_url`, `rating_hint` |
+| `POST /api/ingest/paste` | `{text}` | `{ok, problem, via: "paste"}` |
+| `POST /api/translate/vi` | `{text}` | `{ok, translated, via}` — `via`: `llm` hoặc `mymemory` |
+| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml}, code, language: "cpp"\|"python", hint, reference?}` | `{ok, result, run_id}` — `result` như mục 11; mã oracle bị tách ra, giữ phía server |
+| `POST /api/hint` | `{run_id}` | `{ok, unlocked, reason, hints, solution}` — mở gợi ý/đáp án theo yêu cầu người dùng |
+| `POST /api/ask` | `{run_id, question, history?}` | `{ok, intent, answer, evidence, llm, focus_lines}`; 400 nếu câu hỏi trống, 404 nếu `run_id` không còn |
+
+Lỗi xử lý → HTTP 400 `{ok: false, error, hint, detail}`; endpoint lạ → 404. Server giữ trong RAM 8 phiên cho
+`/api/hint` và 20 lượt chạy gần nhất cho `/api/ask` (`MAX_RUNS`); khởi động lại server là mất.
+
+**Hỏi đáp** (`src/explainer/qa.py`): phân loại ý định (`why_wrong`, `explain_flow`, `optimize`, `general`) bằng từ
+khóa tiếng Việt có/không dấu + tiếng Anh; trích vùng code người dùng hỏi ("dòng 12", "line 10-14", tên hàm); **tính**
+bằng chứng từ kết quả pipeline mà không gọi LLM (phản ví dụ nhỏ nhất, sanitizer, top SBFL, phía nhánh chưa chạy,
+độ phức tạp đo được, trạng thái khóa đáp án); rồi LLM trả lời **chỉ dựa trên bằng chứng** đó. Khi đáp án còn khóa,
+prompt hệ thống cấm viết lại cả chương trình và bộ lọc `redact_full_program` ẩn mọi khối code có `main()`. Không có
+LLM, lỗi API hoặc replay thiếu câu trả lời → câu trả lời tất định ghép từ bằng chứng (`llm: false`). *Vì sao:* chatbot
+không được bịa test/số liệu và không được lộ đáp án khi người học đang tự sửa.
+
+---
+
+## 13. Xử lý lỗi và đường lui
+
+| Tình huống | Hành vi | Ghi nhận trong kết quả |
+|---|---|---|
+| Không có Docker (daemon tắt, thiếu image, `DOANTN_USE_DOCKER=0`) | Biên dịch/chạy bằng trình biên dịch local (không cô lập); `batch_run` chạy từng test | `submission`, log `sandbox` |
+| Không có cả Docker lẫn trình biên dịch C++ | **Từ chối** chấm, không đoán: CE `via=no-compiler` | `compile_error.via` |
+| Lỗi cú pháp (lint hoặc g++) | Dừng sớm, verdict CE, không chạy test | `compile_error`, `ce_last.json` |
+| Clang từ chối mã mà g++ nhận | Chỉ chạy bản contest: không sanitizer, không coverage, không vòng LLM | `config.asan=false`, `config.llm_branch=false` |
+| Thiếu libclang hoặc parse lỗi fatal (thiếu header) | Phân tích tĩnh bằng regex; không đo biên; ngữ cảnh LLM = hàm chứa mục tiêu + `main` | `static.backend="regex"`, `boundary.note` |
+| Bản đo biên không biên dịch được | Bỏ điểm biên trên các dòng lỗi, thử lại ≤ 3 lần; vẫn lỗi → tắt độ phủ biên | `boundary.skipped_points`, `boundary.note` |
+| Không đo được độ phủ nhánh (chế độ local thiếu `llvm-profdata`/`llvm-cov`, không có profile) | `branch_percent` rỗng, `coverage_estimate` dùng `pass_rate`; loại `branch` không có mục tiêu, các loại khác vẫn chạy | `coverage_source="pass_rate"` |
+| Không có bản build coverage (`DOANTN_ASAN=0` và `DOANTN_COV=0`, bài Python) hoặc lệnh đo coverage lỗi | Bỏ vòng LLM và vòng guided | log `sandbox`, `config.llm_branch=false` |
+| Không có LLM (không provider, `off`, mục đích bị tắt) | Oracle: registry demo hoặc degraded; không vòng LLM (chạy guided); giải thích, hỏi đáp, nhận xét: bản offline | `llm_stats`, `oracle.note` |
+| LLM lỗi giữa vòng bù khoảng trống (mất mạng, hết quota, 429) | Dừng loại hiện tại và các loại sau; input đã chấm vẫn được đưa vào suite và `bugs` (khối `finally`) | `llm_branch.error` |
+| Replay thiếu câu trả lời | Mục tiêu đó dừng (prompt lượt sau phụ thuộc lượt này); prompt vào `pending.jsonl` | `llm_stats.*.missing`, `rounds[].missing` |
+| Oracle không verify được | Không đoán: test sinh ra → `no_expected`, chỉ sample có Expected; gate khóa | `oracle.verified=false`, mục "Test chưa có Expected" |
+| Oracle tham chiếu CE / sai sample | Quay về oracle auto | log `solver`, `config.oracle_mode="auto"` |
+| Brute quá giờ / crash trên một test | Test đó coi như không có Expected (trừ khi là sample) | `kind=no_expected` |
+| Test quá TL | Bản contest: `timeout` trong container → mã 124 → `tle`; host vẫn có timeout riêng phòng `docker exec` treo | `kind=tle` |
+| Lô `batch-run` treo / thiếu dòng kết quả | Chạy lại từng test | — |
+| Lỗi chập chờn | Test sai kết quả được chạy lại một lần trước khi kết luận; thu nhỏ đổi loại lỗi → giữ phản ví dụ gốc | `bugs[].input` |
+| Chương trình sinh input (`perf`) lỗi / quá giờ / output quá lớn | Bỏ đề xuất đó, ghi lý do vào lịch sử để lượt sau LLM thấy | `rounds` |
+| Định vị, độ phức tạp, đo biên lỗi ngoại lệ | Bỏ qua phần đó, pipeline chạy tiếp | log `localize`/`complexity`/`boundary` |
+
+Nguyên tắc chung: **thiếu công cụ thì bỏ bớt lớp phân tích, không bao giờ đoán kết quả** — không có Expected thì không
+AC, không chạy đúng mã nộp thì không chấm (`executed_exact=false` → JE, 0 điểm).
+
+---
+
+## 14. Giới hạn đã biết
+
+- **Bài nộp Python** chạy bằng `python` trên máy chủ (`py_fallback.run_python`), **không** qua Docker, không
+  sanitizer, không coverage, không đo biên, không vòng LLM, không đo độ phức tạp. Chỉ nên dùng với mã tin cậy. Oracle
+  và checker **dạng Python** (dự phòng khi brute C++ không verify được hoặc không có trình biên dịch C++) cũng chạy
+  trên máy chủ theo cách này.
+- **TL cố định 2 s** cho mọi bài (không đọc từ đề). **MLE không được phân biệt riêng**: chỉ có giới hạn RAM chung của
+  container (`DOANTN_MEMORY`); tiến trình bị kill vì hết bộ nhớ thường hiện thành lỗi runtime. Trường
+  `icpc.memory_limit_mb` (256) chỉ là nhãn hiển thị.
+- **Web server phục vụ một người dùng**: runner giữ **một** container session cho một thư mục làm việc tại một thời
+  điểm; hai lượt `/api/run` đồng thời sẽ tranh nhau container. Không có xác thực (chỉ nghe `127.0.0.1`).
+- **Lát cắt ngược** theo tên biến, không theo con trỏ/alias, liên thủ tục không phân biệt ngữ cảnh gọi (bảo thủ, có
+  thể thừa dòng). CFG ở mức câu lệnh: `&&`, `||`, `?:` có trong danh sách nhánh nhưng không tách nút CFG.
+- **SBFL** không phân biệt được các dòng mà mọi test đều chạy qua; dòng kết luận trong nhóm hòa là lựa chọn heuristic
+  (kích thước nhóm hòa luôn được công bố).
+- **Độ phủ biên** "chạm biên ít nhất một lần" là điều kiện cần, chưa đủ.
+- **Oracle auto** chỉ đáng tin trong phạm vi brute đúng trên sample và đối chiếu chéo; độ chính xác được đo riêng
+  (`scripts/oracle_accuracy.py`).
+- **Độ phức tạp thực nghiệm** khó tách O(n) với O(n log n) và O(log n) với O(1) (ghi rõ trong `complexity.py`).
+
+---
+
+> **Kết quả thực nghiệm** (tỷ lệ phát hiện, độ phủ nhánh/biên, độ trễ phát hiện, chi phí LLM, mutation score, định vị
+> lỗi): xem [`docs/thuc_nghiem.md`](thuc_nghiem.md) — *sẽ bổ sung sau khi lưới thực nghiệm hoàn tất*. Định nghĩa chỉ số
+> và cách chạy: [`experiments/README.md`](../experiments/README.md).
