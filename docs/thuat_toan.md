@@ -6,8 +6,9 @@
 
 Mỗi thuật toán được trình bày theo cùng một khung: **(a) trực giác**, **(b) định nghĩa và giả mã**,
 **(c) độ phức tạp**, **(d) lựa chọn thiết kế — vì sao làm như vậy**, **(e) giới hạn**. Mọi tên hàm,
-hằng số, biến môi trường và giá trị mặc định khớp với mã nguồn tại commit `a4843e5`; đường dẫn tính
-từ thư mục gốc repo. Tài liệu **không** chứa số liệu thực nghiệm: mọi chỗ cần số liệu được đánh dấu
+hằng số, biến môi trường và giá trị mặc định khớp với mã nguồn tại commit `ff2103d` (`src/`, `scripts/`
+không đổi kể từ `a4843e5`; `ff2103d` chỉ xóa chú thích lộ lỗi trong `buggy.cpp` của p001–p005, giữ số
+dòng); đường dẫn tính từ thư mục gốc repo. Tài liệu **không** chứa số liệu thực nghiệm: mọi chỗ cần số liệu được đánh dấu
 **[SỐ LIỆU → `docs/thuc_nghiem.md`]** và sẽ được điền sau khi lưới thực nghiệm chạy xong.
 
 ## Mục lục
@@ -203,15 +204,17 @@ chặt thì tỷ lệ bị loại càng cao (đếm ở `result["generation"]["r
 `random_case`, 12 test miền nhỏ + 6 test miền lớn, `pattern = uniform`, `size_bias = 0.5`, seed
 $1000\cdot\text{seed} + i$ (cộng 500 cho miền lớn); vẫn qua validator và phân nhóm như suite chính.
 
-**Phản hồi độ phủ không dùng LLM** (`next_params`). Đây là vòng "coverage-guided" của cấu hình T.
-Phản hồi gồm tỷ lệ độ phủ và một *ước lượng thô* số nhánh chưa phủ $u$ (trước khi đo llvm-cov:
-$u = \max(0, 5 - \text{số test đạt})$; trong vòng guided: $u = 0$ nếu độ phủ $\ge 70\%$, ngược lại
+**Phản hồi độ phủ không dùng LLM** (`next_params`). Đây là vòng "coverage-guided" dùng khi không bật
+LLM (cấu hình T, và cả R). Phản hồi gồm tỷ lệ độ phủ và một *ước lượng thô* số nhánh chưa phủ $u$
+(trước khi đo llvm-cov: $u = \max(0, 5 - \text{số test đạt})$ — lúc sinh 3 test đầu chưa test nào
+được chạy nên thực tế $u = 5$ và tỷ lệ là 0; trong vòng guided: $u = 0$ nếu độ phủ $\ge 70\%$, ngược lại
 $u = 3$). Mỗi vòng đổi seed thành $\text{seed} + 17 + u$; nếu độ phủ chưa biết, $< 70\%$ hoặc $u > 0$
 thì tăng `size_bias` thêm 0,15 (tối đa 1) và xoay pattern `edge/equal/uniform`, ngược lại giảm 0,05
 (tối thiểu 0,2) và dùng `uniform`. Pipeline thêm 3 test như vậy vào suite nhỏ trước khi chạy, và
 — khi đo được llvm-cov mà không bật LLM — chạy tối đa 5 vòng, mỗi vòng một test, dừng khi độ phủ
 $\ge 90\%$ hoặc không tăng. **Giới hạn** của vòng này là động lực trực tiếp cho §3: nó chỉ xáo trộn
-tham số mù quáng, không biết *nhánh nào* còn thiếu và *điều kiện gì* cần thỏa.
+tham số mù quáng, không biết *nhánh nào* còn thiếu và *điều kiện gì* cần thỏa. (3 test thêm trước khi
+chạy có ở mọi cấu hình, kể cả TL/RL; chỉ vòng tối đa 5 lượt sau khi đo llvm-cov bị vòng LLM thay thế.)
 
 ### 1.3 Phân tích giá trị biên (BVA)
 
@@ -227,8 +230,8 @@ $$C(v) = \Big(\{lo,\ lo+1,\ 2,\ hi-1,\ hi\}\ \cup \bigcup_{c\in\mathcal{K}}\{c-1
 
 $\mathcal{K}$ = hợp của (i) mọi số nguyên literal trong mã thuộc $[0, 10^9]$ (regex,
 `analyzer.extract_constants_from_source`) và (ii) hằng số do Clang trích: kích thước mảng, vế hằng
-của phép so sánh, số chia hằng, nhãn `case`, literal trong điều kiện, biến `const` và macro số nguyên
-(`clang_ast._Analyzer`).
+của phép so sánh, số chia hằng, nhãn `case`, literal trong điều kiện — các biểu thức này được gập hằng
+qua biến `const` và macro số nguyên (§2.2) (`clang_ast._Analyzer`).
 
 **Nhiều biến trên một dòng** (`multi_int_one_line`) — biến đổi từng biến một, các biến khác giữ ở
 giá trị danh nghĩa:

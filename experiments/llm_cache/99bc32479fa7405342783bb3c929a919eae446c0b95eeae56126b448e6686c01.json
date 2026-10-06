@@ -1,0 +1,13 @@
+{
+ "key": "99bc32479fa7405342783bb3c929a919eae446c0b95eeae56126b448e6686c01",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 26 (column 9) evaluate to TRUE at least once.\nCondition source: `p.even == 0`\n\nRelevant code (other code omitted):\n    // ... (18 dòng lược bỏ)\n  19 | bool canPickOddSum(int n, int m, const Parity& p) {\n    // ... (6 dòng lược bỏ)\n  26 |     if (p.even == 0) {   // <-- TARGET: cần nhánh TRUE\n    // ... (5 dòng lược bỏ)\n  32 | int main() {\n  33 |     int t;\n  34 |     cin >> t;\n  35 |     while (t--) {\n  36 |         int n, m;\n  37 |         cin >> n >> m;\n  38 |         vector<int> a(n);\n  39 |         for (int& v : a) cin >> v;\n  40 |         Parity p = countParity(a);\n  41 |         cout << (canPickOddSum(n, m, p) ? \"Yes\" : \"No\") << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 100}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 1000}\n- {'name': 'm', 'type': 'int', 'min': 1, 'max': 1000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000}\n\nSample inputs:\n```input\n5\n1 1\n999\n1 1\n1000\n2 1\n51 50\n2 2\n51 50\n3 3\n101 102 103\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Reasoning: `p.even == 0` is true when every element of a test case is odd. Earlier checks in canPickOddSum (for example odd == 0, or m == n) might return before line 26. To get past them, use test cases where all elements are odd and m < n, and vary the parity of m.\n\n```input\n1\n3 2\n1 3 5\n```\n\n```input\n3\n4 1\n1 1 1 1\n5 3\n999 1 3 5 7\n2 1\n7 9\n```\n\n```input\n3\n1 1\n999\n3 2\n1 1 1\n6 4\n1 3 5 7 9 11\n```",
+ "tokens": 442,
+ "tokens_estimated": true,
+ "source": "import"
+}

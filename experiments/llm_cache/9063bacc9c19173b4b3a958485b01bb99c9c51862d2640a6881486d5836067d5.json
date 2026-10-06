@@ -1,0 +1,13 @@
+{
+ "key": "9063bacc9c19173b4b3a958485b01bb99c9c51862d2640a6881486d5836067d5",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# Original (CF-style) — First Drop\n\nBạn có một dãy a gồm n số nguyên. Một \"điểm tụt\" là vị trí i (1 ≤ i < n) sao cho\na_i lớn hơn phần tử ngay sau nó, tức a_i > a_{i+1}.\n\nHãy in ra vị trí (đánh số từ 1) của điểm tụt đầu tiên. Nếu dãy không có điểm tụt nào\n(dãy không giảm từ trái sang phải) thì in ra 0.\n\n## Input\nDòng đầu chứa số nguyên n (1 ≤ n ≤ 1000).\nDòng thứ hai chứa n số nguyên a_1, a_2, …, a_n (1 ≤ a_i ≤ 1000).\n\n## Output\nIn ra một số nguyên: vị trí điểm tụt đầu tiên, hoặc 0 nếu không có.\n\n## Samples\n### Sample 1\nInput:\n```\n4\n1 3 2 5\n```\nOutput:\n```\n2\n```\n\n### Sample 2\nInput:\n```\n3\n5 4 3\n```\nOutput:\n```\n1\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 1000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000}\n\nSample inputs:\n```input\n4\n1 3 2 5\n```\n```input\n3\n5 4 3\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Inputs that commonly break this kind of solution:\n- **n = 1:** there are no adjacent pairs.\n- **Answer 0:** a common bug loops i up to n-1 and compares a[i] with a[i+1], reading past the end, which can return n instead of 0. All-equal and non-decreasing arrays with plateaus catch this, and so does a pair of equal values next to each other, since that must not count as a drop.\n- **Drop only at the last pair:** checks that the last pair is actually examined.\n- **Extreme values:** a 1000 followed by a 1 at n = 2.\n\nExpected answers, in order: 0, 0, 4, 0, 1.\n\n```input\n1\n1000\n```\n```input\n5\n7 7 7 7 7\n```\n```input\n5\n1 2 3 5 4\n```\n```input\n6\n1 1 2 2 1000 1000\n```\n```input\n2\n1000 1\n```",
+ "tokens": 549,
+ "tokens_estimated": true,
+ "source": "import"
+}

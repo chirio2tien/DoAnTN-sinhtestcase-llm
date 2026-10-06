@@ -1,0 +1,13 @@
+{
+ "key": "8ce8933a4fbfebe18eef07020d64f227b197f300e8c88ae10f4cf34457c450a4",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 1474B — Different Divisors\n\nA positive integer y divides x if x mod y = 0. For a given number d, find the\nsmallest positive integer a that has at least four divisors and such that any two\ndistinct divisors of a differ by at least d.\n\n## Input\nThe first line contains t (1 ≤ t ≤ 3000) — the number of test cases.\nEach of the next t lines contains one integer d (1 ≤ d ≤ 10000).\n\n## Output\nFor each test case print the smallest such integer a on its own line.\n\n## Samples\n### Sample 1\nInput:\n```\n2\n1\n2\n```\nOutput:\n```\n6\n15\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 3000}\n- {'name': 'd', 'type': 'int', 'min': 1, 'max': 10000}\n\nSample inputs:\n```input\n2\n1\n2\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Reasoning: the answer is p*q, where p is the smallest prime ≥ 1+d and q is the smallest prime ≥ p+d. Common bugs: a prime sieve that is too small for d=10000 (q is about 20011), overflow or a wrong product near the maximum, off-by-one when 1+d is itself prime versus not prime, and state left over between test cases, for example a cached prime pointer that only moves forward. Descending and repeated d values check that leftover state.\n\n```input\n1\n10000\n```\n\n```input\n5\n10000\n1\n9999\n2\n3\n```\n\n```input\n6\n4\n5\n6\n7\n8\n9\n```\n\n```input\n3\n1\n1\n1\n```\n\n```input\n4\n10000\n9998\n9973\n9972\n```",
+ "tokens": 491,
+ "tokens_estimated": true,
+ "source": "import"
+}

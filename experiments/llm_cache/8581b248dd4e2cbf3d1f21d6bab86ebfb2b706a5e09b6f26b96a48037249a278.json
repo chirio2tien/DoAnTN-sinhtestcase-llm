@@ -1,0 +1,13 @@
+{
+ "key": "8581b248dd4e2cbf3d1f21d6bab86ebfb2b706a5e09b6f26b96a48037249a278",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 3 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   3 | int main() {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n   4 |     long long a, b;\n   5 |     cin >> a >> b;\n   6 |     int y = 0;\n   7 | \n   8 |     while (a < b) {\n   9 |         a *= 3;\n  10 |         b *= 2;\n  11 |         y++;\n  12 |     }\n  13 |     cout << y << \"\\n\";\n  14 |     return 0;\n  15 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'a', 'type': 'int', 'min': 1, 'max': 10}\n- {'name': 'b', 'type': 'int', 'min': 1, 'max': 10}\n\nSample inputs:\n```input\n4 7\n```\n```input\n4 9\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Both a and b are at most 10, so the program does very little work whatever the input. The loop runs longest when the ratio b/a is as large as possible, which means a = 1 and b = 10. That gives 6 iterations (729 > 640). No input can come close to the time limit, but this one is the maximum.\n\n```gen\nprint(\"1 10\")\n```",
+ "tokens": 379,
+ "tokens_estimated": true,
+ "source": "import"
+}

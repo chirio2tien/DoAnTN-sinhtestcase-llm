@@ -1,0 +1,13 @@
+{
+ "key": "971150317bcae846d4b4a3daad47137cd64c2aaed693691b6481713d8ae2db94",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# Original (CF-style) — Water Drinkers\n\nTrong một nhóm có n người: a người thích trà, b người thích cà phê, những người còn\nlại (n - a - b) thích nước lọc. Hãy in ra n chia cho số người thích nước lọc (lấy phần\nnguyên). Nếu không có ai thích nước lọc, in ra 0.\n\n## Input\nMột dòng chứa ba số nguyên n, a, b (1 ≤ n ≤ 100, 0 ≤ a, 0 ≤ b, a + b ≤ n).\n\n## Output\nIn ra một số nguyên theo mô tả trên.\n\n## Samples\n### Sample 1\nInput:\n```\n10 3 4\n```\nOutput:\n```\n3\n```\n\n### Sample 2\nInput:\n```\n6 1 2\n```\nOutput:\n```\n2\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100}\n- {'name': 'a', 'type': 'int', 'min': 0, 'max': 100}\n- {'name': 'b', 'type': 'int', 'min': 0, 'max': 100}\n\nSample inputs:\n```input\n10 3 4\n```\n```input\n6 1 2\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Edge cases: nobody prefers water (a + b = n, the answer must be 0 and not a crash), the smallest n, the largest n with exactly one water drinker, and the largest n with everyone drinking water. Expected answers: 0, 1, 0, 100, 1.\n\n```input\n10 3 7\n```\n```input\n1 0 0\n```\n```input\n1 1 0\n```\n```input\n100 50 49\n```\n```input\n100 0 0\n```",
+ "tokens": 438,
+ "tokens_estimated": true,
+ "source": "import"
+}

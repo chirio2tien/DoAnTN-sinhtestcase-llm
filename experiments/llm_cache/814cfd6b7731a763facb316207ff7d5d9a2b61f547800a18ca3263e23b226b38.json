@@ -1,0 +1,13 @@
+{
+ "key": "814cfd6b7731a763facb316207ff7d5d9a2b61f547800a18ca3263e23b226b38",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the two sides of the comparison `s[i] >= s[i + 1]` at line 15 (column 13) EQUAL at least once when it is evaluated, i.e. `s[i]` == `s[i + 1]` (boundary value: off-by-one bugs hide exactly there).\n\nRelevant code (other code omitted):\n    // ... (9 dòng lược bỏ)\n  10 | bool isValley(const string& s, int p) {\n  11 |     for (int i = 0; i < p; i++) {\n    // ... (2 dòng lược bỏ)\n  14 |     for (int i = p; i + 1 < (int)s.size(); i++) {\n  15 |         if (s[i] >= s[i + 1]) return false;   // <-- TARGET: cần `s[i]` == `s[i + 1]`\n    // ... (10 dòng lược bỏ)\n  26 | bool isAlphabetical(const string& s) {\n  27 |     int p = lowestPos(s);\n    // ... (1 dòng lược bỏ)\n  29 |     return isValley(s, p);\n    // ... (2 dòng lược bỏ)\n  32 | int main() {\n  33 |     int t;\n  34 |     cin >> t;\n  35 |     while (t--) {\n  36 |         string s;\n  37 |         cin >> s;\n  38 |         cout << (isAlphabetical(s) ? \"YES\" : \"NO\") << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 10000}\n- {'name': 's', 'type': 'string', 'charset': 'lower', 'min_len': 1, 'max_len': 26}\n\nSample inputs:\n```input\n11\na\nba\nab\nbac\nihfcbadeg\nz\naa\nca\nacb\nxyz\nddcba\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Line 15 checks the right part, i >= p, after the minimum letter. We need equal adjacent letters at or after p, and the left part (i < p) must be strictly decreasing so the function does not return early. Examples: \"abb\" (p = 0; a < b passes, then b == b), \"acc\", \"bacc\" (left \"b\" > \"a\" is fine, then a < c, then c == c). \"aa\" also works if lowestPos returns the first occurrence (p = 0, s[0] == s[1]).\n\n```input\n4\nabb\naa\nacc\nbacc\n```\n\n```input\n1\nabb\n```\n\n```input\n3\nbaa\ncbadd\nabcdd\n```",
+ "tokens": 500,
+ "tokens_estimated": true,
+ "source": "import"
+}

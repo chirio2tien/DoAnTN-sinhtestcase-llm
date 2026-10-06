@@ -1,0 +1,13 @@
+{
+ "key": "8910b5fc24627c61d27888e5d79ac8f0d1ca2c47c4c13614161f23448b86a690",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 35 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n  32 | int main() {\n  33 |     int t;\n  34 |     cin >> t;\n  35 |     while (t--) {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  36 |         string s;\n  37 |         cin >> s;\n  38 |         cout << (isAlphabetical(s) ? \"YES\" : \"NO\") << \"\\n\";\n  39 |     }\n  40 |     return 0;\n  41 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 10000}\n- {'name': 's', 'type': 'string', 'charset': 'lower', 'min_len': 1, 'max_len': 26}\n\nSample inputs:\n```input\n11\na\nba\nab\nbac\nihfcbadeg\nz\naa\nca\nacb\nxyz\nddcba\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The marked line is the test-case loop, so the worst case is t = 10000. To make each test as heavy as possible, every string has the maximum length of 26 and is a real alphabetical string. That way isAlphabetical / isValley scan the whole string instead of exiting early. The strings are built by attaching 'a'..'z' to the left or right at random, with a fixed seed.\n\n```gen\nimport random\nrandom.seed(7)\nt = 10000\nout = [str(t)]\nfor _ in range(t):\n    s = ''\n    for i in range(26):\n        c = chr(97 + i)\n        s = c + s if random.random() < 0.5 else s + c\n    out.append(s)\nprint(\"\\n\".join(out))\n```",
+ "tokens": 466,
+ "tokens_estimated": true,
+ "source": "import"
+}

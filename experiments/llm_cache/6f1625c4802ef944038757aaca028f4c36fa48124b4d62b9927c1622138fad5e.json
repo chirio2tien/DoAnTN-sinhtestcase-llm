@@ -1,0 +1,13 @@
+{
+ "key": "6f1625c4802ef944038757aaca028f4c36fa48124b4d62b9927c1622138fad5e",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 3 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   3 | int main() {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n   4 |     long long x;\n   5 |     cin >> x;\n   6 | \n   7 |     cout << (x / 5) << \"\\n\";\n   8 |     return 0;\n   9 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'x', 'type': 'int', 'min': 1, 'max': 1000}\n\nSample inputs:\n```input\n5\n```\n```input\n10\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The program reads one number and does one division, which is O(1). No input changes how often the marked line runs. Use the maximum value, x = 1000.\n\n```gen\nprint(1000)\n```",
+ "tokens": 298,
+ "tokens_estimated": true,
+ "source": "import"
+}

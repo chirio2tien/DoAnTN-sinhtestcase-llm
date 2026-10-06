@@ -1,0 +1,13 @@
+{
+ "key": "7d36d2968450bc70207dfbb1b292f9a24b75b095bb824eb5cdc4feeab8547d60",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 4 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   4 | long long perWater(long long n, long long a, long long b) {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n   5 |     long long w = n - a - b;\n   6 |     return n / w;\n   7 | }\n    ...\n   9 | int main() {\n  10 |     long long n, a, b;\n  11 |     if (!(cin >> n >> a >> b)) return 0;\n  12 |     cout << perWater(n, a, b) << \"\\n\";\n  13 |     return 0;\n  14 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100}\n- {'name': 'a', 'type': 'int', 'min': 0, 'max': 100}\n- {'name': 'b', 'type': 'int', 'min': 0, 'max': 100}\n\nSample inputs:\n```input\n10 3 4\n```\n```input\n6 1 2\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "perWater is called once and does constant work, so no input can make line 4 run more than once. Any valid input is effectively the worst case. This one uses the largest n.\n\n```gen\nprint(\"100 0 0\")\n```",
+ "tokens": 378,
+ "tokens_estimated": true,
+ "source": "import"
+}

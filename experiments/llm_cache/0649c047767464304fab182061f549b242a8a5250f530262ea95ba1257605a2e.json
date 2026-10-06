@@ -1,0 +1,13 @@
+{
+ "key": "0649c047767464304fab182061f549b242a8a5250f530262ea95ba1257605a2e",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 791A — Bear and Big Brother\n\nLimak and Bob weigh a and b. Each year Limak's weight triples, Bob's doubles.\nHow many years until Limak becomes strictly heavier than Bob?\n\n## Input\nTwo integers a and b (1 ≤ a ≤ b ≤ 10).\n\n## Output\nPrint one integer — number of years.\n\n## Samples\n### Sample 1\nInput:\n```\n4 7\n```\nOutput:\n```\n2\n```\n\n### Sample 2\nInput:\n```\n4 9\n```\nOutput:\n```\n3\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'a', 'type': 'int', 'min': 1, 'max': 10}\n- {'name': 'b', 'type': 'int', 'min': 1, 'max': 10}\n\nSample inputs:\n```input\n4 7\n```\n```input\n4 9\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Edge cases worth checking:\n- a == b: the answer must be 1, because \"strictly heavier\" means a solution using >= instead of > is wrong.\n- The minimum values (1, 1).\n- The maximum values (10, 10).\n- The largest ratio (1, 10): the answer is 6.\n- A case where a overtakes b by a small margin, such as (1, 2): 3 vs 4, then 9 vs 8, so the answer is 2.\n\n```input\n1 1\n```\n```input\n10 10\n```\n```input\n1 10\n```\n```input\n1 2\n```\n```input\n9 10\n```",
+ "tokens": 416,
+ "tokens_estimated": true,
+ "source": "import"
+}

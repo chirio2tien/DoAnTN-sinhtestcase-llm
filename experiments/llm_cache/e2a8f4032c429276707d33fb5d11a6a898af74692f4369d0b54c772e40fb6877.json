@@ -1,0 +1,13 @@
+{
+ "key": "e2a8f4032c429276707d33fb5d11a6a898af74692f4369d0b54c772e40fb6877",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# Original (CF-style) — Capitalize\n\nCho một từ gồm các chữ cái thường tiếng Anh. Hãy in lại từ đó sau khi viết hoa chữ\ncái đầu tiên, các chữ còn lại giữ nguyên.\n\n## Input\nMột dòng chứa từ s gồm các chữ cái thường 'a'..'z' (1 ≤ độ dài ≤ 11).\n\n## Output\nIn ra từ s sau khi viết hoa chữ cái đầu.\n\n## Samples\n### Sample 1\nInput:\n```\nhello\n```\nOutput:\n```\nHello\n```\n\n### Sample 2\nInput:\n```\nabc\n```\nOutput:\n```\nAbc\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 's', 'type': 'string', 'charset': 'lower', 'min_len': 1, 'max_len': 11}\n\nSample inputs:\n```input\nhello\n```\n```input\nabc\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Edge cases: a single letter, the first letter at either end of the alphabet ('a' and 'z'), and repeated letters, which check that only the first character is changed.\n\n```input\na\n```\n```input\nz\n```\n```input\naaaaa\n```\n```input\nzz\n```\n```input\nqwerty\n```",
+ "tokens": 374,
+ "tokens_estimated": true,
+ "source": "import"
+}

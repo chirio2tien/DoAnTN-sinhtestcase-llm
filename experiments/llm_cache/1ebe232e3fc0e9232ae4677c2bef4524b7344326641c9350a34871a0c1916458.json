@@ -1,0 +1,13 @@
+{
+ "key": "1ebe232e3fc0e9232ae4677c2bef4524b7344326641c9350a34871a0c1916458",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 33 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n  26 | int main() {\n  27 |     int t;\n  28 |     cin >> t;\n  29 |     while (t--) {\n  30 |         int n;\n  31 |         cin >> n;\n  32 |         vector<int> a(n);\n  33 |         for (int& x : a) cin >> x;   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  34 |         cout << prefixToErase(a) << \"\\n\";\n  35 |     }\n  36 |     return 0;\n  37 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 20000}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 200000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 200000}\n\nSample inputs:\n```input\n5\n4\n1 2 3 4\n7\n4 3 3 8 4 5 2\n3\n1 1 1\n7\n1 3 1 4 5 3 2\n5\n5 4 3 2 3\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Reasoning: the reading loop runs sum(n) times, and sum(n) is capped at 2e5. Use one test with n=200000 and 6-digit values to make parsing as expensive as possible. Alternating 199999/200000 forces the answer to its maximum, n-2. That also stresses any prefixToErase that scans or retries per prefix.\n\n```gen\nn = 200000\na = [199999 + (i % 2) for i in range(n)]\nprint(1)\nprint(n)\nprint(' '.join(map(str, a)))\n```",
+ "tokens": 449,
+ "tokens_estimated": true,
+ "source": "import"
+}

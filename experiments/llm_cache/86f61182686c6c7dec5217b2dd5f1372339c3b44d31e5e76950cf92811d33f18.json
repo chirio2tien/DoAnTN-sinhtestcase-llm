@@ -1,0 +1,13 @@
+{
+ "key": "86f61182686c6c7dec5217b2dd5f1372339c3b44d31e5e76950cf92811d33f18",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# Original (CF-style) — Most Frequent Value\n\nCho một dãy a gồm n số nguyên, mỗi số nằm trong đoạn từ 1 đến 100. Hãy tìm số lần\nxuất hiện lớn nhất của một giá trị trong dãy (tần suất lớn nhất).\n\n## Input\nDòng đầu chứa số nguyên n (1 ≤ n ≤ 1000).\nDòng thứ hai chứa n số nguyên a_1, …, a_n (1 ≤ a_i ≤ 100).\n\n## Output\nIn ra một số nguyên: tần suất lớn nhất.\n\n## Samples\n### Sample 1\nInput:\n```\n5\n1 2 2 3 2\n```\nOutput:\n```\n3\n```\n\n### Sample 2\nInput:\n```\n4\n1 3 1 3\n```\nOutput:\n```\n2\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 1000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 100}\n\nSample inputs:\n```input\n5\n1 2 2 3 2\n```\n```input\n4\n1 3 1 3\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Inputs that commonly break this kind of solution:\n- **The maximum value 100:** an off-by-one in a counting array (cnt[100] instead of cnt[101]) breaks on it, so several tests make 100 the most frequent value.\n- **n = 1.**\n- **All values equal.**\n- **All values distinct:** the answer is 1.\n- **A tie, then 100 winning:** frequencies are tied part-way through before 100 pulls ahead.\n\nExpected answers, in order: 1, 3, 4, 1, 3.\n\n```input\n1\n100\n```\n```input\n5\n100 100 100 1 2\n```\n```input\n4\n100 100 100 100\n```\n```input\n3\n1 2 3\n```\n```input\n6\n1 100 1 100 100 50\n```",
+ "tokens": 484,
+ "tokens_estimated": true,
+ "source": "import"
+}

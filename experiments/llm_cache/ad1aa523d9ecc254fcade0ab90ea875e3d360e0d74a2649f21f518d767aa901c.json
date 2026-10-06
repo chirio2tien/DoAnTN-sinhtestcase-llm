@@ -1,0 +1,13 @@
+{
+ "key": "ad1aa523d9ecc254fcade0ab90ea875e3d360e0d74a2649f21f518d767aa901c",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 1475A — Odd Divisor\n\nYou are given an integer n. Decide whether n has an odd divisor that is greater than\none, that is, whether there is an odd number x > 1 such that n is divisible by x.\n\nFor example 6 has the odd divisor 3, while 4 has no odd divisor except 1.\n\nTime limit: 2 seconds.\n\n## Input\nThe first line contains t (1 ≤ t ≤ 10^4) — the number of test cases.\nEach of the next t lines contains one integer n (2 ≤ n ≤ 10^14).\n\n## Output\nFor each test case print YES if n has an odd divisor greater than one, otherwise print NO.\n\n## Samples\n### Sample 1\nInput:\n```\n6\n2\n3\n4\n5\n998244353\n1099511627776\n```\nOutput:\n```\nNO\nYES\nNO\nYES\nYES\nNO\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 10000}\n- {'name': 'n', 'type': 'int', 'min': 2, 'max': 100000000000000}\n\nSample inputs:\n```input\n6\n2\n3\n4\n5\n998244353\n1099511627776\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The answer is NO exactly when n is a power of two. Solutions usually break on these cases:\n- The smallest n (2).\n- Large powers of two up to 2^46, which catch log2/pow floating-point errors and int overflow.\n- Neighbours of 2^46 and 2^k·odd values near 10^14, which catch overflow and precision bugs.\n- n = 10^14 itself.\n- Repeated equal values and alternating YES/NO answers, which catch state carried over between tests.\n\n```input\n1\n2\n```\n\n```input\n7\n2\n4\n8\n1024\n1073741824\n1099511627776\n70368744177664\n```\n\n```input\n6\n70368744177663\n70368744177665\n70368744177666\n70368744177662\n87960930222080\n100000000000000\n```\n\n```input\n5\n70368744177664\n70368744177664\n70368744177664\n70368744177664\n70368744177664\n```\n\n```input\n7\n6\n4\n12\n8\n3\n2\n52776558133248\n```",
+ "tokens": 573,
+ "tokens_estimated": true,
+ "source": "import"
+}

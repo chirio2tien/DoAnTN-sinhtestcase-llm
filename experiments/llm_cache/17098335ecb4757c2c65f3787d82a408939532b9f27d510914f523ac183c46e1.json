@@ -1,0 +1,13 @@
+{
+ "key": "17098335ecb4757c2c65f3787d82a408939532b9f27d510914f523ac183c46e1",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# Original (CF-style) — Rectangle Area\n\nCho một hình chữ nhật có chiều rộng a và chiều cao b. Hãy tính diện tích của nó.\n\n## Input\nMột dòng chứa hai số nguyên a và b (1 ≤ a, b ≤ 1000000000).\n\n## Output\nIn ra một số nguyên: diện tích a × b.\n\n## Samples\n### Sample 1\nInput:\n```\n3 4\n```\nOutput:\n```\n12\n```\n\n### Sample 2\nInput:\n```\n7 8\n```\nOutput:\n```\n56\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'a', 'type': 'int', 'min': 1, 'max': 1000000000}\n- {'name': 'b', 'type': 'int', 'min': 1, 'max': 1000000000}\n\nSample inputs:\n```input\n3 4\n```\n```input\n7 8\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The product can be as large as 1e18, so it overflows 32-bit int. Useful tests: the maximum on both sides, products just above 2^31 and at 2^32, the minimum values, and one big value times one.\n\n```input\n1000000000 1000000000\n```\n```input\n46341 46341\n```\n```input\n65536 65536\n```\n```input\n1 1\n```\n```input\n1000000000 1\n```",
+ "tokens": 385,
+ "tokens_estimated": true,
+ "source": "import"
+}

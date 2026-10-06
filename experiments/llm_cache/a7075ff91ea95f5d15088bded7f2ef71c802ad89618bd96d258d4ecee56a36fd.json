@@ -1,0 +1,13 @@
+{
+ "key": "a7075ff91ea95f5d15088bded7f2ef71c802ad89618bd96d258d4ecee56a36fd",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 7 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   4 | int reduce(const vector<int>& a) {\n   5 |     int st[20];\n   6 |     int top = 0;\n   7 |     for (size_t i = 0; i < a.size(); i++) {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n   8 |         if (top > 0 && st[top - 1] == a[i]) {\n   9 |             top--;\n  10 |         } else {\n  11 |             st[top] = a[i];\n  12 |             top++;\n  13 |         }\n  14 |     }\n  15 |     return top;\n  16 | }\n    ...\n  18 | int main() {\n  19 |     int n;\n  20 |     if (!(cin >> n)) return 0;\n  21 |     vector<int> a(n);\n  22 |     for (int i = 0; i < n; i++) cin >> a[i];\n  23 |     cout << reduce(a) << \"\\n\";\n  24 |     return 0;\n  25 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 40}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 100}\n\nSample inputs:\n```input\n3\n1 2 2\n```\n```input\n4\n5 5 3 3\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Line 7 runs n + 1 times, so the worst case is the largest n, which is 40. Using values that cancel in pairs keeps the stack small while the loop still runs as many times as possible.\n\n```gen\nn = 40\na = []\nfor i in range(n // 2):\n    v = i % 100 + 1\n    a += [v, v]\nprint(n)\nprint(\" \".join(map(str, a)))\n```",
+ "tokens": 469,
+ "tokens_estimated": true,
+ "source": "import"
+}

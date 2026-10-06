@@ -1,0 +1,13 @@
+{
+ "key": "b00aa9e4261410279da811dec552f8761ca3c4df0bbf65910981df8dadb0681d",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 4A — Watermelon (ví dụ benchmark)\n\nOne hot summer day Pete and his friend Billy decided to buy a watermelon.\nThey chose the biggest and the ripest one, and then weighed it. The scales\nshowed w kilos. They want to divide the watermelon so that each of them gets\na positive even number of kilos.\n\n## Input\nThe only line contains an integer w (1 ≤ w ≤ 100).\n\n## Output\nPrint YES if they can divide, otherwise NO.\n\n## Samples\n### Sample 1\nInput:\n```\n8\n```\nOutput:\n```\nYES\n```\n\n### Sample 2\nInput:\n```\n7\n```\nOutput:\n```\nNO\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'w', 'type': 'int', 'min': 1, 'max': 100}\n\nSample inputs:\n```input\n8\n```\n```input\n7\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Each part must be a positive even number. The classic trap is w = 2: it is even, but splitting it gives 0 + 2 or 1 + 1, so the answer is NO. Other edge cases are the minimum value 1, the smallest valid split 4, and the boundaries 99 and 100.\n\n```input\n2\n```\n```input\n1\n```\n```input\n4\n```\n```input\n100\n```\n```input\n99\n```",
+ "tokens": 409,
+ "tokens_estimated": true,
+ "source": "import"
+}

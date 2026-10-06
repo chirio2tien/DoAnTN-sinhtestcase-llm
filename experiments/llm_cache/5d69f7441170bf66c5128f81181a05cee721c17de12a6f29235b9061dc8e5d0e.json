@@ -1,0 +1,13 @@
+{
+ "key": "5d69f7441170bf66c5128f81181a05cee721c17de12a6f29235b9061dc8e5d0e",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 4 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   4 | string capitalize(const string& s) {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n   5 |     char buf[11];\n   6 |     strcpy(buf, s.c_str());\n   7 |     buf[0] = toupper((unsigned char)buf[0]);\n   8 |     return string(buf);\n   9 | }\n    ...\n  11 | int main() {\n  12 |     string s;\n  13 |     if (!(cin >> s)) return 0;\n  14 |     cout << capitalize(s) << \"\\n\";\n  15 |     return 0;\n  16 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 's', 'type': 'string', 'charset': 'lower', 'min_len': 1, 'max_len': 11}\n\nSample inputs:\n```input\nhello\n```\n```input\nabc\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The program calls capitalize once per run, so line 4 runs once whatever the input is. No valid input can make it slow. A short valid word is enough.\n\n```gen\nprint(\"hello\")\n```",
+ "tokens": 361,
+ "tokens_estimated": true,
+ "source": "import"
+}
