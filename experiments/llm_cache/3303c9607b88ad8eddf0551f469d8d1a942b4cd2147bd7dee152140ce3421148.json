@@ -1,0 +1,13 @@
+{
+ "key": "3303c9607b88ad8eddf0551f469d8d1a942b4cd2147bd7dee152140ce3421148",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 3 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   3 | int main() {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n   4 |     int m, n;\n   5 |     cin >> m >> n;\n   6 | \n   7 |     cout << (m * n) << \"\\n\";\n   8 |     return 0;\n   9 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'm', 'type': 'int', 'min': 1, 'max': 16}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 16}\n\nSample inputs:\n```input\n2 4\n```\n```input\n3 3\n```\n\nAttempt 2. Previous attempts did NOT exceed the time limit:\n- attempt 1: 6 characters, not run\n```gen\nprint(16, 16)\n```\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The program reads two ints and prints their product. That is constant time, and main (line 3) runs exactly once. The largest valid input is m = n = 16, which gives 256 with no overflow. No input can make it slower, so a TLE is impossible.\n\n```gen\nprint(16, 16)\n```",
+ "tokens": 347,
+ "tokens_estimated": true,
+ "source": "import"
+}
