@@ -149,11 +149,12 @@ def _cfg_with_coverage(cfg: dict, hit_lines: set[int] | None, branches: list[dic
 
 
 def _profile_tle(inp: str, constraints: dict, fast_bin: str, cov_bin: str, work: Path,
-                 max_steps: int = 10) -> dict | None:
+                 max_steps: int = 20) -> dict | None:
     """Dòng nóng nhất của một test TLE. Tiến trình bị kill khi quá TL không ghi profile, nên thu nhỏ
     input trước: mỗi bước lấy ứng viên của shrink_candidates gần NỬA độ dài nhất (bỏ nửa số test
     case / nửa mảng — giữ nguyên các giá trị làm chậm) tới khi bản contest chạy xong trong
-    TLE_PROBE_S; rồi đếm số lần chạy từng dòng trên bản coverage và lấy dòng nhiều nhất.
+    TLE_PROBE_S (input cỡ giới hạn, ~10^6 ký tự, cần 11–12 lần chia đôi — 10 bước chỉ đủ trên máy nhanh);
+    rồi đếm số lần chạy từng dòng trên bản coverage và lấy dòng nhiều nhất.
     Heuristic: dòng nóng là nơi tốn thời gian (vòng lặp trong), có thể khác lời gọi gây ra nó.
     Không thu nhỏ được / không đo được → None."""
     current = inp

@@ -339,3 +339,24 @@ class StraightLineTests(unittest.TestCase):
         read = lambda b: clang_ast.analyze_source((bench / b / "buggy.cpp").read_text())
         self.assertTrue(pipeline._straight_line(read("p001_example")))
         self.assertFalse(pipeline._straight_line(read("p021_odd_divisor")))
+
+
+class ProfileTleTests(unittest.TestCase):
+    """Dòng nóng của TLE: thu nhỏ input TLE tới khi bản contest chạy kịp TLE_PROBE_S rồi đếm dòng."""
+
+    def test_large_tle_input_needs_more_than_ten_halvings(self):
+        """Input TLE cỡ giới hạn (10^5 số ≈ 1,3 triệu ký tự) cần ~12 lần chia đôi mới chạy kịp TLE_PROBE_S."""
+        inp = "1 " * 650_000
+        with patch.object(pipeline.sandbox, "run_with_input",
+                          side_effect=lambda b, i, timeout_s: {"timed_out": len(i) > 600}), \
+                patch.object(pipeline, "shrink_candidates", side_effect=lambda i, c: iter([i[:len(i) // 2]])), \
+                patch.object(pipeline, "validate_input", return_value=True), \
+                patch.object(pipeline.sandbox, "line_coverage_per_test", return_value=[{6: 900}]):
+            prof = pipeline._profile_tle(inp, {}, "fast.bin", "cov.bin", Path("."))
+        self.assertEqual(prof["line"], 6)
+
+    def test_gives_up_when_nothing_left_to_shrink(self):
+        with patch.object(pipeline.sandbox, "run_with_input", return_value={"timed_out": False}), \
+                patch.object(pipeline, "shrink_candidates", side_effect=lambda i, c: iter([])), \
+                patch.object(pipeline.sandbox, "line_coverage_per_test", return_value=[{}]):
+            self.assertIsNone(pipeline._profile_tle("5\n", {}, "fast.bin", "cov.bin", Path(".")))
