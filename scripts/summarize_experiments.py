@@ -491,25 +491,29 @@ def section_llm(usable, dropped, cfgs, charts: Path) -> list[str]:
 
 def section_localization(usable, cfgs, charts: Path) -> list[str]:
     out = ["## Định vị lỗi", "",
-           "Trên các lượt `detected` = 1 có chạy định vị. Hạng/hit@k/EXAM tính trên xếp hạng Ochiai đầy đủ; "
-           "đồng điểm báo cả trường hợp tốt nhất / xấu nhất. `loc_line_ok` = dòng pipeline kết luận "
+           "Trên các lượt `detected` = 1 có chạy định vị. hit@k/EXAM chỉ tính trên lượt pipeline kết luận bằng "
+           "SBFL (`loc_method` = sbfl-ochiai), theo xếp hạng Ochiai đầy đủ; đồng điểm báo cả trường hợp tốt nhất / "
+           "xấu nhất. Lượt có sanitizer báo dòng thì không dùng xếp hạng SBFL (lỗi RE không phải WA nên phổ Ochiai "
+           "thường toàn 0) — đánh giá riêng ở cột dòng sanitizer. `loc_line_ok` = dòng pipeline kết luận "
            "(sanitizer nếu có, không thì Ochiai cao nhất) thuộc bug_lines.", ""]
     body, values = [], {}
     for c in cfgs:
         rs = [r for r in usable if r["config"] == c and r["detected"] == "1" and r["loc_method"]]
         methods = {m: sum(1 for r in rs if r["loc_method"] == m) for m in ("sanitizer", "sbfl-ochiai", "none")}
+        sb = [r for r in rs if r["loc_method"] == "sbfl-ochiai"]
         line = [config_name(c), len(rs), " / ".join(str(methods[m]) for m in methods)]
         for k in (1, 3, 5):
-            line.append(f"{fmt(agg(rs, rate(f'loc_hit{k}_best')), pct=True)} / "
-                        f"{fmt(agg(rs, rate(f'loc_hit{k}_worst')), pct=True)}")
+            line.append(f"{fmt(agg(sb, rate(f'loc_hit{k}_best')), pct=True)} / "
+                        f"{fmt(agg(sb, rate(f'loc_hit{k}_worst')), pct=True)}")
             for case in ("best", "worst"):
-                values[(f"hit@{k}", c, case)] = agg(rs, rate(f"loc_hit{k}_{case}")) if rs else None
-        line += [fmt(agg(rs, mean_of("exam_score")), nd=3),
+                values[(f"hit@{k}", c, case)] = agg(sb, rate(f"loc_hit{k}_{case}")) if sb else None
+        line += [fmt(agg(sb, mean_of("exam_score")), nd=3),
                  cell([r for r in rs if r["sanitizer_line_ok"] != ""], rate("sanitizer_line_ok"), pct=True),
                  fmt(agg(rs, rate("loc_line_ok")), pct=True)]
         body.append(line)
-    out += table(["Cấu hình", "n", "sanitizer / sbfl / none", "hit@1 tốt/xấu (%)", "hit@3 tốt/xấu (%)",
-                  "hit@5 tốt/xấu (%)", "EXAM (xấu nhất)", "dòng sanitizer đúng (%)", "dòng kết luận đúng (%)"], body)
+    out += table(["Cấu hình", "n", "sanitizer / sbfl / none", "SBFL hit@1 tốt/xấu (%)", "SBFL hit@3 tốt/xấu (%)",
+                  "SBFL hit@5 tốt/xấu (%)", "SBFL EXAM (xấu nhất)", "dòng sanitizer đúng (%)",
+                  "dòng kết luận đúng (%)"], body)
 
     if any(v is not None for v in values.values()):
         fig, axes = _figure(10, 3.4, ncols=2)

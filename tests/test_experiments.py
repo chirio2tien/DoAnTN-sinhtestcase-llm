@@ -283,6 +283,24 @@ class SummarizeTests(unittest.TestCase):
         self.assertIn("## Quét K_max (TL-all)", text)
         self.assertIn("![Quét K_max](charts/kmax_sweep.png)", text)
 
+    def test_sbfl_metrics_only_over_sbfl_localized_runs(self):
+        loc = dict(loc_hit1_worst="0", loc_hit3_best="1", loc_hit3_worst="0", loc_hit5_best="1", loc_hit5_worst="0",
+                   detected_kind="logic_mismatch", first_bug_kind="logic_mismatch", tests_before_first_bug="3",
+                   seconds_to_first_bug="1")
+        rows = [self._row("p1", "T", 0, "1", "100", loc_method="sbfl-ochiai", loc_hit1_best="1", exam_score="0.5",
+                          loc_line_ok="1", **loc),
+                self._row("p2", "T", 0, "1", "100", loc_method="sanitizer", loc_hit1_best="0", exam_score="1.0",
+                          sanitizer_line_ok="1", loc_line_ok="1", **loc)]
+        with tempfile.TemporaryDirectory() as d:
+            with open(Path(d) / "runs.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=worker.COLUMNS)
+                w.writeheader()
+                w.writerows(rows)
+            text = self.summ.summarize(Path(d)).read_text(encoding="utf-8")
+        # lượt sanitizer không kéo hit@1 xuống 50% hay EXAM lên 0.75
+        self.assertIn("| T (truyền thống) | 2 | 1 / 1 / 0 | 100.0 / 0.0 | 100.0 / 0.0 | 100.0 / 0.0 | 0.500 | "
+                      "100.0 (n=1) | 100.0 |", text)
+
 
 class MutationRowsTests(unittest.TestCase):
     def test_scores_use_union_as_non_equivalent(self):

@@ -242,18 +242,18 @@ Mỗi biến thể chạy các loại mục tiêu trong tập của nó theo th�
 
 ## Định vị lỗi
 
-Trên các lượt `detected` = 1 có chạy định vị. Hạng/hit@k/EXAM tính trên xếp hạng Ochiai đầy đủ; đồng điểm báo cả trường hợp tốt nhất / xấu nhất. `loc_line_ok` = dòng pipeline kết luận (sanitizer nếu có, không thì Ochiai cao nhất) thuộc bug_lines.
+Trên các lượt `detected` = 1 có chạy định vị. hit@k/EXAM chỉ tính trên lượt pipeline kết luận bằng SBFL (`loc_method` = sbfl-ochiai), theo xếp hạng Ochiai đầy đủ; đồng điểm báo cả trường hợp tốt nhất / xấu nhất. Lượt có sanitizer báo dòng thì không dùng xếp hạng SBFL (lỗi RE không phải WA nên phổ Ochiai thường toàn 0) — đánh giá riêng ở cột dòng sanitizer. `loc_line_ok` = dòng pipeline kết luận (sanitizer nếu có, không thì Ochiai cao nhất) thuộc bug_lines.
 
-| Cấu hình | n | sanitizer / sbfl / none | hit@1 tốt/xấu (%) | hit@3 tốt/xấu (%) | hit@5 tốt/xấu (%) | EXAM (xấu nhất) | dòng sanitizer đúng (%) | dòng kết luận đúng (%) |
+| Cấu hình | n | sanitizer / sbfl / none | SBFL hit@1 tốt/xấu (%) | SBFL hit@3 tốt/xấu (%) | SBFL hit@5 tốt/xấu (%) | SBFL EXAM (xấu nhất) | dòng sanitizer đúng (%) | dòng kết luận đúng (%) |
 |---|---|---|---|---|---|---|---|---|
-| R (ngẫu nhiên) | 70 | 26 / 44 / 0 | 54.3 ± 3.6 / 0.0 ± 0.0 | 65.5 ± 4.8 / 10.1 ± 3.8 | 68.3 ± 3.6 / 10.1 ± 3.8 | 0.802 ± 0.027 | 100.0 ± 0.0 (n=26, 5 seed) | 55.7 ± 6.5 |
-| T (truyền thống) | 16 | 5 / 11 / 0 | 68.8 / 0.0 | 75.0 / 18.8 | 75.0 / 18.8 | 0.706 | 100.0 (n=5) | 62.5 |
-| TL (truyền thống + LLM) [all] | 20 | 6 / 14 / 0 | 55.0 / 0.0 | 65.0 / 15.0 | 70.0 / 15.0 | 0.759 | 100.0 (n=6) | 55.0 |
-| TL (truyền thống + LLM) [branch] | 16 | 5 / 11 / 0 | 68.8 / 0.0 | 75.0 / 18.8 | 75.0 / 18.8 | 0.706 | 100.0 (n=5) | 62.5 |
-| TL (truyền thống + LLM) [boundary] | 17 | 6 / 11 / 0 | 64.7 / 0.0 | 70.6 / 17.6 | 70.6 / 17.6 | 0.724 | 100.0 (n=6) | 64.7 |
-| TL (truyền thống + LLM) [perf] | 17 | 5 / 12 / 0 | 70.6 / 0.0 | 76.5 / 17.6 | 76.5 / 17.6 | 0.715 | 100.0 (n=5) | 58.8 |
-| TL (truyền thống + LLM) [spec] | 20 | 6 / 14 / 0 | 55.0 / 0.0 | 65.0 / 15.0 | 70.0 / 15.0 | 0.759 | 100.0 (n=6) | 55.0 |
-| RL (ngẫu nhiên + LLM) [all] | 99 | 29 / 70 / 0 | 54.6 ± 4.5 / 0.0 ± 0.0 | 61.6 ± 3.2 / 15.2 ± 0.4 | 69.7 ± 0.7 / 15.2 ± 0.4 | 0.760 ± 0.006 | 100.0 ± 0.0 (n=29, 5 seed) | 56.6 ± 2.3 |
+| R (ngẫu nhiên) | 70 | 26 / 44 / 0 | 77.7 ± 5.8 / 0.0 ± 0.0 | 95.5 ± 6.2 / 16.1 ± 6.3 | 100.0 ± 0.0 / 16.1 ± 6.3 | 0.685 ± 0.043 | 100.0 ± 0.0 (n=26, 5 seed) | 55.7 ± 6.5 |
+| T (truyền thống) | 16 | 5 / 11 / 0 | 90.9 / 0.0 | 100.0 / 27.3 | 100.0 / 27.3 | 0.573 | 100.0 (n=5) | 62.5 |
+| TL (truyền thống + LLM) [all] | 20 | 6 / 14 / 0 | 71.4 / 0.0 | 85.7 / 21.4 | 92.9 / 21.4 | 0.656 | 100.0 (n=6) | 55.0 |
+| TL (truyền thống + LLM) [branch] | 16 | 5 / 11 / 0 | 90.9 / 0.0 | 100.0 / 27.3 | 100.0 / 27.3 | 0.573 | 100.0 (n=5) | 62.5 |
+| TL (truyền thống + LLM) [boundary] | 17 | 6 / 11 / 0 | 90.9 / 0.0 | 100.0 / 27.3 | 100.0 / 27.3 | 0.573 | 100.0 (n=6) | 64.7 |
+| TL (truyền thống + LLM) [perf] | 17 | 5 / 12 / 0 | 91.7 / 0.0 | 100.0 / 25.0 | 100.0 / 25.0 | 0.597 | 100.0 (n=5) | 58.8 |
+| TL (truyền thống + LLM) [spec] | 20 | 6 / 14 / 0 | 71.4 / 0.0 | 85.7 / 21.4 | 92.9 / 21.4 | 0.656 | 100.0 (n=6) | 55.0 |
+| RL (ngẫu nhiên + LLM) [all] | 99 | 29 / 70 / 0 | 71.4 ± 7.1 / 0.0 ± 0.0 | 81.4 ± 3.9 / 21.4 ± 0.0 | 92.9 ± 0.0 / 21.4 ± 0.0 | 0.661 ± 0.002 | 100.0 ± 0.0 (n=29, 5 seed) | 56.6 ± 2.3 |
 
 ![Định vị lỗi](charts/localization.png)
 
