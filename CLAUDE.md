@@ -7,6 +7,9 @@ chấm kiểu ICPC Judge. Xem [README.md](README.md) để biết pipeline và c
 lập trình thi đấu — hệ thống không giải hộ mà chỉ ra input chứng minh code sai, dòng lỗi và giải thích/hỏi đáp
 để người học tự sửa. Mọi quyết định thiết kế, thực nghiệm và cách viết báo cáo bám theo mục tiêu này.
 
+**Viết tài liệu Markdown** (`docs/`, README, chương báo cáo): dùng skill `.claude/skills/viet-tai-lieu` — câu cụ thể,
+số liệu truy được nguồn, tránh dấu hiệu văn bản máy sinh, rà bằng lệnh grep trong skill trước khi commit.
+
 ## Ngữ cảnh repo: dùng Graft trước khi đọc mã
 
 Repo được lập chỉ mục bằng [Graft](https://github.com/trailhq/Graft) (skill `.claude/skills/graft`, hook trong
