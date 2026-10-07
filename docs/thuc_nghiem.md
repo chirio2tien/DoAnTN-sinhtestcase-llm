@@ -16,11 +16,12 @@ Kết quả chính, trên 24 bài có lỗi cài sẵn:
   một, so sánh chặt thay vì không chặt, chia cho 0 không nằm sau nhánh nào, và input xấu nhất quá lớn để viết tay.
 - Với 18 lỗi mà cả T và TL đều phát hiện, số test chạy trước khi lộ lỗi trùng nhau ở cả 18 bài: vòng LLM chạy sau
   suite thuật toán nên không làm chậm những lỗi mà thuật toán đã bắt được.
-- Chi phí thêm trung bình 4,4 lời gọi LLM, khoảng 2,4 nghìn token (ước lượng) và 1,7 giây cho mỗi lượt. Lượt tốn nhiều
-  nhất cần 19 lời gọi, dưới cận lý thuyết 52.
+- Chi phí thêm trung bình 4,4 lời gọi LLM, khoảng 2,4 nghìn token (ước lượng) và 1,7 giây thời gian pipeline cho mỗi
+  lượt. Con số thời gian đo ở chế độ replay nên chưa gồm thời gian chờ mô hình trả lời. Lượt tốn nhiều nhất cần 19 lời
+  gọi, dưới cận lý thuyết 52.
 - Khi sanitizer báo dòng, dòng đó đúng ở 100% lượt. Khi phải dựa vào SBFL, dòng đứng đầu bảng xếp hạng chỉ đúng ở trường
-  hợp tốt nhất (71–91% tùy cấu hình); ở trường hợp xấu nhất hit@1 bằng 0 ở mọi cấu hình vì các dòng cùng khối cơ bản
-  luôn đồng điểm.
+  hợp tốt nhất (71–92% tùy cấu hình); ở trường hợp xấu nhất hit@1 bằng 0 ở mọi cấu hình vì dòng lỗi đồng điểm với các
+  dòng có cùng phổ thực thi.
 - Một lỗi (p022) không cấu hình nào phát hiện được.
 
 ## 1. Nguồn câu trả lời LLM
@@ -46,7 +47,7 @@ Hệ quả cần ghi rõ khi trích số liệu:
   nhiên của LLM.
 - 12 câu trả lời trong cache không có nội dung: 8 câu ghi "No answer: a safety classifier stopped the earlier reply…"
   và 4 câu ghi "No answer was produced… interrupted". Hệ thống coi chúng như câu trả lời không có input hợp lệ. Cả 12 đều
-  ở lượt thử thứ 2 hoặc 3 (9 câu của mục tiêu `perf`, 3 câu của mục tiêu nhánh/biên), thuộc các bài p015, p018, p019,
+  ở lượt thử thứ 2 hoặc 3 (9 câu của mục tiêu `perf`, 3 câu của mục tiêu `boundary`, đều là điểm chia cần số chia bằng 0), thuộc các bài p015, p018, p019,
   p021, p022, p023, p024. Không câu trả lời lượt thử 1 nào bị rỗng. Trong 75 câu trả lời ở lượt thử ≥ 2 có 12 câu rỗng
   (16%), nên kết luận về K_max ở mục 4.5 yếu hơn các kết luận khác.
 - Tác tử trả lời là một mô hình mạnh, có thể đã biết 18 bài Codeforces trong benchmark. Kết quả vì vậy cho biết pipeline
@@ -100,15 +101,17 @@ Cả 432 lượt chạy xong, không lượt nào lỗi, không lượt nào thi
 Sau `a4843e5` chỉ có hai commit sửa `src/`, đều thuộc phần LLM: bỏ mục tiêu `perf` khi Clang xác nhận chương trình không có
 vòng lặp hay đệ quy (`49608d9`), và thay số giây đo được trong prompt `perf` bằng mức thời gian thô so với giới hạn
 (`06a7e53`). Lý do của thay đổi thứ hai: số giây dao động giữa các lần chạy, prompt là khóa cache, nên prompt chứa số
-giây làm replay không tái lập được. Suite thuật toán, oracle, bộ chấm và định vị không đổi, nên R, T so sánh được với TL, RL.
+giây làm replay không tái lập được. Commit `ff2103d` ở giữa thay chú thích lộ lỗi trong `buggy.cpp` của p001–p005 bằng dòng trống, giữ số dòng và hành vi.
+Suite thuật toán, oracle, bộ chấm và định vị không đổi, nên R, T so sánh được với TL, RL.
 
 ### 2.4. Chỉ số
 
-- `detected`: pipeline báo đúng loại lỗi của `bug.yaml` (logic → sai kết quả, memory → lỗi bộ nhớ, ub → hành vi không
-  xác định, tle → quá thời gian). Báo sai loại không tính là phát hiện.
+- `detected`: pipeline báo đúng loại lỗi của `bug.yaml` (logic → sai kết quả, memory → lỗi bộ nhớ hoặc UBSan báo chỉ số
+  mảng vượt biên `out-of-bounds-index`, ub → hành vi không xác định, tle → quá thời gian). Báo loại khác không tính là
+  phát hiện. Trong 432 lượt, mọi lượt phát hiện lỗi memory đều báo lỗi bộ nhớ.
 - Độ trễ: số test đã chấm trước test lộ lỗi đầu tiên, và số giây tính từ đầu pipeline.
 - Độ phủ nhánh: llvm-cov trên bản coverage. Độ phủ biên: tỷ lệ điểm so sánh/chia đã chạm biên (hai vế bằng nhau, số chia
-  bằng 0) trong số điểm được chạy tới ([`thuat_toan.md` §4.4](thuat_toan.md)).
+  bằng 0) trong số điểm được chạy tới ([`thuat_toan.md` §4.1](thuat_toan.md)).
 - Định vị: dòng sanitizer nếu có, không thì dòng Ochiai cao nhất. hit@k và EXAM tính trên bảng xếp hạng Ochiai đầy đủ,
   với nhóm đồng điểm báo cả thứ hạng tốt nhất và xấu nhất.
 
@@ -136,8 +139,8 @@ theo seed.
 
 ### 4.1. RQ1: suite thuật toán so với sinh ngẫu nhiên
 
-T phát hiện 18/24 lỗi (75,0%). R phát hiện 14, 17, 13, 17, 17 lỗi ở năm seed, trung bình 65,0 ± 8,1%. Khoảng cách lớn
-nhất ở nhóm logic (73,3% so với 58,7 ± 8,7%).
+T phát hiện 18/24 lỗi (75,0%). R phát hiện 14, 17, 13, 17, 17 lỗi ở năm seed, trung bình 65,0 ± 8,1%. T hơn R nhiều
+nhất ở nhóm logic (73,3% so với 58,7 ± 8,7%); riêng nhóm ub (2 bài) thì R cao hơn (70,0 ± 27,4% so với 50,0%).
 
 T không thắng ở mọi bài. R phát hiện p012 và p017 ở 2/5 seed, hai bài T bỏ sót; ngược lại T phát hiện p007, bài R bỏ sót
 ở cả 5 seed. Với p017 lý do nằm ở độ phủ biên: điểm biên "số chia bằng 0" được R chạm tới ở 2/5 seed nhờ may mắn, còn
@@ -178,7 +181,8 @@ Năm lỗi TL thêm so với T:
 Cả năm bài có `deep_branch` = 1, và bốn trong năm bài có `traditional_catches` = false. Vì vậy mức tăng tập trung ở hai
 nhóm khó: `deep_branch` từ 53,8% lên 92,3%, `traditional_catches` = false từ 0% lên 80%.
 
-Trong TL-all, 5/23 lỗi được phát hiện lần đầu bởi test của LLM; 18 lỗi còn lại suite thuật toán đã bắt trước. Trong
+Trong TL-all, 5/23 lỗi được phát hiện lần đầu bởi test của LLM; 18 lỗi còn lại đã lộ trước vòng LLM (16 ở suite
+thuật toán, 2 ở sample của đề: p003, p005). Trong
 RL-all con số là 37/114 lượt (15 lượt `spec`, 12 `perf`, 7 `branch`, 3 `boundary`), cao hơn vì suite ngẫu nhiên để lại
 nhiều khoảng trống hơn.
 
@@ -188,11 +192,13 @@ p022 là bài duy nhất không cấu hình nào phát hiện (mục 5.8). Ngoà
 
 Độ phủ nhánh hầu như không đổi. Ở TL-all không bài nào tăng: suite thuật toán đã phủ mọi nhánh khả thi, mục tiêu
 `branch` chỉ có ở 3/24 lượt (p009, p013, p024, mỗi lượt 1 nhánh) và không nhánh nào đạt. Phân tích tay hai trong ba nhánh
-đó cho thấy chúng bất khả thi trong ràng buộc đề (mục 5.6, 5.7). Ở RL, vòng LLM nâng p007 từ 93,8% lên 100% và p022 từ
+đó cho thấy chúng không thể đạt: nhánh của p024 bất khả thi trong ràng buộc đề, nhánh của p013 không đạt được vì ASan
+dừng chương trình khi đọc `a[n]` trước khi vòng lặp kịp thoát (mục 5.6, 5.7). Ở RL, vòng LLM nâng p007 từ 93,8% lên 100% và p022 từ
 97,5% lên 100%.
 
 Độ phủ biên tăng rõ: trung bình 19 bài đo được từ 84,3% lên 94,0% (T → TL-all) và từ 85,5 ± 4,5% lên 94,0 ± 0,0%
-(R → RL-all). Bốn bài lên 100%: p006 (66,7%), p007 (83,3%), p017 (0%), p022 (66,7%). Bốn bài còn dưới 100% (p009, p019,
+(R → RL-all). Ở TL-all bốn bài lên 100%: p006 (từ 66,7%), p007 (83,3%), p017 (0%), p022 (66,7%); ở RL-all có thêm p013 (từ
+66,7 ± 23,6%). Bốn bài còn dưới 100% (p009, p019,
 p021, p024) có điểm biên mà LLM không đạt được; với p024 cả bốn điểm đều bất khả thi.
 
 Tăng độ phủ biên không đồng nghĩa với lộ lỗi. Trong bốn bài lên 100%, chỉ p017 nhờ đó mà lộ lỗi (p006, p007 đã bị T phát
@@ -221,12 +227,14 @@ Với `spec`, "đạt" nghĩa là có input lộ lỗi; với `perf`, nghĩa là
 mà vẫn có 5 lượt lộ lỗi: input lớn của nó làm lộ lỗi khác loại, như p011.
 
 So với cận lý thuyết. Số lời gọi bị chặn bởi N ≤ K(2M+1) + K_s ([`thuat_toan.md` Mệnh đề 3.1](thuat_toan.md)), với
-K = 3, M = 8, K_s = 1 là 52. Lượt tốn nhất là p024 với 19 lời gọi và 10.450 token, cả ở TL-all lẫn RL-all; trung bình 4,4.
+K = 3, M = 8, K_s = 1 là 52. Lượt tốn nhất là p024 với 19 lời gọi, cả ở TL-all (10.450 token) lẫn RL-all (10.620 token ở 4/5 seed, 10.450 ở seed
+3); trung bình 4,4.
 Cận đúng nhưng lỏng, vì phần lớn bài chỉ có 1–2 mục tiêu cần bù.
 
 Giảm ngữ cảnh. Prompt mục tiêu hộp trắng chỉ gửi lát cắt ngược quanh dòng đích. Trung bình bỏ được 33,3% số ký tự mã
 (17 lượt TL-all có prompt chứa mã; 7 lượt còn lại chỉ có prompt `spec` không gửi mã), dao động từ 7,3% (p017, chương
-trình 14 dòng) tới 64,9% (p012). Mức rút gọn này có giá: ở p022 và p024 lát cắt bỏ mất chính dòng lỗi (mục 5.6, 5.8).
+trình 14 dòng) tới 64,9% (p012). Mức rút gọn này có giá: ở p022 mọi lát cắt hộp trắng bỏ mất hàm chứa dòng lỗi; ở p024 lát cắt của `branch` và
+`boundary` bỏ mất dòng lỗi 32, chỉ lát cắt `perf` còn giữ (mục 5.6, 5.8).
 
 Thời gian và chi phí cho mỗi lỗi thêm. Thời gian pipeline tăng từ 10,8 lên 12,6 s/lượt (T → TL-all) và từ 8,6 lên
 10,6 s/lượt (R → RL-all). Ở chế độ replay câu trả lời đọc từ đĩa, nên con số này chưa gồm độ trễ API. TL-all dùng tổng
@@ -245,10 +253,13 @@ Thời gian và chi phí cho mỗi lỗi thêm. Thời gian pipeline tăng từ 
 
 Lượt thử thứ 2 và 3 không đạt thêm mục tiêu nào và không phát hiện thêm lỗi nào, trong khi số token tăng gấp đôi. Với bộ
 câu trả lời này, K_max = 1 là đủ. Kết luận có hai giới hạn: 12 trong 75 câu trả lời ở lượt thử ≥ 2 bị rỗng (mục 1), và
-một LLM yếu hơn có thể cần lượt thử lại nhiều hơn. Cũng phải lưu ý rằng mục tiêu không đạt ở đây phần lớn là mục tiêu bất
-khả thi (p013, p024), mà với chúng thì thử lại bao nhiêu lần cũng không đạt.
+một LLM yếu hơn có thể cần lượt thử lại nhiều hơn. Trong 34 mục tiêu không đạt của TL-all, 14 là mục tiêu `perf` ở bài
+không có lỗi TLE (đạt nghĩa là gây TLE) và 6 là nhánh hoặc điểm biên đã phân tích tay là không thể đạt (p024: 5,
+p013: 1); với những mục tiêu này thì thử lại bao nhiêu lần cũng không đạt.
 
-Ablation theo loại mục tiêu cho thấy các loại bổ sung cho nhau, không loại nào thay được loại khác:
+Ablation theo loại mục tiêu cho thấy trên tập lỗi này chỉ `spec` và `perf` thật sự bổ sung cho nhau: hợp các lỗi của
+TL-spec và TL-perf đã là 23/24, bằng TL-all. Lỗi thêm duy nhất của `boundary` (p017) thì `spec` cũng bắt được, còn
+`branch` không thêm lỗi nào.
 
 | Biến thể | Phát hiện | Lỗi thêm so với T |
 |---|---|---|
@@ -258,7 +269,8 @@ Ablation theo loại mục tiêu cho thấy các loại bổ sung cho nhau, khô
 | TL-spec | 22/24 | p010, p011, p012, p017 |
 | TL-all | 23/24 | p010, p011, p012, p017, p021 |
 
-`spec` (hộp đen, chỉ đọc đề) cho nhiều lỗi nhất với chi phí thấp nhất: một lời gọi, 536 token mỗi lượt. p021 chỉ `perf`
+`spec` (hộp đen, chỉ đọc đề) cho nhiều lỗi nhất và rẻ nhất tính trên mỗi lỗi thêm: một lời gọi, 536 token mỗi lượt
+(`branch` rẻ hơn, 205 token mỗi lượt, nhưng không thêm lỗi nào). p021 chỉ `perf`
 phát hiện được: `spec` cũng nghĩ tới n = 2^46 nhưng chỉ cho số test con nhỏ, không đủ để quá thời gian. `branch` không
 thêm gì trong TL vì suite thuật toán đã bão hòa độ phủ nhánh; trong RL nó có việc để làm hơn (đạt 31,0 ± 8,2% mục tiêu,
 lộ lỗi ở 20/120 lượt).
@@ -282,7 +294,8 @@ cùng giai đoạn, lượt p004 seed 1 được test `spec` bắt ở cùng v�
 Tách theo `deep_branch`, trung vị số test của T và TL-all bằng nhau ở nhóm không sâu (6 test, 11 lỗi); ở nhóm sâu T là
 11 test (7 lỗi), TL-all là 16 test (12 lỗi, gồm 5 lỗi mới).
 
-Với người học, độ trễ này nhỏ: lỗi muộn nhất (p021) lộ sau 13,3 giây.
+Với người học, độ trễ này nhỏ: ở TL-all lỗi muộn nhất (p021) lộ sau 13,3 giây; trên mọi cấu hình trong bảng, chậm nhất
+là 14,0 giây (p020, RL-all seed 0).
 
 ![Độ trễ phát hiện](../experiments/report/charts/latency.png)
 
@@ -300,10 +313,12 @@ n là số lượt phát hiện có chạy định vị; các lượt TLE không
 Sanitizer đúng dòng ở mọi lượt có báo dòng (R 26, T 5, TL-all 6, RL-all 29 lượt). Với lỗi bộ nhớ và hành vi không xác
 định, sinh viên nhận được đúng dòng, kèm loại lỗi như `heap-buffer-overflow` hay `division-by-zero`.
 
-SBFL yếu hơn nhiều. hit@1 ở trường hợp xấu nhất bằng 0 ở mọi cấu hình. Nguyên nhân là các câu lệnh trong cùng một khối
-cơ bản luôn được chạy cùng nhau, có cùng phổ và cùng điểm Ochiai, nên dòng đứng đầu luôn nằm trong một nhóm đồng điểm.
+SBFL yếu hơn nhiều. hit@1 ở trường hợp xấu nhất bằng 0 ở mọi cấu hình. Nguyên nhân chính là các dòng có cùng phổ thực thi
+(cùng khối cơ bản, hoặc ở khối, hàm khác mà đúng các test đó chạy qua) có cùng điểm Ochiai, nên dòng đứng đầu thường
+nằm trong một nhóm đồng điểm: mọi lượt SBFL của T và TL-all, 42/44 lượt R, 67/70 lượt RL-all. Năm lượt còn lại có một
+dòng đứng đầu duy nhất nhưng đó không phải dòng lỗi.
 Các trường hợp sai của T là ba chương trình không có nhánh (p002, p003, p004, mọi dòng đồng điểm), p008, p009 và p024
-(9 dòng đồng điểm 0,7746). TL-all thêm ba ca sai, chính là ba lỗi logic mới phát hiện p010, p011, p012: dòng lỗi xếp hạng
+(9 dòng đồng điểm 0,8165; ở TL-all là 0,7746). TL-all thêm ba ca sai, chính là ba lỗi logic mới phát hiện p010, p011, p012: dòng lỗi xếp hạng
 8–36, 5–33 và 3–28. "Dòng kết luận đúng" của TL-all thấp hơn T (55,0% so với 62,5%) vì tập lỗi khó định vị hơn, không
 phải vì định vị kém đi.
 
@@ -335,8 +350,9 @@ if/for/while/switch nối tiếp (trung vị 5 lần đo mỗi kích thước) v
 
 Độ dốc khi khớp log(ms) theo log(|V| + |E|) là 0,967, khớp tuyến tính có R² = 0,9948. Thời gian trên mỗi đỉnh/cạnh giữ
 trong khoảng 18–27 µs suốt hai bậc độ lớn, phù hợp với nhận định O(|V| + |E|) của Mệnh đề 2.1. Hàm lớn nhất trong 89 hàm
-của benchmark (`main` của p024/reference.cpp) chỉ có |V| + |E| = 46, thời gian dựng tối đa 1,718 ms, trung vị 0,358 ms:
-dựng CFG không đáng kể so với thời gian chạy test.
+của benchmark (`main` của p024/reference.cpp) chỉ có |V| + |E| = 46 và dựng trong 0,839 ms; trên cả 89 hàm, thời gian
+dựng tối đa là 1,718 ms (`main` của p007/reference.cpp), trung vị 0,358 ms. Dựng CFG không đáng kể so với thời gian
+chạy test.
 
 ![Thời gian dựng CFG](../experiments/report/charts/cfg_scaling.png)
 
@@ -404,7 +420,8 @@ Vòng lặp ở dòng 26 dùng `head < 4` thay vì `head <= 4`, bỏ sót trư�
 biên đều 100% trước vòng LLM.
 
 `perf` phát hiện lỗi một cách tình cờ. Chương trình sinh ở lần thử đầu tạo chuỗi `"2020" + "1"*195 + "9"` và tuyên bố
-"The answer is always NO". Tuyên bố đó sai: xóa đoạn giữa thì còn "2020", đáp án đúng là YES. Bản lỗi in NO, `reference`
+"The answer is always NO". Tuyên bố đó sai: giữ tiền tố "2020" và xóa toàn bộ 196 ký tự phía sau thì còn "2020", đúng trường hợp head = 4
+mà dòng 26 bỏ sót, nên đáp án đúng là YES. Bản lỗi in NO, `reference`
 in YES, và oracle bắt được chênh lệch. `spec` cũng phát hiện bằng chuỗi `20202` (bỏ ký tự cuối là còn "2020"); câu trả lời
 ghi rõ "20202 needs k=4".
 
@@ -413,9 +430,11 @@ SBFL báo dòng 19, sai; dòng 26 xếp hạng 5–33.
 
 ### 5.5. p012_make_good: giới hạn của độ phủ biên
 
-Dòng 6 so sánh `>` thay vì `>=`, sai khi dãy có đoạn bằng nhau ở đuôi. Suite của T có 28 test nhỏ và 18 test lớn, đạt
-100% nhánh và chạm biên (hai vế bằng nhau) ở cả 4 điểm so sánh, vậy mà không lộ lỗi. Lỗi cần đẳng thức xảy ra ở đúng vị
-trí đầu đoạn đuôi, điều mà chỉ số độ phủ biên không phân biệt. Độ phủ biên là điều kiện cần, chưa phải điều kiện đủ.
+Dòng 6 so sánh `>` thay vì `>=`, sai khi đoạn đuôi không tăng có hai phần tử kề nhau bằng nhau nằm sau một phần tử lớn
+hơn hẳn (ví dụ `3 2 2 1`). Suite của T có 28 test nhỏ và 18 test lớn, đạt
+100% nhánh và chạm biên (hai vế bằng nhau) ở cả 4 điểm so sánh, vậy mà không lộ lỗi. Đẳng thức ngay ở đỉnh (như `1 2 2 1`
+hay sample `1 1 1`) không lộ lỗi, đẳng thức nằm dưới một phần tử lớn hơn thì lộ, và chỉ số độ phủ biên không phân biệt
+hai chỗ này. Độ phủ biên là điều kiện cần, chưa phải điều kiện đủ.
 
 `spec` phát hiện. Câu trả lời đoán đúng loại lỗi ("strict instead of non-strict comparisons on plateaus"), nhưng hai ví
 dụ nó tự nêu (`2 2 1 2 2`, `2 1 1 2`) không lộ lỗi. Khối thứ 4 của nó chứa test `3 3 3 2 2 2`: bản lỗi in 3, đáp án đúng
@@ -429,13 +448,15 @@ Dòng 32 `int dropBack = r + 1;` lệch một (đúng là `r`). Lỗi chỉ lộ
 test nhỏ thứ 16; R chỉ 3/5 seed.
 
 Đây là bài tốn LLM nhất: 7 mục tiêu, 19 lời gọi, 10.450 token. Mục tiêu `branch` (điều kiện `i >= 0` ở dòng 13 nhận giá
-trị sai) và 4 mục tiêu `boundary` (i = 0 ở dòng 13; số chia x = 0 ở các dòng 7, 14, 23) đều bất khả thi vì đề cho
-m ≥ 1 và hàm chỉ được gọi khi chắc chắn có phần tử thỏa; câu trả lời của LLM cũng nhận xét nhánh "looks unreachable".
-Lát cắt ngữ cảnh (giảm 52%) không chứa dòng 32. Dù vậy, input nhỏ mà LLM đưa ra cho các mục tiêu này lại lộ lỗi, ví dụ
+trị sai) và 4 mục tiêu `boundary` (i = 0 ở dòng 13; số chia x = 0 ở các dòng 7, 14, 23) đều bất khả thi. Đề cho
+m ≥ 1 nên số chia không thể bằng 0; còn `lastBad` chỉ được gọi khi tổng chia hết cho m mà có phần tử không chia hết,
+tức có ít nhất hai phần tử như vậy, nên vòng lặp ở dòng 13 luôn trả về tại chỉ số ≥ 1 trước khi i về 0; câu trả lời của LLM cũng nhận xét nhánh "looks unreachable".
+Lát cắt ngữ cảnh của `branch` và `boundary` (giảm khoảng 52%) không chứa dòng 32. Dù vậy, input nhỏ mà LLM đưa ra cho các mục tiêu này lại lộ lỗi, ví dụ
 `1 / 2 3 / 1 2` (bản lỗi in 2, đáp án 1). Đó là tác dụng phụ, không phải LLM nhắm trúng lỗi. Giá trị thật chỉ thấy ở
 RL-all seed 0 và 1: R bỏ sót, và test đầu tiên của mục tiêu `branch` là test lộ lỗi.
 
-SBFL không tách được dòng 32 khỏi 9 dòng đồng điểm 0,7746 và báo dòng 13.
+SBFL không tách được dòng 32 khỏi 8 dòng còn lại trong nhóm 9 dòng đồng điểm 0,7746 (dòng 12–15, 17, 30–33) và báo
+dòng 13.
 
 ### 5.7. p013_firstdrop: ca đối chứng, LLM không giúp gì thêm
 
@@ -469,7 +490,7 @@ mọi prompt hộp trắng. Muốn bắt loại lỗi này cần một mục ti�
 Bốn thứ hệ thống đưa cho người học, xếp theo độ tin cậy đo được:
 
 1. Input phản ví dụ. Mọi lượt phát hiện đều có ít nhất một test cụ thể mà bản nộp cho kết quả khác `reference`, gặp lỗi
-   bộ nhớ hoặc quá thời gian. Đây là bằng chứng không cần tin vào LLM: oracle chạy thật, kết quả so khớp chính xác.
+   bộ nhớ, hành vi không xác định (UBSan) hoặc quá thời gian. Đây là bằng chứng không cần tin vào LLM: oracle chạy thật, kết quả so khớp chính xác.
 2. Dòng sanitizer: đúng 100% ở các lượt có. Áp dụng cho lỗi bộ nhớ và hành vi không xác định.
 3. Dòng profile cho TLE: đúng ở p019, chỉ ra hàm bị gọi thay vì chỗ gọi ở p020, không có ở p021.
 4. Xếp hạng SBFL: chỉ nên trình bày như gợi ý, kèm cả nhóm đồng điểm (giao diện đã làm vậy). hit@1 ở trường hợp xấu
@@ -479,8 +500,9 @@ Phần giải thích và hỏi đáp (`/api/ask`) không được đo bằng s�
 cơ chế khóa đáp án, không viết lại toàn bộ chương trình trừ khi người học yêu cầu gợi ý.
 
 Khi nào LLM có ích. Các lỗi mà LLM thêm vào đều cần hiểu ngữ nghĩa của đề: thứ tự test con (p010), một chuỗi cụ thể
-(p011, p012), quan hệ giữa các biến làm số chia bằng 0 (p017), hoặc dựng input xấu nhất bằng chương trình (p021). Đó cũng
-là những lỗi sinh viên thường mắc mà khó tự nghĩ ra test, nên giá trị cho người học nằm đúng ở chỗ suite thuật toán bỏ trống.
+(p011, p012), quan hệ giữa các biến làm số chia bằng 0 (p017), hoặc dựng input xấu nhất bằng chương trình (p021). Đây là
+những lỗi suite thuật toán bỏ trống, nên phần LLM có giá trị đúng ở chỗ đó. Đợt thực nghiệm dùng lỗi do tác giả cài và
+không đo việc sinh viên có tự nghĩ ra các test này hay không.
 
 Khi nào LLM không giúp. Khi suite thuật toán đã phát hiện (p013: tốn 3.907 token mà không đổi kết quả), khi mục tiêu bất
 khả thi (p024, p013), và khi lỗi là một điều kiện bị thiếu không có dấu vết trong mã (p022). Mục tiêu `branch` gần như
@@ -502,7 +524,8 @@ Nội tại.
   các loại lỗi trong benchmark. Gợi ý mang tính chung, nhưng có thể đã giúp p010.
 - T và TL chỉ chạy seed 0, nên không có độ dao động cho hai cấu hình này. Suite thuật toán phần lớn tất định, nhưng các
   test ngẫu nhiên có cấu trúc thì phụ thuộc seed.
-- R, T chạy ở commit sớm hơn TL, RL. Hai commit ở giữa chỉ sửa phần LLM (mục 2.3).
+- R, T chạy ở commit sớm hơn TL, RL. Ở giữa chỉ có hai commit sửa `src/`, đều thuộc phần LLM; commit `ff2103d` thay chú
+  thích lộ lỗi trong `buggy.cpp` của p001–p005 bằng dòng trống, không đổi hành vi (mục 2.3).
 - 12 câu trả lời rỗng trong cache (mục 1) có thể làm giảm hiệu quả của lượt thử 2–3 ở 7 bài.
 - Phát hiện TLE và các số giây phụ thuộc tải máy (`--jobs 2` trên 4 nhân).
 
@@ -526,8 +549,10 @@ Kết luận thống kê.
 
 ## 8. Tái lập
 
-Mọi câu trả lời LLM đã nằm trong `experiments/llm_cache/`, nên chạy lại không cần mạng và cho cùng kết quả (trừ các số đo
-thời gian):
+Mọi câu trả lời LLM của đợt này đã nằm trong `experiments/llm_cache/`, nên chạy lại không cần mạng. Kết quả chỉ khớp
+bảng trong tài liệu khi máy đo ra cùng mức thời gian: từ lượt thử 2, prompt `perf` chứa mức thời gian đo được (`< 1%`,
+`1-10%`… của giới hạn), mức khác sẽ trượt cache (`llm_missing` > 0) hoặc lấy câu trả lời khác. Phát hiện TLE và các số
+đo thời gian cũng phụ thuộc tải máy.
 
 ```bash
 export DOANTN_MODEL=agent-replay DOANTN_LLM_CACHE=$PWD/experiments/llm_cache
@@ -548,15 +573,15 @@ là một đợt thực nghiệm khác, không trộn với bảng trong tài li
 
 ## 9. Trả lời câu hỏi nghiên cứu
 
-- RQ1. Suite thuật toán phát hiện 75,0% lỗi và giết 92,1% mutant, so với 65,0 ± 8,1% và 81,1 ± 4,4% của sinh ngẫu
-  nhiên, dù độ phủ nhánh gần bằng nhau (89,9% và 89,4%).
+- RQ1. Suite thuật toán phát hiện 75,0% lỗi và giết 92,1% mutant không tương đương (70/76), so với 65,0 ± 8,1% và
+  81,1 ± 4,4% của sinh ngẫu nhiên, dù độ phủ nhánh gần bằng nhau (89,9% và 89,4%).
 - RQ2. Vòng bù khoảng trống nâng tỷ lệ phát hiện từ 75,0% lên 95,8% (T → TL) và từ 65,0% lên 95,0% (R → RL); ở nhóm
   `traditional_catches` = false từ 0% lên 80%.
 - RQ3. Độ phủ nhánh không đổi (89,9%); độ phủ biên tăng từ 84,3% lên 94,0%, nhưng chỉ một bài lộ lỗi nhờ phần tăng đó.
 - RQ4. Trung bình 4,4 lời gọi và khoảng 2.369 token mỗi lượt, tối đa 19 lời gọi so với cận 52; ngữ cảnh giảm 33,3%.
 - RQ5. K_max từ 1 lên 3 không thêm lỗi nào mà tăng gấp đôi token; `spec` đóng góp nhiều nhất, `perf` là loại duy nhất bắt
-  được p021, các loại bổ sung cho nhau.
+  được p021, và hợp của hai loại này đã bằng TL-all (23/24).
 - RQ6. Vòng LLM không làm chậm các lỗi suite thuật toán đã bắt (18/18 trùng số test); lỗi mới lộ sau 34–54 test, chậm
   nhất 13,3 giây.
-- RQ7. Dòng sanitizer đúng 100%; SBFL đúng hit@1 ở 71–91% trường hợp tốt nhất và 0% trường hợp xấu nhất; dòng kết luận
+- RQ7. Dòng sanitizer đúng 100%; SBFL đúng hit@1 ở 71–92% trường hợp tốt nhất và 0% trường hợp xấu nhất; dòng kết luận
   đúng 55–63%.

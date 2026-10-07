@@ -468,7 +468,7 @@ thêm quét K_max và ablation, tổng 432 lượt; bản chụp ở `experiment
 | MT1.1: độ phủ biên | `boundary_percent_after_suite`, `boundary_percent_final`, `boundary_near_percent` | "Độ phủ biên" | 84,3% → 94,0% (T → TL), 85,5% → 94,0% (R → RL) ([`thuc_nghiem.md`](thuc_nghiem.md) §4.3) |
 | MT1.3: rút gọn ngữ cảnh | `context_reduction` | "Chi phí LLM (bù khoảng trống)" | Giảm 33,3% ký tự mã (TL-all), 36,3% (RL-all) ([`thuc_nghiem.md`](thuc_nghiem.md) §4.4) |
 | MT1.4, ND6: số lời gọi so với cận 52 | `llm_calls`, `llm_tokens` | "Chi phí LLM", "Quét K_max" | Trung bình 4,4 lời gọi/lượt, tối đa 19 < 52 ([`thuc_nghiem.md`](thuc_nghiem.md) §4.4–4.5) |
-| MT2.4: độ chính xác định vị | `loc_hit*`, `exam_score`, `loc_line_ok`, `sanitizer_line_ok` | "Định vị lỗi" | Sanitizer đúng dòng 100%; SBFL hit@1 tốt nhất 71–91%, xấu nhất 0% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.7) |
+| MT2.4: độ chính xác định vị | `loc_hit*`, `exam_score`, `loc_line_ok`, `sanitizer_line_ok` | "Định vị lỗi" | Sanitizer đúng dòng 100%; SBFL hit@1 tốt nhất 71–92%, xấu nhất 0% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.7) |
 | PP4: đường dẫn sâu | `detected` nhóm `deep_branch` | "Tỷ lệ phát hiện lỗi cài sẵn" | 53,8% → 92,3% (T → TL), 47,7% → 92,3% (R → RL) ([`thuc_nghiem.md`](thuc_nghiem.md) §4.2) |
 | PP5: độ trễ | `tests_before_first_bug`, `seconds_to_first_bug` (lọc thêm theo `deep_branch`) | "Độ trễ phát hiện" | Lỗi T đã bắt: số test không đổi (18/18); lỗi mới lộ sau 34–54 test ([`thuc_nghiem.md`](thuc_nghiem.md) §4.6) |
 | Sức mạnh suite thuật toán | mutation score T vs R | "Mutation score của suite thuật toán" | T 92,1%, R 81,1 ± 4,4% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.1) |

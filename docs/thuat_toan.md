@@ -609,7 +609,7 @@ lồng tối đa; thay `list` bằng danh sách liên kết (nối $O(1)$) cho �
 thi đấu, $d$ nhỏ. Đối chiếu thực nghiệm `cfg_ms` theo $\lvert V\rvert + \lvert E\rvert$
 (đo bằng `scripts/cfg_scaling.py`): trên hàm tổng hợp tới $\lvert V\rvert + \lvert E\rvert = 24\,807$, độ
 dốc log-log là 0,967, khớp tuyến tính có $R^2 = 0{,}9948$, khoảng 18–27 µs cho mỗi đỉnh/cạnh; hàm lớn nhất trong
-benchmark có $\lvert V\rvert + \lvert E\rvert = 46$ và dựng trong 1,718 ms ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8).
+benchmark có $\lvert V\rvert + \lvert E\rvert = 46$ và dựng trong 0,839 ms, mọi hàm benchmark dựng trong tối đa 1,718 ms ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8).
 
 **Giới hạn.** CFG ở mức câu lệnh: `&&`, `||`, `?:` có trong danh sách `branches` nhưng không tách
 thành nút CFG; `try/catch/throw` coi như câu lệnh thường; không gập điều kiện hằng (`while (true)` vẫn
@@ -1599,7 +1599,8 @@ các suite đem so, `score` là **cận trên mang tính so sánh tương đối
 đột biến tuyệt đối; `score_raw` là cận dưới bảo thủ. **Liên hệ lý thuyết:** theo Bổ đề 4.1, một suite
 không chạm biên tại điểm $p$ không thể giết các mutant ROR lệch một tại $p$ — đây là giả thuyết kiểm
 chứng được về quan hệ giữa độ phủ biên và điểm đột biến ROR (chưa kiểm riêng theo loại mutant).
-Thực nghiệm ([`thuc_nghiem.md`](thuc_nghiem.md) §4.1): 179 mutant, 76 không tương đương; T giết 92,1%, R giết 81,1 ± 4,4%.
+Thực nghiệm ([`thuc_nghiem.md`](thuc_nghiem.md) §4.1): 179 mutant, 76 không tương đương; T giết 92,1% số mutant không tương đương, R
+giết 81,1 ± 4,4%.
 
 **Giới hạn.** Toán tử ở mức token, không theo kiểu; tập toán tử nhỏ; mutant được sinh trên bản tham
 chiếu chứ không trên bài nộp có lỗi; xấp xỉ tương đương phụ thuộc tập suite đem so.
