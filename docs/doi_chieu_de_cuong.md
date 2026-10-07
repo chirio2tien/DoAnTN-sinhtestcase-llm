@@ -10,7 +10,7 @@ kết X nằm ở đâu, được kiểm chứng thế nào"; (3) ghi lại trun
 Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát — [`de_cuong.md`](de_cuong.md); kiến trúc —
 [`kien_truc.md`](kien_truc.md); lý thuyết, mệnh đề và chứng minh — [`thuat_toan.md`](thuat_toan.md); harness và
 định nghĩa chỉ số — [`experiments/README.md`](../experiments/README.md); số liệu thực nghiệm —
-[`thuc_nghiem.md`](thuc_nghiem.md) (*sẽ bổ sung sau khi lưới thực nghiệm chạy xong*).
+[`thuc_nghiem.md`](thuc_nghiem.md).
 
 ---
 
@@ -81,7 +81,7 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
 | SP1 | Quyển báo cáo | Chưa đạt (đang viết) | dàn ý [`dan_y_bao_cao.md`](dan_y_bao_cao.md) |
 | SP1.a | … cơ sở lý thuyết phân tích tĩnh | Đạt một phần | tài liệu nền [`thuat_toan.md` §2](thuat_toan.md) |
 | SP1.b | … "định lý hội tụ của hàm mục tiêu" | Đạt một phần | [`thuat_toan.md` §3.9](thuat_toan.md) (diễn giải: dừng + đơn điệu bị chặn) |
-| SP1.c | … đánh giá thực nghiệm | Chưa đạt | chờ lưới thực nghiệm → [`thuc_nghiem.md`](thuc_nghiem.md) |
+| SP1.c | … đánh giá thực nghiệm | Đạt một phần | số liệu 432 lượt → [`thuc_nghiem.md`](thuc_nghiem.md); quyển chưa viết |
 | SP2 | Nền tảng: nhận mã, trích AST/CFG, sinh testcase biên, báo cáo dòng lỗi + testcase chứng minh | Đạt | `orchestrator.run_pipeline`, `ui/`, `scripts/serve_web.py`, `scripts/run_one.py` |
 | SP3 | Bảng thống kê đối chứng: độ phủ nhánh, tài nguyên, lỗi phát hiện | Đạt một phần | `scripts/summarize_experiments.py` (bảng sinh tự động; "tài nguyên" chưa gồm RAM) |
 
@@ -399,7 +399,7 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
   `scripts/summarize_experiments.py`: `summary.md` + `charts/*.png`.
 - **Kiểm chứng (test).** `tests.test_experiments` (18 test: tính cột `runs.csv`, lập lưới, mean ± std theo seed, loại
   lượt lỗi / thiếu câu trả lời LLM, mutation score, `WorkerSmokeTests.test_p001_traditional_detects_logic_bug`).
-- **Trạng thái.** Đạt (harness). Kết quả: chờ lưới → [`thuc_nghiem.md`](thuc_nghiem.md).
+- **Trạng thái.** Đạt (harness). Kết quả: [`thuc_nghiem.md`](thuc_nghiem.md) (432 lượt, bản chụp `experiments/report/`).
 
 ### PP4 — "Tỷ lệ kích hoạt đường dẫn sâu"
 
@@ -450,31 +450,30 @@ liệu với DeepSeek-Coder/Llama đúng nghĩa đề cương: chạy `run_exper
 |---|---|---|---|---|
 | SP1.a | Quyển: cơ sở lý thuyết phân tích tĩnh | Tài liệu nền [`thuat_toan.md` §2](thuat_toan.md) (AST, CFG một lượt, McCabe, đồ thị gọi hàm, lát cắt) | Đạt một phần | Quyển chưa viết; dàn ý: [`dan_y_bao_cao.md`](dan_y_bao_cao.md) |
 | SP1.b | Quyển: "định lý hội tụ của hàm mục tiêu" | [`thuat_toan.md` §3.9](thuat_toan.md): Bổ đề 3.2 (đơn điệu), Mệnh đề 3.3 (bị chặn, ổn định sau hữu hạn bước tăng), Định lý 3.4 (dừng sau ≤ K(2M+1)+K_s vòng) | Đạt một phần | Diễn giải: "hội tụ" = dãy giá trị hàm mục tiêu không giảm, bị chặn nên ổn định; **không** khẳng định hội tụ tới tối ưu hay 100% (sai khác D2) |
-| SP1.c | Quyển: đánh giá thực nghiệm | Harness PP3; kết quả → [`thuc_nghiem.md`](thuc_nghiem.md) | Chưa đạt | Lưới thực nghiệm đang chạy |
+| SP1.c | Quyển: đánh giá thực nghiệm | Harness PP3; kết quả → [`thuc_nghiem.md`](thuc_nghiem.md) | Đạt một phần | Đã có số liệu 432 lượt, 8 phân tích tình huống; câu trả lời LLM từ replay, không phải DeepSeek (§1 của tài liệu đó); oracle `auto` chưa đo |
 | SP2 | Nền tảng kiểm thử tự động | **Nhận mã**: web (`ui/`, `scripts/serve_web.py`, `src/api_run.py` — dán mã + tải đề CF theo URL hoặc dán đề) và CLI (`scripts/run_one.py <thư mục bài>`). **Trích AST/CFG**: `result["static"]`, `result["cfg_graph"]` (CFG 3D trên web), `scripts/dump_cfg.py`. **Sinh testcase biên**: BVA + mục tiêu `boundary` + độ phủ biên. **Báo cáo dòng lỗi + testcase chứng minh**: JSON + Markdown, bảng lỗi trên web | Đạt | Web nhận mã bằng ô dán (chưa có nút tải file lên); CLI đọc `buggy.cpp` trong thư mục bài |
-| SP3 | Bảng thống kê đối chứng: độ phủ nhánh, tài nguyên, lỗi phát hiện | `scripts/summarize_experiments.py`: "Độ phủ nhánh (llvm-cov)", "Độ phủ biên", "Tỷ lệ phát hiện lỗi cài sẵn", "Độ trễ phát hiện", "Chi phí LLM", "Định vị lỗi", "Quét K_max", "Mutation score", "Tổng quan dữ liệu" (thời gian pipeline, tổng wall) | Đạt một phần | "Tài nguyên" hiện gồm thời gian (`total_seconds`, `wall_seconds`), số test, số lời gọi và token LLM; **chưa** đo RAM/CPU của tiến trình. Bảng số chờ lưới thực nghiệm |
+| SP3 | Bảng thống kê đối chứng: độ phủ nhánh, tài nguyên, lỗi phát hiện | `scripts/summarize_experiments.py`: "Độ phủ nhánh (llvm-cov)", "Độ phủ biên", "Tỷ lệ phát hiện lỗi cài sẵn", "Độ trễ phát hiện", "Chi phí LLM", "Định vị lỗi", "Quét K_max", "Mutation score", "Tổng quan dữ liệu" (thời gian pipeline, tổng wall) | Đạt một phần | "Tài nguyên" hiện gồm thời gian (`total_seconds`, `wall_seconds`), số test, số lời gọi và token LLM; **chưa** đo RAM/CPU của tiến trình. Bảng số: `experiments/report/summary.md` |
 
 ---
 
-## 8. Bằng chứng thực nghiệm còn chờ
+## 8. Bằng chứng thực nghiệm
 
-Các cam kết dưới đây đã có cơ chế đo; con số chỉ được điền từ [`thuc_nghiem.md`](thuc_nghiem.md) khi lưới
-`experiments/results/full` (24 bài × R(5 seed) + T + TL-all + RL-all(5 seed) = 288 lượt) và các lần chạy bổ sung hoàn
-tất.
+Con số lấy từ [`thuc_nghiem.md`](thuc_nghiem.md): lưới 288 lượt (24 bài × R(5 seed) + T + TL-all + RL-all(5 seed)),
+thêm quét K_max và ablation, tổng 432 lượt; bản chụp ở `experiments/report/`.
 
 | Cam kết | Chỉ số | Nguồn trong `summary.md` | Kết quả |
 |---|---|---|---|
-| MT1, PP3: LLM bù khoảng trống có giúp phát hiện lỗi | `detected` T vs TL, R vs RL; `found_by_objective` | "Tỷ lệ phát hiện lỗi cài sẵn", "Ablation theo loại mục tiêu LLM" | *[→ thuc_nghiem.md]* |
-| MT1.2: độ phủ nhánh | `branch_cov_before_llm`, `branch_cov_final` | "Độ phủ nhánh (llvm-cov)" | *[→ thuc_nghiem.md]* |
-| MT1.1: độ phủ biên | `boundary_percent_after_suite`, `boundary_percent_final`, `boundary_near_percent` | "Độ phủ biên" | *[→ thuc_nghiem.md]* |
-| MT1.3: rút gọn ngữ cảnh | `context_reduction` | "Chi phí LLM (bù khoảng trống)" | *[→ thuc_nghiem.md]* |
-| MT1.4, ND6: số lời gọi so với cận 52 | `llm_calls`, `llm_tokens` | "Chi phí LLM", "Quét K_max" | *[→ thuc_nghiem.md]* |
-| MT2.4: độ chính xác định vị | `loc_hit*`, `exam_score`, `loc_line_ok`, `sanitizer_line_ok` | "Định vị lỗi" | *[→ thuc_nghiem.md]* |
-| PP4: đường dẫn sâu | `detected` nhóm `deep_branch` | "Tỷ lệ phát hiện lỗi cài sẵn" | *[→ thuc_nghiem.md]* |
-| PP5: độ trễ | `tests_before_first_bug`, `seconds_to_first_bug` (lọc thêm theo `deep_branch`) | "Độ trễ phát hiện" | *[→ thuc_nghiem.md]* |
-| Sức mạnh suite thuật toán | mutation score T vs R | "Mutation score của suite thuật toán" | *[→ thuc_nghiem.md]* |
-| ND5: O(\|V\|+\|E\|) | `cfg_ms` theo `V + E` | — (không có trong harness, mục ND5) | *[→ thuc_nghiem.md]* |
-| Oracle `auto` | độ chính xác brute so với `reference.cpp` | — (`scripts/oracle_accuracy.py`, chạy riêng) | *[→ thuc_nghiem.md]* |
+| MT1, PP3: LLM bù khoảng trống có giúp phát hiện lỗi | `detected` T vs TL, R vs RL; `found_by_objective` | "Tỷ lệ phát hiện lỗi cài sẵn", "Ablation theo loại mục tiêu LLM" | Có: T 75,0% → TL 95,8%, R 65,0 ± 8,1% → RL 95,0 ± 1,9% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.2) |
+| MT1.2: độ phủ nhánh | `branch_cov_before_llm`, `branch_cov_final` | "Độ phủ nhánh (llvm-cov)" | Không tăng ở TL (89,9%): suite thuật toán đã phủ mọi nhánh khả thi ([`thuc_nghiem.md`](thuc_nghiem.md) §4.3) |
+| MT1.1: độ phủ biên | `boundary_percent_after_suite`, `boundary_percent_final`, `boundary_near_percent` | "Độ phủ biên" | 84,3% → 94,0% (T → TL), 85,5% → 94,0% (R → RL) ([`thuc_nghiem.md`](thuc_nghiem.md) §4.3) |
+| MT1.3: rút gọn ngữ cảnh | `context_reduction` | "Chi phí LLM (bù khoảng trống)" | Giảm 33,3% ký tự mã (TL-all), 36,3% (RL-all) ([`thuc_nghiem.md`](thuc_nghiem.md) §4.4) |
+| MT1.4, ND6: số lời gọi so với cận 52 | `llm_calls`, `llm_tokens` | "Chi phí LLM", "Quét K_max" | Trung bình 4,4 lời gọi/lượt, tối đa 19 < 52 ([`thuc_nghiem.md`](thuc_nghiem.md) §4.4–4.5) |
+| MT2.4: độ chính xác định vị | `loc_hit*`, `exam_score`, `loc_line_ok`, `sanitizer_line_ok` | "Định vị lỗi" | Sanitizer đúng dòng 100%; SBFL hit@1 tốt nhất 71–91%, xấu nhất 0% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.7) |
+| PP4: đường dẫn sâu | `detected` nhóm `deep_branch` | "Tỷ lệ phát hiện lỗi cài sẵn" | 53,8% → 92,3% (T → TL), 47,7% → 92,3% (R → RL) ([`thuc_nghiem.md`](thuc_nghiem.md) §4.2) |
+| PP5: độ trễ | `tests_before_first_bug`, `seconds_to_first_bug` (lọc thêm theo `deep_branch`) | "Độ trễ phát hiện" | Lỗi T đã bắt: số test không đổi (18/18); lỗi mới lộ sau 34–54 test ([`thuc_nghiem.md`](thuc_nghiem.md) §4.6) |
+| Sức mạnh suite thuật toán | mutation score T vs R | "Mutation score của suite thuật toán" | T 92,1%, R 81,1 ± 4,4% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.1) |
+| ND5: O(\|V\|+\|E\|) | `cfg_ms` theo `V + E` | `scripts/cfg_scaling.py` → `cfg_scaling.csv` | Độ dốc log-log 0,967, R² = 0,9948 ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8) |
+| Oracle `auto` | độ chính xác brute so với `reference.cpp` | — (`scripts/oracle_accuracy.py`, chạy riêng) | Chưa đo ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8) |
 
 ---
 
@@ -519,11 +518,9 @@ Không được đề cương yêu cầu; liệt kê để phân biệt rõ vớ
 
 ## 11. Việc cần làm trước khi nộp quyển và bảo vệ
 
-1. Hoàn tất lưới `experiments/results/full`, chạy `scripts/mutation_experiment.py` và
-   `scripts/summarize_experiments.py`, viết [`thuc_nghiem.md`](thuc_nghiem.md) (kèm cấu hình máy, ngày chạy,
-   `git_head`, nguồn câu trả lời LLM).
-2. Đo `cfg_ms` theo `|V| + |E|` trên 24 benchmark (ND5) — dữ liệu không có trong `runs/*.json`.
-3. Tách bảng độ trễ theo `deep_branch` từ `runs.csv` (PP5).
+1. ~~Hoàn tất lưới, mutation, tổng hợp, viết [`thuc_nghiem.md`](thuc_nghiem.md)~~: xong (432 lượt).
+2. ~~Đo `cfg_ms` theo `|V| + |E|` (ND5)~~: xong (`scripts/cfg_scaling.py`).
+3. ~~Tách độ trễ theo `deep_branch` (PP5)~~: xong ([`thuc_nghiem.md`](thuc_nghiem.md) §4.6).
 4. Chạy `scripts/oracle_accuracy.py` cho các bài (độ chính xác oracle `auto`) nếu quyển trình bày oracle `auto` như
    một đóng góp.
 5. Trên máy có Docker: `docker build -t doantn-sandbox docker/`, `python scripts/docker_status.py`, một lượt

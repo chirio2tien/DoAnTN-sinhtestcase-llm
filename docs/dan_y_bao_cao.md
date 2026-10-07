@@ -214,8 +214,8 @@ dẫn tới repo.
 ## 6. Chương 4 — Thực nghiệm và đánh giá
 
 **Nguồn chính:** [`experiments/README.md`](../experiments/README.md) (thiết lập, định nghĩa chỉ số),
-[`thuc_nghiem.md`](thuc_nghiem.md) (**mọi con số** — sẽ bổ sung), `experiments/results/<tên>/summary.md` và
-`charts/*.png`.
+[`thuc_nghiem.md`](thuc_nghiem.md) (**mọi con số**), bản chụp `experiments/report/summary.md` và
+`experiments/report/charts/*.png`.
 
 ### 6.1. Câu hỏi nghiên cứu
 
@@ -236,20 +236,21 @@ Nhắc lại RQ1–RQ7 (mục 2.4), mỗi RQ gắn với chỉ số cụ thể.
 
 | RQ | Bảng / hình | Nguồn | Nội dung cần phân tích |
 |---|---|---|---|
-| RQ1 | Bảng tỷ lệ phát hiện R vs T; bảng mutation score | `summary.md` "Tỷ lệ phát hiện lỗi cài sẵn", "Mutation score của suite thuật toán"; `charts/detection_rate.png`, `charts/mutation_score.png` | *[SỐ LIỆU → thuc_nghiem.md]* — mean ± std qua seed cho R |
-| RQ2 | Bảng tỷ lệ phát hiện T vs TL, R vs RL, theo nhóm `deep_branch`, `traditional_catches = false`; bảng theo từng benchmark | như trên | *[SỐ LIỆU → thuc_nghiem.md]* — chỉ ra bài nào LLM giúp, bài nào không, vì sao |
-| RQ3 | Độ phủ nhánh trước/sau LLM; độ phủ biên sau suite → cuối | "Độ phủ nhánh (llvm-cov)", "Độ phủ biên"; `branch_coverage.png`, `boundary_coverage.png` | *[SỐ LIỆU → thuc_nghiem.md]* |
-| RQ4 | Lời gọi, token, `context_reduction` theo cấu hình và theo loại mục tiêu; so với cận ≤ K(2M+1)+K_s | "Chi phí LLM (bù khoảng trống)"; `llm_cost.png` | *[SỐ LIỆU → thuc_nghiem.md]* |
-| RQ5 | Quét K_max; ablation theo loại mục tiêu, `found_by_objective` | "Quét K_max", "Ablation theo loại mục tiêu LLM"; `kmax_sweep.png` | *[SỐ LIỆU → thuc_nghiem.md]* |
-| RQ6 | Số test và số giây tới lỗi đầu tiên; tách thêm theo `deep_branch` từ `runs.csv` | "Độ trễ phát hiện"; `latency.png` | *[SỐ LIỆU → thuc_nghiem.md]* |
-| RQ7 | hit@1/3/5 (tốt nhất/xấu nhất), EXAM, `loc_line_ok`, `sanitizer_line_ok` | "Định vị lỗi"; `localization.png` | *[SỐ LIỆU → thuc_nghiem.md]* |
-| (bổ sung) | `cfg_ms` theo \|V\|+\|E\| (minh họa O(\|V\|+\|E\|)) | chưa có trong harness — đo riêng ([`doi_chieu_de_cuong.md` ND5](doi_chieu_de_cuong.md)) | *[SỐ LIỆU → thuc_nghiem.md]* |
-| (bổ sung) | Độ chính xác oracle `auto` | `scripts/oracle_accuracy.py` | *[SỐ LIỆU → thuc_nghiem.md]* |
+| RQ1 | Bảng tỷ lệ phát hiện R vs T; bảng mutation score | `summary.md` "Tỷ lệ phát hiện lỗi cài sẵn", "Mutation score của suite thuật toán"; `charts/detection_rate.png`, `charts/mutation_score.png` | T 75,0% vs R 65,0 ± 8,1%; mutation 92,1% vs 81,1 ± 4,4% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.1) |
+| RQ2 | Bảng tỷ lệ phát hiện T vs TL, R vs RL, theo nhóm `deep_branch`, `traditional_catches = false`; bảng theo từng benchmark | như trên | TL 95,8%, RL 95,0 ± 1,9%; 5 lỗi thêm p010, p011, p012, p017, p021; p022 không cấu hình nào bắt ([`thuc_nghiem.md`](thuc_nghiem.md) §4.2) |
+| RQ3 | Độ phủ nhánh trước/sau LLM; độ phủ biên sau suite → cuối | "Độ phủ nhánh (llvm-cov)", "Độ phủ biên"; `branch_coverage.png`, `boundary_coverage.png` | Nhánh 89,9% không đổi; biên 84,3% → 94,0% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.3) |
+| RQ4 | Lời gọi, token, `context_reduction` theo cấu hình và theo loại mục tiêu; so với cận ≤ K(2M+1)+K_s | "Chi phí LLM (bù khoảng trống)"; `llm_cost.png` | 4,4 lời gọi, ~2.369 token/lượt; tối đa 19 < 52; giảm ngữ cảnh 33,3% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.4) |
+| RQ5 | Quét K_max; ablation theo loại mục tiêu, `found_by_objective` | "Quét K_max", "Ablation theo loại mục tiêu LLM"; `kmax_sweep.png` | K = 1 đủ (cùng 95,8%); `spec` đóng góp nhiều nhất, `perf` duy nhất bắt p021 ([`thuc_nghiem.md`](thuc_nghiem.md) §4.5) |
+| RQ6 | Số test và số giây tới lỗi đầu tiên; tách thêm theo `deep_branch` từ `runs.csv` | "Độ trễ phát hiện"; `latency.png` | 18/18 lỗi chung không chậm đi; lỗi mới 34–54 test ([`thuc_nghiem.md`](thuc_nghiem.md) §4.6) |
+| RQ7 | hit@1/3/5 (tốt nhất/xấu nhất), EXAM, `loc_line_ok`, `sanitizer_line_ok` | "Định vị lỗi"; `localization.png` | Sanitizer 100%; SBFL hit@1 tốt nhất 71–91%, xấu nhất 0% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.7) |
+| (bổ sung) | `cfg_ms` theo \|V\|+\|E\| (minh họa O(\|V\|+\|E\|)) | `scripts/cfg_scaling.py`, `cfg_scaling.csv`, `cfg_scaling.png` | Độ dốc log-log 0,967, R² = 0,9948 ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8) |
+| (bổ sung) | Độ chính xác oracle `auto` | `scripts/oracle_accuracy.py` | Chưa đo trong đợt này ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8) |
 
 ### 6.4. Phân tích tình huống (case study)
 
-Chọn 4–5 bài, mỗi bài một đoạn: mục tiêu nào được sinh, LLM đề xuất gì, kết quả. Gợi ý (cơ chế đã được test tự động
-kiểm chứng với LLM giả; trong quyển phải dùng kết quả của lượt chạy thật):
+Chọn 4–5 bài, mỗi bài một đoạn: mục tiêu nào được sinh, LLM đề xuất gì, kết quả. Tám ca đã viết sẵn từ lượt chạy
+thật ở [`thuc_nghiem.md` §5](thuc_nghiem.md): p017, p021, p010, p011, p012, p024, p013 (đối chứng) và p022 (thất bại).
+Các test tự động kiểm chứng cùng cơ chế với LLM giả:
 
 - **p017** — chia cho 0 không nằm sau nhánh nào: chỉ mục tiêu `boundary` "số chia = 0" nhắm tới
   (`test_p017_boundary_divisor_zero_finds_ub`).

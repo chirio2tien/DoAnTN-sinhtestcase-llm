@@ -4,8 +4,7 @@ Tài liệu mô tả kiến trúc của hệ thống **"Xây dựng Hệ thống
 Ngôn ngữ Lớn"**: các thành phần, luồng xử lý đầu-cuối, cấu trúc dữ liệu kết quả, các quyết định thiết kế và lý do
 của chúng. Mọi tên hàm, biến môi trường, giá trị mặc định và giới hạn trong tài liệu được lấy trực tiếp từ mã nguồn
 (đường dẫn ghi kèm để đối chiếu). Hướng dẫn cài đặt và vận hành: [`huong_dan_su_dung.md`](huong_dan_su_dung.md).
-Số liệu thực nghiệm **không** nằm ở đây — xem [`thuc_nghiem.md`](thuc_nghiem.md) (sẽ bổ sung khi lưới thực nghiệm
-chạy xong).
+Số liệu thực nghiệm **không** nằm ở đây — xem [`thuc_nghiem.md`](thuc_nghiem.md).
 
 Mục lục
 
@@ -705,5 +704,5 @@ AC, không chạy đúng mã nộp thì không chấm (`executed_exact=false` �
 ---
 
 > **Kết quả thực nghiệm** (tỷ lệ phát hiện, độ phủ nhánh/biên, độ trễ phát hiện, chi phí LLM, mutation score, định vị
-> lỗi): xem [`docs/thuc_nghiem.md`](thuc_nghiem.md) — *sẽ bổ sung sau khi lưới thực nghiệm hoàn tất*. Định nghĩa chỉ số
+> lỗi): xem [`docs/thuc_nghiem.md`](thuc_nghiem.md). Định nghĩa chỉ số
 > và cách chạy: [`experiments/README.md`](../experiments/README.md).

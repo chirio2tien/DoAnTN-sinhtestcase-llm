@@ -11,8 +11,11 @@ trên 24 benchmark `benchmarks/p*/` (mỗi bài có `bug.yaml`: loại lỗi, d�
 | `scripts/exp_worker.py` | Một lượt: đặt env, gọi `run_pipeline`, ghi JSON gọn; định nghĩa cột `runs.csv` (`row_from_run`) |
 | `scripts/mutation_experiment.py` | Mutation score của suite thuật toán T và R → `mutation.csv` |
 | `scripts/summarize_experiments.py` | `runs.csv` (+ `mutation.csv`) → `summary.md` + `charts/*.png` |
+| `scripts/cfg_scaling.py` | Thời gian dựng CFG theo \|V\|+\|E\| (hàm tổng hợp + mọi hàm benchmark) → `cfg_scaling.csv`, `charts/cfg_scaling.png` |
 
-Mọi kết quả nằm trong `experiments/results/<tên>/` (thư mục đã nằm trong `.gitignore`).
+Mọi kết quả nằm trong `experiments/results/<tên>/` (thư mục đã nằm trong `.gitignore`). Đợt thực nghiệm dùng cho
+quyển đồ án được chép vào `experiments/report/` (có commit) và cache câu trả lời LLM của đợt đó nằm ở
+`experiments/llm_cache/`; kết quả và nguồn câu trả lời: [`docs/thuc_nghiem.md`](../docs/thuc_nghiem.md).
 
 ## 1. Cấu hình
 
@@ -104,7 +107,7 @@ Kiểm soát thực nghiệm trong `exp_worker.py` (không sửa `src/`):
 | `context_reduction` | 1 − Σ ký tự ngữ cảnh đã gửi / Σ ký tự toàn bộ mã (cùng định dạng đánh số dòng), trên các prompt đã gửi |
 | `loc_method` | `sanitizer` (có báo cáo ASan/UBSan) / `sbfl-ochiai` / `none` |
 | `loc_best_rank`, `loc_worst_rank` | Hạng (từ 1) của dòng lỗi có điểm Ochiai cao nhất trong xếp hạng đầy đủ. Gọi s = điểm đó, A = số dòng điểm > s, C = số dòng KHÔNG lỗi có điểm = s: tốt nhất = A + 1, xấu nhất = A + C + 1. Dòng lỗi không có trong xếp hạng hoặc s = 0 (không test fail nào có coverage chạy qua — pipeline cũng không kết luận khi điểm 0) → rỗng |
-| `loc_hit{1,3,5}_{best,worst}` | 1 nếu hạng tốt nhất / xấu nhất ≤ k; không xếp hạng được → 0 |
+| `loc_hit{1,3,5}_{best,worst}` | 1 nếu hạng tốt nhất / xấu nhất ≤ k; không xếp hạng được → 0. Bảng "Định vị lỗi" của `summary.md` chỉ tính hit@k và EXAM trên lượt `loc_method` = `sbfl-ochiai` (lượt có sanitizer là RE, phổ Ochiai thường toàn 0) |
 | `exam_score` | EXAM = hạng xấu nhất / số dòng thực thi trong xếp hạng (như `sbfl.exam_score`); không xếp hạng được → 1.0 |
 | `loc_line_ok` | Dòng pipeline kết luận (`localization.line`: sanitizer nếu có, không thì Ochiai cao nhất; hòa điểm → phá hòa của `sbfl.rank_lines`: dòng vị từ trước, ít test chạy qua trước, dòng mở hàm sau, rồi số dòng nhỏ) thuộc `bug_lines`. Hạng tốt nhất/xấu nhất ở trên không phụ thuộc phá hòa |
 | `sanitizer_line_ok` | Dòng trong báo cáo sanitizer thuộc `bug_lines` (rỗng nếu không có báo cáo) |

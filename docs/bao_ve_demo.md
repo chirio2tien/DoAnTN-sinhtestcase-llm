@@ -240,8 +240,8 @@ trình bày đúng như kết quả thật.
 
 Mở `experiments/results/full/summary.md` và `charts/`: `detection_rate.png` (T vs TL, nhóm `deep_branch`),
 `branch_coverage.png`, `boundary_coverage.png`, `latency.png`, `llm_cost.png`, `localization.png`, `kmax_sweep.png`,
-`mutation_score.png`. Mọi con số nói ra phải khớp [`thuc_nghiem.md`](thuc_nghiem.md) — *sẽ bổ sung sau khi lưới thực
-nghiệm chạy xong*.
+`mutation_score.png`. Mọi con số nói ra phải khớp [`thuc_nghiem.md`](thuc_nghiem.md); bản chụp dữ liệu và biểu đồ
+nằm ở `experiments/report/`.
 
 **Nói:** nêu cấu hình (R, T, TL, RL), số lượt, nguồn câu trả lời LLM, một hoặc hai kết luận chính kèm số liệu, và một
 hạn chế.

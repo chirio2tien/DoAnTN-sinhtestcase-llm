@@ -98,4 +98,4 @@ Không có LLM: pipeline vẫn chạy (oracle dựng sẵn cho đề demo hoặc
 | [`docs/test_generation.md`](docs/test_generation.md) | Validator, schema `constraints.yaml`, ngân sách small/large, thu nhỏ phản ví dụ |
 | [`experiments/README.md`](experiments/README.md) | Cấu hình R/T/TL/RL, định nghĩa chỉ số, quy trình replay LLM |
 | [`docker/README.md`](docker/README.md) | Image sandbox, cờ cô lập, lệnh entrypoint |
-| [`docs/thuc_nghiem.md`](docs/thuc_nghiem.md) | Kết quả thực nghiệm — *sẽ bổ sung sau khi lưới thực nghiệm hoàn tất* |
+| [`docs/thuc_nghiem.md`](docs/thuc_nghiem.md) | Kết quả thực nghiệm: 432 lượt, RQ1–RQ7, 8 phân tích tình huống, nguồn câu trả lời LLM, tái lập |

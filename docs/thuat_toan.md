@@ -6,10 +6,10 @@
 
 Mỗi thuật toán được trình bày theo cùng một khung: **(a) trực giác**, **(b) định nghĩa và giả mã**,
 **(c) độ phức tạp**, **(d) lựa chọn thiết kế — vì sao làm như vậy**, **(e) giới hạn**. Mọi tên hàm,
-hằng số, biến môi trường và giá trị mặc định khớp với mã nguồn tại commit `ff2103d` (`src/`, `scripts/`
-không đổi kể từ `a4843e5`; `ff2103d` chỉ xóa chú thích lộ lỗi trong `buggy.cpp` của p001–p005, giữ số
-dòng); đường dẫn tính từ thư mục gốc repo. Tài liệu **không** chứa số liệu thực nghiệm: mọi chỗ cần số liệu được đánh dấu
-**[SỐ LIỆU → `docs/thuc_nghiem.md`]** và sẽ được điền sau khi lưới thực nghiệm chạy xong.
+hằng số, biến môi trường và giá trị mặc định khớp với mã nguồn tại commit `06a7e53` (so với `a4843e5`, `src/` chỉ đổi
+hai chỗ trong vòng LLM: bỏ `perf` khi chương trình không có vòng lặp/đệ quy, và prompt `perf` báo mức thời gian thay vì
+số giây); đường dẫn tính từ thư mục gốc repo. Số liệu thực nghiệm nằm ở `docs/thuc_nghiem.md`; chỗ nào trong tài liệu
+này cần đối chiếu số liệu thì ghi kết quả chính kèm mục tương ứng của tài liệu đó.
 
 ## Mục lục
 
@@ -607,7 +607,9 @@ chép các phần tử. Một phần tử có thể bị sao chép một lần �
 qua" trước khi được nối, nên cận chặt của *cài đặt* là $O(S_f + d\cdot\lvert E\rvert)$ với $d$ là độ sâu
 lồng tối đa; thay `list` bằng danh sách liên kết (nối $O(1)$) cho đúng $O(S_f + \lvert E\rvert)$. Với mã
 thi đấu, $d$ nhỏ. Đối chiếu thực nghiệm `cfg_ms` theo $\lvert V\rvert + \lvert E\rvert$
-(`result["static"]["functions"]`): **[SỐ LIỆU → `docs/thuc_nghiem.md`]**.
+(đo bằng `scripts/cfg_scaling.py`): trên hàm tổng hợp tới $\lvert V\rvert + \lvert E\rvert = 24\,807$, độ
+dốc log-log là 0,967, khớp tuyến tính có $R^2 = 0{,}9948$, khoảng 18–27 µs cho mỗi đỉnh/cạnh; hàm lớn nhất trong
+benchmark có $\lvert V\rvert + \lvert E\rvert = 46$ và dựng trong 1,718 ms ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8).
 
 **Giới hạn.** CFG ở mức câu lệnh: `&&`, `||`, `?:` có trong danh sách `branches` nhưng không tách
 thành nút CFG; `try/catch/throw` coi như câu lệnh thường; không gập điều kiện hằng (`while (true)` vẫn
@@ -793,7 +795,7 @@ Các loại chạy theo thứ tự cố định `OBJECTIVES = ("branch", "bounda
 |---|---|---|---|---|
 | `branch` | Phía nhánh (true/false) có count = 0 theo llvm-cov, trừ nhánh đọc input | Lát cắt ngược của điều kiện (§2.6) + văn bản điều kiện | Đo lại llvm-cov: phía đó có count > 0 | $M \times K$ |
 | `boundary` | Điểm biên đã được tính tới (`eval`) mà chưa từng chạm biên (`eq`/`zero`, §4) | Lát cắt ngược + biểu thức $L$, $R$ | Bản đo biên ghi sự kiện `eq` (so sánh) / `zero` (phép chia) | $M \times K$ |
-| `perf` | Bài có biến kích thước mà suite chưa có TLE: dòng nóng nhất | Cả hàm chứa dòng nóng + `main`; số giây đo được của các lần trước | Bản contest quá TL (TLE) | $1 \times K$ |
+| `perf` | Bài có biến kích thước, có vòng lặp hoặc đệ quy, mà suite chưa có TLE: dòng nóng nhất | Cả hàm chứa dòng nóng + `main`; mức thời gian (so với TL) của các lần trước | Bản contest quá TL (TLE) | $1 \times K$ |
 | `spec` | Hộp đen, một mục tiêu / bài | Đề + đặc tả + sample, không có mã | Lộ lỗi bất kỳ đã xác nhận | $1 \times K_s$ |
 
 **Vì sao thứ tự này.** `branch` có tín hiệu phản hồi rõ nhất và là tiền đề của `boundary` (một điểm
@@ -838,7 +840,9 @@ vẫn được giữ nếu nằm trong lát cắt, vì cần nó để hiểu d�
 
 $$\rho = 1 - \frac{\sum_r \lvert\text{ngữ cảnh gửi}_r\rvert}{\sum_r \lvert\text{toàn bộ mã}_r\rvert}.$$
 
-**[SỐ LIỆU → `docs/thuc_nghiem.md`: $\rho$ trung bình theo loại mục tiêu]**
+Thực nghiệm ([`thuc_nghiem.md`](thuc_nghiem.md) §4.4): $\rho$ trung bình 33,3% ở TL-all (17 lượt có prompt chứa mã) và 36,3 ± 1,2% ở RL-all;
+theo biến thể một loại mục tiêu, `branch` 34,4% (3 lượt), `boundary` 32,4% (8 lượt), `perf` 36,4% (15 lượt), `spec`
+không gửi mã. Theo bài, $\rho$ từ 7,3% (p017, 14 dòng) tới 64,9% (p012).
 
 ### 3.5 Kiểm tra hợp lệ và khử trùng
 
@@ -884,11 +888,13 @@ Trong đó `Đạt_branch` đo lại llvm-cov; `Đạt_boundary` nạp input m�
 `Đạt_perf` là có kết quả `tle`/quá giờ; `Đạt_spec` là có kết quả lỗi đã xác nhận (khác `ok`,
 `no_expected`, `runtime_ok_unchecked`). Phản hồi khép kín nằm ở hai chỗ: (i) độ phủ được **đo lại sau
 mỗi lượt** để quyết định dừng hay hỏi tiếp; (ii) prompt lượt $k+1$ chứa tối đa 6 input đã thử mà
-*chưa* đạt mục tiêu (`perf`: tối đa 4 chương trình sinh gần nhất, kèm số ký tự output và số giây đo được
+*chưa* đạt mục tiêu (`perf`: tối đa 4 chương trình sinh gần nhất, kèm số ký tự output và mức thời gian chạy so với TL theo thang thô
+< 1%, 1–10%, 10–50%, 50–100%; không ghi số giây để prompt, cũng là khóa cache replay, không đổi giữa các lần chạy;
 hoặc thông báo lỗi), để LLM điều chỉnh.
 
 `fill_gaps` gọi Thuật toán 9 cho từng loại theo thứ tự, áp quy tắc bỏ qua (thiếu bản đo biên ⇒ bỏ
-`boundary`; không có dòng nóng hoặc đã có TLE ⇒ bỏ `perf`; lỗi API ở loại trước ⇒ bỏ mọi loại sau), và
+`boundary`; không có dòng nóng, không có biến kích thước, đã có TLE, hoặc Clang xác nhận không có vòng lặp và đệ quy ⇒ bỏ
+`perf`; lỗi API ở loại trước ⇒ bỏ mọi loại sau), và
 cộng dồn kết quả. Ở `orchestrator`, mọi input LLM đã chấm được đưa vào suite và danh sách lỗi trong
 khối `finally`, nên lỗi đã xác nhận không bao giờ bị mất kể cả khi vòng LLM dừng giữa chừng.
 
@@ -924,8 +930,8 @@ câu trả lời). Danh sách mục tiêu của mỗi loại được **cố đ�
 $M$; `perf` và `spec` có đúng một mục tiêu, `spec` dùng $K_s$ thay cho $K$. Cộng theo bốn loại. $\square$
 
 Với mặc định $K = 3$, $M = 8$, $K_s = 1$: $N_{calls} \le 3\cdot17 + 1 = 52$ lời gọi cho một bài nộp.
-Đây là cận lý thuyết suy từ cấu hình, không phải số đo; số lời gọi thực tế:
-**[SỐ LIỆU → `docs/thuc_nghiem.md`]**.
+Đây là cận lý thuyết suy từ cấu hình, không phải số đo. Thực tế trung bình 4,4 lời gọi mỗi lượt ở TL-all và RL-all,
+lượt tốn nhất 19 lời gọi (p024) ([`thuc_nghiem.md`](thuc_nghiem.md) §4.4).
 
 ### 3.8 Độ phức tạp thời gian: $O(T_{exec}\cdot N_{iter})$
 
@@ -1028,7 +1034,9 @@ Chất lượng phụ thuộc mô hình LLM và prompt; $M = 8$ cố định tro
 input không hợp lệ không được báo lại cho LLM (chỉ input hợp lệ mới vào danh sách đã thử; riêng `perf`
 ghi lại chương trình sinh ra output không hợp lệ kèm thông báo lỗi); phải có
 coverage mới chạy (bài Python không có vòng LLM); số lời gọi tăng tuyến tính theo $K$ nên quét $K$ là
-một trục thực nghiệm: **[SỐ LIỆU → `docs/thuc_nghiem.md`: quét $K_{max}$ và ablation theo loại mục tiêu]**.
+một trục thực nghiệm. Kết quả ([`thuc_nghiem.md`](thuc_nghiem.md) §4.5): $K_{max} = 1, 2, 3$ cho cùng tỷ lệ phát hiện 95,8% và cùng 38,2% mục
+tiêu đạt, trong khi số lời gọi tăng 2,3 → 3,3 → 4,4 mỗi lượt; ablation một loại mục tiêu: `branch` 18/24, `boundary`
+19/24, `perf` 20/24, `spec` 22/24, đủ bốn loại 23/24.
 
 ---
 
@@ -1144,7 +1152,8 @@ summary():    evaluated = |Ev|, eq_hit = |Hit|, percent = BC, near_percent = NC
 Mỗi input chạy bản đo **đúng một lần** ⇒ chi phí $O(\lvert T\rvert\cdot T_{bv})$ cho toàn pipeline. Độ
 phủ biên được đo cho **mọi** cấu hình, kể cả khi tắt LLM: ngay sau suite thuật toán
 (`result["boundary"]["percent_before"]`) và ở cuối (`percent_after`, `near_percent`).
-**[SỐ LIỆU → `docs/thuc_nghiem.md`: độ phủ biên sau suite và cuối theo cấu hình]**
+Thực nghiệm ([`thuc_nghiem.md`](thuc_nghiem.md) §4.3, 19 bài đo được): độ phủ biên sau suite → cuối là 84,3% → 94,0% với TL-all (T giữ 84,3%) và
+85,5 ± 4,5% → 94,0% với RL-all (R giữ 85,5%).
 
 ### 4.5 Giới hạn
 
@@ -1305,7 +1314,9 @@ thông tin sanitizer, dòng lỗi và nguồn kết luận (`line_source` ∈ {`
 **Độ trễ phát hiện** (phục vụ mục 5.1 của đề cương): mỗi test khi được phân loại *lần đầu* được ghi
 `(giai đoạn, loại, giây kể từ đầu pipeline)`; `first_bug` là bản ghi lỗi đầu tiên (giai đoạn: `sample`,
 `small`, `large`, `llm_<loại>`), `tests_executed_before` là số test đã chấm trước nó, và
-`first_bug_by_kind` ghi lần đầu của từng loại lỗi. **[SỐ LIỆU → `docs/thuc_nghiem.md`]**
+`first_bug_by_kind` ghi lần đầu của từng loại lỗi. Trung vị số test trước lỗi đầu tiên: R 4,6 ± 2,1; T 8,5; TL-all
+14,0; RL-all 13,0 ± 2,3. Với 18 lỗi T và TL-all cùng phát hiện, số test trùng nhau ở cả 18 bài; trung vị tăng vì 5 lỗi
+chỉ TL phát hiện nằm ở cuối hàng đợi ([`thuc_nghiem.md`](thuc_nghiem.md) §4.6).
 
 ### 5.6 Giới hạn
 
@@ -1421,7 +1432,9 @@ Dòng lỗi không được xếp hạng ⇒ EXAM = 1; trong thực nghiệm, kh
 dòng lỗi) thì không tính hạng (pipeline cũng không kết luận dòng điểm 0). Hit@k được báo cả theo hạng tốt
 nhất và xấu nhất. **Vì sao báo trường hợp xấu nhất:** nhóm hòa lớn làm hiệu quả *biểu kiến* bị thổi phồng
 nếu giả định dòng lỗi luôn được xem đầu tiên (Xu và cs., 2011).
-**[SỐ LIỆU → `docs/thuc_nghiem.md`: hit@1/3/5, EXAM theo cấu hình]**
+Thực nghiệm xác nhận lo ngại này ([`thuc_nghiem.md`](thuc_nghiem.md) §4.7): hit@1 của SBFL là 90,9% (T) và 71,4% (TL-all) ở trường hợp tốt nhất
+nhưng 0% ở trường hợp xấu nhất với mọi cấu hình; hit@5 xấu nhất 27,3% và 21,4%; EXAM xấu nhất 0,573 và 0,656. Dòng
+sanitizer đúng ở 100% lượt có báo cáo.
 
 ### 6.6 Định vị TLE bằng dòng nóng
 
@@ -1585,8 +1598,8 @@ với $n_{mutants}$ là số mutant biên dịch được lúc chấm. Vì mẫu
 các suite đem so, `score` là **cận trên mang tính so sánh tương đối** giữa các suite, không phải điểm
 đột biến tuyệt đối; `score_raw` là cận dưới bảo thủ. **Liên hệ lý thuyết:** theo Bổ đề 4.1, một suite
 không chạm biên tại điểm $p$ không thể giết các mutant ROR lệch một tại $p$ — đây là giả thuyết kiểm
-chứng được về quan hệ giữa độ phủ biên và điểm đột biến ROR.
-**[SỐ LIỆU → `docs/thuc_nghiem.md`: mutation score T vs R]**
+chứng được về quan hệ giữa độ phủ biên và điểm đột biến ROR (chưa kiểm riêng theo loại mutant).
+Thực nghiệm ([`thuc_nghiem.md`](thuc_nghiem.md) §4.1): 179 mutant, 76 không tương đương; T giết 92,1%, R giết 81,1 ± 4,4%.
 
 **Giới hạn.** Toán tử ở mức token, không theo kiểu; tập toán tử nhỏ; mutant được sinh trên bản tham
 chiếu chứ không trên bài nộp có lỗi; xấp xỉ tương đương phụ thuộc tập suite đem so.
@@ -1615,8 +1628,8 @@ chiếu chứ không trên bài nộp có lỗi; xấp xỉ tương đương ph�
 
 ## 10. Các chỗ chờ số liệu thực nghiệm
 
-Các chỗ dưới đây được điền từ `docs/thuc_nghiem.md` sau khi lưới thực nghiệm chạy xong; tài liệu này
-không đưa bất kỳ con số nào chưa đo.
+Các chỗ dưới đây đã được điền từ `docs/thuc_nghiem.md` (đợt 432 lượt, bản chụp `experiments/report/`); tài liệu
+này không đưa con số nào ngoài các số đã đo ở đó.
 
 1. Tỷ lệ phát hiện lỗi theo cấu hình R / T / TL / RL, riêng nhóm bài có nhánh sâu (`deep_branch`).
 2. Độ phủ nhánh sau suite và cuối; độ phủ biên sau suite và cuối (§4.4).

@@ -380,8 +380,8 @@ Mỗi thư mục kết quả có `runs/*.json`, `logs/*.log`, `runs.csv`, `harne
 `mutation.csv`, `summary.md`, `charts/*.png`. Khi báo cáo phải ghi rõ model nào đã sinh các câu trả lời trong cache
 (xem `experiments/README.md` mục 6).
 
-> Số liệu thực nghiệm chính thức của đồ án: [`docs/thuc_nghiem.md`](thuc_nghiem.md) — *sẽ bổ sung sau khi lưới thực
-> nghiệm chạy xong*.
+> Số liệu thực nghiệm chính thức của đồ án: [`docs/thuc_nghiem.md`](thuc_nghiem.md); bản chụp dữ liệu ở
+> `experiments/report/`.
 
 ---
 

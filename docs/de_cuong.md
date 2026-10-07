@@ -180,8 +180,7 @@ bằng trình biên dịch trên máy (không cô lập — chỉ cho mã tin c�
 24 benchmark có lỗi cài sẵn ([`benchmarks/CATALOG.md`](../benchmarks/CATALOG.md)); bốn cấu hình: **R** (random), **T**
 (thuật toán truyền thống), **TL** (thuật toán + LLM bù khoảng trống), **RL** (random + LLM); chỉ số: tỷ lệ phát hiện
 (cả nhóm `deep_branch`), độ phủ nhánh, độ phủ biên, độ trễ phát hiện, chi phí LLM, độ chính xác định vị, mutation
-score. Harness: [`experiments/README.md`](../experiments/README.md). Kết quả: [`thuc_nghiem.md`](thuc_nghiem.md)
-— *sẽ bổ sung sau khi lưới thực nghiệm chạy xong*.
+score. Harness: [`experiments/README.md`](../experiments/README.md). Kết quả: [`thuc_nghiem.md`](thuc_nghiem.md).
 
 ---
 
