@@ -1,0 +1,13 @@
+{
+ "key": "a7577f77248497d0ebfd81d04da33fa573d6810531ea97d45d7b2511fbb4058b",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 5 (column 9) evaluate to TRUE at least once.\nCondition source: `x < 2`\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | bool isPrime(long long x) {\n   5 |     if (x < 2) return false;   // <-- TARGET: cần nhánh TRUE\n    // ... (6 dòng lược bỏ)\n  12 | long long nextPrime(long long from) {\n  13 |     while (!isPrime(from)) {\n  14 |         from++;\n    // ... (4 dòng lược bỏ)\n  19 | long long smallestAnswer(long long d) {\n  20 |     long long p = nextPrime(1 + d);\n  21 |     long long q = nextPrime(p + d);\n    // ... (3 dòng lược bỏ)\n  25 | int main() {\n  26 |     int t;\n  27 |     cin >> t;\n  28 |     while (t--) {\n  29 |         long long d;\n  30 |         cin >> d;\n  31 |         cout << smallestAnswer(d) << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 3000}\n- {'name': 'd', 'type': 'int', 'min': 1, 'max': 10000}\n\nSample inputs:\n```input\n2\n1\n2\n```\n\nAttempt 3. Already tried, did NOT reach the target:\n```input\n1\n1\n```\n```input\n3\n1\n1\n2\n```\n```input\n4\n1\n2\n3\n10000\n```\n```input\n5\n1\n2\n3\n4\n5\n```\n```input\n6\n1\n10000\n2\n9999\n6\n7\n```\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "`isPrime` is called from `nextPrime(1 + d)` and `nextPrime(p + d)`. Within the visible code, x is always at least 1 + d ≥ 2, and `nextPrime` only increments it. The second call gets p + d ≥ 3. So with d in [1, 10000], the branch `x < 2` appears unreachable unless the omitted lines call `isPrime` some other way. It could only be TRUE for d ≤ 0, which the constraints forbid. Below are valid inputs that exercise other d values (small, odd, even, values near primes and prime squares, and large) in case hidden code paths depend on them.\n\n```input\n4\n3\n6\n8\n24\n```\n```input\n6\n9\n15\n48\n120\n168\n9998\n```\n```input\n5\n7919\n4096\n2310\n30\n5040\n```",
+ "tokens": 510,
+ "tokens_estimated": true,
+ "source": "import"
+}
