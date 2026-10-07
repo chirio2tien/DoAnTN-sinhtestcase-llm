@@ -86,6 +86,10 @@ Lời cam đoan và phần mô tả phương pháp phải nói thật về công
   đáp án để đối chiếu; tự nghĩ test biên tốn công và dễ sót; sinh test truyền thống (random, BVA) khó chạm các điều
   kiện sâu hoặc tổ hợp hiếm; LLM suy luận được về mã và đề nhưng không tất định, tốn chi phí, có thể "bịa" input sai
   đề; người học cần biết **dòng nào sai** và **input nào chứng minh**.
+- **Mục tiêu định hướng (xuyên suốt quyển):** giải pháp LLM hỗ trợ **sinh viên học thuật toán** trong thời kỳ AI đang
+  làm thay đổi lập trình thi đấu: khi model có thể giải hộ bài, giá trị cho người học chuyển sang *hiểu vì sao code của
+  mình sai*. Hệ thống vì vậy không đưa lời giải mà đưa input phản ví dụ, dòng lỗi và phần hỏi đáp giải thích (chatbot
+  `/api/ask`). Nhận định về năng lực AI trong thi đấu phải trích nguồn công bố; không có nguồn thì chỉ nêu định tính.
 - **Luận điểm:** cần kết hợp — thuật toán cho phần rẻ và kiểm chứng được, LLM cho phần thuật toán bỏ sót, sandbox và
   sanitizer cho lỗi bộ nhớ, oracle cho lỗi logic.
 - **Nguồn:** [`README.md`](../README.md) (tóm tắt); ví dụ cụ thể từ benchmark: p001 (qua sample, sai ở `w = 2`), p010

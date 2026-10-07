@@ -3,6 +3,10 @@
 Đồ án tốt nghiệp: sinh test case tự động cho bài Codeforces bằng LLM + oracle nội bộ,
 chấm kiểu ICPC Judge. Xem [README.md](README.md) để biết pipeline và cấu trúc thư mục đầy đủ.
 
+**Mục tiêu định hướng:** giải pháp LLM *hỗ trợ sinh viên học thuật toán* trong thời kỳ AI đang làm thay đổi
+lập trình thi đấu — hệ thống không giải hộ mà chỉ ra input chứng minh code sai, dòng lỗi và giải thích/hỏi đáp
+để người học tự sửa. Mọi quyết định thiết kế, thực nghiệm và cách viết báo cáo bám theo mục tiêu này.
+
 ## Ngữ cảnh repo: dùng Graft trước khi đọc mã
 
 Repo được lập chỉ mục bằng [Graft](https://github.com/trailhq/Graft) (skill `.claude/skills/graft`, hook trong
