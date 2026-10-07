@@ -1,0 +1,144 @@
+{
+ "benchmark": "p007_odd_selection",
+ "benchmark_dir": "/home/user/DoAnTN-sinhtestcase-llm/benchmarks/p007_odd_selection",
+ "config": "R",
+ "seed": 1,
+ "kmax": null,
+ "env": {
+  "DOANTN_ORACLE": "reference",
+  "DOANTN_GEN_MODE": "random",
+  "DOANTN_SEED": "1",
+  "DOANTN_LLM_BRANCH": "0",
+  "DOANTN_KMAX": "3",
+  "DOANTN_ASAN": "1",
+  "DOANTN_COV": "1",
+  "DOANTN_COMPLEXITY": "1",
+  "DOANTN_USE_DOCKER": "0",
+  "DOANTN_LLM_MODE": "off",
+  "DOANTN_LLM_OBJECTIVES": "all",
+  "DOANTN_SPEC_K": "1"
+ },
+ "meta": {
+  "type": "logic",
+  "bug_lines": [
+   27
+  ],
+  "deep_branch": true,
+  "traditional_catches": true
+ },
+ "result": {
+  "config": {
+   "gen_mode": "random",
+   "llm_branch": false,
+   "k_max": 3,
+   "llm_objectives": [],
+   "oracle_mode": "reference",
+   "asan": true,
+   "seed": 1
+  },
+  "oracle": {
+   "verified": true,
+   "note": "reference implementation (verified on samples)"
+  },
+  "generation": {
+   "small": 7,
+   "large": 4,
+   "rejected": 7
+  },
+  "tests": [
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   }
+  ],
+  "stress_tests": [
+   "ok",
+   "ok",
+   "ok",
+   "ok"
+  ],
+  "bugs": [],
+  "first_bug": null,
+  "coverage_llvm": {
+   "branch_percent": 93.8
+  },
+  "llm_branch": null,
+  "boundary": {
+   "points": 6,
+   "evaluated": 5,
+   "evaluated_before_llm": 5,
+   "eq_hit_before_llm": 4,
+   "eq_hit_after": 4,
+   "percent_before": 80.0,
+   "percent_after": 80.0,
+   "near_percent": 100.0,
+   "skipped_points": 0,
+   "note": null
+  },
+  "llm_stats": {},
+  "localization": null,
+  "complexity": {
+   "label": null,
+   "verdict": "ok",
+   "slope": null,
+   "r2": null,
+   "predicted_seconds": 0.0027,
+   "note": "thời gian không vượt ngưỡng đo (2 ms trên baseline) — không phân biệt được bậc"
+  },
+  "static": {
+   "backend": "libclang",
+   "branches": 8
+  },
+  "verdict": "AC",
+  "timing": {
+   "ingest": 0.008,
+   "static": 0.386,
+   "generation": 0.002,
+   "oracle": 0.364,
+   "compile": 1.22,
+   "small": 0.196,
+   "large": 0.046,
+   "boundary": 1.05,
+   "coverage": 0.044,
+   "guided": 0.0,
+   "localization": 0.039,
+   "complexity": 0.057,
+   "judge": 0.001,
+   "total": 3.413
+  }
+ },
+ "error": null,
+ "wall_seconds": 3.464
+}

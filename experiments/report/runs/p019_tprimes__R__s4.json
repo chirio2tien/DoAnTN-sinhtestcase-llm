@@ -1,0 +1,208 @@
+{
+ "benchmark": "p019_tprimes",
+ "benchmark_dir": "/home/user/DoAnTN-sinhtestcase-llm/benchmarks/p019_tprimes",
+ "config": "R",
+ "seed": 4,
+ "kmax": null,
+ "env": {
+  "DOANTN_ORACLE": "reference",
+  "DOANTN_GEN_MODE": "random",
+  "DOANTN_SEED": "4",
+  "DOANTN_LLM_BRANCH": "0",
+  "DOANTN_KMAX": "3",
+  "DOANTN_ASAN": "1",
+  "DOANTN_COV": "1",
+  "DOANTN_COMPLEXITY": "1",
+  "DOANTN_USE_DOCKER": "0",
+  "DOANTN_LLM_MODE": "off",
+  "DOANTN_LLM_OBJECTIVES": "all",
+  "DOANTN_SPEC_K": "1"
+ },
+ "meta": {
+  "type": "tle",
+  "bug_lines": [
+   6
+  ],
+  "deep_branch": false,
+  "traditional_catches": true
+ },
+ "result": {
+  "config": {
+   "gen_mode": "random",
+   "llm_branch": false,
+   "k_max": 3,
+   "llm_objectives": [],
+   "oracle_mode": "reference",
+   "asan": true,
+   "seed": 4
+  },
+  "oracle": {
+   "verified": true,
+   "note": "reference implementation (verified on samples)"
+  },
+  "generation": {
+   "small": 12,
+   "large": 4,
+   "rejected": 2
+  },
+  "tests": [
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "tle",
+    "src": "large"
+   },
+   {
+    "kind": "tle",
+    "src": "large"
+   },
+   {
+    "kind": "tle",
+    "src": "large"
+   }
+  ],
+  "stress_tests": [
+   "tle",
+   "tle",
+   "tle",
+   "ok"
+  ],
+  "bugs": [
+   {
+    "kind": "tle",
+    "line": 6,
+    "line_source": "profile",
+    "sanitizer_kind": null
+   },
+   {
+    "kind": "tle",
+    "line": 6,
+    "line_source": "profile",
+    "sanitizer_kind": null
+   },
+   {
+    "kind": "tle",
+    "line": 6,
+    "line_source": "profile",
+    "sanitizer_kind": null
+   }
+  ],
+  "first_bug": {
+   "stage": "large",
+   "kind": "tle",
+   "tests_executed_before": 16,
+   "seconds": 9.085
+  },
+  "coverage_llvm": {
+   "branch_percent": 100.0
+  },
+  "llm_branch": null,
+  "boundary": {
+   "points": 6,
+   "evaluated": 6,
+   "evaluated_before_llm": 6,
+   "eq_hit_before_llm": 5,
+   "eq_hit_after": 5,
+   "percent_before": 83.3,
+   "percent_after": 83.3,
+   "near_percent": 100.0,
+   "skipped_points": 0,
+   "note": null
+  },
+  "llm_stats": {},
+  "localization": null,
+  "complexity": {
+   "label": "O(n)",
+   "verdict": "tle_risk",
+   "slope": 1.055,
+   "r2": 1.0,
+   "predicted_seconds": 251.1053,
+   "note": null
+  },
+  "static": {
+   "backend": "libclang",
+   "branches": 5
+  },
+  "verdict": "TLE",
+  "timing": {
+   "ingest": 0.006,
+   "static": 1.62,
+   "generation": 0.418,
+   "oracle": 1.586,
+   "compile": 3.115,
+   "small": 0.338,
+   "large": 6.034,
+   "boundary": 9.512,
+   "coverage": 0.036,
+   "guided": 0.0,
+   "localization": 5.211,
+   "complexity": 4.115,
+   "judge": 0.066,
+   "total": 32.056
+  }
+ },
+ "error": null,
+ "wall_seconds": 32.215
+}

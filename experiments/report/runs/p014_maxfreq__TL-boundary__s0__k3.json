@@ -1,0 +1,381 @@
+{
+ "benchmark": "p014_maxfreq",
+ "benchmark_dir": "/home/user/DoAnTN-sinhtestcase-llm/benchmarks/p014_maxfreq",
+ "config": "TL-boundary",
+ "seed": 0,
+ "kmax": 3,
+ "env": {
+  "DOANTN_ORACLE": "reference",
+  "DOANTN_GEN_MODE": "traditional",
+  "DOANTN_SEED": "0",
+  "DOANTN_LLM_BRANCH": "1",
+  "DOANTN_KMAX": "3",
+  "DOANTN_ASAN": "1",
+  "DOANTN_COV": "1",
+  "DOANTN_COMPLEXITY": "1",
+  "DOANTN_USE_DOCKER": "0",
+  "DOANTN_LLM_MODE": "replay",
+  "DOANTN_LLM_OBJECTIVES": "boundary",
+  "DOANTN_SPEC_K": "1"
+ },
+ "meta": {
+  "type": "memory",
+  "bug_lines": [
+   8
+  ],
+  "deep_branch": false,
+  "traditional_catches": null
+ },
+ "result": {
+  "config": {
+   "gen_mode": "traditional",
+   "llm_branch": true,
+   "k_max": 3,
+   "llm_objectives": [
+    "boundary"
+   ],
+   "oracle_mode": "reference",
+   "asan": true,
+   "seed": 0
+  },
+  "oracle": {
+   "verified": true,
+   "note": "reference implementation (verified on samples)"
+  },
+  "generation": {
+   "small": 22,
+   "large": 18,
+   "rejected": 0
+  },
+  "tests": [
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "memory_error",
+    "src": "large"
+   },
+   {
+    "kind": "memory_error",
+    "src": "large"
+   },
+   {
+    "kind": "memory_error",
+    "src": "large"
+   },
+   {
+    "kind": "memory_error",
+    "src": "large"
+   },
+   {
+    "kind": "memory_error",
+    "src": "large"
+   }
+  ],
+  "stress_tests": [
+   "memory_error",
+   "memory_error",
+   "memory_error",
+   "memory_error",
+   "memory_error",
+   "memory_error",
+   "memory_error",
+   "memory_error",
+   "memory_error",
+   "memory_error",
+   "ok",
+   "ok",
+   "memory_error",
+   "ok",
+   "memory_error",
+   "ok",
+   "memory_error",
+   "ok"
+  ],
+  "bugs": [
+   {
+    "kind": "memory_error",
+    "line": 8,
+    "line_source": "sanitizer",
+    "sanitizer_kind": "stack-buffer-overflow"
+   },
+   {
+    "kind": "memory_error",
+    "line": 8,
+    "line_source": "sanitizer",
+    "sanitizer_kind": "stack-buffer-overflow"
+   },
+   {
+    "kind": "memory_error",
+    "line": 8,
+    "line_source": "sanitizer",
+    "sanitizer_kind": "stack-buffer-overflow"
+   },
+   {
+    "kind": "memory_error",
+    "line": 8,
+    "line_source": "sanitizer",
+    "sanitizer_kind": "stack-buffer-overflow"
+   },
+   {
+    "kind": "memory_error",
+    "line": 8,
+    "line_source": "sanitizer",
+    "sanitizer_kind": "stack-buffer-overflow"
+   }
+  ],
+  "first_bug": {
+   "stage": "large",
+   "kind": "memory_error",
+   "tests_executed_before": 26,
+   "seconds": 8.023
+  },
+  "coverage_llvm": {
+   "branch_percent": 87.5
+  },
+  "llm_branch": {
+   "targets": 0,
+   "covered": 0,
+   "llm_calls": 0,
+   "tokens": 0,
+   "context_reduction": null,
+   "percent_before": 87.5,
+   "percent_after": 87.5,
+   "objectives": {
+    "boundary": {
+     "targets": 0,
+     "achieved": 0,
+     "calls": 0,
+     "tokens": 0,
+     "added_inputs": 0,
+     "found_bug": false,
+     "dropped_targets": 0,
+     "context_reduction": null,
+     "note": null,
+     "error": null
+    }
+   },
+   "added_inputs": 0
+  },
+  "boundary": {
+   "points": 3,
+   "evaluated": 3,
+   "evaluated_before_llm": 3,
+   "eq_hit_before_llm": 3,
+   "eq_hit_after": 3,
+   "percent_before": 100.0,
+   "percent_after": 100.0,
+   "near_percent": 100.0,
+   "skipped_points": 0,
+   "note": null
+  },
+  "llm_stats": {},
+  "localization": {
+   "method": "sanitizer",
+   "line": 8,
+   "sanitizer_line": 8,
+   "ranking": [
+    [
+     4,
+     0.0
+    ],
+    [
+     5,
+     0.0
+    ],
+    [
+     6,
+     0.0
+    ],
+    [
+     7,
+     0.0
+    ],
+    [
+     8,
+     0.0
+    ],
+    [
+     9,
+     0.0
+    ],
+    [
+     10,
+     0.0
+    ],
+    [
+     11,
+     0.0
+    ],
+    [
+     12,
+     0.0
+    ],
+    [
+     14,
+     0.0
+    ],
+    [
+     15,
+     0.0
+    ],
+    [
+     16,
+     0.0
+    ],
+    [
+     17,
+     0.0
+    ],
+    [
+     18,
+     0.0
+    ],
+    [
+     19,
+     0.0
+    ],
+    [
+     20,
+     0.0
+    ],
+    [
+     21,
+     0.0
+    ]
+   ]
+  },
+  "complexity": {
+   "label": null,
+   "verdict": "ok",
+   "slope": null,
+   "r2": null,
+   "predicted_seconds": 0.0038,
+   "note": "thời gian không vượt ngưỡng đo (2 ms trên baseline) — không phân biệt được bậc"
+  },
+  "static": {
+   "backend": "libclang",
+   "branches": 4
+  },
+  "verdict": "RE",
+  "timing": {
+   "ingest": 0.009,
+   "static": 1.757,
+   "generation": 0.005,
+   "oracle": 1.809,
+   "compile": 3.827,
+   "small": 0.494,
+   "large": 1.495,
+   "boundary": 4.155,
+   "coverage": 0.041,
+   "llm_branch": 0.094,
+   "localization": 2.984,
+   "complexity": 0.075,
+   "judge": 0.002,
+   "total": 16.747
+  }
+ },
+ "error": null,
+ "wall_seconds": 16.827
+}

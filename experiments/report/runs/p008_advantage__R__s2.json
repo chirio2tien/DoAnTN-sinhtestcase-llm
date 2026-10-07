@@ -1,0 +1,402 @@
+{
+ "benchmark": "p008_advantage",
+ "benchmark_dir": "/home/user/DoAnTN-sinhtestcase-llm/benchmarks/p008_advantage",
+ "config": "R",
+ "seed": 2,
+ "kmax": null,
+ "env": {
+  "DOANTN_ORACLE": "reference",
+  "DOANTN_GEN_MODE": "random",
+  "DOANTN_SEED": "2",
+  "DOANTN_LLM_BRANCH": "0",
+  "DOANTN_KMAX": "3",
+  "DOANTN_ASAN": "1",
+  "DOANTN_COV": "1",
+  "DOANTN_COMPLEXITY": "1",
+  "DOANTN_USE_DOCKER": "0",
+  "DOANTN_LLM_MODE": "off",
+  "DOANTN_LLM_OBJECTIVES": "all",
+  "DOANTN_SPEC_K": "1"
+ },
+ "meta": {
+  "type": "logic",
+  "bug_lines": [
+   19
+  ],
+  "deep_branch": true,
+  "traditional_catches": true
+ },
+ "result": {
+  "config": {
+   "gen_mode": "random",
+   "llm_branch": false,
+   "k_max": 3,
+   "llm_objectives": [],
+   "oracle_mode": "reference",
+   "asan": true,
+   "seed": 2
+  },
+  "oracle": {
+   "verified": true,
+   "note": "reference implementation (verified on samples)"
+  },
+  "generation": {
+   "small": 12,
+   "large": 6,
+   "rejected": 0
+  },
+  "tests": [
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   }
+  ],
+  "stress_tests": [
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "ok"
+  ],
+  "bugs": [
+   {
+    "kind": "logic_mismatch",
+    "line": 15,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   },
+   {
+    "kind": "logic_mismatch",
+    "line": 15,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   },
+   {
+    "kind": "logic_mismatch",
+    "line": 15,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   },
+   {
+    "kind": "logic_mismatch",
+    "line": 15,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   }
+  ],
+  "first_bug": {
+   "stage": "small",
+   "kind": "logic_mismatch",
+   "tests_executed_before": 3,
+   "seconds": 2.313
+  },
+  "coverage_llvm": {
+   "branch_percent": 100.0
+  },
+  "llm_branch": null,
+  "boundary": {
+   "points": 9,
+   "evaluated": 9,
+   "evaluated_before_llm": 9,
+   "eq_hit_before_llm": 9,
+   "eq_hit_after": 9,
+   "percent_before": 100.0,
+   "percent_after": 100.0,
+   "near_percent": 100.0,
+   "skipped_points": 0,
+   "note": null
+  },
+  "llm_stats": {},
+  "localization": {
+   "method": "sbfl-ochiai",
+   "line": 15,
+   "sanitizer_line": null,
+   "ranking": [
+    [
+     12,
+     0.7302967433402214
+    ],
+    [
+     13,
+     0.7302967433402214
+    ],
+    [
+     14,
+     0.7302967433402214
+    ],
+    [
+     15,
+     0.7302967433402214
+    ],
+    [
+     16,
+     0.7302967433402214
+    ],
+    [
+     17,
+     0.7302967433402214
+    ],
+    [
+     18,
+     0.7302967433402214
+    ],
+    [
+     19,
+     0.7302967433402214
+    ],
+    [
+     22,
+     0.7302967433402214
+    ],
+    [
+     23,
+     0.7302967433402214
+    ],
+    [
+     42,
+     0.7302967433402214
+    ],
+    [
+     43,
+     0.7302967433402214
+    ],
+    [
+     44,
+     0.7302967433402214
+    ],
+    [
+     45,
+     0.7302967433402214
+    ],
+    [
+     46,
+     0.7302967433402214
+    ],
+    [
+     47,
+     0.7302967433402214
+    ],
+    [
+     48,
+     0.7302967433402214
+    ],
+    [
+     5,
+     0.7071067811865475
+    ],
+    [
+     6,
+     0.7071067811865475
+    ],
+    [
+     7,
+     0.7071067811865475
+    ],
+    [
+     8,
+     0.7071067811865475
+    ],
+    [
+     10,
+     0.7071067811865475
+    ],
+    [
+     25,
+     0.7071067811865475
+    ],
+    [
+     26,
+     0.7071067811865475
+    ],
+    [
+     27,
+     0.7071067811865475
+    ],
+    [
+     28,
+     0.7071067811865475
+    ],
+    [
+     29,
+     0.7071067811865475
+    ],
+    [
+     31,
+     0.7071067811865475
+    ],
+    [
+     32,
+     0.7071067811865475
+    ],
+    [
+     33,
+     0.7071067811865475
+    ],
+    [
+     34,
+     0.7071067811865475
+    ],
+    [
+     35,
+     0.7071067811865475
+    ],
+    [
+     36,
+     0.7071067811865475
+    ],
+    [
+     37,
+     0.7071067811865475
+    ],
+    [
+     38,
+     0.7071067811865475
+    ],
+    [
+     40,
+     0.7071067811865475
+    ],
+    [
+     41,
+     0.7071067811865475
+    ],
+    [
+     49,
+     0.7071067811865475
+    ],
+    [
+     50,
+     0.7071067811865475
+    ],
+    [
+     51,
+     0.7071067811865475
+    ],
+    [
+     52,
+     0.7071067811865475
+    ],
+    [
+     20,
+     0.6614378277661476
+    ],
+    [
+     21,
+     0.6614378277661476
+    ],
+    [
+     9,
+     0.20412414523193154
+    ]
+   ]
+  },
+  "complexity": {
+   "label": "O(n)",
+   "verdict": "ok",
+   "slope": 0.845,
+   "r2": 0.969,
+   "predicted_seconds": 0.094,
+   "note": null
+  },
+  "static": {
+   "backend": "libclang",
+   "branches": 13
+  },
+  "verdict": "PARTIAL",
+  "timing": {
+   "ingest": 0.007,
+   "static": 0.424,
+   "generation": 0.006,
+   "oracle": 0.61,
+   "compile": 1.163,
+   "small": 3.685,
+   "large": 0.082,
+   "boundary": 1.17,
+   "coverage": 0.045,
+   "guided": 0.0,
+   "localization": 0.736,
+   "complexity": 1.253,
+   "judge": 0.003,
+   "total": 9.183
+  }
+ },
+ "error": null,
+ "wall_seconds": 9.239
+}

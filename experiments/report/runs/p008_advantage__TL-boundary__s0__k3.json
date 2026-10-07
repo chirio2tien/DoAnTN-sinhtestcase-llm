@@ -1,0 +1,499 @@
+{
+ "benchmark": "p008_advantage",
+ "benchmark_dir": "/home/user/DoAnTN-sinhtestcase-llm/benchmarks/p008_advantage",
+ "config": "TL-boundary",
+ "seed": 0,
+ "kmax": 3,
+ "env": {
+  "DOANTN_ORACLE": "reference",
+  "DOANTN_GEN_MODE": "traditional",
+  "DOANTN_SEED": "0",
+  "DOANTN_LLM_BRANCH": "1",
+  "DOANTN_KMAX": "3",
+  "DOANTN_ASAN": "1",
+  "DOANTN_COV": "1",
+  "DOANTN_COMPLEXITY": "1",
+  "DOANTN_USE_DOCKER": "0",
+  "DOANTN_LLM_MODE": "replay",
+  "DOANTN_LLM_OBJECTIVES": "boundary",
+  "DOANTN_SPEC_K": "1"
+ },
+ "meta": {
+  "type": "logic",
+  "bug_lines": [
+   19
+  ],
+  "deep_branch": true,
+  "traditional_catches": true
+ },
+ "result": {
+  "config": {
+   "gen_mode": "traditional",
+   "llm_branch": true,
+   "k_max": 3,
+   "llm_objectives": [
+    "boundary"
+   ],
+   "oracle_mode": "reference",
+   "asan": true,
+   "seed": 0
+  },
+  "oracle": {
+   "verified": true,
+   "note": "reference implementation (verified on samples)"
+  },
+  "generation": {
+   "small": 25,
+   "large": 20,
+   "rejected": 0
+  },
+  "tests": [
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "large"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "large"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "large"
+   }
+  ],
+  "stress_tests": [
+   "ok",
+   "ok",
+   "logic_mismatch",
+   "logic_mismatch",
+   "logic_mismatch",
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "logic_mismatch",
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "logic_mismatch",
+   "ok",
+   "ok",
+   "logic_mismatch",
+   "ok"
+  ],
+  "bugs": [
+   {
+    "kind": "logic_mismatch",
+    "line": 15,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   },
+   {
+    "kind": "logic_mismatch",
+    "line": 15,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   },
+   {
+    "kind": "logic_mismatch",
+    "line": 15,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   },
+   {
+    "kind": "logic_mismatch",
+    "line": 15,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   },
+   {
+    "kind": "logic_mismatch",
+    "line": 15,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   }
+  ],
+  "first_bug": {
+   "stage": "small",
+   "kind": "logic_mismatch",
+   "tests_executed_before": 3,
+   "seconds": 2.591
+  },
+  "coverage_llvm": {
+   "branch_percent": 100.0
+  },
+  "llm_branch": {
+   "targets": 0,
+   "covered": 0,
+   "llm_calls": 0,
+   "tokens": 0,
+   "context_reduction": null,
+   "percent_before": 100.0,
+   "percent_after": 100.0,
+   "objectives": {
+    "boundary": {
+     "targets": 0,
+     "achieved": 0,
+     "calls": 0,
+     "tokens": 0,
+     "added_inputs": 0,
+     "found_bug": false,
+     "dropped_targets": 0,
+     "context_reduction": null,
+     "note": null,
+     "error": null
+    }
+   },
+   "added_inputs": 0
+  },
+  "boundary": {
+   "points": 9,
+   "evaluated": 9,
+   "evaluated_before_llm": 9,
+   "eq_hit_before_llm": 9,
+   "eq_hit_after": 9,
+   "percent_before": 100.0,
+   "percent_after": 100.0,
+   "near_percent": 100.0,
+   "skipped_points": 0,
+   "note": null
+  },
+  "llm_stats": {},
+  "localization": {
+   "method": "sbfl-ochiai",
+   "line": 15,
+   "sanitizer_line": null,
+   "ranking": [
+    [
+     12,
+     0.6504436355879909
+    ],
+    [
+     13,
+     0.6504436355879909
+    ],
+    [
+     14,
+     0.6504436355879909
+    ],
+    [
+     15,
+     0.6504436355879909
+    ],
+    [
+     16,
+     0.6504436355879909
+    ],
+    [
+     17,
+     0.6504436355879909
+    ],
+    [
+     18,
+     0.6504436355879909
+    ],
+    [
+     19,
+     0.6504436355879909
+    ],
+    [
+     22,
+     0.6504436355879909
+    ],
+    [
+     23,
+     0.6504436355879909
+    ],
+    [
+     42,
+     0.6504436355879909
+    ],
+    [
+     43,
+     0.6504436355879909
+    ],
+    [
+     44,
+     0.6504436355879909
+    ],
+    [
+     45,
+     0.6504436355879909
+    ],
+    [
+     46,
+     0.6504436355879909
+    ],
+    [
+     47,
+     0.6504436355879909
+    ],
+    [
+     48,
+     0.6504436355879909
+    ],
+    [
+     5,
+     0.5687964589945211
+    ],
+    [
+     6,
+     0.5687964589945211
+    ],
+    [
+     7,
+     0.5687964589945211
+    ],
+    [
+     8,
+     0.5687964589945211
+    ],
+    [
+     10,
+     0.5687964589945211
+    ],
+    [
+     25,
+     0.5687964589945211
+    ],
+    [
+     26,
+     0.5687964589945211
+    ],
+    [
+     27,
+     0.5687964589945211
+    ],
+    [
+     28,
+     0.5687964589945211
+    ],
+    [
+     29,
+     0.5687964589945211
+    ],
+    [
+     31,
+     0.5687964589945211
+    ],
+    [
+     32,
+     0.5687964589945211
+    ],
+    [
+     33,
+     0.5687964589945211
+    ],
+    [
+     34,
+     0.5687964589945211
+    ],
+    [
+     35,
+     0.5687964589945211
+    ],
+    [
+     36,
+     0.5687964589945211
+    ],
+    [
+     37,
+     0.5687964589945211
+    ],
+    [
+     38,
+     0.5687964589945211
+    ],
+    [
+     40,
+     0.5687964589945211
+    ],
+    [
+     41,
+     0.5687964589945211
+    ],
+    [
+     49,
+     0.5687964589945211
+    ],
+    [
+     50,
+     0.5687964589945211
+    ],
+    [
+     51,
+     0.5687964589945211
+    ],
+    [
+     52,
+     0.5687964589945211
+    ],
+    [
+     20,
+     0.10050378152592121
+    ],
+    [
+     21,
+     0.10050378152592121
+    ],
+    [
+     9,
+     0.0
+    ]
+   ]
+  },
+  "complexity": {
+   "label": "O(n)",
+   "verdict": "ok",
+   "slope": 0.925,
+   "r2": 0.993,
+   "predicted_seconds": 0.0912,
+   "note": null
+  },
+  "static": {
+   "backend": "libclang",
+   "branches": 13
+  },
+  "verdict": "PARTIAL",
+  "timing": {
+   "ingest": 0.007,
+   "static": 0.395,
+   "generation": 0.011,
+   "oracle": 0.597,
+   "compile": 1.452,
+   "small": 1.901,
+   "large": 0.262,
+   "boundary": 1.259,
+   "coverage": 0.054,
+   "llm_branch": 0.101,
+   "localization": 1.675,
+   "complexity": 1.444,
+   "judge": 0.002,
+   "total": 9.159
+  }
+ },
+ "error": null,
+ "wall_seconds": 9.215
+}

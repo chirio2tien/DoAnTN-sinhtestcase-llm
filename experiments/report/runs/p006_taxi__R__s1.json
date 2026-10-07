@@ -1,0 +1,332 @@
+{
+ "benchmark": "p006_taxi",
+ "benchmark_dir": "/home/user/DoAnTN-sinhtestcase-llm/benchmarks/p006_taxi",
+ "config": "R",
+ "seed": 1,
+ "kmax": null,
+ "env": {
+  "DOANTN_ORACLE": "reference",
+  "DOANTN_GEN_MODE": "random",
+  "DOANTN_SEED": "1",
+  "DOANTN_LLM_BRANCH": "0",
+  "DOANTN_KMAX": "3",
+  "DOANTN_ASAN": "1",
+  "DOANTN_COV": "1",
+  "DOANTN_COMPLEXITY": "1",
+  "DOANTN_USE_DOCKER": "0",
+  "DOANTN_LLM_MODE": "off",
+  "DOANTN_LLM_OBJECTIVES": "all",
+  "DOANTN_SPEC_K": "1"
+ },
+ "meta": {
+  "type": "logic",
+  "bug_lines": [
+   30,
+   31
+  ],
+  "deep_branch": true,
+  "traditional_catches": true
+ },
+ "result": {
+  "config": {
+   "gen_mode": "random",
+   "llm_branch": false,
+   "k_max": 3,
+   "llm_objectives": [],
+   "oracle_mode": "reference",
+   "asan": true,
+   "seed": 1
+  },
+  "oracle": {
+   "verified": true,
+   "note": "reference implementation (verified on samples)"
+  },
+  "generation": {
+   "small": 12,
+   "large": 5,
+   "rejected": 0
+  },
+  "tests": [
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   },
+   {
+    "kind": "ok",
+    "src": "small"
+   }
+  ],
+  "stress_tests": [
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "ok"
+  ],
+  "bugs": [
+   {
+    "kind": "logic_mismatch",
+    "line": 30,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
+   }
+  ],
+  "first_bug": {
+   "stage": "small",
+   "kind": "logic_mismatch",
+   "tests_executed_before": 3,
+   "seconds": 2.261
+  },
+  "coverage_llvm": {
+   "branch_percent": 100.0
+  },
+  "llm_branch": null,
+  "boundary": {
+   "points": 3,
+   "evaluated": 3,
+   "evaluated_before_llm": 3,
+   "eq_hit_before_llm": 3,
+   "eq_hit_after": 3,
+   "percent_before": 100.0,
+   "percent_after": 100.0,
+   "near_percent": 100.0,
+   "skipped_points": 0,
+   "note": null
+  },
+  "llm_stats": {},
+  "localization": {
+   "method": "sbfl-ochiai",
+   "line": 30,
+   "sanitizer_line": null,
+   "ranking": [
+    [
+     29,
+     0.5345224838248488
+    ],
+    [
+     30,
+     0.5345224838248488
+    ],
+    [
+     33,
+     0.5345224838248488
+    ],
+    [
+     6,
+     0.34299717028501764
+    ],
+    [
+     7,
+     0.34299717028501764
+    ],
+    [
+     8,
+     0.34299717028501764
+    ],
+    [
+     9,
+     0.34299717028501764
+    ],
+    [
+     10,
+     0.34299717028501764
+    ],
+    [
+     11,
+     0.34299717028501764
+    ],
+    [
+     12,
+     0.34299717028501764
+    ],
+    [
+     13,
+     0.34299717028501764
+    ],
+    [
+     14,
+     0.34299717028501764
+    ],
+    [
+     16,
+     0.34299717028501764
+    ],
+    [
+     17,
+     0.34299717028501764
+    ],
+    [
+     18,
+     0.34299717028501764
+    ],
+    [
+     20,
+     0.34299717028501764
+    ],
+    [
+     21,
+     0.34299717028501764
+    ],
+    [
+     22,
+     0.34299717028501764
+    ],
+    [
+     24,
+     0.34299717028501764
+    ],
+    [
+     25,
+     0.34299717028501764
+    ],
+    [
+     27,
+     0.34299717028501764
+    ],
+    [
+     28,
+     0.34299717028501764
+    ],
+    [
+     35,
+     0.34299717028501764
+    ],
+    [
+     36,
+     0.34299717028501764
+    ],
+    [
+     37,
+     0.34299717028501764
+    ],
+    [
+     39,
+     0.34299717028501764
+    ],
+    [
+     40,
+     0.34299717028501764
+    ],
+    [
+     41,
+     0.34299717028501764
+    ],
+    [
+     42,
+     0.34299717028501764
+    ],
+    [
+     43,
+     0.34299717028501764
+    ],
+    [
+     44,
+     0.34299717028501764
+    ],
+    [
+     45,
+     0.34299717028501764
+    ],
+    [
+     31,
+     0.0
+    ],
+    [
+     32,
+     0.0
+    ]
+   ]
+  },
+  "complexity": {
+   "label": "O(n log n)",
+   "verdict": "ok",
+   "slope": 1.384,
+   "r2": 1.0,
+   "predicted_seconds": 0.0143,
+   "note": null
+  },
+  "static": {
+   "backend": "libclang",
+   "branches": 3
+  },
+  "verdict": "PARTIAL",
+  "timing": {
+   "ingest": 0.012,
+   "static": 0.476,
+   "generation": 0.002,
+   "oracle": 0.419,
+   "compile": 1.242,
+   "small": 0.588,
+   "large": 0.068,
+   "boundary": 1.125,
+   "coverage": 0.038,
+   "guided": 0.0,
+   "localization": 0.782,
+   "complexity": 0.398,
+   "judge": 0.003,
+   "total": 5.155
+  }
+ },
+ "error": null,
+ "wall_seconds": 5.238
+}
