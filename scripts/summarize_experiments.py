@@ -553,14 +553,14 @@ def _kmax_one(label: str, rows, charts: Path) -> list[str]:
     out += table(["K_max", "n", "tỷ lệ phát hiện (%)", "phủ nhánh cuối (%)", "mục tiêu LLM đạt (%)",
                   "lời gọi / lượt", "token / lượt"], body)
     fig, axes = _figure(10, 3.2, ncols=3)
-    for ax, key, label, k_mul in ((axes[0], "det", "Tỷ lệ phát hiện (%)", 100), (axes[1], "cov", "Phủ nhánh cuối (%)", 1),
-                                  (axes[2], "calls", "Lời gọi LLM / lượt", 1)):
+    for ax, key, ylabel, k_mul in ((axes[0], "det", "Tỷ lệ phát hiện (%)", 100), (axes[1], "cov", "Phủ nhánh cuối (%)", 1),
+                                   (axes[2], "calls", "Lời gọi LLM / lượt", 1)):
         pts = [(k, v * k_mul) for k, v in zip(ks, series[key]) if v is not None]
         ax.plot([p[0] for p in pts], [p[1] for p in pts], color=color(label), linewidth=2, marker="o", markersize=5,
                 markeredgecolor=SURFACE, markeredgewidth=1.5)
         ax.set_xticks(ks)
         ax.set_xlabel("K_max", color=INK2, fontsize=9)
-        _style(ax, label)
+        _style(ax, ylabel)
     name = "kmax_sweep.png" if label in ("TL", "TL-all") else f"kmax_sweep_{label.replace('+', '_')}.png"
     out += [f"![Quét K_max]({_save(fig, charts / name)})", ""]
     return out

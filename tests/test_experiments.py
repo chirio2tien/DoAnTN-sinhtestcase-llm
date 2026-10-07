@@ -270,6 +270,19 @@ class SummarizeTests(unittest.TestCase):
                       text)
         self.assertIn("| p1 | logic | boundary | — |", text)
 
+    def test_kmax_sweep_chart_named_after_config(self):
+        rows = [self._row("p1", "TL-all", 0, "1", "100", kmax=str(k), llm_missing="0", llm_calls=str(k))
+                for k in (1, 3)]
+        with tempfile.TemporaryDirectory() as d:
+            with open(Path(d) / "runs.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=worker.COLUMNS)
+                w.writeheader()
+                w.writerows(rows)
+            text = self.summ.summarize(Path(d)).read_text(encoding="utf-8")
+            self.assertTrue((Path(d) / "charts" / "kmax_sweep.png").is_file())
+        self.assertIn("## Quét K_max (TL-all)", text)
+        self.assertIn("![Quét K_max](charts/kmax_sweep.png)", text)
+
 
 class MutationRowsTests(unittest.TestCase):
     def test_scores_use_union_as_non_equivalent(self):
