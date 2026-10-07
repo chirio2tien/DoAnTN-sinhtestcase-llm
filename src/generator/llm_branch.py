@@ -250,6 +250,14 @@ def build_boundary_prompt(context, point, constraints, samples, tried, attempt=1
     )
 
 
+def _time_band(seconds: float, time_limit_s: float) -> str:
+    """Mức thời gian so với TL, thang log thô. Không đưa số giây đo được vào prompt: số đó dao động giữa các lần
+    chạy nên prompt (khóa cache replay) đổi mỗi lần chạy lại và replay không tái lập được."""
+    frac = seconds / time_limit_s
+    band = "< 1%" if frac < 0.01 else "1-10%" if frac < 0.1 else "10-50%" if frac < 0.5 else "50-100%"
+    return f"{band} of the time limit"
+
+
 def build_perf_prompt(context, hot, constraints, samples, history, attempt=1, time_limit_s=2.0) -> str:
     """history: [{code, error, chars, seconds}] của các lần trước (giây đo trên bản contest)."""
     past = []
@@ -259,7 +267,7 @@ def build_perf_prompt(context, hot, constraints, samples, history, attempt=1, ti
         elif h.get("seconds") is None:
             res = f"{h.get('chars')} characters, not run"
         else:
-            res = f"{h.get('chars')} characters, program ran {h['seconds']:.2f} s"
+            res = f"{h.get('chars')} characters, program ran {_time_band(h['seconds'], time_limit_s)}"
         past.append(f"- attempt {i}: {res}\n```gen\n{h['code'].strip()[:1500]}\n```")
     return (
         "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether "

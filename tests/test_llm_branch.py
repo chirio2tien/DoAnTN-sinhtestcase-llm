@@ -402,16 +402,27 @@ class PerfObjectiveTests(unittest.TestCase):
                                    lambda code: outputs[code.strip()], try_input, ask=ask, k_max=3)
         self.assertEqual(ran, ["1\n5\n", "3\n1\n2\n100\n"])
         self.assertEqual((out["covered"], out["llm_calls"], out["found_bug"]), (1, 3, True))
-        self.assertIn("program ran 0.25 s", prompts[1])
+        self.assertIn("program ran 10-50% of the time limit", prompts[1])  # 0.25 s / TL 2 s, không ghi số giây
         self.assertIn("print('1'); print(5)", prompts[1])
         self.assertIn("generator failed: quá 5.0s", prompts[2])
         self.assertIn("generator failed: output không hợp lệ", prompts[2])
         self.assertIn("TARGET: dòng nóng nhất", prompts[0])
         self.assertIn("WORST-CASE", prompts[0])
 
+    def test_prompt_stable_under_timing_jitter(self):
+        """Prompt là khóa cache replay: thời gian dao động (0.10 s vs 0.12 s) không được đổi prompt."""
+        def prompt(sec):
+            hist = [{"code": "print(1)", "error": None, "chars": 10, "seconds": sec}]
+            return llm_branch.build_perf_prompt("ctx", {"line": 4}, self.C, ["1\n5\n"], hist, 2, 2.0)
+        self.assertEqual(prompt(0.10), prompt(0.12))
+        self.assertIn("program ran 1-10% of the time limit", prompt(0.10))
+        self.assertIn("program ran < 1% of the time limit", prompt(0.01))
+        self.assertIn("program ran 50-100% of the time limit", prompt(1.5))
+
 
 class GeneratorSandboxTests(unittest.TestCase):
     """sandbox.run_generator (đường local, không Docker): stdout, quá giờ, vượt dung lượng, env sạch."""
+
 
     def setUp(self):
         p = patch.object(sandbox, "_docker_available", return_value=False)
