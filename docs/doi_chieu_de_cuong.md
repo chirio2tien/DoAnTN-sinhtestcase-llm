@@ -472,7 +472,7 @@ thêm quét K_max và ablation, tổng 432 lượt; bản chụp ở `experiment
 | PP4: đường dẫn sâu | `detected` nhóm `deep_branch` | "Tỷ lệ phát hiện lỗi cài sẵn" | 53,8% → 92,3% (T → TL), 47,7% → 92,3% (R → RL) ([`thuc_nghiem.md`](thuc_nghiem.md) §4.2) |
 | PP5: độ trễ | `tests_before_first_bug`, `seconds_to_first_bug` (lọc thêm theo `deep_branch`) | "Độ trễ phát hiện" | Lỗi T đã bắt: số test không đổi (18/18); lỗi mới lộ sau 34–54 test ([`thuc_nghiem.md`](thuc_nghiem.md) §4.6) |
 | Sức mạnh suite thuật toán | mutation score T vs R | "Mutation score của suite thuật toán" | T 92,1%, R 81,1 ± 4,4% ([`thuc_nghiem.md`](thuc_nghiem.md) §4.1) |
-| ND5: O(\|V\|+\|E\|) | `cfg_ms` theo `V + E` | `scripts/cfg_scaling.py` → `cfg_scaling.csv` | R² tuyến tính 0,9999, 21–24 µs mỗi đỉnh/cạnh ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8) |
+| ND5: O(\|V\|+\|E\|) | `cfg_ms` theo `V + E` | `scripts/cfg_scaling.py` → `cfg_scaling.csv` | R² tuyến tính 0,9999; 21–24 µs mỗi đỉnh/cạnh từ \|V\|+\|E\| = 782 trở lên ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8) |
 | Oracle `auto` | độ chính xác brute so với `reference.cpp` | — (`scripts/oracle_accuracy.py`, chạy riêng) | Chưa đo ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8) |
 
 ---

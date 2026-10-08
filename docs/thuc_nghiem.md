@@ -95,7 +95,7 @@ Cả 432 lượt chạy xong, không lượt nào lỗi, không lượt nào thi
 
 | Mục | Giá trị |
 |---|---|
-| Máy | 4 vCPU Intel Xeon 2,80 GHz, 15 GB RAM, Ubuntu 24.04 (container đám mây) |
+| Máy | 4 vCPU Intel Xeon @ 2,80 GHz, 15 GB RAM, Ubuntu 24.04 (container đám mây; theo `/proc/cpuinfo` đọc ngay trước khi chạy lại toàn lưới, không lưu trong `harness.json`) |
 | Trình biên dịch | g++ 13.3.0 (bản chấm `-O2`), clang 18.1.3 (bản ASan + UBSan + coverage), libclang 18.1.1 |
 | Python | 3.11.15 |
 | Song song | `--jobs 2`, chạy local, không Docker |
@@ -526,8 +526,8 @@ Bốn thứ hệ thống đưa cho người học, xếp theo độ tin cậy đ
 Phần giải thích và hỏi đáp (`/api/ask`) không được đo bằng số trong đợt này; nó dựa trên đúng các bằng chứng trên và có
 cơ chế khóa đáp án, không viết lại toàn bộ chương trình trừ khi người học yêu cầu gợi ý.
 
-Khi nào LLM có ích. Các lỗi mà LLM thêm vào đều cần hiểu ngữ nghĩa của đề: thứ tự test con (p010), một chuỗi cụ thể
-(p011, p012), quan hệ giữa các biến làm số chia bằng 0 (p017), hoặc dựng input xấu nhất bằng chương trình (p021). Đây là
+Khi nào LLM có ích. Các lỗi mà LLM thêm vào đều cần hiểu ngữ nghĩa của đề: thứ tự test con (p010), một chuỗi hoặc dãy cụ
+thể (chuỗi `20202` ở p011, dãy `3 3 3 2 2 2` ở p012), quan hệ giữa các biến làm số chia bằng 0 (p017), hoặc dựng input xấu nhất bằng chương trình (p021). Đây là
 những lỗi suite thuật toán bỏ trống, nên phần LLM có giá trị đúng ở chỗ đó. Đợt thực nghiệm dùng lỗi do tác giả cài và
 không đo việc sinh viên có tự nghĩ ra các test này hay không.
 
@@ -605,7 +605,8 @@ Chỉ tổng hợp lại từ bản chụp đã commit: `python scripts/summariz
   81,1 ± 4,4% của sinh ngẫu nhiên, dù độ phủ nhánh gần bằng nhau (89,9% và 89,4%).
 - RQ2. Vòng bù khoảng trống nâng tỷ lệ phát hiện từ 75,0% lên 95,8% (T → TL) và từ 65,0% lên 95,0% (R → RL); ở nhóm
   `traditional_catches` = false từ 0% lên 80%.
-- RQ3. Độ phủ nhánh không đổi (89,9%); độ phủ biên tăng từ 84,3% lên 94,0%, nhưng chỉ một bài lộ lỗi nhờ phần tăng đó.
+- RQ3. Độ phủ nhánh không đổi ở TL (89,9%) và chỉ tăng nhẹ ở RL (89,4% → 89,9%, do p007 và p022 lên 100%); độ phủ biên
+  tăng từ 84,3% lên 94,0% (T → TL) và từ 85,5% lên 94,0% (R → RL), nhưng ở TL chỉ một bài (p017) lộ lỗi nhờ phần tăng đó.
 - RQ4. Trung bình 4,4 lời gọi và khoảng 2.462 token mỗi lượt, tối đa 19 lời gọi so với cận 52; ngữ cảnh giảm 33,3%.
 - RQ5. K_max từ 1 lên 3 không thêm lỗi nào mà tăng gấp đôi token; `spec` đóng góp nhiều nhất, `perf` là loại duy nhất bắt
   được p021, và hợp của hai loại này đã bằng TL-all (23/24).

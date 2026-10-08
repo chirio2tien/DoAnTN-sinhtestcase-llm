@@ -1457,8 +1457,11 @@ THUẬT TOÁN 12 — DòngNóng(x_TLE)                        orchestrator._prof
 **Vì sao thu nhỏ còn khoảng một nửa.** Bỏ nửa số test con hoặc nửa mảng giữ nguyên *dạng* giá trị gây
 chậm (mảng tăng dần vẫn tăng dần) trong khi giảm thời gian chạy, để profile ghi được trước khi hết giờ.
 
-**Vì sao 20 bước.** Input cỡ giới hạn (khoảng $10^6$ ký tự) cần 11–12 lần chia đôi mới chạy kịp 0,5 s; với 10 bước,
-máy chậm hơn hết bước trước khi kịp đo ([`thuc_nghiem.md`](thuc_nghiem.md) §4.7).
+**Vì sao 20 bước.** Mỗi bước chỉ bỏ khoảng một nửa input, nên input TLE lớn cần nhiều bước mới chạy kịp 0,5 s; hết bước
+mà vẫn chậm thì không có dòng nào được báo. Với giới hạn cũ 10 bước, p021 ($10^4$ test cùng giá trị $2^{46}$, khoảng
+$1{,}5\cdot 10^5$ ký tự, mỗi test khoảng $8{,}4\cdot 10^6$ vòng lặp) không có dòng ở cả 9 lượt ngay từ lần chạy đầu; khi
+chạy lại trên container chậm hơn, p019 ($10^5$ số, khoảng $10^6$ ký tự, cần 11–12 lần chia đôi) cũng chỉ còn dòng ở 3/18
+lượt. Với 20 bước, p019 báo dòng 6 ở 18/18 lượt và p021 báo dòng 8 ở 9/9 lượt ([`thuc_nghiem.md`](thuc_nghiem.md) §4.7).
 
 **Độ phức tạp.** $\le 20$ bước, mỗi bước $\le 6$ lần validator và một lần chạy $\le 0{,}5$ s; cộng một
 lần chạy có profile.
