@@ -8,6 +8,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.generator.suites import generate_partitioned_suite
@@ -21,6 +23,11 @@ from src.solver.brute import generate_brute
 def main(bench: str):
     root = Path(bench)
     problem = load_from_benchmark_dir(root)
+    # notes trong constraints.yaml là ghi chú của tác giả benchmark (có bài ghi cả công thức đáp án); người dùng
+    # web không có chúng, nên bỏ trước khi brute.py đưa constraints vào prompt
+    spec = yaml.safe_load(problem.constraints_yaml) or {}
+    if spec.pop("notes", None) is not None:
+        problem.constraints_yaml = yaml.safe_dump(spec, allow_unicode=True, sort_keys=False)
     constraints = parse_constraints_yaml(problem.constraints_yaml)
     work = Path(tempfile.mkdtemp(prefix="acc_"))
     try:

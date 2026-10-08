@@ -537,6 +537,7 @@ Không được đề cương yêu cầu; liệt kê để phân biệt rõ vớ
    một đóng góp.
 5. ~~Kiểm sandbox Docker trên daemon thật (MT2.2, CN4)~~: xong, xem MT2.2.
 6. Nếu có thể: một lượt live với model mã nguồn mở qua Ollama (CN3), báo cáo thành bảng riêng.
-7. Bổ sung `traditional_catches` cho p013–p018 trong `bug.yaml` nếu muốn các bài này vào nhóm phân tích
-   "traditional_catches = false" ([`benchmarks/CATALOG.md`](../benchmarks/CATALOG.md)).
+7. ~~Bổ sung `traditional_catches` cho p013–p018~~: không làm. Trường này là nhận định ghi lúc tạo benchmark; gán sau
+   khi đã có kết quả của T thì nhãn trùng với kết quả cần đo. Sáu bài này giữ trạng thái "không khai báo"
+   ([`benchmarks/CATALOG.md`](../benchmarks/CATALOG.md)).
 8. Viết quyển theo [`dan_y_bao_cao.md`](dan_y_bao_cao.md); diễn tập kịch bản [`bao_ve_demo.md`](bao_ve_demo.md).
