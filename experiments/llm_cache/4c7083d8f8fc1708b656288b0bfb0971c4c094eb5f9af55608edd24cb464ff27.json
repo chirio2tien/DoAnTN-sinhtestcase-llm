@@ -1,0 +1,13 @@
+{
+ "key": "4c7083d8f8fc1708b656288b0bfb0971c4c094eb5f9af55608edd24cb464ff27",
+ "purpose": "brute",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 546A — Soldier and Bananas\n\n# 546A — Soldier and Bananas\n\nA soldier wants to buy w bananas. The cost of the first banana is k dollars,\nthe second is 2k, …, the w-th is w·k. He has n dollars. How many dollars must\nhe borrow to buy all w bananas? If he does not need to borrow, print 0.\n\n## Input\nThree integers k, n, w (1 ≤ k,w ≤ 1000; 0 ≤ n ≤ 10^9).\n\n## Output\nPrint one integer — dollars to borrow.\n\n## Samples\n### Sample 1\nInput:\n```\n3 17 4\n```\nOutput:\n```\n13\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n- name: k\n  type: int\n  min: 1\n  max: 100\n- name: n\n  type: int\n  min: 0\n  max: 10000\n- name: w\n  type: int\n  min: 1\n  max: 100\n\n\nSample 1 Input:\n3 17 4\nSample 1 Output:\n13\n",
+ "temperature": 0.2,
+ "sample": 0,
+ "text": "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long k, n, w;\n    if (!(cin >> k >> n >> w)) return 0;\n    long long total = 0;\n    for (long long i = 1; i <= w; i++) {\n        total += i * k;\n    }\n    long long need = total - n;\n    if (need < 0) need = 0;\n    cout << need << endl;\n    return 0;\n}\n",
+ "tokens": 388,
+ "tokens_estimated": true,
+ "source": "import"
+}

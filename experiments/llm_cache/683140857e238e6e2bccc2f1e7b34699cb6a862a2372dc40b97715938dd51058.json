@@ -1,0 +1,13 @@
+{
+ "key": "683140857e238e6e2bccc2f1e7b34699cb6a862a2372dc40b97715938dd51058",
+ "purpose": "brute",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 1742B — Increasing\n\n# 1742B — Increasing\n\nYou are given an array a of n positive integers. You may reorder its elements in any\nway you like. Decide whether the elements can be arranged so that the resulting array\nis strictly increasing, i.e. a_1 < a_2 < … < a_n.\n\n## Input\nThe first line contains t (1 ≤ t ≤ 100) — the number of test cases.\nEach test case consists of two lines. The first line contains n (1 ≤ n ≤ 100).\nThe second line contains n integers a_1, …, a_n (1 ≤ a_i ≤ 10^9).\n\n## Output\nFor each test case print YES if such an arrangement exists, otherwise print NO.\n\n## Samples\n### Sample 1\nInput:\n```\n3\n4\n1 1 1 1\n5\n8 7 1 3 4\n1\n5\n```\nOutput:\n```\nNO\nYES\nYES\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n- name: t\n  type: int\n  role: test_count\n  min: 1\n  max: 100\n- name: n\n  type: int\n  min: 1\n  max: 100\n- name: a\n  type: int_array\n  length_from: n\n  min: 1\n  max: 1000000000\n\n\nSample 1 Input:\n3\n4\n1 1 1 1\n5\n8 7 1 3 4\n1\n5\nSample 1 Output:\nNO\nYES\nYES\n",
+ "temperature": 0.2,
+ "sample": 0,
+ "text": "#include <iostream>\n#include <vector>\n#include <algorithm>\nusing namespace std;\n\nint main() {\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        int n;\n        cin >> n;\n        vector<long long> a(n);\n        for (int i = 0; i < n; i++) cin >> a[i];\n        sort(a.begin(), a.end());\n        bool ok = true;\n        for (int i = 1; i < n; i++) {\n            if (a[i] == a[i - 1]) { ok = false; break; }\n        }\n        cout << (ok ? \"YES\" : \"NO\") << \"\\n\";\n    }\n    return 0;\n}\n",
+ "tokens": 504,
+ "tokens_estimated": true,
+ "source": "import"
+}

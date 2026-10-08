@@ -1,0 +1,13 @@
+{
+ "key": "502673ade041bdfbb8941ea1ee7e18500c9a3a8f009f8d78799161af94d035c8",
+ "purpose": "brute",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 4A — Watermelon (ví dụ benchmark)\n\n# 4A — Watermelon (ví dụ benchmark)\n\nOne hot summer day Pete and his friend Billy decided to buy a watermelon.\nThey chose the biggest and the ripest one, and then weighed it. The scales\nshowed w kilos. They want to divide the watermelon so that each of them gets\na positive even number of kilos.\n\n## Input\nThe only line contains an integer w (1 ≤ w ≤ 100).\n\n## Output\nPrint YES if they can divide, otherwise NO.\n\n## Samples\n### Sample 1\nInput:\n```\n8\n```\nOutput:\n```\nYES\n```\n\n### Sample 2\nInput:\n```\n7\n```\nOutput:\n```\nNO\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n- name: w\n  type: int\n  min: 1\n  max: 100\n\n\nSample 1 Input:\n8\nSample 1 Output:\nYES\n\nSample 2 Input:\n7\nSample 2 Output:\nNO\n",
+ "temperature": 0.2,
+ "sample": 0,
+ "text": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int w;\n    if (!(cin >> w)) return 0;\n    bool ok = false;\n    for (int a = 2; a < w; a += 2) {\n        int b = w - a;\n        if (b > 0 && b % 2 == 0) {\n            ok = true;\n            break;\n        }\n    }\n    cout << (ok ? \"YES\" : \"NO\") << endl;\n    return 0;\n}\n",
+ "tokens": 401,
+ "tokens_estimated": true,
+ "source": "import"
+}

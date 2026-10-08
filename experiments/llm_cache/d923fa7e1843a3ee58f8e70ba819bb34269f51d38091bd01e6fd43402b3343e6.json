@@ -1,0 +1,13 @@
+{
+ "key": "d923fa7e1843a3ee58f8e70ba819bb34269f51d38091bd01e6fd43402b3343e6",
+ "purpose": "brute",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 1474B — Different Divisors\n\n# 1474B — Different Divisors\n\nA positive integer y divides x if x mod y = 0. For a given number d, find the\nsmallest positive integer a that has at least four divisors and such that any two\ndistinct divisors of a differ by at least d.\n\n## Input\nThe first line contains t (1 ≤ t ≤ 3000) — the number of test cases.\nEach of the next t lines contains one integer d (1 ≤ d ≤ 10000).\n\n## Output\nFor each test case print the smallest such integer a on its own line.\n\n## Samples\n### Sample 1\nInput:\n```\n2\n1\n2\n```\nOutput:\n```\n6\n15\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: t\n    type: int\n    role: test_count\n    min: 1\n    max: 3000\n  - name: d\n    type: int\n    min: 1\n    max: 10000\n\n\nSample 1 Input:\n2\n1\n2\nSample 1 Output:\n6\n15\n",
+ "temperature": 0.2,
+ "sample": 0,
+ "text": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    const int MAXV = 100000;\n    vector<bool> isPrime(MAXV + 1, true);\n    isPrime[0] = false;\n    isPrime[1] = false;\n    for (int i = 2; (long long)i * i <= MAXV; i++) {\n        if (isPrime[i]) {\n            for (int j = i * i; j <= MAXV; j += i) isPrime[j] = false;\n        }\n    }\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        int d;\n        cin >> d;\n        int p = 1 + d;\n        while (!isPrime[p]) p++;\n        int q = p + d;\n        while (!isPrime[q]) q++;\n        long long a = (long long)p * q;\n        cout << a << \"\\n\";\n    }\n    return 0;\n}\n",
+ "tokens": 493,
+ "tokens_estimated": true,
+ "source": "import"
+}
