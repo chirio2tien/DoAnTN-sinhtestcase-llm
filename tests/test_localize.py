@@ -1,4 +1,5 @@
 """Định vị lỗi: báo cáo ASan/UBSan thật, toán SBFL tính tay, coverage từng test end-to-end."""
+import json
 import math
 import os
 from pathlib import Path
@@ -510,6 +511,71 @@ class DockerEntrypointPathTests(unittest.TestCase):
                                     capture_output=True, timeout=10)
             self.assertEqual(direct.returncode, 124)
             self.assertLess(time.time() - start, 5)
+
+
+PROBE = r"""#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+int main() {
+    setvbuf(stdout, NULL, _IONBF, 0);
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(53);
+    inet_pton(AF_INET, "8.8.8.8", &a.sin_addr);
+    printf("net=%s\n", connect(s, (sockaddr*)&a, sizeof a) == 0 ? "open" : "blocked");
+    int forks = 0;
+    for (int i = 0; i < 400; i++) { pid_t p = fork(); if (p == 0) { sleep(3); _exit(0); } if (p < 0) break; forks++; }
+    printf("forks=%d\n", forks);
+    for (int mb = 1; mb <= 2048; mb++) { char* q = (char*)malloc(1 << 20); if (!q) break; memset(q, 1, 1 << 20); printf("mb=%d\n", mb); }
+}
+"""
+
+
+def _docker_ready() -> bool:
+    return shutil.which("docker") is not None and sandbox._docker_daemon_up() and sandbox._image_present()
+
+
+@unittest.skipUnless(_docker_ready(), "cần Docker daemon + image doantn-sandbox (docker build -t doantn-sandbox docker/)")
+class DockerIsolationTests(unittest.TestCase):
+    """Container thật: cờ cô lập của _start_session có hiệu lực (mạng, số tiến trình, RAM)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(sandbox._stop_session)
+        patcher = patch.object(sandbox, "USE_DOCKER", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        sandbox._DOCKER_CACHE.update(ok=None, ts=0)
+
+    def test_session_flags(self):
+        cid = sandbox._start_session(Path(self.tmp.name))
+        info = json.loads(subprocess.run(["docker", "inspect", cid], capture_output=True, text=True).stdout)[0]
+        hc = info["HostConfig"]
+        self.assertEqual(hc["NetworkMode"], "none")
+        self.assertEqual(hc["PidsLimit"], int(sandbox.PIDS))
+        self.assertEqual(hc["CapDrop"], ["ALL"])
+        self.assertIn("no-new-privileges:true", hc["SecurityOpt"])
+        self.assertIn("noexec", hc["Tmpfs"]["/tmp"])
+        if sandbox.MEMORY == "512m":
+            self.assertEqual(hc["Memory"], 512 * 1024 * 1024)
+
+    def test_network_pids_and_memory_limits_hold(self):
+        src = Path(self.tmp.name) / "probe.cpp"
+        src.write_text(PROBE)
+        binary = sandbox.compile_program(str(src), work_dir=self.tmp.name)
+        res = sandbox.run_with_input(binary, "", timeout_s=10)
+        out = res["stdout"]
+        self.assertIn("net=blocked", out)
+        forks = int(out.split("forks=")[1].split()[0])
+        self.assertLess(forks, int(sandbox.PIDS))
+        last_mb = max((int(x) for x in out.split("mb=")[1:]), default=0)
+        if sandbox.MEMORY == "512m":
+            self.assertLess(last_mb, 512)
+        self.assertEqual(res["exit_code"], 137)  # bị OOM killer dừng, không cấp phát tới 2048 MB
 
 
 class BatchRunFallbackTests(unittest.TestCase):

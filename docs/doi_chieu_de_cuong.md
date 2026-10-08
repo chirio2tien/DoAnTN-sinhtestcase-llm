@@ -25,8 +25,8 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
   `python -m unittest tests.test_llm_branch.ObjectiveTests.test_objectives_run_in_order_on_remaining_gaps`.
   Test cần công cụ ngoài (libclang, `clang++`, `llvm-cov`) tự bỏ qua khi máy không có.
 - *Chỉ số thực nghiệm*: tên cột của `runs.csv` hoặc tên mục của `summary.md` (định nghĩa:
-  [`experiments/README.md` mục 2](../experiments/README.md)). Tài liệu này **không** ghi số liệu: mọi kết quả đo được
-  trỏ tới [`thuc_nghiem.md`](thuc_nghiem.md).
+  [`experiments/README.md` mục 2](../experiments/README.md)). Tài liệu này chỉ nhắc lại con số kết luận (vd R² của
+  ND5) kèm mục nguồn; bảng đầy đủ và cách tính nằm ở [`thuc_nghiem.md`](thuc_nghiem.md).
 
 **Trạng thái** đánh giá phần **hiện thực + kiểm chứng tự động** (bằng chứng thực nghiệm theo dõi riêng ở mục 8):
 
@@ -52,7 +52,7 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
 | MT1.3 | Rút gọn ngữ cảnh | Đạt | `llm_branch.reduced_context`, `_slice_context` |
 | MT1.4 | Giới hạn K_max vòng cho mỗi nhánh mục tiêu | Đạt | `llm_branch._loop`, `DOANTN_KMAX` |
 | MT2.1 | Lỗi vượt biên / bộ nhớ bằng AddressSanitizer | Đạt | `sandbox.compile_program(mode="asan")`, `localize/sanitizer.py` |
-| MT2.2 | … trong sandbox Docker | Đạt một phần | `sandbox/runner.py`, `docker/` |
+| MT2.2 | … trong sandbox Docker | Đạt | `sandbox/runner.py`, `docker/` |
 | MT2.3 | Lỗi logic xác nhận bằng kiểm thử đối chứng với bản cài đặt tham chiếu | Đạt | `orchestrator._reference_oracle`, `oracle/differential.py` |
 | MT2.4 | Báo cáo định danh vị trí dòng lệnh | Đạt | `localize/sbfl.py`, `orchestrator._profile_tle`, `report/reporter.py` |
 | MT2.5 | … kèm testcase tái hiện | Đạt | `bugs[].input`, `differential.minimize_input` |
@@ -60,7 +60,7 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
 | ND2 | Phân tích tĩnh → CFG | Đạt | `clang_ast._Cfg`, `to_dot`, `scripts/dump_cfg.py` |
 | ND3 | Sinh / đột biến testcase hướng độ phủ với LLM | Đạt một phần | `llm_branch` (bốn loại mục tiêu) |
 | ND4 | Loại mã đã kiểm thử khỏi ngữ cảnh | Đạt một phần | `llm_branch._slice_context`, `_loop` (chỉ mục tiêu chưa đạt) |
-| ND5 | Phân tích tĩnh O(\|V\|+\|E\|) | Đạt một phần | `clang_ast._Cfg` (một lượt duyệt), `cfg_ms` |
+| ND5 | Phân tích tĩnh O(\|V\|+\|E\|) | Đạt | `clang_ast._Cfg` (một lượt duyệt), `cfg_ms`, `scripts/cfg_scaling.py` |
 | ND6 | Vòng lặp kiểm thử O(T_exec · N_iter) | Đạt | `llm_branch._loop`, timeout mọi lần chạy |
 | PV1 | Phạm vi: module thuật toán | Đạt | 24 benchmark ([`CATALOG.md`](../benchmarks/CATALOG.md)) |
 | PV2 | Phạm vi: cấu trúc dữ liệu | Đạt một phần | validator hỗ trợ mảng/xâu/lưới/cây/đồ thị; benchmark chỉ có mảng, xâu, ngăn xếp tự cài |
@@ -73,11 +73,11 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
 | PP2 | Lát cắt chương trình | Đạt | `clang_ast.backward_slice` + nối liên thủ tục |
 | PP3 | Thực nghiệm đối chứng truyền thống vs LLM | Đạt (harness) | `scripts/run_experiments.py`, `exp_worker.py`, `summarize_experiments.py` |
 | PP4 | Chỉ số: tỷ lệ kích hoạt đường dẫn sâu | Đạt một phần | chỉ số thay thế: `detected` trên nhóm `deep_branch`, độ phủ |
-| PP5 | Chỉ số: độ trễ phát hiện lỗi với mã nhiều lớp | Đạt một phần | `first_bug`, `tests_before_first_bug`, `seconds_to_first_bug` |
+| PP5 | Chỉ số: độ trễ phát hiện lỗi với mã nhiều lớp | Đạt | `first_bug`, `tests_before_first_bug`, `seconds_to_first_bug` |
 | CN1 | LLVM/Clang API (AST) | Đạt | libclang qua `clang.cindex`; clang++, llvm-cov |
 | CN2 | ASan + UBSan | Đạt | `-fsanitize=address,undefined` |
 | CN3 | LLM mã nguồn mở (DeepSeek-Coder hoặc Llama) | Đạt một phần | `llm/client.py` provider `ollama` |
-| CN4 | Docker sandbox | Đạt một phần | như MT2.2 |
+| CN4 | Docker sandbox | Đạt | như MT2.2 |
 | SP1 | Quyển báo cáo | Chưa đạt (đang viết) | dàn ý [`dan_y_bao_cao.md`](dan_y_bao_cao.md) |
 | SP1.a | … cơ sở lý thuyết phân tích tĩnh | Đạt một phần | tài liệu nền [`thuat_toan.md` §2](thuat_toan.md) |
 | SP1.b | … "định lý hội tụ của hàm mục tiêu" | Đạt một phần | [`thuat_toan.md` §3.9](thuat_toan.md) (diễn giải: dừng + đơn điệu bị chặn) |
@@ -200,13 +200,19 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
 - **Kiểm chứng (test).** `tests.test_localize.DockerEntrypointPathTests.test_compile_batch_run_and_per_test_coverage`,
   `test_hung_test_is_stopped_inside_container` — chạy **entrypoint.sh trên máy chủ** thay cho `docker exec` (giả lập
   `_docker_available`, `_start_session`, `_exec`); `tests.test_localize.BatchRunFallbackTests.test_exec_timeout_falls_back_to_single_runs`.
-- **Trạng thái.** Đạt một phần.
-- **Khoảng trống.** (1) Môi trường phát triển không có Docker daemon, nên lệnh `docker run` với các cờ cô lập **chưa**
-  được test tự động nào chạy thật; không có test khẳng định các cờ đó. (2) Thực nghiệm chạy `DOANTN_USE_DOCKER=0`
-  (mã benchmark là mã tin cậy; chạy local để nhanh) — số liệu ASan trong thực nghiệm đến từ clang local với **cùng cờ
-  biên dịch**, không đến từ container. Việc cần làm: trên máy có Docker, chạy `python scripts/docker_status.py`, một
-  lượt `scripts/run_one.py` với `DOANTN_USE_DOCKER=1`, và kiểm tra container bằng `docker inspect` (kịch bản:
-  [`bao_ve_demo.md`](bao_ve_demo.md)).
+- **Kiểm chứng (container thật).** `tests.test_localize.DockerIsolationTests` (tự bỏ qua khi máy không có daemon
+  hoặc image): `test_session_flags` đọc `docker inspect` của container do `_start_session` tạo và khẳng định
+  `NetworkMode=none`, `PidsLimit=128`, `CapDrop=[ALL]`, `no-new-privileges`, `/tmp` gắn `noexec`, RAM 512 MB;
+  `test_network_pids_and_memory_limits_hold` chạy một chương trình thăm dò trong sandbox: kết nối mạng bị chặn, số tiến
+  trình con dừng ở 125 (dưới giới hạn 128), cấp phát dừng trước 512 MB và tiến trình bị OOM killer dừng (mã 137).
+  Ngày 08/10/2026, Docker 29.6.2: image `doantn-sandbox` build từ `docker/Dockerfile`; `scripts/docker_status.py` báo
+  `active: true`; `scripts/run_one.py benchmarks/p001_example` với `DOANTN_USE_DOCKER=1` cho cùng kết luận như chạy local
+  (logic_mismatch ở input `2`, 15/16 test đúng); toàn bộ 252 test của repo chạy lại với `DOANTN_USE_DOCKER=1` đều qua
+  (371 giây).
+- **Trạng thái.** Đạt.
+- **Ghi chú.** Thực nghiệm 432 lượt chạy `DOANTN_USE_DOCKER=0` (mã benchmark là mã tin cậy; chạy local để nhanh), nên
+  số liệu ASan trong thực nghiệm đến từ clang local với cùng cờ biên dịch, không đến từ container. Container chạy bằng
+  root bên trong (đã bỏ mọi capability, không có mạng); chưa dùng user namespace hay root filesystem chỉ đọc.
 
 ### MT2.3 — "Lỗi logic xác nhận bằng kiểm thử đối chứng với bản cài đặt tham chiếu"
 
@@ -327,12 +333,15 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
 - **Hiện thực.** `_Cfg` thăm mỗi câu lệnh một lần, tạo mỗi cạnh đúng một lần (docstring `clang_ast.py`; lập luận và
   phân tích chi tiết của cài đặt: [`thuat_toan.md` §2.3, Mệnh đề 2.1](thuat_toan.md)). Thời gian dựng CFG từng hàm
   ghi riêng ở `cfg_ms` (không gồm parse), có trong `result["static"]["functions"]` và báo cáo Markdown.
-- **Kiểm chứng.** Lập luận theo cấu trúc thuật toán; chưa có phép đo quy mô.
-- **Trạng thái.** Đạt một phần.
-- **Khoảng trống.** (1) Chưa có thực nghiệm vẽ `cfg_ms` theo `|V| + |E|`. JSON gọn của harness (`exp_worker.compact`)
-  **không** giữ `cfg_ms`; số liệu phải lấy từ `experiments/results/<bài>_last.json` (khóa `static.functions[]`) sau
-  `scripts/run_one.py`, hoặc từ `python scripts/dump_cfg.py <file> --json`. (2) Phát biểu O(|V|+|E|) áp dụng cho bước
-  dựng CFG từ AST; thời gian parse của libclang (`parse_ms`, chủ yếu do header) không thuộc phát biểu này.
+- **Kiểm chứng.** Lập luận theo cấu trúc thuật toán, cộng phép đo quy mô `scripts/cfg_scaling.py` (hàm tổng hợp
+  k = 25…3200 khối, |V| + |E| từ 200 tới 24807, cùng 89 hàm của 24 benchmark) → `experiments/report/cfg_scaling.csv`,
+  biểu đồ `charts/cfg_scaling.png`. Khớp tuyến tính `cfg_ms` theo |V| + |E| có R² = 0,9999; từ |V| + |E| = 782 trở lên
+  mỗi đỉnh/cạnh tốn 21–24 µs ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8).
+- **Trạng thái.** Đạt.
+- **Ghi chú.** (1) Phát biểu O(|V| + |E|) áp dụng cho bước dựng CFG từ AST; thời gian parse của libclang (`parse_ms`,
+  chủ yếu do header) không thuộc phát biểu này. (2) JSON gọn của harness (`exp_worker.compact`) không giữ `cfg_ms`;
+  số liệu theo từng hàm lấy từ `experiments/results/<bài>_last.json` (khóa `static.functions[]`) hoặc
+  `python scripts/dump_cfg.py <file> --json`.
 
 ### ND6 — "Độ phức tạp vòng lặp kiểm thử O(T_exec · N_iter)"
 
@@ -419,9 +428,12 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
   p009 (`main → smallestAnswer → nextPrime → isPrime`), p012 (`main → prefixToErase → climbTail`).
 - **Kiểm chứng (test).** `tests.test_pipeline_generation.TwoBuildRoutingTests.test_first_bug_latency_excludes_minimization`,
   `test_first_bug_per_kind_and_report_dir`.
-- **Trạng thái.** Đạt một phần.
-- **Khoảng trống.** Bảng độ trễ trong `summary.md` tính trên mọi benchmark, **chưa tách** theo `deep_branch`; tách
-  bằng cách lọc `runs.csv` theo cột `deep_branch = 1`. "Mã nhiều lớp" được đại diện bằng nhãn `deep_branch`.
+- **Kiểm chứng (thực nghiệm).** [`thuc_nghiem.md`](thuc_nghiem.md) §4.6 tách theo `deep_branch` (lọc `runs.csv`):
+  nhóm không sâu, T và TL-all cùng trung vị 6 test (11 lỗi); nhóm sâu, T 11 test (7 lỗi), TL-all 16 test (12 lỗi, gồm
+  5 lỗi chỉ TL phát hiện).
+- **Trạng thái.** Đạt.
+- **Ghi chú.** Bảng độ trễ trong `summary.md` vẫn tính trên mọi benchmark; số tách nhóm nằm ở `thuc_nghiem.md`.
+  "Mã nhiều lớp" được đại diện bằng nhãn `deep_branch` do tác giả benchmark gán.
 
 ---
 
@@ -434,7 +446,7 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
 | CN1 | LLVM/Clang API (AST) | libclang qua Python bindings `clang.cindex` (`requirements.txt`); clang++, `llvm-profdata`, `llvm-cov` cho coverage | `tests.test_static_analysis` | Đạt | Dùng C API của libclang qua Python, không dùng LibTooling C++ — cùng AST của frontend Clang (sai khác D9) |
 | CN2 | ASan + UBSan | `-fsanitize=address,undefined -fno-sanitize-recover=undefined` | MT2.1 | Đạt | — |
 | CN3 | LLM mã nguồn mở (DeepSeek-Coder hoặc Llama) | `src/llm/client.py` provider `ollama`: `DOANTN_LLM_BASE_URL` (vd `http://localhost:11434/v1`), model mặc định `deepseek-coder:6.7b`, đổi bằng `DOANTN_MODEL` | `tests.test_llm_client.ProviderTests.test_local_ollama_without_key` (chỉ kiểm chọn provider, không gọi model) | Đạt một phần | Xem khoảng trống bên dưới (sai khác D7) |
-| CN4 | Docker sandbox | Như MT2.2 | Như MT2.2 | Đạt một phần | Chưa chạy với Docker daemon trong môi trường phát triển |
+| CN4 | Docker sandbox | Như MT2.2 | `tests.test_localize.DockerIsolationTests` (container thật) | Đạt | Thực nghiệm 432 lượt chạy local (`DOANTN_USE_DOCKER=0`) |
 
 **Khoảng trống của CN3.** Client hỗ trợ model mã nguồn mở qua Ollama nhưng trong môi trường phát triển **chưa có lượt
 chạy live nào** với model mã nguồn mở. Thực nghiệm trong repo chạy `--llm-mode replay`: câu trả lời LLM được nạp vào
@@ -490,7 +502,7 @@ Mỗi mục: sai khác là gì, vì sao, và cách trình bày khi bảo vệ.
 | D5 | Phạm vi thu hẹp về chương trình C++ một file stdin/stdout (đề CF rating 800–1600), không gồm module backend tùy ý | Oracle (brute từ đề), validator và bộ sinh đều dựa trên đặc tả input của đề bài | PV3; hướng phát triển: driver chuyển API backend về stdin/stdout |
 | D6 | Phản hồi khép kín dùng thêm độ phủ biên, thời gian chạy, lộ lỗi — không chỉ độ phủ nhánh | Suite thuật toán đã phủ gần hết nhánh trên bộ benchmark; lỗi biên/TLE/rò trạng thái không nằm sau nhánh chưa phủ | MT1.2; ablation theo loại mục tiêu |
 | D7 | Model mã nguồn mở được **hỗ trợ** (Ollama) nhưng thực nghiệm trong repo dùng câu trả lời phát lại từ cache | Tái lập được, không cần mạng; tách vòng sinh prompt khỏi việc trả lời | CN3; khai báo nguồn câu trả lời trong [`thuc_nghiem.md`](thuc_nghiem.md) |
-| D8 | Phát triển và thực nghiệm chạy local (`DOANTN_USE_DOCKER=0`); đường Docker chưa chạy với daemon thật trong môi trường phát triển | Môi trường phát triển không có Docker daemon; benchmark là mã tin cậy | MT2.2; diễn tập trên máy có Docker trước khi bảo vệ |
+| D8 | Thực nghiệm chạy local (`DOANTN_USE_DOCKER=0`); sandbox Docker được kiểm riêng bằng test trên container thật | Benchmark là mã tin cậy; chạy local nhanh hơn | MT2.2 |
 | D9 | "LLVM/Clang API" hiện thực bằng libclang (C API) qua Python, không phải LibTooling C++ | Cùng AST của frontend Clang; tích hợp trực tiếp vào pipeline Python | CN1 |
 | D10 | Thêm oracle `auto` (không cần đáp án) bên cạnh bản cài đặt tham chiếu | Kịch bản sử dụng thật: người dùng không có đáp án | MT2.3 |
 
@@ -523,9 +535,7 @@ Không được đề cương yêu cầu; liệt kê để phân biệt rõ vớ
 3. ~~Tách độ trễ theo `deep_branch` (PP5)~~: xong ([`thuc_nghiem.md`](thuc_nghiem.md) §4.6).
 4. Chạy `scripts/oracle_accuracy.py` cho các bài (độ chính xác oracle `auto`) nếu quyển trình bày oracle `auto` như
    một đóng góp.
-5. Trên máy có Docker: `docker build -t doantn-sandbox docker/`, `python scripts/docker_status.py`, một lượt
-   `scripts/run_one.py` với `DOANTN_USE_DOCKER=1`, chạy lại `python -m unittest discover -s tests -v`; ghi lại kết quả
-   (MT2.2, CN4).
+5. ~~Kiểm sandbox Docker trên daemon thật (MT2.2, CN4)~~: xong, xem MT2.2.
 6. Nếu có thể: một lượt live với model mã nguồn mở qua Ollama (CN3), báo cáo thành bảng riêng.
 7. Bổ sung `traditional_catches` cho p013–p018 trong `bug.yaml` nếu muốn các bài này vào nhóm phân tích
    "traditional_catches = false" ([`benchmarks/CATALOG.md`](../benchmarks/CATALOG.md)).
