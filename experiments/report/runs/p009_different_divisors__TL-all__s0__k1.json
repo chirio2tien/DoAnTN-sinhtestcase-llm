@@ -229,7 +229,7 @@
    "stage": "small",
    "kind": "logic_mismatch",
    "tests_executed_before": 3,
-   "seconds": 2.103
+   "seconds": 2.813
   },
   "coverage_llvm": {
    "branch_percent": 90.0
@@ -438,7 +438,7 @@
    "verdict": "ok",
    "slope": null,
    "r2": null,
-   "predicted_seconds": 0.0027,
+   "predicted_seconds": 0.0035,
    "note": "thời gian không vượt ngưỡng đo (2 ms trên baseline) — không phân biệt được bậc"
   },
   "static": {
@@ -448,21 +448,21 @@
   "verdict": "PARTIAL",
   "timing": {
    "ingest": 0.01,
-   "static": 0.364,
-   "generation": 0.003,
-   "oracle": 0.454,
-   "compile": 1.157,
-   "small": 0.772,
-   "large": 0.196,
-   "boundary": 0.925,
-   "coverage": 0.042,
-   "llm_branch": 0.556,
-   "localization": 1.57,
-   "complexity": 0.077,
+   "static": 0.506,
+   "generation": 0.002,
+   "oracle": 0.586,
+   "compile": 1.526,
+   "small": 1.114,
+   "large": 0.354,
+   "boundary": 1.437,
+   "coverage": 0.06,
+   "llm_branch": 0.83,
+   "localization": 2.194,
+   "complexity": 0.095,
    "judge": 0.006,
-   "total": 6.131
+   "total": 8.718
   }
  },
  "error": null,
- "wall_seconds": 6.197
+ "wall_seconds": 8.796
 }

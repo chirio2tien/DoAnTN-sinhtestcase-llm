@@ -208,9 +208,9 @@
   "complexity": {
    "label": "O(log n)",
    "verdict": "ok",
-   "slope": 0.524,
+   "slope": 0.529,
    "r2": 0.998,
-   "predicted_seconds": 0.0028,
+   "predicted_seconds": 0.0036,
    "note": null
   },
   "static": {
@@ -219,22 +219,22 @@
   },
   "verdict": "AC",
   "timing": {
-   "ingest": 0.01,
-   "static": 1.871,
-   "generation": 0.012,
-   "oracle": 1.65,
-   "compile": 3.329,
-   "small": 0.367,
-   "large": 0.265,
-   "boundary": 3.984,
-   "coverage": 0.05,
-   "llm_branch": 0.454,
-   "localization": 0.6,
-   "complexity": 0.368,
-   "judge": 0.001,
-   "total": 12.962
+   "ingest": 0.008,
+   "static": 1.89,
+   "generation": 0.023,
+   "oracle": 1.806,
+   "compile": 3.999,
+   "small": 0.363,
+   "large": 0.24,
+   "boundary": 4.302,
+   "coverage": 0.051,
+   "llm_branch": 1.09,
+   "localization": 1.067,
+   "complexity": 0.553,
+   "judge": 0.003,
+   "total": 15.393
   }
  },
  "error": null,
- "wall_seconds": 13.036
+ "wall_seconds": 15.464
 }

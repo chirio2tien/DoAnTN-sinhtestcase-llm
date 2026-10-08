@@ -189,8 +189,8 @@
   "bugs": [
    {
     "kind": "tle",
-    "line": null,
-    "line_source": null,
+    "line": 8,
+    "line_source": "profile",
     "sanitizer_kind": null
    }
   ],
@@ -198,7 +198,7 @@
    "stage": "llm_perf",
    "kind": "tle",
    "tests_executed_before": 40,
-   "seconds": 12.932
+   "seconds": 17.496
   },
   "coverage_llvm": {
    "branch_percent": 100.0
@@ -287,9 +287,9 @@
   "complexity": {
    "label": "O(log n)",
    "verdict": "ok",
-   "slope": 0.488,
-   "r2": 0.995,
-   "predicted_seconds": 0.003,
+   "slope": 0.497,
+   "r2": 1.0,
+   "predicted_seconds": 0.0032,
    "note": null
   },
   "static": {
@@ -298,22 +298,22 @@
   },
   "verdict": "TLE",
   "timing": {
-   "ingest": 0.006,
-   "static": 1.478,
-   "generation": 0.012,
-   "oracle": 1.341,
-   "compile": 3.145,
-   "small": 0.29,
-   "large": 0.208,
-   "boundary": 3.692,
-   "coverage": 0.046,
-   "llm_branch": 3.156,
-   "localization": 7.762,
-   "complexity": 0.353,
-   "judge": 0.007,
-   "total": 21.497
+   "ingest": 0.009,
+   "static": 2.117,
+   "generation": 0.015,
+   "oracle": 1.936,
+   "compile": 4.636,
+   "small": 0.472,
+   "large": 0.294,
+   "boundary": 4.736,
+   "coverage": 0.06,
+   "llm_branch": 4.389,
+   "localization": 9.738,
+   "complexity": 0.568,
+   "judge": 0.014,
+   "total": 28.985
   }
  },
  "error": null,
- "wall_seconds": 21.573
+ "wall_seconds": 29.084
 }

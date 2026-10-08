@@ -163,6 +163,22 @@
    {
     "kind": "ok",
     "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
    }
   ],
   "stress_tests": [
@@ -192,7 +208,7 @@
    "targets": 2,
    "covered": 0,
    "llm_calls": 6,
-   "tokens": 2491,
+   "tokens": 3052,
    "context_reduction": 0.308,
    "percent_before": 100.0,
    "percent_after": 100.0,
@@ -201,8 +217,8 @@
      "targets": 2,
      "achieved": 0,
      "calls": 6,
-     "tokens": 2491,
-     "added_inputs": 11,
+     "tokens": 3052,
+     "added_inputs": 15,
      "found_bug": false,
      "dropped_targets": 0,
      "context_reduction": 0.308,
@@ -210,7 +226,7 @@
      "error": null
     }
    },
-   "added_inputs": 11
+   "added_inputs": 15
   },
   "boundary": {
    "points": 7,
@@ -229,16 +245,16 @@
     "calls": 6,
     "cached": 6,
     "missing": 0,
-    "tokens": 2491
+    "tokens": 3052
    }
   },
   "localization": null,
   "complexity": {
    "label": "O(log n)",
    "verdict": "ok",
-   "slope": 0.408,
-   "r2": 0.992,
-   "predicted_seconds": 0.0028,
+   "slope": 0.501,
+   "r2": 0.999,
+   "predicted_seconds": 0.0035,
    "note": null
   },
   "static": {
@@ -247,22 +263,22 @@
   },
   "verdict": "AC",
   "timing": {
-   "ingest": 0.007,
-   "static": 1.695,
-   "generation": 0.012,
-   "oracle": 1.538,
-   "compile": 3.63,
-   "small": 0.343,
-   "large": 0.238,
-   "boundary": 4.286,
-   "coverage": 0.039,
-   "llm_branch": 0.786,
-   "localization": 0.091,
-   "complexity": 0.393,
+   "ingest": 0.008,
+   "static": 1.974,
+   "generation": 0.016,
+   "oracle": 1.793,
+   "compile": 4.09,
+   "small": 0.436,
+   "large": 0.247,
+   "boundary": 4.49,
+   "coverage": 0.06,
+   "llm_branch": 1.351,
+   "localization": 0.105,
+   "complexity": 0.571,
    "judge": 0.001,
-   "total": 13.059
+   "total": 15.143
   }
  },
  "error": null,
- "wall_seconds": 13.112
+ "wall_seconds": 15.211
 }

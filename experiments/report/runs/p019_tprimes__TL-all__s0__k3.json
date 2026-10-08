@@ -192,6 +192,18 @@
     "src": "llm"
    },
    {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
     "kind": "tle",
     "src": "large"
    },
@@ -263,7 +275,7 @@
    "stage": "large",
    "kind": "tle",
    "tests_executed_before": 30,
-   "seconds": 9.584
+   "seconds": 12.363
   },
   "coverage_llvm": {
    "branch_percent": 100.0
@@ -272,7 +284,7 @@
    "targets": 2,
    "covered": 0,
    "llm_calls": 4,
-   "tokens": 1851,
+   "tokens": 2051,
    "context_reduction": 0.246,
    "percent_before": 100.0,
    "percent_after": 100.0,
@@ -293,8 +305,8 @@
      "targets": 1,
      "achieved": 0,
      "calls": 3,
-     "tokens": 1292,
-     "added_inputs": 4,
+     "tokens": 1492,
+     "added_inputs": 7,
      "found_bug": false,
      "dropped_targets": 0,
      "context_reduction": 0.246,
@@ -326,7 +338,7 @@
      "error": null
     }
    },
-   "added_inputs": 8
+   "added_inputs": 11
   },
   "boundary": {
    "points": 6,
@@ -345,16 +357,16 @@
     "calls": 4,
     "cached": 4,
     "missing": 0,
-    "tokens": 1851
+    "tokens": 2051
    }
   },
   "localization": null,
   "complexity": {
    "label": "O(n)",
    "verdict": "tle_risk",
-   "slope": 1.013,
+   "slope": 1.052,
    "r2": 0.998,
-   "predicted_seconds": 207.1481,
+   "predicted_seconds": 848.1493,
    "note": null
   },
   "static": {
@@ -363,22 +375,22 @@
   },
   "verdict": "TLE",
   "timing": {
-   "ingest": 0.006,
-   "static": 1.533,
-   "generation": 0.699,
-   "oracle": 1.454,
-   "compile": 3.281,
-   "small": 0.529,
-   "large": 14.661,
-   "boundary": 18.073,
-   "coverage": 0.041,
-   "llm_branch": 0.443,
-   "localization": 6.241,
-   "complexity": 4.264,
-   "judge": 0.117,
-   "total": 51.341
+   "ingest": 0.009,
+   "static": 1.917,
+   "generation": 0.998,
+   "oracle": 2.225,
+   "compile": 4.363,
+   "small": 0.668,
+   "large": 15.567,
+   "boundary": 19.97,
+   "coverage": 0.052,
+   "llm_branch": 1.092,
+   "localization": 7.825,
+   "complexity": 6.683,
+   "judge": 0.136,
+   "total": 61.503
   }
  },
  "error": null,
- "wall_seconds": 51.682
+ "wall_seconds": 61.908
 }

@@ -9,14 +9,14 @@ Nguồn: `experiments/results/full/runs.csv` · TL dùng K_max = 3 trong bảng 
 
 | Cấu hình | n lượt dùng | số seed | loại: lỗi | loại: thiếu LLM | oracle ≠ reference | thời gian pipeline (s/lượt) | tổng wall (s) |
 |---|---|---|---|---|---|---|---|
-| R (ngẫu nhiên) | 120 | 5 | 0 | 0 | 0 | 8.6 ± 0.4 (n=120, 5 seed) | 1042 |
-| T (truyền thống) | 24 | 1 | 0 | 0 | 0 | 10.8 (n=24) | 261 |
-| TL (truyền thống + LLM) [all] | 24 | 1 | 0 | 0 | 0 | 12.6 (n=24) | 304 |
-| TL (truyền thống + LLM) [branch] | 24 | 1 | 0 | 0 | 0 | 11.6 (n=24) | 281 |
-| TL (truyền thống + LLM) [boundary] | 24 | 1 | 0 | 0 | 0 | 11.8 (n=24) | 284 |
-| TL (truyền thống + LLM) [perf] | 24 | 1 | 0 | 0 | 0 | 12.7 (n=24) | 307 |
-| TL (truyền thống + LLM) [spec] | 24 | 1 | 0 | 0 | 0 | 12.2 (n=24) | 294 |
-| RL (ngẫu nhiên + LLM) [all] | 120 | 5 | 0 | 0 | 0 | 10.6 ± 0.2 (n=120, 5 seed) | 1278 |
+| R (ngẫu nhiên) | 120 | 5 | 0 | 0 | 0 | 11.3 ± 0.4 (n=120, 5 seed) | 1366 |
+| T (truyền thống) | 24 | 1 | 0 | 0 | 0 | 13.9 (n=24) | 336 |
+| TL (truyền thống + LLM) [all] | 24 | 1 | 0 | 0 | 0 | 16.6 (n=24) | 403 |
+| TL (truyền thống + LLM) [branch] | 24 | 1 | 0 | 0 | 0 | 14.3 (n=24) | 345 |
+| TL (truyền thống + LLM) [boundary] | 24 | 1 | 0 | 0 | 0 | 14.4 (n=24) | 347 |
+| TL (truyền thống + LLM) [perf] | 24 | 1 | 0 | 0 | 0 | 15.4 (n=24) | 373 |
+| TL (truyền thống + LLM) [spec] | 24 | 1 | 0 | 0 | 0 | 14.7 (n=24) | 355 |
+| RL (ngẫu nhiên + LLM) [all] | 120 | 5 | 0 | 0 | 0 | 14.3 ± 0.4 (n=120, 5 seed) | 1737 |
 
 ## Tỷ lệ phát hiện lỗi cài sẵn
 
@@ -140,14 +140,14 @@ Chỉ tính lượt `detected` = 1 mà lỗi đầu tiên (`first_bug_kind`) đ�
 
 | Cấu hình | n | loại (lỗi đầu khác loại) | trung vị số test | trung bình số test | trung vị giây |
 |---|---|---|---|---|---|
-| R (ngẫu nhiên) | 78 | 0 | 4.6 ± 2.1 | 7.6 ± 0.3 | 3.01 ± 0.43 |
-| T (truyền thống) | 18 | 0 | 8.5 | 10.7 | 2.81 |
-| TL (truyền thống + LLM) [all] | 23 | 0 | 14.0 | 18.1 | 3.44 |
-| TL (truyền thống + LLM) [branch] | 18 | 0 | 8.5 | 10.7 | 3.08 |
-| TL (truyền thống + LLM) [boundary] | 19 | 0 | 11.0 | 12.9 | 3.48 |
-| TL (truyền thống + LLM) [perf] | 20 | 0 | 11.0 | 13.0 | 3.74 |
-| TL (truyền thống + LLM) [spec] | 22 | 0 | 12.5 | 16.7 | 4.10 |
-| RL (ngẫu nhiên + LLM) [all] | 114 | 0 | 13.0 ± 2.3 | 12.4 ± 1.2 | 3.54 ± 0.09 |
+| R (ngẫu nhiên) | 78 | 0 | 4.6 ± 2.1 | 7.6 ± 0.3 | 4.27 ± 0.63 |
+| T (truyền thống) | 18 | 0 | 8.5 | 10.7 | 3.82 |
+| TL (truyền thống + LLM) [all] | 23 | 0 | 14.0 | 18.3 | 4.95 |
+| TL (truyền thống + LLM) [branch] | 18 | 0 | 8.5 | 10.7 | 3.99 |
+| TL (truyền thống + LLM) [boundary] | 19 | 0 | 11.0 | 12.9 | 4.54 |
+| TL (truyền thống + LLM) [perf] | 20 | 0 | 11.0 | 13.0 | 4.43 |
+| TL (truyền thống + LLM) [spec] | 22 | 0 | 12.5 | 16.7 | 4.69 |
+| RL (ngẫu nhiên + LLM) [all] | 114 | 0 | 13.0 ± 2.3 | 12.6 ± 1.2 | 4.80 ± 0.14 |
 
 ![Độ trễ phát hiện](charts/latency.png)
 
@@ -157,12 +157,12 @@ Chỉ lời gọi mục đích `llm_branch` (vòng bù khoảng trống, mọi l
 
 | Cấu hình | n | loại: thiếu replay | mục tiêu / lượt | mục tiêu đạt (%) | lời gọi / lượt | token / lượt | giảm ngữ cảnh (%) | input LLM / lượt |
 |---|---|---|---|---|---|---|---|---|
-| TL (truyền thống + LLM) [all] | 24 | 0 | 2.3 (n=24) | 38.2 (n=24) | 4.4 (n=24) | 2369 (n=24) | 33.3 (n=17) | 8.9 (n=24) |
+| TL (truyền thống + LLM) [all] | 24 | 0 | 2.3 (n=24) | 38.2 (n=24) | 4.4 (n=24) | 2462 (n=24) | 33.3 (n=17) | 9.3 (n=24) |
 | TL (truyền thống + LLM) [branch] | 24 | 0 | 0.1 (n=24) | 0.0 (n=24) | 0.4 (n=24) | 205 (n=24) | 34.4 (n=3) | 0.8 (n=24) |
-| TL (truyền thống + LLM) [boundary] | 24 | 0 | 0.5 (n=24) | 38.5 (n=24) | 1.2 (n=24) | 575 (n=24) | 32.4 (n=8) | 3.0 (n=24) |
-| TL (truyền thống + LLM) [perf] | 24 | 0 | 0.6 (n=24) | 6.7 (n=24) | 1.8 (n=24) | 1051 (n=24) | 36.4 (n=15) | 1.4 (n=24) |
+| TL (truyền thống + LLM) [boundary] | 24 | 0 | 0.5 (n=24) | 38.5 (n=24) | 1.2 (n=24) | 607 (n=24) | 32.4 (n=8) | 3.2 (n=24) |
+| TL (truyền thống + LLM) [perf] | 24 | 0 | 0.6 (n=24) | 6.7 (n=24) | 1.8 (n=24) | 1105 (n=24) | 36.4 (n=15) | 1.5 (n=24) |
 | TL (truyền thống + LLM) [spec] | 24 | 0 | 1.0 (n=24) | 62.5 (n=24) | 1.0 (n=24) | 536 (n=24) | — | 3.9 (n=24) |
-| RL (ngẫu nhiên + LLM) [all] | 120 | 0 | 2.3 ± 0.1 (n=120, 5 seed) | 42.6 ± 2.5 (n=120, 5 seed) | 4.4 ± 0.1 (n=120, 5 seed) | 2359 ± 37 (n=120, 5 seed) | 36.3 ± 1.2 (n=85, 5 seed) | 9.6 ± 0.1 (n=120, 5 seed) |
+| RL (ngẫu nhiên + LLM) [all] | 120 | 0 | 2.3 ± 0.1 (n=120, 5 seed) | 42.6 ± 2.5 (n=120, 5 seed) | 4.4 ± 0.1 (n=120, 5 seed) | 2435 ± 32 (n=120, 5 seed) | 36.3 ± 1.2 (n=85, 5 seed) | 10.1 ± 0.1 (n=120, 5 seed) |
 
 ### TL-all theo benchmark
 
@@ -173,10 +173,10 @@ Chỉ lời gọi mục đích `llm_branch` (vòng bù khoảng trống, mọi l
 | p003_domino | 1 | 1 | 1 | 421 | — | — → — |
 | p004_bananas | 1 | 1 | 1 | 445 | — | — → — |
 | p005_bear | 2 | 0 | 4 | 1635 | 0.144 | 100.0 → 100.0 |
-| p006_taxi | 3 | 2 | 5 | 2439 | 0.537 | 100.0 → 100.0 |
+| p006_taxi | 3 | 2 | 5 | 2448 | 0.537 | 100.0 → 100.0 |
 | p007_odd_selection | 3 | 2 | 5 | 3100 | 0.44 | 100.0 → 100.0 |
 | p008_advantage | 2 | 1 | 4 | 2851 | 0.423 | 100.0 → 100.0 |
-| p009_different_divisors | 4 | 1 | 10 | 5906 | 0.275 | 90.0 → 90.0 |
+| p009_different_divisors | 4 | 1 | 10 | 5953 | 0.275 | 90.0 → 90.0 |
 | p010_distracted | 2 | 1 | 4 | 2692 | 0.457 | 100.0 → 100.0 |
 | p011_last_year | 2 | 1 | 4 | 2603 | 0.466 | 100.0 → 100.0 |
 | p012_make_good | 2 | 1 | 4 | 2322 | 0.649 | 100.0 → 100.0 |
@@ -185,13 +185,13 @@ Chỉ lời gọi mục đích `llm_branch` (vòng bù khoảng trống, mọi l
 | p015_capitalize | 1 | 0 | 1 | 374 | — | 50.0 → 50.0 |
 | p016_area | 1 | 1 | 1 | 385 | — | 50.0 → 50.0 |
 | p017_water | 2 | 2 | 2 | 739 | 0.073 | 50.0 → 50.0 |
-| p018_stackreduce | 2 | 0 | 4 | 2015 | 0.094 | 90.0 → 90.0 |
-| p019_tprimes | 2 | 0 | 4 | 1851 | 0.246 | 100.0 → 100.0 |
+| p018_stackreduce | 2 | 0 | 4 | 2236 | 0.094 | 90.0 → 90.0 |
+| p019_tprimes | 2 | 0 | 4 | 2051 | 0.246 | 100.0 → 100.0 |
 | p020_distinct_split | 1 | 0 | 1 | 688 | — | 100.0 → 100.0 |
-| p021_odd_divisor | 4 | 1 | 8 | 3599 | 0.275 | 100.0 → 100.0 |
-| p022_alphabetical | 4 | 2 | 6 | 3312 | 0.638 | 100.0 → 100.0 |
-| p023_increasing | 2 | 1 | 4 | 2331 | 0.122 | 100.0 → 100.0 |
-| p024_xxxxx | 7 | 1 | 19 | 10450 | 0.528 | 94.4 → 94.4 |
+| p021_odd_divisor | 4 | 1 | 8 | 4160 | 0.275 | 100.0 → 100.0 |
+| p022_alphabetical | 4 | 2 | 6 | 3633 | 0.638 | 100.0 → 100.0 |
+| p023_increasing | 2 | 1 | 4 | 2489 | 0.122 | 100.0 → 100.0 |
+| p024_xxxxx | 7 | 1 | 19 | 11143 | 0.528 | 94.4 → 94.4 |
 
 ![Chi phí LLM](charts/llm_cost.png)
 
@@ -202,16 +202,16 @@ Mỗi biến thể chạy các loại mục tiêu trong tập của nó theo th�
 | Cấu hình | loại mục tiêu | n | mục tiêu / lượt | đạt (%) | lời gọi / lượt | token / lượt | lượt lộ lỗi |
 |---|---|---|---|---|---|---|---|
 | TL (truyền thống + LLM) [all] | branch | 24 | 0.1 (n=24) | 0.0 (n=24) | 0.4 (n=24) | 205 (n=24) | 3/24 |
-| TL (truyền thống + LLM) [all] | boundary | 24 | 0.5 (n=24) | 38.5 (n=24) | 1.2 (n=24) | 575 (n=24) | 4/24 |
-| TL (truyền thống + LLM) [all] | perf | 24 | 0.6 (n=24) | 6.7 (n=24) | 1.8 (n=24) | 1053 (n=24) | 5/24 |
+| TL (truyền thống + LLM) [all] | boundary | 24 | 0.5 (n=24) | 38.5 (n=24) | 1.2 (n=24) | 607 (n=24) | 4/24 |
+| TL (truyền thống + LLM) [all] | perf | 24 | 0.6 (n=24) | 6.7 (n=24) | 1.8 (n=24) | 1114 (n=24) | 7/24 |
 | TL (truyền thống + LLM) [all] | spec | 24 | 1.0 (n=24) | 62.5 (n=24) | 1.0 (n=24) | 536 (n=24) | 15/24 |
 | TL (truyền thống + LLM) [branch] | branch | 24 | 0.1 (n=24) | 0.0 (n=24) | 0.4 (n=24) | 205 (n=24) | 3/24 |
-| TL (truyền thống + LLM) [boundary] | boundary | 24 | 0.5 (n=24) | 38.5 (n=24) | 1.2 (n=24) | 575 (n=24) | 4/24 |
-| TL (truyền thống + LLM) [perf] | perf | 24 | 0.6 (n=24) | 6.7 (n=24) | 1.8 (n=24) | 1051 (n=24) | 5/24 |
+| TL (truyền thống + LLM) [boundary] | boundary | 24 | 0.5 (n=24) | 38.5 (n=24) | 1.2 (n=24) | 607 (n=24) | 4/24 |
+| TL (truyền thống + LLM) [perf] | perf | 24 | 0.6 (n=24) | 6.7 (n=24) | 1.8 (n=24) | 1105 (n=24) | 7/24 |
 | TL (truyền thống + LLM) [spec] | spec | 24 | 1.0 (n=24) | 62.5 (n=24) | 1.0 (n=24) | 536 (n=24) | 15/24 |
 | RL (ngẫu nhiên + LLM) [all] | branch | 120 | 0.2 ± 0.0 (n=120, 5 seed) | 31.0 ± 8.2 (n=120, 5 seed) | 0.4 ± 0.0 (n=120, 5 seed) | 230 ± 10 (n=120, 5 seed) | 20/120 |
-| RL (ngẫu nhiên + LLM) [all] | boundary | 120 | 0.5 ± 0.0 (n=120, 5 seed) | 26.8 ± 6.7 (n=120, 5 seed) | 1.1 ± 0.0 (n=120, 5 seed) | 538 ± 16 (n=120, 5 seed) | 13/120 |
-| RL (ngẫu nhiên + LLM) [all] | perf | 120 | 0.6 ± 0.0 (n=120, 5 seed) | 9.0 ± 3.2 (n=120, 5 seed) | 1.8 ± 0.0 (n=120, 5 seed) | 1054 ± 21 (n=120, 5 seed) | 27/120 |
+| RL (ngẫu nhiên + LLM) [all] | boundary | 120 | 0.5 ± 0.0 (n=120, 5 seed) | 26.8 ± 6.7 (n=120, 5 seed) | 1.1 ± 0.0 (n=120, 5 seed) | 570 ± 16 (n=120, 5 seed) | 13/120 |
+| RL (ngẫu nhiên + LLM) [all] | perf | 120 | 0.6 ± 0.0 (n=120, 5 seed) | 9.0 ± 3.2 (n=120, 5 seed) | 1.8 ± 0.0 (n=120, 5 seed) | 1098 ± 19 (n=120, 5 seed) | 37/120 |
 | RL (ngẫu nhiên + LLM) [all] | spec | 120 | 1.0 ± 0.0 (n=120, 5 seed) | 73.3 ± 2.3 (n=120, 5 seed) | 1.0 ± 0.0 (n=120, 5 seed) | 536 ± 0 (n=120, 5 seed) | 88/120 |
 
 ### Loại mục tiêu có input lộ lỗi, theo benchmark
@@ -226,7 +226,7 @@ Mỗi biến thể chạy các loại mục tiêu trong tập của nó theo th�
 | p006_taxi | logic | spec | — | — | — | spec | spec |
 | p007_odd_selection | logic | boundary, spec | — | boundary | — | spec | branch, spec |
 | p008_advantage | logic | spec | — | — | — | spec | spec |
-| p009_different_divisors | logic | branch, boundary, spec | branch | boundary | — | spec | branch, boundary, spec |
+| p009_different_divisors | logic | branch, boundary, perf, spec | branch | boundary | perf | spec | branch, boundary, perf, spec |
 | p010_distracted | logic | spec | — | — | — | spec | spec |
 | p011_last_year | logic | perf, spec | — | — | perf | spec | perf, spec |
 | p012_make_good | logic | spec | — | — | — | spec | spec |
@@ -238,7 +238,7 @@ Mỗi biến thể chạy các loại mục tiêu trong tập của nó theo th�
 | p020_distinct_split | tle | — | — | — | — | — | perf |
 | p021_odd_divisor | tle | perf | — | — | perf | — | perf |
 | p023_increasing | logic | spec | — | — | — | spec | spec |
-| p024_xxxxx | logic | branch, boundary, spec | branch | boundary | — | spec | branch, boundary, spec |
+| p024_xxxxx | logic | branch, boundary, perf, spec | branch | boundary | perf | spec | branch, boundary, perf, spec |
 
 ## Định vị lỗi
 
@@ -262,8 +262,8 @@ Trên các lượt `detected` = 1 có chạy định vị. hit@k/EXAM chỉ tín
 | K_max | n | tỷ lệ phát hiện (%) | phủ nhánh cuối (%) | mục tiêu LLM đạt (%) | lời gọi / lượt | token / lượt |
 |---|---|---|---|---|---|---|
 | 1 | 24 | 95.8 (n=24) | 89.9 (n=21) | 38.2 (n=24) | 2.3 (n=24) | 1170 (n=24) |
-| 2 | 24 | 95.8 (n=24) | 89.9 (n=21) | 38.2 (n=24) | 3.3 (n=24) | 1760 (n=24) |
-| 3 | 24 | 95.8 (n=24) | 89.9 (n=21) | 38.2 (n=24) | 4.4 (n=24) | 2369 (n=24) |
+| 2 | 24 | 95.8 (n=24) | 89.9 (n=21) | 38.2 (n=24) | 3.3 (n=24) | 1781 (n=24) |
+| 3 | 24 | 95.8 (n=24) | 89.9 (n=21) | 38.2 (n=24) | 4.4 (n=24) | 2462 (n=24) |
 
 ![Quét K_max](charts/kmax_sweep.png)
 

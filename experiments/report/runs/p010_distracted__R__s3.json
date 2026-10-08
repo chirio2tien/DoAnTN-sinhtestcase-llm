@@ -157,22 +157,22 @@
   },
   "verdict": "AC",
   "timing": {
-   "ingest": 0.007,
-   "static": 0.414,
-   "generation": 0.003,
-   "oracle": 0.407,
-   "compile": 1.09,
-   "small": 0.294,
-   "large": 0.083,
-   "boundary": 1.026,
-   "coverage": 0.036,
+   "ingest": 0.01,
+   "static": 0.462,
+   "generation": 0.005,
+   "oracle": 0.508,
+   "compile": 1.273,
+   "small": 0.332,
+   "large": 0.075,
+   "boundary": 1.146,
+   "coverage": 0.05,
    "guided": 0.0,
-   "localization": 0.036,
+   "localization": 0.052,
    "complexity": 0.036,
    "judge": 0.001,
-   "total": 3.433
+   "total": 3.951
   }
  },
  "error": null,
- "wall_seconds": 3.49
+ "wall_seconds": 4.011
 }

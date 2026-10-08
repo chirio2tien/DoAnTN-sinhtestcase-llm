@@ -135,9 +135,9 @@
   "complexity": {
    "label": "O(n^2)",
    "verdict": "tle_risk",
-   "slope": 1.575,
+   "slope": 1.606,
    "r2": 0.977,
-   "predicted_seconds": 3.8951,
+   "predicted_seconds": 3.9472,
    "note": null
   },
   "static": {
@@ -146,22 +146,22 @@
   },
   "verdict": "AC",
   "timing": {
-   "ingest": 0.007,
-   "static": 1.382,
-   "generation": 1.037,
-   "oracle": 1.426,
-   "compile": 3.15,
-   "small": 0.327,
+   "ingest": 0.013,
+   "static": 2.229,
+   "generation": 2.365,
+   "oracle": 2.469,
+   "compile": 4.581,
+   "small": 0.349,
    "large": 0.0,
-   "boundary": 3.518,
-   "coverage": 0.036,
+   "boundary": 4.406,
+   "coverage": 0.064,
    "guided": 0.0,
-   "localization": 0.037,
-   "complexity": 3.542,
+   "localization": 0.055,
+   "complexity": 3.684,
    "judge": 0.001,
-   "total": 14.465
+   "total": 20.215
   }
  },
  "error": null,
- "wall_seconds": 14.515
+ "wall_seconds": 20.3
 }

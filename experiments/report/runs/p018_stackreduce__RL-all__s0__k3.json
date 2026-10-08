@@ -132,6 +132,10 @@
     "src": "llm"
    },
    {
+    "kind": "memory_error",
+    "src": "llm"
+   },
+   {
     "kind": "ok",
     "src": "llm"
    },
@@ -195,7 +199,7 @@
    "stage": "small",
    "kind": "memory_error",
    "tests_executed_before": 2,
-   "seconds": 6.264
+   "seconds": 8.942
   },
   "coverage_llvm": {
    "branch_percent": 90.0
@@ -204,7 +208,7 @@
    "targets": 2,
    "covered": 0,
    "llm_calls": 4,
-   "tokens": 2015,
+   "tokens": 2236,
    "context_reduction": 0.094,
    "percent_before": 90.0,
    "percent_after": 90.0,
@@ -237,8 +241,8 @@
      "targets": 1,
      "achieved": 0,
      "calls": 3,
-     "tokens": 1544,
-     "added_inputs": 2,
+     "tokens": 1765,
+     "added_inputs": 3,
      "found_bug": true,
      "dropped_targets": 0,
      "context_reduction": 0.094,
@@ -258,7 +262,7 @@
      "error": null
     }
    },
-   "added_inputs": 7
+   "added_inputs": 8
   },
   "boundary": {
    "points": 4,
@@ -277,7 +281,7 @@
     "calls": 4,
     "cached": 4,
     "missing": 0,
-    "tokens": 2015
+    "tokens": 2236
    }
   },
   "localization": {
@@ -376,7 +380,7 @@
    "verdict": "ok",
    "slope": null,
    "r2": null,
-   "predicted_seconds": 0.0029,
+   "predicted_seconds": 0.0032,
    "note": "thời gian không vượt ngưỡng đo (2 ms trên baseline) — không phân biệt được bậc"
   },
   "static": {
@@ -386,21 +390,21 @@
   "verdict": "RE",
   "timing": {
    "ingest": 0.011,
-   "static": 1.476,
-   "generation": 0.001,
-   "oracle": 1.404,
-   "compile": 3.184,
-   "small": 0.719,
-   "large": 0.351,
-   "boundary": 3.867,
-   "coverage": 0.045,
-   "llm_branch": 0.562,
-   "localization": 1.947,
-   "complexity": 0.039,
+   "static": 2.169,
+   "generation": 0.003,
+   "oracle": 1.955,
+   "compile": 4.578,
+   "small": 0.939,
+   "large": 0.542,
+   "boundary": 4.431,
+   "coverage": 0.048,
+   "llm_branch": 0.777,
+   "localization": 2.633,
+   "complexity": 0.05,
    "judge": 0.002,
-   "total": 13.608
+   "total": 18.139
   }
  },
  "error": null,
- "wall_seconds": 13.683
+ "wall_seconds": 18.21
 }

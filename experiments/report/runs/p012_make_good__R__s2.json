@@ -142,9 +142,9 @@
   "complexity": {
    "label": "O(n)",
    "verdict": "ok",
-   "slope": 0.97,
-   "r2": 0.999,
-   "predicted_seconds": 0.0493,
+   "slope": 0.969,
+   "r2": 1.0,
+   "predicted_seconds": 0.0624,
    "note": null
   },
   "static": {
@@ -153,22 +153,22 @@
   },
   "verdict": "AC",
   "timing": {
-   "ingest": 0.008,
-   "static": 0.369,
-   "generation": 0.007,
-   "oracle": 0.454,
-   "compile": 1.161,
-   "small": 0.298,
-   "large": 0.088,
-   "boundary": 1.102,
-   "coverage": 0.041,
+   "ingest": 0.009,
+   "static": 0.472,
+   "generation": 0.009,
+   "oracle": 0.573,
+   "compile": 1.553,
+   "small": 0.371,
+   "large": 0.12,
+   "boundary": 1.454,
+   "coverage": 0.061,
    "guided": 0.0,
-   "localization": 0.05,
-   "complexity": 0.837,
-   "judge": 0.003,
-   "total": 4.417
+   "localization": 0.056,
+   "complexity": 0.992,
+   "judge": 0.001,
+   "total": 5.672
   }
  },
  "error": null,
- "wall_seconds": 4.467
+ "wall_seconds": 5.738
 }

@@ -214,7 +214,7 @@
    "stage": "small",
    "kind": "memory_error",
    "tests_executed_before": 2,
-   "seconds": 7.577
+   "seconds": 8.619
   },
   "coverage_llvm": {
    "branch_percent": 75.0
@@ -339,7 +339,7 @@
    "verdict": "ok",
    "slope": null,
    "r2": null,
-   "predicted_seconds": 0.0028,
+   "predicted_seconds": 0.0037,
    "note": "thời gian không vượt ngưỡng đo (2 ms trên baseline) — không phân biệt được bậc"
   },
   "static": {
@@ -348,22 +348,22 @@
   },
   "verdict": "RE",
   "timing": {
-   "ingest": 0.01,
-   "static": 1.691,
-   "generation": 0.008,
-   "oracle": 1.838,
-   "compile": 3.833,
-   "small": 1.83,
-   "large": 0.883,
-   "boundary": 4.665,
-   "coverage": 0.054,
-   "llm_branch": 0.487,
-   "localization": 3.184,
-   "complexity": 0.058,
-   "judge": 0.002,
-   "total": 18.545
+   "ingest": 0.008,
+   "static": 1.921,
+   "generation": 0.007,
+   "oracle": 1.933,
+   "compile": 4.516,
+   "small": 2.105,
+   "large": 1.001,
+   "boundary": 5.049,
+   "coverage": 0.059,
+   "llm_branch": 0.642,
+   "localization": 3.53,
+   "complexity": 0.067,
+   "judge": 0.005,
+   "total": 20.843
   }
  },
  "error": null,
- "wall_seconds": 18.609
+ "wall_seconds": 20.925
 }

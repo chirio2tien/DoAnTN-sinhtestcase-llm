@@ -148,6 +148,22 @@
     "src": "llm"
    },
    {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
     "kind": "tle",
     "src": "large"
    },
@@ -190,7 +206,7 @@
    "stage": "large",
    "kind": "tle",
    "tests_executed_before": 16,
-   "seconds": 9.32
+   "seconds": 11.753
   },
   "coverage_llvm": {
    "branch_percent": 100.0
@@ -199,7 +215,7 @@
    "targets": 2,
    "covered": 0,
    "llm_calls": 4,
-   "tokens": 1851,
+   "tokens": 2051,
    "context_reduction": 0.246,
    "percent_before": 100.0,
    "percent_after": 100.0,
@@ -220,8 +236,8 @@
      "targets": 1,
      "achieved": 0,
      "calls": 3,
-     "tokens": 1292,
-     "added_inputs": 4,
+     "tokens": 1492,
+     "added_inputs": 8,
      "found_bug": false,
      "dropped_targets": 0,
      "context_reduction": 0.246,
@@ -253,7 +269,7 @@
      "error": null
     }
    },
-   "added_inputs": 8
+   "added_inputs": 12
   },
   "boundary": {
    "points": 6,
@@ -272,16 +288,16 @@
     "calls": 4,
     "cached": 4,
     "missing": 0,
-    "tokens": 1851
+    "tokens": 2051
    }
   },
   "localization": null,
   "complexity": {
    "label": "O(n)",
    "verdict": "tle_risk",
-   "slope": 1.004,
-   "r2": 0.999,
-   "predicted_seconds": 198.8494,
+   "slope": 1.006,
+   "r2": 0.987,
+   "predicted_seconds": 683.2262,
    "note": null
   },
   "static": {
@@ -290,22 +306,22 @@
   },
   "verdict": "TLE",
   "timing": {
-   "ingest": 0.006,
-   "static": 1.503,
-   "generation": 0.372,
-   "oracle": 1.515,
-   "compile": 3.546,
-   "small": 0.375,
-   "large": 6.032,
-   "boundary": 9.428,
+   "ingest": 0.008,
+   "static": 1.925,
+   "generation": 0.593,
+   "oracle": 2.242,
+   "compile": 4.503,
+   "small": 0.477,
+   "large": 6.058,
+   "boundary": 10.83,
    "coverage": 0.05,
-   "llm_branch": 0.472,
-   "localization": 6.03,
-   "complexity": 4.21,
-   "judge": 0.063,
-   "total": 33.602
+   "llm_branch": 1.047,
+   "localization": 7.177,
+   "complexity": 7.567,
+   "judge": 0.117,
+   "total": 42.593
   }
  },
  "error": null,
- "wall_seconds": 33.815
+ "wall_seconds": 42.928
 }

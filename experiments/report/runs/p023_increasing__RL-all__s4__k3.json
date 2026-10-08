@@ -208,7 +208,7 @@
    "stage": "small",
    "kind": "logic_mismatch",
    "tests_executed_before": 1,
-   "seconds": 3.118
+   "seconds": 4.456
   },
   "coverage_llvm": {
    "branch_percent": 100.0
@@ -217,7 +217,7 @@
    "targets": 2,
    "covered": 1,
    "llm_calls": 4,
-   "tokens": 2331,
+   "tokens": 2489,
    "context_reduction": 0.122,
    "percent_before": 100.0,
    "percent_after": 100.0,
@@ -250,7 +250,7 @@
      "targets": 1,
      "achieved": 0,
      "calls": 3,
-     "tokens": 1759,
+     "tokens": 1917,
      "added_inputs": 2,
      "found_bug": false,
      "dropped_targets": 0,
@@ -290,7 +290,7 @@
     "calls": 4,
     "cached": 4,
     "missing": 0,
-    "tokens": 2331
+    "tokens": 2489
    }
   },
   "localization": {
@@ -393,7 +393,7 @@
    "verdict": "ok",
    "slope": null,
    "r2": null,
-   "predicted_seconds": 0.003,
+   "predicted_seconds": 0.0031,
    "note": "thời gian không vượt ngưỡng đo (2 ms trên baseline) — không phân biệt được bậc"
   },
   "static": {
@@ -402,22 +402,22 @@
   },
   "verdict": "PARTIAL",
   "timing": {
-   "ingest": 0.007,
-   "static": 0.403,
-   "generation": 0.003,
-   "oracle": 1.476,
-   "compile": 1.154,
-   "small": 5.949,
-   "large": 0.094,
-   "boundary": 1.022,
-   "coverage": 0.053,
-   "llm_branch": 0.468,
-   "localization": 1.174,
-   "complexity": 0.048,
-   "judge": 0.008,
-   "total": 11.859
+   "ingest": 0.008,
+   "static": 0.535,
+   "generation": 0.005,
+   "oracle": 2.07,
+   "compile": 1.738,
+   "small": 8.21,
+   "large": 0.114,
+   "boundary": 1.437,
+   "coverage": 0.086,
+   "llm_branch": 0.685,
+   "localization": 1.697,
+   "complexity": 0.055,
+   "judge": 0.01,
+   "total": 16.651
   }
  },
  "error": null,
- "wall_seconds": 11.916
+ "wall_seconds": 16.737
 }

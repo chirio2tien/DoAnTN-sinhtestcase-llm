@@ -155,7 +155,7 @@
    "stage": "large",
    "kind": "tle",
    "tests_executed_before": 16,
-   "seconds": 10.297
+   "seconds": 12.065
   },
   "coverage_llvm": {
    "branch_percent": 100.0
@@ -244,9 +244,9 @@
   "complexity": {
    "label": "O(n^2)",
    "verdict": "tle_risk",
-   "slope": 1.577,
-   "r2": 0.978,
-   "predicted_seconds": 3.8998,
+   "slope": 1.676,
+   "r2": 0.991,
+   "predicted_seconds": 4.0677,
    "note": null
   },
   "static": {
@@ -255,22 +255,22 @@
   },
   "verdict": "TLE",
   "timing": {
-   "ingest": 0.05,
-   "static": 1.693,
-   "generation": 1.079,
-   "oracle": 1.535,
-   "compile": 3.635,
-   "small": 0.301,
-   "large": 2.004,
-   "boundary": 5.761,
-   "coverage": 0.035,
-   "llm_branch": 0.172,
-   "localization": 2.474,
-   "complexity": 3.603,
-   "judge": 0.002,
-   "total": 22.344
+   "ingest": 0.009,
+   "static": 2.184,
+   "generation": 1.383,
+   "oracle": 1.921,
+   "compile": 4.234,
+   "small": 0.332,
+   "large": 2.003,
+   "boundary": 6.402,
+   "coverage": 0.059,
+   "llm_branch": 0.276,
+   "localization": 5.528,
+   "complexity": 3.598,
+   "judge": 0.005,
+   "total": 27.934
   }
  },
  "error": null,
- "wall_seconds": 22.432
+ "wall_seconds": 28.017
 }

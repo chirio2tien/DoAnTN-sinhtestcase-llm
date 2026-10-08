@@ -225,11 +225,11 @@
   "llm_stats": {},
   "localization": null,
   "complexity": {
-   "label": "O(n log n)",
+   "label": "O(n)",
    "verdict": "ok",
-   "slope": 1.086,
-   "r2": 0.999,
-   "predicted_seconds": 0.0603,
+   "slope": 0.991,
+   "r2": 1.0,
+   "predicted_seconds": 0.0624,
    "note": null
   },
   "static": {
@@ -239,21 +239,21 @@
   "verdict": "AC",
   "timing": {
    "ingest": 0.008,
-   "static": 0.517,
-   "generation": 0.017,
-   "oracle": 0.575,
-   "compile": 1.254,
-   "small": 0.445,
-   "large": 0.271,
-   "boundary": 1.186,
-   "coverage": 0.053,
-   "llm_branch": 0.138,
-   "localization": 0.087,
-   "complexity": 0.886,
+   "static": 0.556,
+   "generation": 0.025,
+   "oracle": 0.581,
+   "compile": 1.573,
+   "small": 0.569,
+   "large": 0.324,
+   "boundary": 1.434,
+   "coverage": 0.067,
+   "llm_branch": 0.177,
+   "localization": 0.122,
+   "complexity": 1.047,
    "judge": 0.002,
-   "total": 5.439
+   "total": 6.486
   }
  },
  "error": null,
- "wall_seconds": 5.498
+ "wall_seconds": 6.551
 }

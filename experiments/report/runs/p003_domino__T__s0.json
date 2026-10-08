@@ -41,11 +41,15 @@
    "note": "reference implementation (verified on samples)"
   },
   "generation": {
-   "small": 20,
+   "small": 19,
    "large": 0,
    "rejected": 0
   },
   "tests": [
+   {
+    "kind": "logic_mismatch",
+    "src": "small"
+   },
    {
     "kind": "logic_mismatch",
     "src": "small"
@@ -156,13 +160,19 @@
     "line": 4,
     "line_source": "sbfl",
     "sanitizer_kind": null
+   },
+   {
+    "kind": "logic_mismatch",
+    "line": 4,
+    "line_source": "sbfl",
+    "sanitizer_kind": null
    }
   ],
   "first_bug": {
    "stage": "sample",
    "kind": "logic_mismatch",
    "tests_executed_before": 0,
-   "seconds": 1.716
+   "seconds": 2.511
   },
   "coverage_llvm": {
    "branch_percent": null
@@ -217,7 +227,7 @@
    "verdict": "ok",
    "slope": null,
    "r2": null,
-   "predicted_seconds": 0.0027,
+   "predicted_seconds": 0.0033,
    "note": "thời gian không vượt ngưỡng đo (2 ms trên baseline) — không phân biệt được bậc"
   },
   "static": {
@@ -226,22 +236,22 @@
   },
   "verdict": "WA",
   "timing": {
-   "ingest": 0.007,
-   "static": 0.358,
+   "ingest": 0.011,
+   "static": 0.444,
    "generation": 0.001,
-   "oracle": 0.351,
-   "compile": 0.932,
-   "small": 1.791,
+   "oracle": 0.544,
+   "compile": 1.422,
+   "small": 2.369,
    "large": 0.0,
-   "boundary": 0.37,
-   "coverage": 0.051,
-   "guided": 0.062,
-   "localization": 1.151,
-   "complexity": 0.026,
+   "boundary": 0.547,
+   "coverage": 0.065,
+   "guided": 0.163,
+   "localization": 1.644,
+   "complexity": 0.037,
    "judge": 0.003,
-   "total": 5.104
+   "total": 7.249
   }
  },
  "error": null,
- "wall_seconds": 5.16
+ "wall_seconds": 7.332
 }

@@ -607,9 +607,10 @@ chép các phần tử. Một phần tử có thể bị sao chép một lần �
 qua" trước khi được nối, nên cận chặt của *cài đặt* là $O(S_f + d\cdot\lvert E\rvert)$ với $d$ là độ sâu
 lồng tối đa; thay `list` bằng danh sách liên kết (nối $O(1)$) cho đúng $O(S_f + \lvert E\rvert)$. Với mã
 thi đấu, $d$ nhỏ. Đối chiếu thực nghiệm `cfg_ms` theo $\lvert V\rvert + \lvert E\rvert$
-(đo bằng `scripts/cfg_scaling.py`): trên hàm tổng hợp tới $\lvert V\rvert + \lvert E\rvert = 24\,807$, độ
-dốc log-log là 0,967, khớp tuyến tính có $R^2 = 0{,}9948$, khoảng 18–27 µs cho mỗi đỉnh/cạnh; hàm lớn nhất trong
-benchmark có $\lvert V\rvert + \lvert E\rvert = 46$ và dựng trong 0,839 ms, mọi hàm benchmark dựng trong tối đa 1,718 ms ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8).
+(đo bằng `scripts/cfg_scaling.py`): trên hàm tổng hợp tới $\lvert V\rvert + \lvert E\rvert = 24\,807$, khớp
+tuyến tính có $R^2 = 0{,}9999$, khoảng 21–24 µs cho mỗi đỉnh/cạnh từ $\lvert V\rvert + \lvert E\rvert = 782$ trở lên (độ dốc
+log-log 0,935 do chi phí cố định ở kích thước nhỏ); hàm lớn nhất trong benchmark có $\lvert V\rvert + \lvert E\rvert = 46$
+và dựng trong 1,225 ms, mọi hàm benchmark dựng trong tối đa 1,429 ms ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8).
 
 **Giới hạn.** CFG ở mức câu lệnh: `&&`, `||`, `?:` có trong danh sách `branches` nhưng không tách
 thành nút CFG; `try/catch/throw` coi như câu lệnh thường; không gập điều kiện hằng (`while (true)` vẫn
@@ -1443,12 +1444,12 @@ Test quá giờ bị kill nên không ghi profile — không có phổ SBFL. Tha
 ```text
 THUẬT TOÁN 12 — DòngNóng(x_TLE)                        orchestrator._profile_tle
 1  cur ← x_TLE
-2  lặp tối đa 10 bước:
+2  lặp tối đa 20 bước:
 3      nếu bản contest chạy xong cur trong TLE_PROBE_S = 0,5 s: thoát vòng
 4      cands ← trong 6 ứng viên đầu tiên của N(cur) (§1.7), giữ ứng viên ngắn hơn cur và hợp lệ
 5      nếu cands rỗng: trả về None
 6      cur ← ứng viên có độ dài gần |cur|/2 nhất         ▹ bỏ nửa test con / nửa mảng
-   (hết 10 bước mà vẫn chậm: trả về None)
+   (hết 20 bước mà vẫn chậm: trả về None)
 7  hits ← coverage dòng của cur trên bản coverage (TL 6 s)
 8  trả về dòng có số lần chạy lớn nhất (hòa: dòng nhỏ hơn) + 5 dòng nóng nhất
 ```
@@ -1456,7 +1457,10 @@ THUẬT TOÁN 12 — DòngNóng(x_TLE)                        orchestrator._prof
 **Vì sao thu nhỏ còn khoảng một nửa.** Bỏ nửa số test con hoặc nửa mảng giữ nguyên *dạng* giá trị gây
 chậm (mảng tăng dần vẫn tăng dần) trong khi giảm thời gian chạy, để profile ghi được trước khi hết giờ.
 
-**Độ phức tạp.** $\le 10$ bước, mỗi bước $\le 6$ lần validator và một lần chạy $\le 0{,}5$ s; cộng một
+**Vì sao 20 bước.** Input cỡ giới hạn (khoảng $10^6$ ký tự) cần 11–12 lần chia đôi mới chạy kịp 0,5 s; với 10 bước,
+máy chậm hơn hết bước trước khi kịp đo ([`thuc_nghiem.md`](thuc_nghiem.md) §4.7).
+
+**Độ phức tạp.** $\le 20$ bước, mỗi bước $\le 6$ lần validator và một lần chạy $\le 0{,}5$ s; cộng một
 lần chạy có profile.
 
 **Giới hạn.** Dòng nóng là nơi *tốn* thời gian (thường là vòng lặp trong cùng), có thể khác nơi *gây ra*

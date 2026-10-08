@@ -204,7 +204,7 @@
    "verdict": "ok",
    "slope": 1.006,
    "r2": 1.0,
-   "predicted_seconds": 0.05,
+   "predicted_seconds": 0.0667,
    "note": null
   },
   "static": {
@@ -213,22 +213,22 @@
   },
   "verdict": "AC",
   "timing": {
-   "ingest": 0.007,
-   "static": 0.361,
-   "generation": 0.012,
-   "oracle": 0.535,
-   "compile": 1.329,
-   "small": 0.571,
-   "large": 0.275,
-   "boundary": 1.199,
-   "coverage": 0.051,
+   "ingest": 0.009,
+   "static": 0.513,
+   "generation": 0.016,
+   "oracle": 0.65,
+   "compile": 1.635,
+   "small": 0.611,
+   "large": 0.279,
+   "boundary": 1.79,
+   "coverage": 0.06,
    "guided": 0.0,
-   "localization": 0.05,
-   "complexity": 0.8,
-   "judge": 0.005,
-   "total": 5.194
+   "localization": 0.065,
+   "complexity": 1.232,
+   "judge": 0.009,
+   "total": 6.868
   }
  },
  "error": null,
- "wall_seconds": 5.272
+ "wall_seconds": 6.933
 }

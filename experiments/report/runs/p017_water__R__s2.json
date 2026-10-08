@@ -155,7 +155,7 @@
    "verdict": "ok",
    "slope": null,
    "r2": null,
-   "predicted_seconds": 0.0027,
+   "predicted_seconds": 0.0041,
    "note": "thời gian không vượt ngưỡng đo (2 ms trên baseline) — không phân biệt được bậc"
   },
   "static": {
@@ -164,22 +164,22 @@
   },
   "verdict": "AC",
   "timing": {
-   "ingest": 0.007,
-   "static": 1.425,
+   "ingest": 0.009,
+   "static": 1.853,
    "generation": 0.001,
-   "oracle": 1.487,
-   "compile": 3.302,
-   "small": 0.336,
-   "large": 0.069,
-   "boundary": 3.703,
-   "coverage": 0.042,
-   "guided": 0.049,
-   "localization": 0.042,
-   "complexity": 0.044,
+   "oracle": 1.858,
+   "compile": 4.616,
+   "small": 0.361,
+   "large": 0.078,
+   "boundary": 4.407,
+   "coverage": 0.049,
+   "guided": 0.077,
+   "localization": 0.058,
+   "complexity": 0.062,
    "judge": 0.001,
-   "total": 10.507
+   "total": 13.432
   }
  },
  "error": null,
- "wall_seconds": 10.559
+ "wall_seconds": 13.505
 }

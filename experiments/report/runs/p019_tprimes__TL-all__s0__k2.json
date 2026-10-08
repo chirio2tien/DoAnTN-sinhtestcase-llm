@@ -184,6 +184,14 @@
     "src": "llm"
    },
    {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
+    "kind": "ok",
+    "src": "llm"
+   },
+   {
     "kind": "tle",
     "src": "large"
    },
@@ -255,7 +263,7 @@
    "stage": "large",
    "kind": "tle",
    "tests_executed_before": 30,
-   "seconds": 9.621
+   "seconds": 12.33
   },
   "coverage_llvm": {
    "branch_percent": 100.0
@@ -264,7 +272,7 @@
    "targets": 2,
    "covered": 0,
    "llm_calls": 3,
-   "tokens": 1383,
+   "tokens": 1528,
    "context_reduction": 0.246,
    "percent_before": 100.0,
    "percent_after": 100.0,
@@ -285,8 +293,8 @@
      "targets": 1,
      "achieved": 0,
      "calls": 2,
-     "tokens": 824,
-     "added_inputs": 2,
+     "tokens": 969,
+     "added_inputs": 4,
      "found_bug": false,
      "dropped_targets": 0,
      "context_reduction": 0.246,
@@ -318,7 +326,7 @@
      "error": null
     }
    },
-   "added_inputs": 6
+   "added_inputs": 8
   },
   "boundary": {
    "points": 6,
@@ -337,16 +345,16 @@
     "calls": 3,
     "cached": 3,
     "missing": 0,
-    "tokens": 1383
+    "tokens": 1528
    }
   },
   "localization": null,
   "complexity": {
    "label": "O(n)",
    "verdict": "tle_risk",
-   "slope": 1.008,
+   "slope": 1.027,
    "r2": 0.998,
-   "predicted_seconds": 202.2713,
+   "predicted_seconds": 729.9029,
    "note": null
   },
   "static": {
@@ -355,22 +363,22 @@
   },
   "verdict": "TLE",
   "timing": {
-   "ingest": 0.007,
-   "static": 1.495,
-   "generation": 0.717,
-   "oracle": 1.427,
-   "compile": 3.338,
-   "small": 0.547,
-   "large": 14.638,
-   "boundary": 18.33,
-   "coverage": 0.041,
-   "llm_branch": 0.369,
-   "localization": 6.277,
-   "complexity": 4.285,
-   "judge": 0.118,
-   "total": 51.59
+   "ingest": 0.01,
+   "static": 1.814,
+   "generation": 1.153,
+   "oracle": 2.038,
+   "compile": 4.458,
+   "small": 0.719,
+   "large": 15.452,
+   "boundary": 20.24,
+   "coverage": 0.051,
+   "llm_branch": 0.796,
+   "localization": 7.525,
+   "complexity": 6.994,
+   "judge": 0.176,
+   "total": 61.426
   }
  },
  "error": null,
- "wall_seconds": 51.902
+ "wall_seconds": 61.73
 }

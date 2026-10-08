@@ -489,7 +489,7 @@ image) được cache 60 s để không gọi `docker info` cho mỗi test.
 | Biên dịch trong Docker | 90 s | `DOANTN_DOCKER_COMPILE_TIMEOUT` |
 | Biên dịch local | 60 s | `compile_program` |
 | Chương trình sinh input (`perf`) | 5 s, stdout ≤ 4 MB (`GEN_CAP_BYTES`) | `run_generator` |
-| Dò dòng nóng khi TLE | Thu nhỏ input tới khi bản contest chạy xong trong 0.5 s (≤ 10 bước) | `TLE_PROBE_S`, `_profile_tle` |
+| Dò dòng nóng khi TLE | Thu nhỏ input tới khi bản contest chạy xong trong 0.5 s (≤ 20 bước) | `TLE_PROBE_S`, `_profile_tle` |
 
 TL được truyền **vào** container: nếu chỉ kill tiến trình `docker` phía host thì chương trình trong container vẫn
 chạy và chiếm CPU của container dùng chung.
