@@ -4,6 +4,7 @@ từ lời giải tham chiếu → init.yml + N.in/N.out, kèm báo cáo độ p
 
     python scripts/make_package.py benchmarks/p001_example                       # → packages/p001_example
     python scripts/make_package.py <thư mục đề> --reference sol.cpp --out packages --n-random 30
+    python scripts/make_package.py <thư mục đề> --llm      # thêm test khó do vòng LLM sinh trên lời giải tham chiếu
     python scripts/judge_dmoj.py packages p001_example benchmarks/p001_example/buggy.cpp
 
 Thư mục đề cần problem.md (sample) và constraints.yaml; lời giải tham chiếu mặc định là reference.cpp.
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -45,14 +47,37 @@ def _validator(problem_dir: Path):
     return ok
 
 
+def llm_inputs(problem_dir: Path, reference: Path) -> list[str]:
+    """Input do vòng LLM bù khoảng trống sinh khi chạy pipeline trên chính lời giải tham chiếu (người ra đề
+    chỉ có lời giải đúng): nhánh/biên chưa phủ, input xấu nhất (perf), input hộp đen đọc từ đề (spec)."""
+    from src.orchestrator import run_pipeline
+
+    with tempfile.TemporaryDirectory(prefix="pkg_llm_") as tmp:
+        for name in ("problem.md", "constraints.yaml"):
+            shutil.copy2(problem_dir / name, Path(tmp) / name)
+        shutil.copy2(reference, Path(tmp) / "buggy.cpp")
+        shutil.copy2(reference, Path(tmp) / "reference.cpp")
+        old = {k: os.environ.get(k) for k in ("DOANTN_ORACLE", "DOANTN_REPORT_DIR")}
+        os.environ.update(DOANTN_ORACLE="reference", DOANTN_REPORT_DIR=tmp)
+        try:
+            result = run_pipeline(tmp, llm_loop=True)
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    return list((result.get("llm_branch") or {}).get("added_inputs") or [])
+
+
 def build(problem_dir: Path, store: Path, reference: Path | None = None, n_random: int = 20,
-          extra_inputs: list[str] | None = None) -> dict:
+          extra_inputs: list[str] | None = None, llm: bool = False) -> dict:
     problem = load_from_benchmark_dir(str(problem_dir))
     spec = yaml.safe_load(problem.constraints_yaml) or {}
     spec.pop("notes", None)  # ghi chú của người ra đề, không phải ràng buộc
     constraints = parse_constraints_yaml(yaml.safe_dump(spec, allow_unicode=True, sort_keys=False))
     suite = generate_partitioned_suite(constraints, n_random=n_random)
-    candidates = [s.input_text for s in problem.samples] + suite["small"] + suite["large"] + list(extra_inputs or [])
+    reference = reference or problem_dir / "reference.cpp"
+    from_llm = llm_inputs(problem_dir, reference) if llm else []
+    candidates = ([s.input_text for s in problem.samples] + suite["small"] + suite["large"] + list(extra_inputs or [])
+                  + from_llm)
 
     valid_by_statement = _validator(problem_dir)
     inputs, rejected, seen = [], {"constraints": 0, "validator": 0, "reference_failed": 0}, set()
@@ -68,7 +93,6 @@ def build(problem_dir: Path, store: Path, reference: Path | None = None, n_rando
         else:
             inputs.append(text)
 
-    reference = reference or problem_dir / "reference.cpp"
     answers, kept = [], []
     with tempfile.TemporaryDirectory(prefix="pkg_") as work:
         src = Path(work) / "user.cpp"  # tên user.cpp: branch_coverage đọc coverage của file nguồn này
@@ -93,7 +117,7 @@ def build(problem_dir: Path, store: Path, reference: Path | None = None, n_rando
             shutil.copy2(problem_dir / name, pkg / name)
     shutil.copy2(reference, pkg / "reference.cpp")
     report = {"problem": problem.title, "package": str(pkg), "tests": len(kept),
-              "samples": len(problem.samples), "rejected": rejected,
+              "samples": len(problem.samples), "llm_inputs": len(from_llm), "rejected": rejected,
               "reference": str(reference), "reference_branch_coverage": coverage.get("percent"),
               "uncovered_branches": [b for b in coverage.get("branches") or []
                                      if not (b.get("true_count") and b.get("false_count"))]}
@@ -107,9 +131,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default=str(ROOT / "packages"), help="thư mục kho gói đề")
     ap.add_argument("--reference", help="lời giải tham chiếu (mặc định <đề>/reference.cpp)")
     ap.add_argument("--n-random", type=int, default=20, help="số test ngẫu nhiên mỗi nhóm của suite")
+    ap.add_argument("--llm", action="store_true", help="thêm test khó do vòng LLM sinh (cần LLM live hoặc replay)")
     args = ap.parse_args(argv)
     report = build(Path(args.problem_dir), Path(args.out),
-                   Path(args.reference) if args.reference else None, args.n_random)
+                   Path(args.reference) if args.reference else None, args.n_random, llm=args.llm)
     print(json.dumps({k: v for k, v in report.items() if k != "uncovered_branches"}, ensure_ascii=False, indent=1))
     if report["uncovered_branches"]:
         print(f"{len(report['uncovered_branches'])} nhánh của lời giải tham chiếu chưa chạy đủ hai phía — "
