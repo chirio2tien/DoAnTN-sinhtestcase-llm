@@ -53,6 +53,6 @@ def hint_levels(problem_title: str) -> list[str]:
     return [
         f"Đọc lại ràng buộc biên của bài {problem_title} (min/max, trường hợp đặc biệt).",
         "Thử tự viết test thủ công cho giá trị biên nhỏ nhất / lớn nhất.",
-        "So sánh output của bạn với sample; nếu pass sample vẫn WA — tìm case ngoài sample (vd. w=2).",
+        "So sánh output của bạn với sample; nếu pass sample vẫn WA — tìm case ngoài sample.",
         "Xem đáp án brute-force đầy đủ (bước cuối).",
     ]

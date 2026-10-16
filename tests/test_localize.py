@@ -210,6 +210,17 @@ class SbflMathTests(unittest.TestCase):
         self.assertEqual((out["method"], out["line"], out["code"], out["sanitizer"]), ("sanitizer", 4, "d", san))
         self.assertEqual(sbfl.localize(src, self.COVS, [False] * 5)["method"], "none")
 
+    def test_localize_exposes_spectrum_and_totals(self):
+        """Phổ [dòng, ef, ep] cho bản đồ nghi ngờ trên UI: cùng thứ tự ranking_full; test coverage rỗng
+        (crash không ghi profile) không tính vào mẫu số failed_total/passed_total."""
+        out = sbfl.localize("a\nb\nc\nd\n", self.COVS, self.FAILED)
+        self.assertEqual([r[0] for r in out["spectrum"]], [r[0] for r in out["ranking_full"]])
+        self.assertEqual({ln: (ef, ep) for ln, ef, ep in out["spectrum"]},
+                         {1: (2, 2), 2: (2, 0), 3: (1, 1), 4: (0, 2)})
+        self.assertEqual((out["failed_total"], out["passed_total"]), (2, 2))
+        empty = sbfl.localize("a\n", [{}], [True])
+        self.assertEqual((empty["spectrum"], empty["failed_total"], empty["passed_total"]), ([], 0, 0))
+
 
 class ClassifyTests(unittest.TestCase):
     UBSAN = "/work/user.cpp:5:15: runtime error: division by zero\n"
@@ -245,6 +256,47 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(aggregate_verdict(tests=[{"ok": True, "kind": "ok"}, je], bugs=[{"kind": "no_expected"}]),
                          "JE")
         self.assertEqual(aggregate_verdict(compile_error={"stderr": "x"}, tests=[je]), "CE")
+
+    def test_missing_expected_is_not_a_confirmed_bug(self):
+        """no_expected = hệ thống không có kết quả đúng để so: không phạt −20/−30 như bug xác nhận, không bị
+        hạ trần 74 điểm; coach nói rõ là chưa có kết quả đúng (JE), không phải lỗi của bài nộp."""
+        tests = [{"input": "5\n", "ok": True, "kind": "ok"}, {"input": "7\n", "ok": False, "kind": "no_expected"}]
+        src = "#include <cstdio>\nint main(){int n;scanf(\"%d\",&n);printf(\"%d\",n);}"
+        card = score_submission("t", src, tests, [{"input": "7\n", "kind": "no_expected"}], pass_rate=50.0)
+        self.assertEqual(card["verdict"], "JE")
+        self.assertEqual(card["dimensions"]["correctness"]["score"], 25.0)
+        self.assertNotIn("bug xác nhận", card["dimensions"]["correctness"]["note"])
+        self.assertIn("chưa có kết quả đúng để so với 1 test", card["coach"])
+        self.assertNotIn("stdin=", card["coach"])
+        wa = score_submission("t", src, [tests[0], {"input": "7\n", "ok": False, "kind": "logic_mismatch"}],
+                              [{"input": "7\n", "kind": "logic_mismatch", "user": "7", "brute": "8"}], pass_rate=50.0)
+        self.assertEqual(wa["dimensions"]["correctness"]["score"], 5.0)  # 25 − 20 vì bug xác nhận
+        self.assertIn("stdin='7'", wa["coach"])
+
+    def test_samples_only_ac_is_not_a_conclusion(self):
+        """checked_tests = 0 (không test sinh nào so được với oracle) → label/coach nói chỉ chấm được N ví dụ;
+        None (không rõ, lời gọi cũ) giữ nguyên hành vi."""
+        tests = [{"input": "8\n", "ok": True, "kind": "ok"}, {"input": "3\n", "ok": True, "kind": "ok"}]
+        card = score_submission("t", "int main(){}", tests, [], checked_tests=0)
+        self.assertEqual(card["verdict"], "AC")
+        self.assertEqual(card["label"], "Chỉ chấm được 2 ví dụ — chưa đủ để kết luận")
+        self.assertTrue(card["coach"].startswith("Chỉ chấm được 2 ví dụ của đề — chưa đủ để kết luận đúng"))
+        self.assertIn("chưa đủ để kết luận", card["dimensions"]["correctness"]["note"])
+        for checked in (None, 5):
+            card = score_submission("t", "int main(){}", tests, [], checked_tests=checked)
+            self.assertEqual(card["label"], "Accepted")
+            self.assertNotIn("chưa đủ", card["coach"])
+
+    def test_no_problem_specific_heuristics(self):
+        """Không còn nhận xét riêng cho đề Watermelon (w>2) và biên 98–100 của riêng đề đó."""
+        src = "#include <iostream>\nint main(){int w;std::cin>>w;std::cout<<(w%2==0?\"YES\":\"NO\");}"
+        tests = [{"input": "%d\n" % v, "ok": v != 99, "kind": "ok" if v != 99 else "logic_mismatch"}
+                 for v in (50, 99)]
+        card = score_submission("4A", src, tests, [{"input": "99\n", "kind": "logic_mismatch"}])
+        text = json.dumps(card, ensure_ascii=False)
+        self.assertNotIn("w>2", text)
+        self.assertNotIn("chỉ check chẵn", text)
+        self.assertEqual(card["dimensions"]["edge_cases"]["note"], "không tách biên rõ · ước từ số fail")
 
     def test_parse_without_symbols_or_report(self):
         self.assertIsNone(parse_sanitizer_report("plain stderr\n"))

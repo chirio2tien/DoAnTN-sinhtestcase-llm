@@ -165,7 +165,8 @@ class OfflineAnswerTests(OfflineCase):
         self.assertIn("dòng 4 (điểm 0.87): `int best = 0;`", a)
         self.assertIn("dòng 8 (0.50)", a)
         self.assertIn("dòng 8 `s > best`: phía sai (false) CHƯA từng chạy", a)
-        self.assertIn("CẦN GỢI Ý", a)
+        self.assertIn("Xin gợi ý", a)
+        self.assertNotIn("CẦN GỢI Ý", a)
         self.assertEqual(r["focus_lines"], [4, 8])
         self.assertEqual(r["evidence"]["counterexample"]["expected"], "-6")
 
@@ -289,11 +290,30 @@ class LlmTests(OfflineCase):
         leaked = ("Sửa dòng 4:\n```cpp\nint best = INT_MIN;\n```\nBản đầy đủ:\n"
                   "```cpp\n#include <bits/stdc++.h>\nint main() { return 0; }\n```")
         reply, _ = self.ask_with(text=leaked)
-        self.assertIn("int best = INT_MIN;", reply["answer"])   # sửa một phần: giữ
+        self.assertNotIn("INT_MIN", reply["answer"])            # sửa một phần cũng là code đã sửa: ẩn
+        self.assertIn("[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]", reply["answer"])
         self.assertNotIn("int main()", reply["answer"])
-        self.assertIn("đã ẩn", reply["answer"])
+        self.assertIn("bấm Xin gợi ý để mở", reply["answer"])
         reply, _ = self.ask_with(text=leaked, gate={"unlocked": True, "reason": "x"})
         self.assertIn("int main()", reply["answer"])
+        self.assertIn("int best = INT_MIN;", reply["answer"])
+
+    def test_locked_gate_keeps_quotes_of_student_code_and_data(self):
+        """Khối chỉ trích lại mã người học (khác khoảng trắng, kèm số dòng, một đoạn của dòng) và khối
+        dữ liệu input/output được giữ; khối có dòng code mới bị ẩn cả khối."""
+        quote = "```cpp\n   4 |     int  best=0;\nif (s > best)\n}\n```"
+        data = "```\n2\n-5 -3\n```\nKết quả đúng:\n```\n-6\nYES\n```"
+        fix = "```cpp\nint best = 0;  // giữ\nif (s >= best) best = s;\n```"
+        reply, _ = self.ask_with(text=f"Dòng 4:\n{quote}\nInput:\n{data}\nSửa:\n{fix}")
+        a = reply["answer"]
+        self.assertIn(quote, a)
+        self.assertIn(data, a)
+        self.assertNotIn("s >= best", a)
+        self.assertEqual(a.count("[đã ẩn đoạn code sửa"), 1)
+        py = "n = int(input())\nprint(n // 2)\n"
+        self.assertIn("đã ẩn", qa.redact_fixes("```python\nprint(n // 2 + 1)\n```", py, python=True))
+        self.assertEqual(qa.redact_fixes("```py\nprint(n//2)  # sai\n```", py, python=True),
+                         "```py\nprint(n//2)  # sai\n```")
 
     def test_unfenced_program_is_redacted(self):
         reply, _ = self.ask_with(text="Code đúng:\n#include <cstdio>\nint main(){}")

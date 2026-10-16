@@ -9,11 +9,15 @@ Chạy:
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import sys
+import threading
+import time
 import traceback
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 UI_DIR = ROOT / "ui"
@@ -23,8 +27,9 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src.answer_gate import evaluate_gate, hint_levels  # noqa: E402
-from src.api_run import ask, mark_hint_unlocked, run_pipeline_live  # noqa: E402
+from src import api_run  # noqa: E402
+from src.answer_gate import evaluate_gate  # noqa: E402
+from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.problem_ingest.ingest import (  # noqa: E402
     fetch_from_url,
     parse_pasted,
@@ -32,8 +37,72 @@ from src.problem_ingest.ingest import (  # noqa: E402
 )
 from src.problem_ingest.translate import translate_statement_vi  # noqa: E402
 
-# session tạm cho unlock gợi ý (single-user demo)
-_SESSIONS: dict[str, dict] = {}
+# Một pipeline / một lượt thử input tại một thời điểm: sandbox Docker là một phiên container dùng chung
+_BUSY = threading.Lock()
+BUSY_MSG = "Đang chấm một bài khác — đợi xong rồi nộp lại."
+
+HEALTH_TTL_S = 30.0  # docker info / image inspect chậm (tới vài giây) → cache
+_HEALTH = {"ts": 0.0, "sandbox": None}
+_HEALTH_LOCK = threading.Lock()
+
+TRY_MAX_BYTES = 64 * 1024
+TRY_LIMIT = 20  # số lần thử input mỗi bài (theo tiêu đề) trong một tiến trình server
+_TRIES: dict[str, int] = {}
+_TRIES_LOCK = threading.Lock()
+
+
+def _sandbox_status() -> dict:
+    from src.sandbox import runner as sandbox
+
+    with _HEALTH_LOCK:
+        if _HEALTH["sandbox"] is None or time.time() - _HEALTH["ts"] >= HEALTH_TTL_S:
+            st = sandbox.docker_status()
+            _HEALTH["sandbox"] = {
+                "mode": "docker" if st.get("active") else "local",
+                "docker_active": bool(st.get("active")),
+                "daemon_up": bool(st.get("daemon_up")),
+                "image_present": bool(st.get("image_present")),
+            }
+            _HEALTH["ts"] = time.time()
+        return dict(_HEALTH["sandbox"])
+
+
+def _libclang() -> bool:
+    from src.static_analysis import clang_ast
+
+    return clang_ast.ci is not None
+
+
+def _llm_status() -> dict:
+    from src.llm import client as llm
+
+    try:
+        mode = llm.mode()
+    except ValueError:
+        mode = "off"
+    prov = llm.provider() or {}
+    try:
+        available = llm.available()
+    except ValueError:
+        available = False
+    return {"mode": mode, "provider": prov.get("name"), "model": prov.get("model"), "available": available}
+
+
+def health() -> dict:
+    return {
+        "ok": True,
+        "service": "doantn-web",
+        "api_version": 2,
+        "busy": _BUSY.locked(),
+        "sandbox": _sandbox_status(),
+        "tools": {
+            "gpp": shutil.which("g++") is not None,
+            "clangpp": shutil.which("clang++") is not None,
+            "llvm_cov": shutil.which("llvm-cov") is not None,
+            "libclang": _libclang(),
+        },
+        "llm": _llm_status(),
+    }
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -43,12 +112,16 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
 
+    def end_headers(self) -> None:
+        # Mọi phản hồi (API + file tĩnh ui/): trình duyệt luôn lấy bản mới, không cần ?v=
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     def _json(self, code: int, payload: dict) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -67,12 +140,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path
+        url = urlparse(self.path)
+        path = url.path
         if path == "/api/health":
-            self._json(
-                200,
-                {"ok": True, "service": "doantn-web", "ingest": True, "pipeline": True},
-            )
+            self._json(200, health())
+            return
+        if path == "/api/full":
+            self._handle_full(parse_qs(url.query))
             return
         if path in ("/", ""):
             self.path = "/index.html"
@@ -111,6 +185,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/ask":
                 self._handle_ask(data)
                 return
+            if path == "/api/try":
+                self._handle_try(data)
+                return
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
         except Exception as e:
             self._json(
@@ -124,58 +201,125 @@ class Handler(SimpleHTTPRequestHandler):
             )
 
     def _handle_run(self, data: dict) -> None:
-        prob = data.get("problem") or {}
-        code = data.get("code") or ""
-        language = (data.get("language") or "cpp").lower()
-        hint = bool(data.get("hint"))
-        samples = prob.get("samples") or []
-        result = run_pipeline_live(
-            title=prob.get("title") or "Live",
-            statement=prob.get("statement") or "",
-            samples=samples,
-            constraints_yaml=prob.get("constraints_yaml") or "",
-            code=code,
-            language=language,
-            user_requested_hint=hint,
-            reference=data.get("reference") or None,
-        )
-        # Không spoil oracle code khi gate khóa
-        oracle = result.get("oracle") or {}
-        oracle_code = oracle.pop("code", None)
-        run_id = result.get("run_id") or "last"
-        _SESSIONS[run_id] = {
-            "title": result.get("problem") or prob.get("title") or "",
-            "oracle_code": oracle_code,
-            "verified": bool(oracle.get("verified")),
-        }
-        # Giữ tối đa 8 session
-        while len(_SESSIONS) > 8:
-            _SESSIONS.pop(next(iter(_SESSIONS)))
+        """Nộp bài. Trường `hint` của request bị bỏ qua: gợi ý/lời giải chỉ qua /api/hint."""
+        if not _BUSY.acquire(blocking=False):
+            self._json(409, {"ok": False, "error": BUSY_MSG, "busy": True})
+            return
+        try:
+            prob = data.get("problem") or {}
+            result = api_run.run_pipeline_live(
+                title=prob.get("title") or "Live",
+                statement=prob.get("statement") or "",
+                samples=prob.get("samples") or [],
+                constraints_yaml=prob.get("constraints_yaml") or "",
+                code=data.get("code") or "",
+                language=(data.get("language") or "cpp").lower(),
+                reference=data.get("reference") or None,
+            )
+        finally:
+            _BUSY.release()
+        self._json(200, {"ok": True, "run_id": result["run_id"], "result": api_run.web_view(result)})
 
-        self._json(200, {"ok": True, "result": result, "run_id": run_id})
+    def _handle_full(self, query: dict) -> None:
+        """GET /api/full?run_id=…&path=bugs.0.input → chuỗi đầy đủ (bản gửi trình duyệt đã cắt)."""
+        run_id = (query.get("run_id") or [""])[0]
+        path = (query.get("path") or [""])[0]
+        text = api_run.full_text(run_id, path) if re.fullmatch(r"[A-Za-z0-9_.]{1,200}", path) else None
+        if text is None:
+            self._json(404, {"ok": False, "error": "Không có dữ liệu cho đường dẫn này"})
+            return
+        body = text.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Disposition", f'attachment; filename="{path}.txt"')
+        self.end_headers()
+        self.wfile.write(body)
 
     def _handle_hint(self, data: dict) -> None:
+        """{run_id, level 1..4} → gợi ý tới bậc level; {run_id, want_solution:true} → thêm lời giải
+        tham chiếu và mở khóa hỏi đáp. Chỉ want_solution mới mở khóa."""
         run_id = data.get("run_id") or ""
-        sess = _SESSIONS.get(run_id)
-        if not sess:
-            self._json(400, {"ok": False, "error": "Hết phiên — hãy chạy lại pipeline"})
+        entry = api_run.get_run(run_id)
+        if entry is None:
+            self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
             return
-        gate = evaluate_gate(
-            all_tests_passed=False,
-            user_requested_hint=True,
-            rating_hint=1600,
-        )
-        mark_hint_unlocked(run_id)
-        self._json(
-            200,
-            {
-                "ok": True,
-                "unlocked": True,
-                "reason": gate.reason,
-                "hints": hint_levels(sess["title"]) if gate.can_show_hints else [],
-                "solution": sess["oracle_code"] if gate.can_show_solution and sess["verified"] else None,
-            },
-        )
+        want = bool(data.get("want_solution"))
+        raw = data.get("level")
+        try:
+            level = int(raw) if raw is not None else (MAX_LEVEL if want else 1)
+        except (TypeError, ValueError):
+            level = 0
+        if not 1 <= level <= MAX_LEVEL:
+            self._json(400, {"ok": False, "error": f"level phải từ 1 đến {MAX_LEVEL}"})
+            return
+        available = api_run.solution_available(entry)
+        payload = {
+            "ok": True,
+            "level": level,
+            "max_level": MAX_LEVEL,
+            "hints": evidence_hints(entry["result"], entry["source"])[:level],
+            "solution_available": available,
+        }
+        if want:
+            gate = evaluate_gate(all_tests_passed=False, user_requested_hint=True, rating_hint=1600)
+            api_run.mark_hint_unlocked(run_id)
+            payload.update(
+                unlocked=True,
+                solution=entry["oracle_code"] if gate.can_show_solution and available else None,
+                solution_source=api_run.solution_source(entry["result"].get("oracle") or {}),
+                reason=gate.reason,
+            )
+        self._json(200, payload)
+
+    def _handle_try(self, data: dict) -> None:
+        """{run_id, input, predicted?} → chạy code đã nộp trên input của người học (xem api_run.try_input)."""
+        entry = api_run.get_run(data.get("run_id") or "")
+        if entry is None:
+            self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
+            return
+        text = data.get("input")
+        predicted = data.get("predicted")
+        if not isinstance(text, str) or not text.strip():
+            self._json(400, {"ok": False, "error": "Input trống"})
+            return
+        if predicted is not None and not isinstance(predicted, str):
+            self._json(400, {"ok": False, "error": "predicted phải là chuỗi"})
+            return
+        if len(text.encode("utf-8")) > TRY_MAX_BYTES:
+            self._json(400, {"ok": False, "error": "Input quá dài (tối đa 64 KB)"})
+            return
+        text = text.replace("\r\n", "\n")
+        reason = api_run.validate_try_input(text, entry["constraints_yaml"])
+        if reason:
+            self._json(400, {"ok": False, "error": f"Input không đúng ràng buộc: {reason}"})
+            return
+        key = (entry.get("title") or entry["result"].get("problem") or "").strip().lower()
+        if not _BUSY.acquire(blocking=False):
+            self._json(409, {"ok": False, "error": BUSY_MSG, "busy": True})
+            return
+        try:
+            with _TRIES_LOCK:
+                used = _TRIES.get(key, 0)
+                if used >= TRY_LIMIT:
+                    self._json(429, {"ok": False, "error": f"Đã dùng hết {TRY_LIMIT} lần thử cho bài này",
+                                     "tries_left": 0})
+                    return
+                _TRIES[key] = used + 1
+            try:
+                out = api_run.try_input(entry, text, predicted)
+            except Exception as exc:
+                with _TRIES_LOCK:
+                    _TRIES[key] -= 1  # lượt không chạy được thì không tính
+                if not isinstance(exc, api_run.TryError):
+                    raise
+                self._json(exc.status, {"ok": False, "error": str(exc)})
+                return
+        finally:
+            _BUSY.release()
+        with _TRIES_LOCK:
+            left = TRY_LIMIT - _TRIES.get(key, 0)
+        self._json(200, {"ok": True, **out, "tries_left": left})
 
     def _handle_ask(self, data: dict) -> None:
         """Hỏi đáp {run_id, question, history} → {ok, intent, answer, evidence, llm, focus_lines}."""
@@ -183,7 +327,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not question:
             self._json(400, {"ok": False, "error": "Câu hỏi trống"})
             return
-        reply = ask(data.get("run_id") or "", question, data.get("history") or [])
+        reply = api_run.ask(data.get("run_id") or "", question, data.get("history") or [])
         if reply is None:
             self._json(404, {"ok": False, "error": "Không tìm thấy run_id — hãy chạy lại pipeline"})
             return
@@ -195,7 +339,7 @@ def main() -> None:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     httpd = ThreadingHTTPServer((host, port), Handler)
     print(f"DoAnTN web+pipeline: http://{host}:{port}/")
-    print("API: ingest | translate | POST /api/run | POST /api/hint | POST /api/ask | health")
+    print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | GET /api/full | health")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

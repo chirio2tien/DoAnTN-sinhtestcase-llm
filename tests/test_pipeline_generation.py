@@ -3,6 +3,7 @@ import contextlib
 import io
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import time
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ from src import orchestrator as pipeline
 from src.generator.suites import is_small_input
 from src.generator.validation import validate_input
 from src.problem_ingest.ingest import SampleTest
+from src.sandbox import runner
 
 
 class PipelineRoutingTests(unittest.TestCase):
@@ -116,7 +118,7 @@ class TwoBuildRoutingTests(unittest.TestCase):
     C = {"input_format": [{"name": "w", "type": "int", "min": 1, "max": 100}]}
 
     def run_builds(self, *, batch=False, hang=lambda w: False, wrong=lambda w: False, llm_ask=None, san=None,
-                   env=None):
+                   env=None, oracle=None):
         problem = SimpleNamespace(title="two builds", samples=[SampleTest("8\n", "YES\n")])
         calls, lcov_kwargs, minimized = [], [], []
 
@@ -147,8 +149,8 @@ class TwoBuildRoutingTests(unittest.TestCase):
             lcov_kwargs.append(kwargs)
             return [{} for _ in inputs]
 
-        oracle = SimpleNamespace(verified=True, degraded=False, attempts=1, note="test oracle", binary_path="oracle",
-                                 runtime="cpp", checker_verified=False, code="test")
+        oracle = oracle or SimpleNamespace(verified=True, degraded=False, attempts=1, note="test oracle",
+                                           binary_path="oracle", runtime="cpp", checker_verified=False, code="test")
         with tempfile.TemporaryDirectory() as temp, contextlib.ExitStack() as stack:
             root = Path(temp)
             source = root / "buggy.cpp"
@@ -297,6 +299,74 @@ class TwoBuildRoutingTests(unittest.TestCase):
         self.assertEqual(inputs.count(str(w)), 1)
 
 
+class ConfidenceTests(unittest.TestCase):
+    """confidence = số test SINH (không phải ví dụ của đề) đã so với oracle verify. 0 → không mở đáp án như AC
+    (critic 2.2: ràng buộc rỗng → bộ sinh ra 0 test → AC 1/1 chỉ trên ví dụ và mở đáp án)."""
+
+    C = TwoBuildRoutingTests.C
+    run_builds = TwoBuildRoutingTests.run_builds
+
+    def test_generated_tests_checked_unlock_ac(self):
+        result, *_ = self.run_builds()
+        self.assertEqual(result["oracle"]["status"], "verified")
+        self.assertGreater(result["confidence"]["checked_tests"], 0)
+        self.assertTrue(result["confidence"]["enough"])
+        self.assertEqual(result["scorecard"]["verdict"], "AC")
+        self.assertTrue(result["answer_gate"]["unlocked"])
+
+    def test_samples_only_run_stays_locked(self):
+        self.C = {"input_format": []}  # ràng buộc rỗng: bộ sinh không ra test nào
+        result, *_ = self.run_builds()
+        self.assertEqual(result["generation"]["small"] + result["generation"]["large"], 0)
+        self.assertEqual(result["scorecard"]["verdict"], "AC")  # đúng trên ví dụ, nhưng chưa kết luận được
+        self.assertFalse(result["answer_gate"]["unlocked"])
+        self.assertIsNone(result["answer_gate"]["solution"])
+        self.assertEqual(result["confidence"], {"checked_tests": 0, "enough": False})
+        self.assertEqual(result["scorecard"]["label"], "Chỉ chấm được 1 ví dụ — chưa đủ để kết luận")
+        self.assertIn("chưa đủ để kết luận", result["scorecard"]["coach"])
+
+    def test_unverified_or_missing_oracle(self):
+        """Oracle chưa verify: test sinh thiếu Expected (JE) không tính là đã so; status phân biệt có ứng viên
+        (unverified) với không có oracle nào (none)."""
+        for code, status in (("int main(){}", "unverified"), ("", "none")):
+            with self.subTest(status=status):
+                oracle = SimpleNamespace(verified=False, degraded=True, attempts=3, note="x", binary_path=None,
+                                         runtime="cpp", checker_verified=False, code=code)
+                result, *_ = self.run_builds(oracle=oracle)
+                self.assertEqual(result["oracle"]["status"], status)
+                self.assertEqual(result["confidence"], {"checked_tests": 0, "enough": False})
+                self.assertEqual(result["scorecard"]["verdict"], "JE")
+                self.assertFalse(result["answer_gate"]["unlocked"])
+                self.assertIn("chưa có kết quả đúng để so", result["scorecard"]["coach"])
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in ("g++", "clang++", "llvm-profdata", "llvm-cov")),
+                     "cần g++, clang++, llvm-profdata, llvm-cov")
+class SamplesOnlyEndToEndTests(unittest.TestCase):
+    def test_p001_empty_constraints_is_not_ac_unlocked(self):
+        """Tái hiện critic 2.2 trên pipeline thật: p001 với constraints rỗng (như run_pipeline_live khi người dùng
+        không nhập YAML) — bản sai `w % 2 == 0` qua cả ví dụ của đề nhưng không được mở đáp án như AC."""
+        bench = Path(__file__).resolve().parents[1] / "benchmarks" / "p001_example"
+        out = Path(tempfile.mkdtemp(prefix="doantn_conf_"))
+        self.addCleanup(shutil.rmtree, out, True)
+        root = out / "live"
+        root.mkdir()
+        for name in ("problem.md", "buggy.cpp"):
+            shutil.copy(bench / name, root / name)
+        (root / "constraints.yaml").write_text("input_format: []\n", encoding="utf-8")
+        env = {"DOANTN_USE_DOCKER": "0", "DOANTN_LLM_MODE": "off", "DOANTN_ORACLE": "auto",
+               "DOANTN_GEN_MODE": "traditional", "DOANTN_COMPLEXITY": "0", "DOANTN_REPORT_DIR": str(out)}
+        with patch.dict(os.environ, env), patch.object(runner, "USE_DOCKER", False), \
+                contextlib.redirect_stdout(io.StringIO()):
+            result = pipeline.run_pipeline(str(root), constraints_yaml_override="")
+        self.assertTrue(result["oracle"]["verified"])
+        self.assertEqual(result["tests_count"], len([t for t in result["tests"] if t["ok"]]))  # chỉ ví dụ, đều qua
+        self.assertFalse(result["answer_gate"]["unlocked"])
+        self.assertIsNone(result["answer_gate"]["solution"])
+        self.assertEqual(result["confidence"], {"checked_tests": 0, "enough": False})
+        self.assertTrue(result["scorecard"]["label"].startswith("Chỉ chấm được"))
+
+
 class ReferenceOracleTests(unittest.TestCase):
     def test_reference_oracle_gets_checker(self):
         """Oracle tham chiếu cũng gắn checker (special judge) như chế độ auto: đề nhiều đáp án đúng
@@ -354,6 +424,24 @@ class ProfileTleTests(unittest.TestCase):
                 patch.object(pipeline.sandbox, "line_coverage_per_test", return_value=[{6: 900}]):
             prof = pipeline._profile_tle(inp, {}, "fast.bin", "cov.bin", Path("."))
         self.assertEqual(prof["line"], 6)
+        # input đã đo hot_lines đi kèm (UI hiện/tải lại), cắt ở TLE_INPUT_KEEP ký tự, input_chars là độ dài thật
+        self.assertEqual((prof["input"], prof["input_chars"]), (inp[:prof["input_chars"]], len(prof["input"])))
+        self.assertLessEqual(prof["input_chars"], 600)
+        with patch.object(pipeline, "TLE_INPUT_KEEP", 10), \
+                patch.object(pipeline.sandbox, "run_with_input", return_value={"timed_out": False}), \
+                patch.object(pipeline.sandbox, "line_coverage_per_test", return_value=[{6: 900}]):
+            prof = pipeline._profile_tle(inp, {}, "fast.bin", "cov.bin", Path("."))
+        self.assertEqual((prof["input"], prof["input_chars"]), (inp[:10], len(inp)))
+
+
+class ComplexitySizeVarTests(unittest.TestCase):
+    def test_complexity_names_size_variable(self):
+        """complexity.size_var = tên biến kích thước làm trục x của biểu đồ thời gian chạy."""
+        c = {"input_format": [{"name": "n", "type": "int", "min": 1, "max": 1000},
+                              {"name": "a", "type": "int_array", "length_from": "n", "min": 1, "max": 5}]}
+        est = pipeline._estimate_complexity(c, lambda inp: {"elapsed_s": 0.001, "timed_out": False}, 0,
+                                            lambda *args: None)
+        self.assertEqual((est["size_var"], est["max_n"]), ("n", 1000))
 
     def test_gives_up_when_nothing_left_to_shrink(self):
         with patch.object(pipeline.sandbox, "run_with_input", return_value={"timed_out": False}), \

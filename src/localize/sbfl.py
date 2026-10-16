@@ -160,6 +160,8 @@ def localize(
     line/code = dòng kết luận: ưu tiên vị trí sanitizer (chỗ crash chính xác), không có thì
     dòng Ochiai cao nhất (> 0) sau phá hòa. tie_size/tied_lines = nhóm dòng cùng điểm cao nhất
     (> 1: Ochiai không phân biệt được, dòng kết luận chỉ là lựa chọn heuristic trong nhóm).
+    spectrum = [[dòng, ef, ep]] cùng thứ tự ranking_full; failed_total/passed_total = số test
+    fail/pass có coverage (mẫu số của ef/ep, test coverage rỗng bị bỏ như rank_lines).
     method: "sanitizer" | "sbfl-ochiai" | "none".
     """
     src_lines = source.splitlines()
@@ -181,6 +183,9 @@ def localize(
         method, line = "sbfl-ochiai", tied[0]
     else:
         method, line = "none", None
+    measured = [bool(f) for cov, f in zip(coverages, failed) if cov]
     return {"method": method, "line": line, "code": code_at(line),
             "ranking": ranking, "ranking_full": [[r["line"], r["score"]] for r in full],
-            "tie_size": len(tied), "tied_lines": tied, "sanitizer": sanitizer}
+            "tie_size": len(tied), "tied_lines": tied, "sanitizer": sanitizer,
+            "spectrum": [[r["line"], r["ef"], r["ep"]] for r in full],
+            "failed_total": sum(measured), "passed_total": len(measured) - sum(measured)}

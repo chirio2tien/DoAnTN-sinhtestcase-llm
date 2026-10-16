@@ -12,8 +12,9 @@ answer(question, run, source, history) → {intent, answer, evidence, llm, focus
    user/expected, sanitizer, top SBFL, phía nhánh chưa chạy trong vùng hỏi, độ phức tạp đo
    thực nghiệm + độ sâu vòng lặp, trạng thái khóa đáp án.
 4. Có LLM: prompt tiếng Việt, chỉ dùng bằng chứng, trích số dòng; đáp án khóa → cấm viết
-   lại cả chương trình (thêm bộ lọc ẩn khối code có main()). Không có LLM, lỗi API hoặc
-   replay thiếu cache → câu trả lời tất định ghép từ bằng chứng.
+   lại cả chương trình và code đã sửa (bộ lọc ẩn khối code có main() và khối code có dòng
+   không có trong mã người học). Không có LLM, lỗi API hoặc replay thiếu cache → câu trả lời
+   tất định ghép từ bằng chứng.
 """
 
 from __future__ import annotations
@@ -48,7 +49,11 @@ _CONTROL = re.compile(r"\b(else if|if|for|while|switch|return)\b")
 _LOOP_KINDS = ("for", "while", "do")
 _CODE_BLOCK = re.compile(r"```[^\n]*\n.*?(?:```|\Z)", re.S)
 _HAS_MAIN = re.compile(r"\bmain\s*\(|__name__\s*==")
-_HIDDEN = "[đã ẩn: chương trình hoàn chỉnh — đáp án đang khóa, bấm CẦN GỢI Ý để mở]"
+_HIDDEN = "[đã ẩn: chương trình hoàn chỉnh — đáp án đang khóa, bấm Xin gợi ý để mở]"
+_FIX_HIDDEN = "[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]"
+_QUOTED_NO = re.compile(r"^\s*(?:>>)?\s*\d+\s*[|:│]")  # dòng trích kèm số dòng kiểu _numbered: ">>  12 | ..."
+_TAIL_COMMENT = {False: re.compile(r"//.*$"), True: re.compile(r"#.*$")}  # chú thích cuối dòng C++ / Python
+_CODE_CHAR = re.compile(r"[;{}()\[\]=<>+\-*/%:]")
 _OPS_PER_SECOND = 1e8  # quy ước thường dùng khi ước lượng TLE cho bài CF
 
 _SYSTEM = (
@@ -59,8 +64,8 @@ _SYSTEM = (
 )
 _LOCKED = (
     "ĐÁP ÁN ĐANG KHÓA: TUYỆT ĐỐI KHÔNG viết lại toàn bộ chương trình đã sửa hay lời giải hoàn chỉnh. "
-    "Chỉ được chỉ vị trí lỗi, giải thích nguyên nhân, gợi ý hướng sửa hoặc sửa một phần (vài dòng) "
-    "tại đúng dòng liên quan."
+    "Chỉ được chỉ vị trí lỗi, giải thích nguyên nhân và gợi ý hướng sửa bằng lời; không viết code đã sửa "
+    "(kể cả vài dòng)."
 )
 _UNLOCKED = "Đáp án đã mở: được phép đưa bản sửa đầy đủ nếu người dùng yêu cầu."
 
@@ -314,7 +319,7 @@ def _branch_sentence(b: dict) -> str:
 def _gate_note(ev: dict) -> str:
     if ev["gate"]["unlocked"]:
         return ""
-    return "Đáp án đang khóa nên mình chỉ chỉ vị trí và hướng sửa, không đưa lời giải đầy đủ (bấm CẦN GỢI Ý để mở)."
+    return "Đáp án đang khóa nên mình chỉ chỉ vị trí và hướng sửa, không đưa lời giải đầy đủ (bấm Xin gợi ý để mở)."
 
 
 def _verdict_line(ev: dict) -> str:
@@ -523,6 +528,30 @@ def redact_full_program(text: str) -> str:
     return text[: m.start()] + _HIDDEN if m else text
 
 
+def _code_key(line: str, python: bool = False) -> str:
+    """Dòng code bỏ số dòng trích dẫn, chú thích cuối dòng và mọi khoảng trắng (để so với mã gốc)."""
+    return "".join(_TAIL_COMMENT[python].sub("", _QUOTED_NO.sub("", line, count=1)).split())
+
+
+def redact_fixes(text: str, source: str, python: bool = False) -> str:
+    """Đáp án khóa: ẩn khối code (```) có dòng code không tầm thường mà mã người học không có — tức
+    code đã sửa. Giữ khối chỉ trích lại mã gốc (kể cả trích một đoạn của dòng, kèm số dòng hay khác
+    khoảng trắng) và khối dữ liệu (input/output: không có tên biến + toán tử)."""
+    known = [k for k in (_code_key(ln, python) for ln in source.splitlines()) if k]
+
+    def is_fix(line: str) -> bool:
+        k = _code_key(line, python)
+        if not k or k.startswith(("/*", "*")) or not re.search(r"[A-Za-z_]", k) or not _CODE_CHAR.search(k):
+            return False  # dòng trống / chú thích / dấu ngoặc / dữ liệu thuần
+        return not any(k in src for src in known)
+
+    def sub(m: re.Match) -> str:
+        body = m.group(0).split("\n")[1:]
+        return _FIX_HIDDEN if any(is_fix(ln) for ln in body if not ln.lstrip().startswith("```")) else m.group(0)
+
+    return _CODE_BLOCK.sub(sub, text)
+
+
 # ---------------------------------------------------------------- API
 
 
@@ -552,6 +581,6 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     if not used_llm:
         text = offline_answer(intent, evidence, focus, source)
     elif not evidence["gate"]["unlocked"]:
-        text = redact_full_program(text)
+        text = redact_fixes(redact_full_program(text), source, python=python)
     return {"intent": intent, "answer": text, "evidence": evidence, "llm": used_llm,
             "focus_lines": _focus_lines(intent, evidence, focus)}

@@ -225,6 +225,21 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(tr.targets(), [])
         self.assertEqual(tr.summary(), {"evaluated": 2, "eq_hit": 2, "percent": 100.0, "near_percent": 100.0})
 
+    def test_details_per_point(self):
+        """details(): từng điểm (thứ tự trong mã, ≤ limit) kèm sự kiện; điểm thiếu col/lhs/rhs không lỗi."""
+        points = [{"id": 0, "line": 3, "col": 9, "kind": "rel", "op": "<", "lhs": "i", "rhs": "n"}, *self.POINTS[1:]]
+        tr = boundary.Tracker(points, lambda inputs: ["0 eval", "0 near", "1 eval", "1 zero"])
+        tr.add(["a\n"])
+        self.assertEqual(tr.details(), [
+            {"line": 3, "col": 9, "kind": "rel", "expr": "i < n", "eval": True, "eq": False, "near": True, "zero": False},
+            {"line": 4, "col": None, "kind": "div", "expr": "/", "eval": True, "eq": False, "near": False, "zero": True},
+            {"line": 9, "col": None, "kind": "rel", "expr": "==", "eval": False, "eq": False, "near": False,
+             "zero": False},
+        ])
+        self.assertEqual([d["line"] for d in tr.details(limit=2)], [3, 4])
+        many = boundary.Tracker([{"id": i, "line": i + 1, "kind": "rel", "op": "<"} for i in range(80)], lambda x: [])
+        self.assertEqual(len(many.details()), 60)
+
     def test_nothing_evaluated(self):
         tr = boundary.Tracker(self.POINTS, lambda inputs: [])
         tr.add(["x\n"])

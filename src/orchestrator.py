@@ -39,6 +39,7 @@ SBFL_MAX_TESTS = 60  # số test tối đa đo coverage dòng từng test cho SB
 # TLE luôn do bản contest (g++ -O2) quyết định
 SAN_TIMEOUT_S = 6.0
 TLE_PROBE_S = 0.5  # input TLE thu nhỏ tới khi bản contest chạy xong trong ngần này rồi mới đo profile
+TLE_INPUT_KEEP = 64 * 1024  # tle_profile.input giữ tối đa ngần này ký tự (UI tải/hiện lại input đã đo)
 CONTEST_TL_S = 2.0  # TL bản contest (sandbox.run_with_input mặc định)
 
 
@@ -156,6 +157,7 @@ def _profile_tle(inp: str, constraints: dict, fast_bin: str, cov_bin: str, work:
     TLE_PROBE_S (input cỡ giới hạn, ~10^6 ký tự, cần 11–12 lần chia đôi — 10 bước chỉ đủ trên máy nhanh);
     rồi đếm số lần chạy từng dòng trên bản coverage và lấy dòng nhiều nhất.
     Heuristic: dòng nóng là nơi tốn thời gian (vòng lặp trong), có thể khác lời gọi gây ra nó.
+    input = input thu nhỏ đã đo hot_lines (cắt ở TLE_INPUT_KEEP ký tự; input_chars là độ dài thật).
     Không thu nhỏ được / không đo được → None."""
     current = inp
     for _ in range(max_steps):
@@ -176,7 +178,7 @@ def _profile_tle(inp: str, constraints: dict, fast_bin: str, cov_bin: str, work:
         return None
     top = sorted(hits.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
     return {"line": top[0][0], "hot_lines": [{"line": ln, "hits": h} for ln, h in top],
-            "input_chars": len(current), "original_chars": len(inp)}
+            "input": current[:TLE_INPUT_KEEP], "input_chars": len(current), "original_chars": len(inp)}
 
 
 def _straight_line(clang: dict | None) -> bool:
@@ -252,11 +254,11 @@ def _estimate_complexity(constraints: dict, run, seed: int, log) -> dict:
     est = complexity.estimate(timed, sized, sizes)
     if not est["points"]:
         log("complexity", "bỏ qua: make_sized_input không sinh được input theo kích thước")
-        return {"note": "make_sized_input không sinh được input theo kích thước"}
+        return {"note": "make_sized_input không sinh được input theo kích thước", "size_var": var.get("name")}
     pred = complexity.predict(est, hi, time_limit_s=2.0)
     log("complexity", f"{est['label'] or 'chưa suy được bậc'} (k={est['slope']}, R²={est['r2']}, {len(est['points'])} điểm) "
                       f"→ {var.get('name')}={hi}: ~{pred['predicted_seconds']}s [{pred['verdict']}]")
-    return {**est, **pred, "max_n": hi}
+    return {**est, **pred, "max_n": hi, "size_var": var.get("name")}
 
 
 def _finish_compilation_error(result, problem, source, stderr, *, via: str, log) -> dict:
@@ -480,6 +482,9 @@ def _run(
         oracle = generate_brute_pair(problem, oracle_tests, work_dir=str(work))
     result["oracle"] = {
         "verified": oracle.verified,
+        # verified | unverified (có ứng viên nhưng chưa khớp sample) | none (không có oracle nào)
+        "status": "verified" if oracle.verified
+                  else ("unverified" if (getattr(oracle, "code", "") or "").strip() else "none"),
         "degraded": oracle.degraded,
         "attempts": oracle.attempts,
         "note": oracle.note,
@@ -968,7 +973,8 @@ def _run(
                 bv_tracker.add([*tests_to_run, *large_suite])
                 before = bv_tracker.summary()
                 result["boundary"].update(evaluated_before_llm=before["evaluated"],
-                                          eq_hit_before_llm=before["eq_hit"], percent_before=before["percent"])
+                                          eq_hit_before_llm=before["eq_hit"], percent_before=before["percent"],
+                                          details=bv_tracker.details())
                 log("boundary", f"{len(built['points'])} điểm biên, sau suite thuật toán: {before['eq_hit']}/"
                                 f"{before['evaluated']} điểm đã chạm biên ({before['percent']}%)")
             except Exception as exc:
@@ -1129,7 +1135,8 @@ def _run(
             bv_tracker.add([*tests_to_run, *((result.get("llm_branch") or {}).get("added_inputs") or [])])
             after = bv_tracker.summary()
             result["boundary"].update(evaluated=after["evaluated"], eq_hit_after=after["eq_hit"],
-                                      percent_after=after["percent"], near_percent=after["near_percent"])
+                                      percent_after=after["percent"], near_percent=after["near_percent"],
+                                      details=bv_tracker.details())
             log("boundary", f"cuối: {after['eq_hit']}/{after['evaluated']} điểm đã chạm biên "
                             f"({result['boundary'].get('percent_before')}% → {after['percent']}%), "
                             f"|L−R|=1: {after['near_percent']}%")
@@ -1309,8 +1316,20 @@ def _run(
         all_pass = False
         log("judge", "BLOCK: executed_exact=false — không cho full điểm")
 
+    # Độ tin cậy: số test SINH (không phải ví dụ của đề) có output đã so với oracle đã verify. 0 (vd ràng
+    # buộc rỗng/sai → bộ sinh không ra test nào) → chỉ chấm được các ví dụ: không mở đáp án như AC
+    checked_tests = 0
+    if oracle.verified:
+        checked_tests = sum(1 for k, o in outcomes.items() if k not in sample_expected
+                            and o.get("brute") is not None and o["kind"] in ("ok", "logic_mismatch"))
+        checked_tests += sum(1 for s in stress_results if s["correctness_checked"])
+    result["confidence"] = {"checked_tests": checked_tests, "enough": checked_tests > 0}
+    if not checked_tests:
+        log("judge", f"chỉ chấm được {len(sample_tests)} ví dụ — chưa đủ để kết luận "
+                     "(không test sinh nào được so với oracle đã verify)")
+
     gate = evaluate_gate(
-        all_tests_passed=all_pass and not uniq and exact_ok,
+        all_tests_passed=all_pass and not uniq and exact_ok and checked_tests > 0,
         user_requested_hint=user_requested_hint,
         rating_hint=1600,
     )
@@ -1333,6 +1352,7 @@ def _run(
         coverage_source=result.get("coverage_source"),
         gate_unlocked=bool(gate.unlocked),
         executed_exact=exact_ok,
+        checked_tests=checked_tests,
     )
     result["scorecard"] = scorecard
     result["judge"] = scorecard.get("judge")

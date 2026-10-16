@@ -359,6 +359,16 @@ class Tracker:
         """Điểm đã được tính tới mà chưa bao giờ bằng nhau / chia cho 0 — khoảng trống cho LLM."""
         return [p for p in self.points if self.has(p, "eval") and not self.achieved(p)]
 
+    def details(self, limit: int = 60) -> list[dict]:
+        """Từng điểm biên (≤ limit, theo thứ tự trong mã) kèm sự kiện đã ghi — cho checklist biên trên UI.
+        Điểm thiếu col/lhs/rhs (fixture) → None / chuỗi rút gọn."""
+        out = []
+        for p in self.points[:limit]:
+            expr = " ".join(x for x in (p.get("lhs"), p.get("op"), p.get("rhs")) if x)
+            out.append({"line": p["line"], "col": p.get("col"), "kind": p["kind"], "expr": expr[:160],
+                        **{ev: self.has(p, ev) for ev in EVENTS}})
+        return out
+
     def summary(self) -> dict:
         evaluated = [p for p in self.points if self.has(p, "eval")]
         hit = sum(self.achieved(p) for p in evaluated)

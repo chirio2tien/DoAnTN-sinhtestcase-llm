@@ -82,8 +82,13 @@ def score_submission(
     coverage_source: str | None = None,
     gate_unlocked: bool = False,
     executed_exact: bool = True,
+    checked_tests: int | None = None,
 ) -> dict[str, Any]:
-    """Tạo scorecard 0–100 từ bằng chứng suite (không bịa điểm)."""
+    """Tạo scorecard 0–100 từ bằng chứng suite (không bịa điểm).
+
+    Bug no_expected (không có oracle để so) không phải bug xác nhận: không bị phạt.
+    checked_tests = số test sinh đã so với oracle verify (None = không rõ); 0 mà verdict AC
+    → chỉ chấm được các ví dụ của đề: label/coach nói rõ chưa đủ để kết luận."""
     # Chống lách: không chạy đúng source user → không full / không AC
     if not executed_exact:
         return {
@@ -117,6 +122,8 @@ def score_submission(
     if pass_rate is None:
         pass_rate = round(100.0 * n_pass / max(n, 1), 1)
 
+    # Bug xác nhận = có bằng chứng sai (WA/RE/TLE...); thiếu Expected không phải lỗi của bài nộp
+    confirmed = [b for b in bugs if (b.get("kind") or "").lower() not in _UNCONFIRMED]
     kinds = {(b.get("kind") or "").lower() for b in bugs}
     for t in tests:
         if not t.get("ok"):
@@ -126,9 +133,9 @@ def score_submission(
     # Contest: chạy được + pass nhiều test vẫn có thể WA (1 case biên là đủ)
     correctness = round(50.0 * (pass_rate / 100.0), 1)
     corr_note = f"{n_pass}/{max(n, 1)} test pass · pass_rate={pass_rate}%"
-    if bugs:
+    if confirmed:
         # Phạt cứng khi đã có bug xác nhận — tránh nhìn pass_rate cao mà tưởng “gần AC”
-        bug_hit = min(30.0, 20.0 + 5.0 * (len(bugs) - 1))
+        bug_hit = min(30.0, 20.0 + 5.0 * (len(confirmed) - 1))
         correctness = max(0.0, round(correctness - bug_hit, 1))
         corr_note += f" · −{bug_hit:.0f} vì còn bug xác nhận (chạy được ≠ AC)"
 
@@ -183,11 +190,16 @@ def score_submission(
     if verdict == "AC" and (bugs or n_fail):
         verdict = _verdict(bugs, tests, pass_rate, kinds)
     # Còn bug logic → không bao giờ “Contest-ready”
-    if bugs and total >= 90:
+    if confirmed and total >= 90:
         total = 74.0
     label = VERDICT_NAME.get(verdict) or _label(total)
-    if bugs and verdict not in ("AC", "CE") and total >= 75:
+    if confirmed and verdict not in ("AC", "CE") and total >= 75:
         label = f"{VERDICT_NAME.get(verdict, verdict)} — chưa AC"
+    few = verdict == "AC" and checked_tests == 0
+    if few:
+        # Không test sinh nào có kết quả đúng để so → AC chỉ trên ví dụ của đề, không kết luận được
+        label = f"Chỉ chấm được {n} ví dụ — chưa đủ để kết luận"
+        corr_note += f" · chỉ chấm được {n} ví dụ — chưa đủ để kết luận"
 
     dims = {
         "correctness": {"score": correctness, "max": 50, "note": corr_note},
@@ -203,7 +215,14 @@ def score_submission(
         bugs=bugs,
         compiler=ICPC_COMPILER,
     )
-    coach = coach_llm or _offline_coach(verdict, label, total, dims, bugs, gate_unlocked)
+    coach = coach_llm or _offline_coach(verdict, label, total, dims, confirmed, gate_unlocked)
+    unchecked = len(bugs) - len(confirmed)
+    if unchecked and not confirmed:
+        coach += (f" Hệ thống chưa có kết quả đúng để so với {unchecked} test (JE) — chưa kết luận được "
+                  "đúng/sai, không phải lỗi đã xác nhận; dán lời giải tham chiếu để chấm đủ.")
+    if few:
+        coach = (f"Chỉ chấm được {n} ví dụ của đề — chưa đủ để kết luận đúng (không test sinh nào được so "
+                 "với kết quả đúng; kiểm tra ràng buộc đầu vào). " + coach)
 
     return {
         "total": total,
@@ -218,8 +237,13 @@ def score_submission(
             "pass_rate": pass_rate,
             "coverage_estimate": coverage_estimate,
             "coverage_source": coverage_source,
+            "checked_tests": checked_tests,
         },
     }
+
+
+# Kind không phải bug xác nhận: thiếu Expected / test lớn chỉ kiểm crash-TLE (như orchestrator._NOT_FAIL)
+_UNCONFIRMED = {"ok", "no_expected", "runtime_ok_unchecked"}
 
 
 def _kind_in(kind: str | None, bag: set[str]) -> bool:
@@ -235,9 +259,10 @@ def _is_edge(t: dict) -> bool:
         nums = [int(x) for x in raw]
     except ValueError:
         return False
+    # Không dựa vào giới hạn riêng của một đề: biên = giá trị rất nhỏ / rất lớn
     if len(nums) == 1:
         v = nums[0]
-        return v in (0, 1, 2, 99, 100) or v <= 3 or v >= 98
+        return v <= 3 or v >= 10**9 - 1
     # nhiều số: coi biên nếu có phần tử rất nhỏ/lớn
     return any(v in (0, 1, 2) or v >= 10**9 - 1 for v in nums)
 
@@ -258,9 +283,6 @@ def _style_heuristics(source: str) -> tuple[float, str]:
     if re.search(r"%\s*1\b", src):
         score -= 6
         notes.append("điều kiện %1 luôn đúng — logic vô nghĩa")
-    if re.search(r"%\s*2\b", src) and not re.search(r">\s*2", src):
-        score -= 3
-        notes.append("chỉ check chẵn — thiếu biên kiểu w>2 (classic WA)")
     if "bits/stdc++.h" in src:
         score += 1  # bình thường ở contest
     if re.search(r"\b(cin|scanf|input\s*\()", src):
