@@ -42,3 +42,4 @@ graft/
 # Cache câu trả lời LLM (DOANTN_LLM_CACHE) + pending.jsonl của chế độ replay
 .cache/
 experiments/llm_cache/pending.jsonl
+packages/
