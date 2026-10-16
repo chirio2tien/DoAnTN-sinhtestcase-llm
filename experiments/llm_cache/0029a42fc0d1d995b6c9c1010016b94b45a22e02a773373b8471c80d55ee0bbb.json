@@ -1,0 +1,13 @@
+{
+ "key": "0029a42fc0d1d995b6c9c1010016b94b45a22e02a773373b8471c80d55ee0bbb",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 20 (column 16) evaluate to TRUE at least once.\nCondition source: `(r + 1) * (r + 1) <= x`\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n    // ... (2 dòng lược bỏ)\n   7 |     const int LIM = 1000000;\n   8 |     vector<bool> composite(LIM + 1, false);\n   9 |     composite[0] = composite[1] = true;\n  10 |     for (int i = 2; (long long)i * i <= LIM; i++)\n  11 |         if (!composite[i])\n  12 |             for (int j = i * i; j <= LIM; j += i) composite[j] = true;\n  13 |     int n;\n  14 |     cin >> n;\n  15 |     for (int i = 0; i < n; i++) {\n  16 |         long long x;\n  17 |         cin >> x;\n  18 |         long long r = (long long)sqrtl((long double)x);\n  19 |         while (r * r > x) r--;\n  20 |         while ((r + 1) * (r + 1) <= x) r++;   // <-- TARGET: cần nhánh TRUE\n  21 |         cout << (r * r == x && !composite[r] ? \"YES\" : \"NO\") << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'x', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000000000000}\n\nSample inputs:\n```input\n3\n4 5 6\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The condition is true only when sqrtl(x) truncates to a value below floor(sqrt(x)). This can happen when x is a perfect square and the floating-point result falls just under the integer, or with numbers just below a square. With a correctly rounded 80-bit long double sqrtl and x <= 1e12 this should not happen. If long double is only 64-bit, or sqrtl is inexact, values near large squares are the best chance. The inputs below test large perfect squares, k^2 - 1 and k^2 + 1 near the 1e12 upper bound, plus a few small ones.\n\n```input\n6\n1000000000000 999999999999 999998000001 999998000000 999996000004 999996000003\n```\n\n```input\n8\n999966000289 999966000288 999966000290 99999999999 9999999999 4 3 1\n```\n\n```input\n6\n999950884401 999950884400 999950884402 999800009999 999800010000 999800010001\n```",
+ "tokens": 564,
+ "tokens_estimated": true,
+ "source": "import"
+}

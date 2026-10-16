@@ -1,0 +1,13 @@
+{
+ "key": "0877fa9c138067a13bd65b5c675d7679932f6af425c2c5a595f522bf7d62504c",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the two sides of the comparison `w == 0` at line 8 (column 9) EQUAL at least once when it is evaluated, i.e. `w` == `0` (boundary value: off-by-one bugs hide exactly there).\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n   5 |     long long n, a, b;\n   6 |     if (!(cin >> n >> a >> b)) return 0;\n   7 |     long long w = n - a - b;\n   8 |     if (w == 0) cout << 0 << \"\\n\";   // <-- TARGET: cần `w` == `0`\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100}\n- {'name': 'a', 'type': 'int', 'min': 0, 'max': 100}\n- {'name': 'b', 'type': 'int', 'min': 0, 'max': 100}\n\nSample inputs:\n```input\n10 3 4\n```\n```input\n6 1 2\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "w = n - a - b, so w == 0 exactly when n = a + b. Below are a typical case, the smallest values, and the largest values, all within the limits.\n\n```input\n10 3 7\n```\n\n```input\n1 0 1\n```\n\n```input\n100 50 50\n```",
+ "tokens": 306,
+ "tokens_estimated": true,
+ "source": "import"
+}

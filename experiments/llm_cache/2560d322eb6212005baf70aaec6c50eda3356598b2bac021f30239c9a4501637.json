@@ -1,0 +1,13 @@
+{
+ "key": "2560d322eb6212005baf70aaec6c50eda3356598b2bac021f30239c9a4501637",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 7 (column 9) evaluate to FALSE at least once.\nCondition source: `!s.empty()`\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n   5 |     string s;\n   6 |     if (!(cin >> s)) return 0;\n   7 |     if (!s.empty()) s[0] = toupper((unsigned char)s[0]);   // <-- TARGET: cần nhánh FALSE\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 's', 'type': 'string', 'charset': 'lower', 'min_len': 1, 'max_len': 11}\n\nSample inputs:\n```input\nhello\n```\n```input\nabc\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "If `cin >> s` succeeds, it has read at least one non-whitespace character, so s is never empty at line 7. Empty or whitespace-only input makes the program return at line 6 first. The FALSE branch is unreachable. The closest valid tries are minimal strings:\n\n```input\na\n```\n\n```input\nz\n```\n\n```input\nabcdefghijk\n```",
+ "tokens": 286,
+ "tokens_estimated": true,
+ "source": "import"
+}

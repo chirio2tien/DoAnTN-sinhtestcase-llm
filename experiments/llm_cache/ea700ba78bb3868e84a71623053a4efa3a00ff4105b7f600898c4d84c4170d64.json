@@ -1,0 +1,13 @@
+{
+ "key": "ea700ba78bb3868e84a71623053a4efa3a00ff4105b7f600898c4d84c4170d64",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 21 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   4 | int main() {\n   5 |     int t;\n   6 |     cin >> t;\n   7 |     while (t--) {\n   8 |         int n, x;\n   9 |         cin >> n >> x;\n  10 |         vector<int> a(n);\n  11 |         long long total = 0;\n  12 |         for (int& v : a) {\n  13 |             cin >> v;\n  14 |             total += v;\n  15 |         }\n  16 |         if (total % x != 0) {\n  17 |             cout << n << \"\\n\";\n  18 |             continue;\n  19 |         }\n  20 |         int l = -1, r = -1;\n  21 |         for (int i = 0; i < n; i++) {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  22 |             if (a[i] % x != 0) {\n  23 |                 if (l == -1) l = i;\n  24 |                 r = i;\n  25 |             }\n  26 |         }\n  27 |         if (l == -1) cout << -1 << \"\\n\";\n  28 |         else cout << max(n - 1 - l, r) << \"\\n\";\n  29 |     }\n  30 |     return 0;\n  31 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 5}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'm', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 0, 'max': 10000}\n\nSample inputs:\n```input\n3\n3 3\n1 2 3\n3 4\n1 2 3\n2 2\n0 6\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Line 21 is reached only when total % x == 0, and then it runs n times. I take t=5 tests with n=100000 each. Choosing x=1 guarantees total % x == 0, so the loop always runs. Values stay within 0..10000. Output is about 2.5 MB.\n\n```gen\nT = 5\nn = 100000\nout = [str(T)]\nfor t in range(T):\n    out.append('%d 1' % n)\n    out.append(' '.join(str((i * 37 + t * 11) % 10001) for i in range(n)))\nprint('\\n'.join(out))\n```",
+ "tokens": 583,
+ "tokens_estimated": true,
+ "source": "import"
+}

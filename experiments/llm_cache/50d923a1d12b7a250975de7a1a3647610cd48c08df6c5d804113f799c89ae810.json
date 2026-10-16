@@ -1,0 +1,13 @@
+{
+ "key": "50d923a1d12b7a250975de7a1a3647610cd48c08df6c5d804113f799c89ae810",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the divisor `x` of `total % x` at line 16 equal to 0 at least once when that division is evaluated (boundary value of the divisor).\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n   5 |     int t;\n   6 |     cin >> t;\n   7 |     while (t--) {\n   8 |         int n, x;\n   9 |         cin >> n >> x;\n  10 |         vector<int> a(n);\n  11 |         long long total = 0;\n  12 |         for (int& v : a) {\n  13 |             cin >> v;\n  14 |             total += v;\n    // ... (1 dòng lược bỏ)\n  16 |         if (total % x != 0) {   // <-- TARGET: cần số chia `x` = 0\n  17 |             cout << n << \"\\n\";\n    // ... (2 dòng lược bỏ)\n  20 |         int l = -1, r = -1;\n  21 |         for (int i = 0; i < n; i++) {\n  22 |             if (a[i] % x != 0) {\n  23 |                 if (l == -1) l = i;\n  24 |                 r = i;\n    // ... (2 dòng lược bỏ)\n  27 |         if (l == -1) cout << -1 << \"\\n\";\n  28 |         else cout << max(n - 1 - l, r) << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 5}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'm', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 0, 'max': 10000}\n\nSample inputs:\n```input\n3\n3 3\n1 2 3\n3 4\n1 2 3\n2 2\n0 6\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "x (the second value on each test line, constraint 'm') must be in [1, 100000], so x = 0 is not allowed and `total % x` can never have a zero divisor with a valid input. The inputs below use the smallest valid divisor x = 1 and other boundary cases.\n\n```input\n1\n1 1\n0\n```\n```input\n2\n3 1\n0 0 0\n2 1\n10000 10000\n```\n```input\n3\n1 100000\n0\n2 100000\n10000 0\n3 2\n1 1 2\n```",
+ "tokens": 509,
+ "tokens_estimated": true,
+ "source": "import"
+}

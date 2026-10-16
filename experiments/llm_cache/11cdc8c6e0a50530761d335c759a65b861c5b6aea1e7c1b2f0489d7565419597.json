@@ -1,0 +1,13 @@
+{
+ "key": "11cdc8c6e0a50530761d335c759a65b861c5b6aea1e7c1b2f0489d7565419597",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 7 (column 9) evaluate to TRUE at least once.\nCondition source: `x < 2`\n\nRelevant code (other code omitted):\n    // ... (5 dòng lược bỏ)\n   6 | bool prime(long long x) {\n   7 |     if (x < 2) return false;   // <-- TARGET: cần nhánh TRUE\n    // ... (5 dòng lược bỏ)\n  13 | int main() {\n  14 |     int t;\n  15 |     cin >> t;\n  16 |     while (t--) {\n  17 |         long long d;\n  18 |         cin >> d;\n  19 |         long long p = 1 + d;\n  20 |         while (!prime(p)) p++;\n  21 |         long long q = p + d;\n  22 |         while (!prime(q)) q++;\n  23 |         cout << p * q << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 3000}\n- {'name': 'd', 'type': 'int', 'min': 1, 'max': 10000}\n\nSample inputs:\n```input\n2\n1\n2\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "prime() is only called with p = 1 + d + k (at least 2, since d >= 1) and with q >= p + d (at least 3). Under the constraints (d in [1, 10000]), x < 2 can never be true from main. This branch looks unreachable for valid inputs. The best tries use the smallest possible arguments (d=1 gives p=2):\n\n```input\n1\n1\n```\n\n```input\n3\n1\n2\n3\n```\n\n```input\n2\n10000\n1\n```",
+ "tokens": 372,
+ "tokens_estimated": true,
+ "source": "import"
+}

@@ -1,0 +1,13 @@
+{
+ "key": "1eaf5086fe0278d6809908421391e67f945262aa7b1a3627dad7fca7413955ff",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 14 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   7 | int main() {\n   8 |     int t;\n   9 |     cin >> t;\n  10 |     while (t--) {\n  11 |         int n;\n  12 |         cin >> n;\n  13 |         vector<int> a(n);\n  14 |         for (auto& x : a) cin >> x;   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  15 |         int pos = n - 1;\n  16 |         while (pos > 0 && a[pos - 1] >= a[pos]) pos--;\n  17 |         while (pos > 0 && a[pos - 1] <= a[pos]) pos--;\n  18 |         cout << pos << \"\\n\";\n  19 |     }\n  20 |     return 0;\n  21 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 20000}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 200000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 200000}\n\nSample inputs:\n```input\n5\n4\n1 2 3 4\n7\n4 3 3 8 4 5 2\n3\n1 1 1\n7\n1 3 1 4 5 3 2\n5\n5 4 3 2 3\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Line 14 runs once per array element. The total element count is limited by n <= 200000 (and the usual sum bound), so I use one test with n = 200000 and large values, which gives the most reads and the longest input.\n\n```gen\nn = 200000\nprint(1)\nprint(n)\nprint(' '.join(str(200000 - (i * 7919) % 200000) for i in range(n)))\n```",
+ "tokens": 464,
+ "tokens_estimated": true,
+ "source": "import"
+}

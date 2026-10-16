@@ -1,0 +1,13 @@
+{
+ "key": "82612bf042b3e0c8780be76973b63b974e5642c8d3d1b63725be066c627343a4",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 20 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n  17 | int main() {\n  18 |     int t;\n  19 |     cin >> t;\n  20 |     while (t--) {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  21 |         string s;\n  22 |         cin >> s;\n  23 |         cout << (alphabetical(s) ? \"YES\" : \"NO\") << \"\\n\";\n  24 |     }\n  25 |     return 0;\n  26 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 10000}\n- {'name': 's', 'type': 'string', 'charset': 'lower', 'min_len': 1, 'max_len': 26}\n\nSample inputs:\n```input\n11\na\nba\nab\nbac\nihfcbadeg\nz\naa\nca\nacb\nxyz\nddcba\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Line 20 runs t+1 times, so I use t=10000 (the maximum). Each string has the maximum length of 26, and every one is a valid \"alphabetical\" string, so alphabetical(s) processes the whole string rather than rejecting it early. These strings are built by adding letters a, b, c, ... in order to the left or right. Output is about 270 KB.\n\n```gen\nT = 10000\nout = [str(T)]\nfor t in range(T):\n    s = ''\n    for i in range(26):\n        c = chr(ord('a') + i)\n        if (t >> (i % 14)) & 1:\n            s = c + s\n        else:\n            s = s + c\n    out.append(s)\nprint('\\n'.join(out))\n```",
+ "tokens": 460,
+ "tokens_estimated": true,
+ "source": "import"
+}

@@ -1,0 +1,13 @@
+{
+ "key": "88c917bfbcddb0c25318ae4b6d139ea0ac8f3c49a29c9f19eb74d0c2459cfa06",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the two sides of the comparison `(r + 1) * (r + 1) <= x` at line 20 (column 16) EQUAL at least once when it is evaluated, i.e. `(r + 1) * (r + 1)` == `x` (boundary value: off-by-one bugs hide exactly there).\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n    // ... (2 dòng lược bỏ)\n   7 |     const int LIM = 1000000;\n   8 |     vector<bool> composite(LIM + 1, false);\n   9 |     composite[0] = composite[1] = true;\n  10 |     for (int i = 2; (long long)i * i <= LIM; i++)\n  11 |         if (!composite[i])\n  12 |             for (int j = i * i; j <= LIM; j += i) composite[j] = true;\n  13 |     int n;\n  14 |     cin >> n;\n  15 |     for (int i = 0; i < n; i++) {\n  16 |         long long x;\n  17 |         cin >> x;\n  18 |         long long r = (long long)sqrtl((long double)x);\n  19 |         while (r * r > x) r--;\n  20 |         while ((r + 1) * (r + 1) <= x) r++;   // <-- TARGET: cần `(r + 1) * (r + 1)` == `x`\n  21 |         cout << (r * r == x && !composite[r] ? \"YES\" : \"NO\") << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'x', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000000000000}\n\nSample inputs:\n```input\n3\n4 5 6\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "For (r+1)^2 == x, x must be a perfect square and r must equal sqrt(x)-1 after line 19. That only happens if sqrtl underestimates the root of a perfect square. Up to 1e12, sqrtl is exact on long double for perfect squares, so the equality is very unlikely to occur. The best chance is large perfect squares and squares of numbers near precision edges, along with small ones.\n\n```input\n5\n1000000000000 999998000001 999966000289 4 1\n```\n```input\n6\n999999999999 1000000000000 999950884401 49 9 999997986001\n```\n```input\n4\n998001 1 25 999996000004\n```",
+ "tokens": 529,
+ "tokens_estimated": true,
+ "source": "import"
+}

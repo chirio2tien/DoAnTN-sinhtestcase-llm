@@ -1,0 +1,13 @@
+{
+ "key": "2ac2cdcfc3464ac34793eee26521602d2e62b0dfc564267c148c790d748061d2",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 9 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   4 | int main() {\n   5 |     int n;\n   6 |     if (!(cin >> n)) return 0;\n   7 |     int cnt[101] = {0};\n   8 |     int best = 0;\n   9 |     for (int i = 0; i < n; i++) {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  10 |         int x;\n  11 |         cin >> x;\n  12 |         cnt[x]++;\n  13 |         best = max(best, cnt[x]);\n  14 |     }\n  15 |     cout << best << \"\\n\";\n  16 |     return 0;\n  17 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 1000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 100}\n\nSample inputs:\n```input\n5\n1 2 2 3 2\n```\n```input\n4\n1 3 1 3\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The loop at line 9 runs exactly n times, so the worst case is n=1000 (the maximum), with values in 1..100.\n\n```gen\nn = 1000\nprint(n)\nprint(' '.join(str(i % 100 + 1) for i in range(n)))\n```",
+ "tokens": 381,
+ "tokens_estimated": true,
+ "source": "import"
+}

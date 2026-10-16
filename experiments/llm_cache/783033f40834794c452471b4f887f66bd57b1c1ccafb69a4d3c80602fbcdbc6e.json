@@ -1,0 +1,13 @@
+{
+ "key": "783033f40834794c452471b4f887f66bd57b1c1ccafb69a4d3c80602fbcdbc6e",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 19 (column 16) evaluate to TRUE at least once.\nCondition source: `r * r > x`\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n    // ... (2 dòng lược bỏ)\n   7 |     const int LIM = 1000000;\n   8 |     vector<bool> composite(LIM + 1, false);\n   9 |     composite[0] = composite[1] = true;\n  10 |     for (int i = 2; (long long)i * i <= LIM; i++)\n  11 |         if (!composite[i])\n  12 |             for (int j = i * i; j <= LIM; j += i) composite[j] = true;\n  13 |     int n;\n  14 |     cin >> n;\n  15 |     for (int i = 0; i < n; i++) {\n  16 |         long long x;\n  17 |         cin >> x;\n  18 |         long long r = (long long)sqrtl((long double)x);\n  19 |         while (r * r > x) r--;   // <-- TARGET: cần nhánh TRUE\n  20 |         while ((r + 1) * (r + 1) <= x) r++;\n  21 |         cout << (r * r == x && !composite[r] ? \"YES\" : \"NO\") << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'x', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000000000000}\n\nSample inputs:\n```input\n3\n4 5 6\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The condition is true only if sqrtl rounds up past the true root. The most likely candidates are x = k^2 - 1 for large k, where sqrt(x) is just below the integer k. (With an 80-bit long double this may still round correctly, but these values are the closest to the edge.)\n\n```input\n3\n999999999999 999998000000 999996000003\n```\n```input\n4\n3 8 15 999999999999\n```\n```input\n5\n999999999999 1000000000000 999998000000 999998000001 999994000008\n```",
+ "tokens": 472,
+ "tokens_estimated": true,
+ "source": "import"
+}

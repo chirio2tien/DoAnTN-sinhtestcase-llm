@@ -1,0 +1,13 @@
+{
+ "key": "48eae3a5d3f9c2990f67c2e7c304b0fa5493439eefc6d0537754c34434b8d8fd",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 12 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   4 | int main() {\n   5 |     ios::sync_with_stdio(false);\n   6 |     cin.tie(nullptr);\n   7 |     const int LIM = 1000000;\n   8 |     vector<bool> composite(LIM + 1, false);\n   9 |     composite[0] = composite[1] = true;\n  10 |     for (int i = 2; (long long)i * i <= LIM; i++)\n  11 |         if (!composite[i])\n  12 |             for (int j = i * i; j <= LIM; j += i) composite[j] = true;   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  13 |     int n;\n  14 |     cin >> n;\n  15 |     for (int i = 0; i < n; i++) {\n  16 |         long long x;\n  17 |         cin >> x;\n  18 |         long long r = (long long)sqrtl((long double)x);\n  19 |         while (r * r > x) r--;\n  20 |         while ((r + 1) * (r + 1) <= x) r++;\n  21 |         cout << (r * r == x && !composite[r] ? \"YES\" : \"NO\") << \"\\n\";\n  22 |     }\n  23 |     return 0;\n  24 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'x', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000000000000}\n\nSample inputs:\n```input\n3\n4 5 6\n```\n\nAttempt 1. Previous attempts did NOT exceed the time limit:\n(chưa có)\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Line 12 is the sieve up to LIM = 10^6, which runs a fixed number of times (~2.4M) whatever the input. The input can only add work after the sieve, so use the maximum: n=100000 and large x values near 10^12 (including squares of primes and large non-squares) so that sqrtl and the adjustment loops run on every query.\n\n```gen\nn = 100000\nxs = []\nfor i in range(n):\n    if i % 2 == 0:\n        r = 999983 - (i % 1000)\n        xs.append(r * r)\n    else:\n        xs.append(10**12 - i)\nprint(n)\nprint(' '.join(map(str, xs)))\n```",
+ "tokens": 570,
+ "tokens_estimated": true,
+ "source": "import"
+}
