@@ -1,0 +1,157 @@
+/* Design tokens — nhận diện CLB Sáng tạo số (TDMU): navy #17436C, xanh #1B7ABB.
+   Sáng là mặc định; tối theo prefers-color-scheme hoặc data-theme="dark" trên <html>.
+   Mọi cặp chữ/nền đã đo: chữ ≥ 4.5:1, viền điều khiển và vòng focus ≥ 3:1 (WCAG 2.2 AA). */
+
+:root {
+  color-scheme: light;
+
+  --font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --brand-navy: #17436C;
+  --brand-blue: #1B7ABB;
+
+  --bg: #F4F7FB;
+  --surface: #FFFFFF;
+  --surface-2: #EEF3F9;
+  --surface-3: #E3EBF4;
+  --border: #D5DFEA;
+  --control-border: #6E8399;
+  --text: #0F2236;
+  --muted: #4A5D72;
+
+  --primary: #17436C;
+  --primary-hover: #10314F;
+  --on-primary: #FFFFFF;
+  --accent: #1B7ABB;
+  --link: #16689F;
+  --focus: #1B7ABB;
+
+  --success: #1E7B4A;
+  --success-bg: #E7F5EC;
+  --danger: #B42318;
+  --danger-bg: #FDECEA;
+  --warning: #8A5300;
+  --warning-bg: #FFF4E0;
+  --info: #17436C;
+  --info-bg: #E8F2FB;
+
+  --mark-bg: #FFE08A;
+  --mark-text: #0F2236;
+  --code-bg: #F7F9FC;
+  --code-line-hl: #FFF1C2;
+
+  /* Đồ thị CFG (three.js đọc qua getComputedStyle) */
+  --cfg-covered: #1E7B4A;
+  --cfg-uncovered: #B42318;
+  --cfg-neutral: #1B7ABB;
+  --cfg-edge: #7D93AA;
+  --cfg-back: #B26B00;
+  --cfg-select: #17436C;
+  --cfg-bg: #F7F9FC;
+
+  --shadow-1: 0 1px 2px rgba(15, 34, 54, 0.06), 0 1px 3px rgba(15, 34, 54, 0.08);
+  --shadow-2: 0 4px 16px rgba(15, 34, 54, 0.10);
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-pill: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --fs-xs: 0.8125rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+
+  --editor-line: 22px;
+  --editor-fs: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0E1726;
+    --surface: #142236;
+    --surface-2: #1A2B42;
+    --surface-3: #22364F;
+    --border: #2A3F5A;
+    --control-border: #6F86A3;
+    --text: #E6EEF7;
+    --muted: #A9B8C9;
+    --primary: #5AAEE6;
+    --primary-hover: #7CC0EE;
+    --on-primary: #0E1726;
+    --accent: #8CC4EE;
+    --link: #8CC4EE;
+    --focus: #5AAEE6;
+    --success: #5CCB8A;
+    --success-bg: #12301F;
+    --danger: #FF8A80;
+    --danger-bg: #3A1A1A;
+    --warning: #F5B455;
+    --warning-bg: #33260F;
+    --info: #8CC4EE;
+    --info-bg: #13283F;
+    --mark-bg: #F5B455;
+    --mark-text: #0E1726;
+    --code-bg: #101C2E;
+    --code-line-hl: #3A3016;
+    --cfg-covered: #5CCB8A;
+    --cfg-uncovered: #FF8A80;
+    --cfg-neutral: #5AAEE6;
+    --cfg-edge: #6F86A3;
+    --cfg-back: #F5B455;
+    --cfg-select: #FFFFFF;
+    --cfg-bg: #101C2E;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.4);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E1726;
+  --surface: #142236;
+  --surface-2: #1A2B42;
+  --surface-3: #22364F;
+  --border: #2A3F5A;
+  --control-border: #6F86A3;
+  --text: #E6EEF7;
+  --muted: #A9B8C9;
+  --primary: #5AAEE6;
+  --primary-hover: #7CC0EE;
+  --on-primary: #0E1726;
+  --accent: #8CC4EE;
+  --link: #8CC4EE;
+  --focus: #5AAEE6;
+  --success: #5CCB8A;
+  --success-bg: #12301F;
+  --danger: #FF8A80;
+  --danger-bg: #3A1A1A;
+  --warning: #F5B455;
+  --warning-bg: #33260F;
+  --info: #8CC4EE;
+  --info-bg: #13283F;
+  --mark-bg: #F5B455;
+  --mark-text: #0E1726;
+  --code-bg: #101C2E;
+  --code-line-hl: #3A3016;
+  --cfg-covered: #5CCB8A;
+  --cfg-uncovered: #FF8A80;
+  --cfg-neutral: #5AAEE6;
+  --cfg-edge: #6F86A3;
+  --cfg-back: #F5B455;
+  --cfg-select: #FFFFFF;
+  --cfg-bg: #101C2E;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
