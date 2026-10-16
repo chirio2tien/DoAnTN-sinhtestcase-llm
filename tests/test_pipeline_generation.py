@@ -8,6 +8,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 from src import orchestrator as pipeline
@@ -118,7 +119,7 @@ class TwoBuildRoutingTests(unittest.TestCase):
     C = {"input_format": [{"name": "w", "type": "int", "min": 1, "max": 100}]}
 
     def run_builds(self, *, batch=False, hang=lambda w: False, wrong=lambda w: False, llm_ask=None, san=None,
-                   env=None, oracle=None):
+                   env=None, oracle=None, llm_loop=None, explain=None):
         problem = SimpleNamespace(title="two builds", samples=[SampleTest("8\n", "YES\n")])
         calls, lcov_kwargs, minimized = [], [], []
 
@@ -162,7 +163,7 @@ class TwoBuildRoutingTests(unittest.TestCase):
             stack.enter_context(patch.object(pipeline, "analyze_file",
                                              return_value={"source": source.read_text(), "constants": [], "cfg": {}}))
             stack.enter_context(patch.object(pipeline, "generate_brute_pair", return_value=oracle))
-            stack.enter_context(patch.object(pipeline, "explain_bug", return_value="offline explanation"))
+            stack.enter_context(patch.object(pipeline, "explain_bug", explain or mock.Mock(return_value="offline explanation")))
             stack.enter_context(patch.object(pipeline, "minimize_input", side_effect=minimize))
             stack.enter_context(patch.object(pipeline.sandbox, "lint_cpp_syntax", return_value=None))
             stack.enter_context(patch.object(
@@ -185,7 +186,7 @@ class TwoBuildRoutingTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 t0 = time.time()
                 result = pipeline._run(root, problem, self.C, source, root, {}, lambda *args: None,
-                                       False, language="cpp", t0=t0)
+                                       False, language="cpp", t0=t0, llm_loop=llm_loop)
         return result, calls, lcov_kwargs, minimized
 
     def test_tle_decided_by_contest_build(self):
@@ -297,6 +298,52 @@ class TwoBuildRoutingTests(unittest.TestCase):
         inputs = [t["input"].strip() for t in result["tests"]]
         self.assertEqual(inputs.count("8"), 1)
         self.assertEqual(inputs.count(str(w)), 1)
+
+
+class LlmLoopParamTests(unittest.TestCase):
+    """Vòng LLM bật/tắt theo tham số của lượt chạy (server web nhiều luồng): llm_loop=False thắng env
+    DOANTN_LLM_BRANCH=1; None → theo env như thực nghiệm. Không đổi os.environ."""
+
+    C = TwoBuildRoutingTests.C
+    run_builds = TwoBuildRoutingTests.run_builds
+
+    def test_param_overrides_env_without_touching_it(self):
+        asked = []
+
+        def ask(prompt):
+            asked.append(prompt)
+            return {"text": "", "tokens": 0}
+
+        before = os.environ.get("DOANTN_LLM_BRANCH")
+        result, *_ = self.run_builds(llm_ask=ask, llm_loop=False, env={"DOANTN_LLM_BRANCH": "1"})
+        self.assertFalse(result["config"]["llm_branch"])
+        self.assertEqual(asked, [])
+        result, *_ = self.run_builds(llm_ask=ask, llm_loop=None, env={"DOANTN_LLM_BRANCH": "0"})
+        self.assertFalse(result["config"]["llm_branch"])
+        result, *_ = self.run_builds(llm_ask=ask, llm_loop=None, env={"DOANTN_LLM_BRANCH": "1"})
+        self.assertTrue(result["config"]["llm_branch"])
+        self.assertTrue(asked)
+        asked.clear()
+        result, *_ = self.run_builds(llm_ask=ask, llm_loop=True, env={"DOANTN_LLM_BRANCH": "0"})
+        self.assertTrue(result["config"]["llm_branch"])
+        self.assertTrue(asked)
+        self.assertEqual(os.environ.get("DOANTN_LLM_BRANCH"), before)
+
+    def test_oracle_source_runtime_checker_in_result(self):
+        result, *_ = self.run_builds()
+        self.assertEqual({k: result["oracle"][k] for k in ("source", "runtime", "checker")},
+                         {"source": "", "runtime": "cpp", "checker": False})
+
+    def test_tle_explanation_gets_measured_facts(self):
+        """Lỗi đầu tiên là TLE → explain_bug nhận facts (complexity, tle_profile) để giải thích vì sao chậm;
+        lỗi khác không nhận facts."""
+        explain = mock.Mock(return_value="giải thích")
+        self.run_builds(hang=lambda w: w % 2 == 1, explain=explain)
+        self.assertIn("facts", explain.call_args.kwargs)
+        self.assertEqual(set(explain.call_args.kwargs["facts"]), {"complexity", "tle_profile"})
+        explain.reset_mock()
+        self.run_builds(wrong=lambda w: w == 4, explain=explain)
+        self.assertIsNone(explain.call_args.kwargs.get("facts"))
 
 
 class ConfidenceTests(unittest.TestCase):

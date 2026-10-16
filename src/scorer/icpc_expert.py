@@ -83,12 +83,14 @@ def score_submission(
     gate_unlocked: bool = False,
     executed_exact: bool = True,
     checked_tests: int | None = None,
+    sample_tests: int | None = None,
 ) -> dict[str, Any]:
     """Tạo scorecard 0–100 từ bằng chứng suite (không bịa điểm).
 
     Bug no_expected (không có oracle để so) không phải bug xác nhận: không bị phạt.
     checked_tests = số test sinh đã so với oracle verify (None = không rõ); 0 mà verdict AC
-    → chỉ chấm được các ví dụ của đề: label/coach nói rõ chưa đủ để kết luận."""
+    → chỉ chấm được các ví dụ của đề: label/coach nói rõ chưa đủ để kết luận (sample_tests = số ví dụ đã
+    chấm; None → số test)."""
     # Chống lách: không chạy đúng source user → không full / không AC
     if not executed_exact:
         return {
@@ -196,10 +198,11 @@ def score_submission(
     if confirmed and verdict not in ("AC", "CE") and total >= 75:
         label = f"{VERDICT_NAME.get(verdict, verdict)} — chưa AC"
     few = verdict == "AC" and checked_tests == 0
+    n_samples = sample_tests if sample_tests is not None else n
     if few:
         # Không test sinh nào có kết quả đúng để so → AC chỉ trên ví dụ của đề, không kết luận được
-        label = f"Chỉ chấm được {n} ví dụ — chưa đủ để kết luận"
-        corr_note += f" · chỉ chấm được {n} ví dụ — chưa đủ để kết luận"
+        label = f"Chỉ chấm được {n_samples} ví dụ — chưa đủ để kết luận"
+        corr_note += f" · chỉ chấm được {n_samples} ví dụ — chưa đủ để kết luận"
 
     dims = {
         "correctness": {"score": correctness, "max": 50, "note": corr_note},
@@ -221,7 +224,7 @@ def score_submission(
         coach += (f" Hệ thống chưa có kết quả đúng để so với {unchecked} test (JE) — chưa kết luận được "
                   "đúng/sai, không phải lỗi đã xác nhận; dán lời giải tham chiếu để chấm đủ.")
     if few:
-        coach = (f"Chỉ chấm được {n} ví dụ của đề — chưa đủ để kết luận đúng (không test sinh nào được so "
+        coach = (f"Chỉ chấm được {n_samples} ví dụ của đề — chưa đủ để kết luận đúng (không test sinh nào được so "
                  "với kết quả đúng; kiểm tra ràng buộc đầu vào). " + coach)
 
     return {

@@ -142,15 +142,44 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         url = urlparse(self.path)
         path = url.path
-        if path == "/api/health":
-            self._json(200, health())
-            return
-        if path == "/api/full":
-            self._handle_full(parse_qs(url.query))
+        if path.startswith("/api/"):
+            try:
+                self._handle_get_api(path, parse_qs(url.query))
+            except Exception as e:
+                self._json(500, {"ok": False, "error": str(e), "detail": traceback.format_exc(limit=3)})
             return
         if path in ("/", ""):
             self.path = "/index.html"
         return SimpleHTTPRequestHandler.do_GET(self)
+
+    def _handle_get_api(self, path: str, query: dict) -> None:
+        if path == "/api/health":
+            self._json(200, health())
+            return
+        if path == "/api/full":
+            self._handle_full(query)
+            return
+        if path == "/api/problems":
+            from src.judge import dmoj
+
+            self._json(200, {"ok": True, "dmoj": dmoj.available(), "problems": api_run.list_packages()})
+            return
+        if path == "/api/problem":
+            prob = api_run.load_package((query.get("id") or [""])[0])
+            if prob is None:
+                self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
+            else:
+                self._json(200, {"ok": True, "problem": prob})
+            return
+        if path == "/api/cf_status":
+            try:
+                out = api_run.cf_status((query.get("handle") or [""])[0], (query.get("problem") or [""])[0])
+            except api_run.CfError as exc:
+                self._json(exc.status, {"ok": False, "error": str(exc)})
+                return
+            self._json(200, {"ok": True, **out})
+            return
+        self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
     def do_POST(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
@@ -201,7 +230,13 @@ class Handler(SimpleHTTPRequestHandler):
             )
 
     def _handle_run(self, data: dict) -> None:
-        """Nộp bài. Trường `hint` của request bị bỏ qua: gợi ý/lời giải chỉ qua /api/hint."""
+        """Nộp bài. Trường `hint` của request bị bỏ qua: gợi ý/lời giải chỉ qua /api/hint.
+        package: id bài trong bộ đề (đề + ràng buộc + lời giải chuẩn lấy từ gói, chấm DMOJ trước);
+        llm_tests: bật vòng LLM sinh thêm test khó cho lượt này (mặc định tắt)."""
+        package = data.get("package") or None
+        if package is not None and api_run.load_package(package) is None:
+            self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
+            return
         if not _BUSY.acquire(blocking=False):
             self._json(409, {"ok": False, "error": BUSY_MSG, "busy": True})
             return
@@ -215,6 +250,8 @@ class Handler(SimpleHTTPRequestHandler):
                 code=data.get("code") or "",
                 language=(data.get("language") or "cpp").lower(),
                 reference=data.get("reference") or None,
+                package=package,
+                llm_tests=data.get("llm_tests") is True,
             )
         finally:
             _BUSY.release()
@@ -339,7 +376,8 @@ def main() -> None:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     httpd = ThreadingHTTPServer((host, port), Handler)
     print(f"DoAnTN web+pipeline: http://{host}:{port}/")
-    print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | GET /api/full | health")
+    print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | "
+          "GET /api/full | /api/problems | /api/problem | /api/cf_status | health")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

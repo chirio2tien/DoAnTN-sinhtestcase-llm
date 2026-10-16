@@ -87,7 +87,7 @@ def translate_statement_vi(text: str) -> dict:
     """
     text = (text or "").strip()
     if not text:
-        raise ValueError("Statement trống — hãy TẢI ĐỀ trước")
+        raise ValueError("Statement trống — hãy tải hoặc dán đề trước")
     if len(text) > 12000:
         text = text[:12000]
 

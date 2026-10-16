@@ -358,6 +358,232 @@ class TryTests(unittest.TestCase):
         self.assertEqual(self.post("try-cap-2", "4")[0], 429)
 
 
+class LabelTests(unittest.TestCase):
+    def test_label_from_oracle_source(self):
+        label = api_run.solution_source
+        self.assertEqual(label({"verified": True, "source": "package", "note": "reference implementation"}),
+                         "lời giải chuẩn của bộ đề")
+        self.assertEqual(label({"verified": True, "source": "reference"}), "lời giải tham chiếu bạn dán")
+        # note bị ghi đè sau cross-check ("oracle verified + cross-check OK") → dựa vào source
+        self.assertEqual(label({"verified": True, "source": "offline", "note": "oracle verified + cross-check OK"}),
+                         "lời giải dựng sẵn cho đề mẫu")
+        self.assertEqual(label({"verified": True, "source": "python", "runtime": "python"}),
+                         "lời giải dựng sẵn cho đề mẫu (Python)")
+        self.assertEqual(label({"verified": True, "source": "llm", "runtime": "python"}),
+                         "lời giải brute force do LLM viết (Python)")
+        self.assertEqual(label({"verified": True, "source": "llm", "runtime": "cpp"}), "lời giải brute force do LLM viết")
+
+
+class RunParamTests(unittest.TestCase):
+    """/api/run: llm_tests là tham số của lượt chạy (không đổi env), khóa bận nhả cả khi pipeline ném lỗi."""
+
+    def fake_pipeline(self, seen):
+        def run(root, **kwargs):
+            seen.append(kwargs)
+            return {"problem": "x", "bugs": [], "oracle": {"verified": False}, "answer_gate": {"unlocked": False},
+                    "config": {"llm_branch": False}}  # LLM tắt (DOANTN_LLM_MODE=off): vòng không chạy được
+        return run
+
+    def test_llm_tests_flag_is_per_run(self):
+        seen = []
+        env_before = dict(os.environ)
+        body = {"problem": {"title": "x", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}
+        with mock.patch.object(api_run, "run_pipeline", side_effect=self.fake_pipeline(seen)):
+            status, data = call("/api/run", body)
+            self.assertEqual(status, 200, data)
+            self.assertEqual(data["result"]["llm_tests"], {"requested": False, "active": False, "note": ""})
+            for flag in ("yes", 1):  # chỉ true (JSON boolean) mới bật
+                call("/api/run", {**body, "llm_tests": flag})
+            status, data = call("/api/run", {**body, "llm_tests": True})
+        self.assertEqual([k["llm_loop"] for k in seen], [False, False, False, True])
+        self.assertEqual(data["result"]["llm_tests"]["requested"], True)
+        self.assertFalse(data["result"]["llm_tests"]["active"])
+        self.assertIn("Chưa cấu hình LLM", data["result"]["llm_tests"]["note"])
+        self.assertEqual(dict(os.environ), env_before)
+
+    def test_busy_released_when_pipeline_raises(self):
+        body = {"problem": {"title": "x", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}
+        with mock.patch.object(api_run, "run_pipeline_live", side_effect=RuntimeError("hỏng")):
+            status, data = call("/api/run", body)
+        self.assertEqual((status, data["ok"], data["error"]), (400, False, "hỏng"))
+        self.assertFalse(web._BUSY.locked())
+
+
+PKG_ID = "demo4a"
+PKG_INPUTS = ["8\n", "2\n", "7\n", "100\n"]
+PKG_ANSWERS = ["YES\n", "NO\n", "NO\n", "YES\n"]
+
+
+class PackageTests(unittest.TestCase):
+    """Bộ đề CLB (addendum B): /api/problems, /api/problem, /api/run với package. Gói tí hon dựng trong thư
+    mục tạm bằng dmoj.build_package + problem.md/constraints.yaml/reference.cpp của p001."""
+
+    @classmethod
+    def setUpClass(cls):
+        from src.judge import dmoj
+
+        cls.store = Path(tempfile.mkdtemp(prefix="test_web_pkgs_"))
+        bench = ROOT / "benchmarks" / "p001_example"
+        pkg = dmoj.build_package(cls.store, PKG_ID, PKG_INPUTS, PKG_ANSWERS)
+        for name in ("problem.md", "constraints.yaml", "reference.cpp"):
+            shutil.copy(bench / name, pkg / name)
+        (cls.store / "hong").mkdir()  # gói hỏng (thiếu init.yml) bị bỏ qua
+        cls.reference = (bench / "reference.cpp").read_text(encoding="utf-8")
+        cls.buggy = (bench / "buggy.cpp").read_text(encoding="utf-8")
+        cls.env = mock.patch.dict(os.environ, {"DOANTN_PACKAGES": str(cls.store)})
+        cls.env.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.env.stop()
+        shutil.rmtree(cls.store, ignore_errors=True)
+
+    def ref_line(self):
+        return max(self.reference.splitlines(), key=len).strip()
+
+    def test_list_problems(self):
+        status, data = call("/api/problems")
+        self.assertEqual(status, 200)
+        self.assertIsInstance(data["dmoj"], bool)
+        self.assertEqual(data["problems"], [{"id": PKG_ID, "title": "4A — Watermelon (ví dụ benchmark)",
+                                             "tests": 4, "samples": 2}])
+
+    def test_problem_without_reference_or_author_notes(self):
+        status, data = call(f"/api/problem?id={PKG_ID}")
+        self.assertEqual(status, 200)
+        prob = data["problem"]
+        self.assertEqual(set(prob), {"id", "title", "statement", "samples", "constraints_yaml"})
+        self.assertEqual(prob["samples"][0], {"input": "8", "output": "YES"})
+        self.assertIn("max: 100", prob["constraints_yaml"])
+        self.assertNotIn("notes", prob["constraints_yaml"])
+        self.assertFalse(any("w=2 must be NO" in s or self.ref_line() in s for s in strings(data)))
+        for bad in ("../" + PKG_ID, "hong", "khong-co", "", "%2e%2e"):
+            status, _ = call(f"/api/problem?id={bad}")
+            self.assertEqual(status, 404, bad)
+
+    def test_unknown_package_run_is_404(self):
+        status, data = call("/api/run", {"package": "../etc", "code": "int main(){}"})
+        self.assertEqual((status, data["error"]), (404, "Không có bài này trong bộ đề"))
+        self.assertFalse(web._BUSY.locked())
+
+    def test_judge_error_does_not_break_run(self):
+        from src.judge import dmoj
+
+        with mock.patch.object(dmoj, "available", return_value=True), \
+                mock.patch.object(dmoj, "judge", side_effect=TimeoutError("quá giờ")):
+            out = api_run.judge_package(PKG_ID, "int main(){}", "cpp")
+        self.assertEqual((out["available"], out["verdict"], out["first_fail_input"]), (True, "IE", None))
+        self.assertIn("quá giờ", out["error"])
+
+    def test_first_fail_input_from_package(self):
+        from src.judge import dmoj
+
+        fake = {"verdict": "WA", "compile_error": None, "passed": 1, "total": 4, "first_fail": 2,
+                "tests": [{"id": 1, "verdict": "AC", "time_s": 0.0, "memory_kb": 1}]}
+        with mock.patch.object(dmoj, "available", return_value=True), \
+                mock.patch.object(dmoj, "judge", return_value=fake) as judge:
+            out = api_run.judge_package(PKG_ID, "int main(){}", "python")
+        self.assertEqual(out["first_fail_input"], "2\n")
+        self.assertEqual(judge.call_args.args[1:], (PKG_ID, "int main(){}", "python"))
+        self.assertEqual(judge.call_args.kwargs, {"time_limit_s": 2.0})
+
+    def test_long_first_fail_input_truncated_and_downloadable(self):
+        long_input = "9 " * 3000
+        result = synthetic_run(dmoj={"available": True, "verdict": "TLE", "first_fail": 3,
+                                     "first_fail_input": long_input})
+        view = api_run.web_view(result)
+        self.assertEqual(len(view["dmoj"]["first_fail_input"]), api_run.TRUNC_LIMIT)
+        self.assertIn({"path": "dmoj.first_fail_input", "chars": len(long_input)}, view["truncated"])
+        remember("pkg-full", result)
+        status, _, body = request("/api/full?run_id=pkg-full&path=dmoj.first_fail_input")
+        self.assertEqual((status, body.decode("utf-8")), (200, long_input))
+
+    @unittest.skipUnless(CXX, "cần g++ hoặc clang++")
+    def test_run_package_without_dmoj(self):
+        from src.judge import dmoj
+
+        with mock.patch.object(dmoj, "available", return_value=False):
+            status, data = call("/api/run", {"package": PKG_ID, "code": self.buggy, "language": "cpp",
+                                             "problem": {"title": "bị bỏ qua", "samples": []}}, timeout=300)
+        self.assertEqual(status, 200, data)
+        result = data["result"]
+        self.assertEqual(result["dmoj"], {"available": False})
+        self.assertEqual((result["package"], result["problem"]), (PKG_ID, "4A — Watermelon (ví dụ benchmark)"))
+        self.assertEqual(result["oracle"]["source"], "package")
+        self.assertEqual(result["config"]["oracle_mode"], "reference")
+        self.assertEqual(result["answer_gate"]["solution_source"], "lời giải chuẩn của bộ đề")
+        self.assertEqual(result["bugs"][0]["kind"], "logic_mismatch")
+        self.assertFalse(any(self.ref_line() in s for s in strings(data)))
+        entry = api_run.get_run(data["run_id"])
+        self.assertEqual(entry["oracle_code"], self.reference)
+        self.assertNotIn("notes", entry["constraints_yaml"])
+
+    @unittest.skipUnless(CXX and __import__("src.judge.dmoj", fromlist=["available"]).available(),
+                         "cần dmoj-cli và trình biên dịch C++")
+    def test_run_package_with_dmoj(self):
+        status, data = call("/api/run", {"package": PKG_ID, "code": self.buggy, "language": "cpp"}, timeout=600)
+        self.assertEqual(status, 200, data)
+        dm = data["result"]["dmoj"]
+        self.assertEqual((dm["available"], dm["verdict"], dm["first_fail"], dm["passed"], dm["total"]),
+                         (True, "WA", 2, 3, 4))  # DMOJ chấm hết mọi test: 8, 7, 100 đúng
+        self.assertEqual(dm["first_fail_input"], "2\n")
+        self.assertEqual([t["verdict"] for t in dm["tests"]][:2], ["AC", "WA"])
+
+
+class CfStatusTests(unittest.TestCase):
+    """GET /api/cf_status: verdict chính thức qua API công khai user.status (urlopen giả lập)."""
+
+    SUBS = {"status": "OK", "result": [
+        {"id": 300, "creationTimeSeconds": 1700000300, "problem": {"contestId": 71, "index": "A", "name": "Way"},
+         "verdict": "OK", "passedTestCount": 20},
+        {"id": 200, "creationTimeSeconds": 1700000200, "problem": {"contestId": 4, "index": "A", "name": "Watermelon"},
+         "verdict": "WRONG_ANSWER", "passedTestCount": 4},
+        {"id": 100, "creationTimeSeconds": 1700000100, "problem": {"contestId": 4, "index": "A", "name": "Watermelon"},
+         "verdict": "OK", "passedTestCount": 20},
+    ]}
+
+    def fake(self, payload=None, exc=None):
+        def urlopen(url, timeout=None):
+            self.calls.append((url, timeout))
+            if exc is not None:
+                raise exc
+            resp = mock.MagicMock()
+            resp.__enter__.return_value.read.return_value = json.dumps(payload).encode("utf-8")
+            return resp
+        return mock.patch.object(api_run, "urlopen", side_effect=urlopen)
+
+    def setUp(self):
+        self.calls = []
+
+    def test_latest_submission_for_problem(self):
+        with self.fake(self.SUBS):
+            status, data = call("/api/cf_status?handle=tourist&problem=4a")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data, {"ok": True, "verdict": "WA", "cf_verdict": "WRONG_ANSWER", "passed_tests": 4,
+                                "submission_id": 200, "when": "2023-11-14T22:16:40+00:00",
+                                "problem_name": "Watermelon"})
+        self.assertEqual(self.calls, [("https://codeforces.com/api/user.status?handle=tourist&from=1&count=50", 6)])
+
+    def test_errors(self):
+        with self.fake(exc=urllib.error.URLError("blocked")):
+            status, data = call("/api/cf_status?handle=tourist&problem=4A")
+        self.assertEqual((status, data), (502, {"ok": False, "error": "Không kết nối được Codeforces (máy chủ cần "
+                                                                     "mạng tới codeforces.com)"}))
+        with self.fake(exc=TimeoutError("timed out")):
+            self.assertEqual(call("/api/cf_status?handle=tourist&problem=4A")[0], 502)
+        with self.fake({"status": "FAILED", "comment": "handle: User with handle x not found"}):
+            status, data = call("/api/cf_status?handle=x&problem=4A")
+        self.assertEqual(status, 400)
+        self.assertIn("not found", data["error"])
+        with self.fake(self.SUBS):
+            status, data = call("/api/cf_status?handle=tourist&problem=1B")
+        self.assertEqual(status, 404)
+        self.assertIn("1B", data["error"])
+        for q in ("handle=&problem=4A", "handle=a%20b&problem=4A", "handle=tourist&problem=A4", "handle=tourist"):
+            self.assertEqual(call(f"/api/cf_status?{q}")[0], 400, q)
+        self.assertEqual(len(self.calls), 4)  # tham số sai không gọi mạng
+
+
 class BusyTests(unittest.TestCase):
     def test_second_job_gets_409(self):
         remember("busy-1", title="Busy")
@@ -399,6 +625,9 @@ class RunP001Tests(unittest.TestCase):
         reference = (bench / "reference.cpp").read_text(encoding="utf-8")
         cls.ac_status, cls.ac = call("/api/run", {"problem": cls.problem, "code": reference, "language": "cpp"},
                                      timeout=300)
+        # critic 2.2: ràng buộc rỗng → bộ sinh không ra test nào → bản sai qua cả ví dụ
+        cls.empty_status, cls.empty = call("/api/run", {"problem": {**cls.problem, "constraints_yaml": ""},
+                                                        "code": buggy, "language": "cpp"}, timeout=300)
 
     def oracle_line(self, run_id):
         code = api_run.get_run(run_id)["oracle_code"] or ""
@@ -439,6 +668,25 @@ class RunP001Tests(unittest.TestCase):
             self.assertNotIn(line, h["text"])
             self.assertIsNone(re.search(rf"\b{re.escape(expected)}\b", h["text"]), h["text"])
         self.assertIn("Sai kết quả", data["hints"][0]["text"])
+
+    def test_samples_only_run_is_not_ac_unlocked(self):
+        self.assertEqual(self.empty_status, 200, self.empty)
+        result = self.empty["result"]
+        self.assertEqual(result["confidence"], {"checked_tests": 0, "enough": False})
+        self.assertFalse(result["answer_gate"]["unlocked"])
+        self.assertNotIn("solution", result["answer_gate"])
+        n = len(self.problem["samples"])
+        self.assertEqual(result["scorecard"]["label"], f"Chỉ chấm được {n} ví dụ — chưa đủ để kết luận")
+        line = self.oracle_line(self.empty["run_id"])
+        self.assertFalse(any(line in s for s in strings(self.empty)))
+        status, data = call("/api/hint", {"run_id": self.empty["run_id"], "level": 4})
+        self.assertNotIn("solution", data)
+        self.assertIn("chưa đủ để kết luận", data["hints"][0]["text"])
+
+    def test_web_runs_default_to_no_llm_loop(self):
+        self.assertEqual(self.wa["result"]["llm_tests"], {"requested": False, "active": False, "note": ""})
+        self.assertFalse(self.wa["result"]["config"]["llm_branch"])
+        self.assertNotIn("dmoj", self.wa["result"])
 
     def test_try_on_real_run(self):
         status, data = call("/api/try", {"run_id": self.wa["run_id"], "input": "2", "predicted": "NO"})

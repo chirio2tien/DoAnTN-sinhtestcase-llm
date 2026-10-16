@@ -68,6 +68,12 @@ _LOCKED = (
     "(kể cả vài dòng)."
 )
 _UNLOCKED = "Đáp án đã mở: được phép đưa bản sửa đầy đủ nếu người dùng yêu cầu."
+_OPTIMIZE = (
+    "\nCÂU HỎI VỀ TỐC ĐỘ: giải thích vì sao code chậm bằng số đo trong bằng chứng (bậc độ phức tạp đo được, "
+    "dòng chạy nhiều nhất, số phép tính ở kích thước lớn nhất so với giới hạn thời gian, quy ước ~10^8 phép "
+    "tính/giây); rồi nêu độ phức tạp cần đạt và vài hướng tốt hơn bằng TÊN kỹ thuật (vd. tiền tố cộng dồn, hai "
+    "con trỏ, sắp xếp + tìm kiếm nhị phân, quy hoạch động, sàng), không viết code khi đáp án đang khóa."
+)
 
 
 def _fold(text: str) -> tuple[str, str]:
@@ -285,7 +291,16 @@ def collect_evidence(run: dict, source: str, *, focus: dict | None = None,
         "complexity": _complexity(run),
         "gate": {"unlocked": bool(gate.get("unlocked")), "reason": gate.get("reason") or ""},
         "focus": {k: focus[k] for k in ("kind", "function", "start", "end", "lines")} if focus else None,
+        **({"hot_line": _hot_line(run)} if run.get("tle_profile") else {}),
     }
+
+
+def _hot_line(run: dict) -> dict:
+    """Dòng chạy nhiều nhất trên input TLE đã thu nhỏ (orchestrator._profile_tle)."""
+    prof = run.get("tle_profile") or {}
+    top = (prof.get("hot_lines") or [{}])[0]
+    return {"line": prof.get("line"), "code": _clip(prof.get("code"), 120), "hits": top.get("hits"),
+            "input_chars": prof.get("input_chars"), "original_chars": prof.get("original_chars")}
 
 
 # ---------------------------------------------------------------- trả lời offline
@@ -408,8 +423,84 @@ def _target_class(max_size: int, time_limit_s: float) -> str:
     return "O(log n) hoặc O(1)"
 
 
+# Thứ tự bậc (nhãn của static_analysis/complexity) để so bậc đo được với bậc mục tiêu
+_ORDER = {"O(1)": 0, "O(log n)": 1, "O(log n) hoặc O(1)": 1, "O(n)": 2, "O(n log n)": 3, "O(n^2)": 4,
+          "O(n^3)": 5, "O(2^n)?": 6}
+# Hướng tăng tốc gọi theo tên kỹ thuật (không code): giảm bậc đa thức / bỏ duyệt mọi tổ hợp / giảm chi phí
+# mỗi phần tử khi bậc theo n đã đủ thấp
+_FASTER_POLY = ("tiền tố cộng dồn (prefix sum) để lấy tổng một đoạn trong O(1) thay vì cộng lại từng phần tử",
+                "hai con trỏ / cửa sổ trượt khi đoạn cần xét chỉ dịch về một phía",
+                "sắp xếp rồi tìm kiếm nhị phân thay cho so từng cặp",
+                "đếm tần suất bằng mảng đếm hoặc map/unordered_map",
+                "cấu trúc dữ liệu cho truy vấn đoạn (Fenwick tree, segment tree)")
+_FASTER_EXP = ("quy hoạch động: lưu kết quả bài toán con thay vì thử lại mọi tổ hợp",
+               "đệ quy có nhớ (memoization)",
+               "nhánh cận: cắt sớm nhánh chắc chắn không cho đáp án tốt hơn")
+_FASTER_EACH = ("tính trước một lần, dùng chung cho mọi phần tử/truy vấn (vd. sàng Eratosthenes, bảng tiền tố, "
+                "bảng lũy thừa)",
+                "thay vòng lặp bằng công thức toán học",
+                "tìm kiếm nhị phân thay cho duyệt tuần tự",
+                "giảm chi phí đọc/ghi khi input lớn (tắt đồng bộ cin/cout với stdio)")
+
+
+def _pow10(x: float) -> str:
+    """2.3e10 → "2,3·10^10" (ước lượng thô số phép tính)."""
+    if x < 1000:
+        return f"{x:.0f}"
+    exp = len(str(int(x))) - 1
+    mant = x / 10 ** exp
+    return (f"{mant:.1f}".replace(".", ",") + "·" if round(mant, 1) != 1 else "") + f"10^{exp}"
+
+
+def why_slow(cx: dict | None, hot: dict | None) -> list[str]:
+    """Vì sao chậm, chỉ từ số đo: bậc tăng thời gian, ngoại suy ở kích thước lớn nhất (quy ra số phép
+    tính theo ~1e8 phép tính/giây so với giới hạn thời gian), dòng chạy nhiều nhất."""
+    out = []
+    if cx and cx.get("label"):
+        rough = " — ước lượng thô" if (cx.get("r2") is not None and cx["r2"] < 0.9) else ""
+        out.append(f"Thời gian đo được tăng theo {cx['label']} (hệ số mũ k ≈ {cx.get('slope')}, "
+                   f"R² = {cx.get('r2')}{rough}).")
+    if cx and cx.get("predicted_seconds") is not None and cx.get("max_size") and cx.get("time_limit_s"):
+        pred, tl = float(cx["predicted_seconds"]), float(cx["time_limit_s"])
+        var = cx.get("size_var") or "n"
+        line = f"Ngoại suy tới {var} = {cx['max_size']} (lớn nhất theo đề): khoảng {pred:g} s, giới hạn {tl:g} s"
+        if pred > tl:
+            line += (f" — tương đương khoảng {_pow10(pred * _OPS_PER_SECOND)} phép tính trong khi {tl:g} s chỉ đủ "
+                     f"khoảng {_pow10(tl * _OPS_PER_SECOND)} (quy ước 10^8 phép tính mỗi giây), "
+                     f"tức phải nhanh hơn khoảng {max(2, round(pred / tl))} lần")
+        out.append(line + ".")
+    if hot and hot.get("line"):
+        code = f" `{_clip(hot.get('code'), 80)}`" if hot.get("code") else ""
+        size = f" ngay trên input đã thu nhỏ còn {hot['input_chars']} ký tự" if hot.get("input_chars") else ""
+        hits = f"{hot['hits']:,}".replace(",", ".") if isinstance(hot.get("hits"), int) else "?"
+        out.append(f"Dòng chạy nhiều nhất: dòng {hot['line']}{code} — {hits} lần{size}.")
+    return out
+
+
+def faster_ways(cx: dict | None, hot: dict | None) -> list[str]:
+    """Hướng nhanh hơn: độ phức tạp mục tiêu theo giới hạn đề + tên kỹ thuật thường dùng (không code)."""
+    if not cx or not cx.get("max_size") or not cx.get("time_limit_s"):
+        if not hot:
+            return []
+        return ["Hướng nhanh hơn — giảm số lần chạy dòng nóng: " + "; ".join(_FASTER_EACH) + "."]
+    target = _target_class(int(cx["max_size"]), float(cx["time_limit_s"]))
+    label = cx.get("label")
+    var = cx.get("size_var") or "n"
+    fit = f"Để chạy kịp {var} = {cx['max_size']} trong {float(cx['time_limit_s']):g} s"
+    if label and _ORDER.get(label, -1) > _ORDER.get(target, 99):
+        ideas = _FASTER_EXP if label == "O(2^n)?" else _FASTER_POLY
+        return [f"{fit} cần khoảng {target}, tức giảm bậc từ {label}. Các kỹ thuật thường dùng (chọn theo bài): "
+                + "; ".join(ideas) + "."]
+    if cx.get("verdict") == "tle_risk" or hot:
+        where = f" (dòng {hot['line']})" if hot and hot.get("line") else ""
+        order = f"code đã tăng theo {label} nên" if label else "bậc tăng đo được chưa rõ;"
+        return [f"{fit}, bậc {target} là đủ; {order} chỗ chậm là chi phí cho mỗi phần tử{where}. Hướng giảm: "
+                + "; ".join(_FASTER_EACH) + "."]
+    return []
+
+
 def _optimize(ev: dict, focus: dict | None, source: str) -> list[str]:
-    out, cx = [], ev["complexity"]
+    out, cx, hot = [], ev["complexity"], ev.get("hot_line")
     if cx:
         sizes = [p["size"] for p in cx.get("points", [])]
         span = f" trên n = {sizes[0]}…{sizes[-1]}" if sizes else ""
@@ -423,6 +514,10 @@ def _optimize(ev: dict, focus: dict | None, source: str) -> list[str]:
         out.append("Lượt chạy này chưa có số đo thời gian thực nghiệm (complexity).")
     if ev["tle_inputs"]:
         out.append("Pipeline đã gặp TLE thật ở test: " + "; ".join(f"`{_inline(t)}`" for t in ev["tle_inputs"]) + ".")
+    slow = (cx and cx.get("verdict") == "tle_risk") or ev["tle_inputs"]
+    if slow:
+        # vì sao chậm: phần quy ra phép tính + dòng nóng (hai câu đo ở trên đã nêu bậc và thời gian)
+        out += [x for x in why_slow(cx, hot) if not x.startswith("Thời gian đo được")]
     funcs = [f for f in ev["flow"]["functions"] if f.get("loop_depth")]
     if funcs:
         deep = max(funcs, key=lambda f: f["loop_depth"])
@@ -431,17 +526,15 @@ def _optimize(ev: dict, focus: dict | None, source: str) -> list[str]:
                    + (f" — các vòng ở dòng {', '.join(map(str, loops))}." if loops else "."))
     elif ev["loops"]:
         out.append("Vòng lặp ở dòng " + ", ".join(str(c["line"]) for c in ev["loops"]) + ".")
-    if cx and cx.get("verdict") == "tle_risk" and cx.get("max_size") and cx.get("time_limit_s"):
-        target = _target_class(int(cx["max_size"]), float(cx["time_limit_s"]))
-        where = f" ở dòng {ev['loops'][0]['line']}" if ev["loops"] else ""
-        out.append(f"Để chạy kịp n = {cx['max_size']} trong {cx['time_limit_s']} s (≈1e8 phép tính/giây) cần khoảng "
-                   f"{target}: hãy bỏ bớt một tầng vòng lặp{where} (tiền tố cộng dồn, hai con trỏ, sắp xếp + "
-                   "tìm kiếm nhị phân hoặc đếm tần suất — tùy bài).")
+    if slow:
+        out += faster_ways(cx, hot)
+        out.append("Mình chỉ nêu hướng và độ phức tạp cần đạt, không viết code — tự chọn kỹ thuật hợp với bài "
+                   "rồi ước lượng lại số phép tính trước khi sửa.")
     elif cx and cx.get("verdict") == "ok":
         out.append("Với độ phức tạp hiện tại code đủ nhanh cho giới hạn đề; tối ưu thêm chủ yếu là hằng số.")
     if "cin" in source and "sync_with_stdio" not in source:
-        out.append("Code dùng cin/cout chưa tắt đồng bộ: thêm `ios::sync_with_stdio(false); cin.tie(nullptr);` "
-                   "để I/O nhanh hơn khi input lớn.")
+        out.append("Code dùng cin/cout chưa tắt đồng bộ với stdio (`sync_with_stdio`, `cin.tie`): bật I/O nhanh "
+                   "khi input lớn.")
     return out
 
 
@@ -486,6 +579,8 @@ def build_prompt(question: str, intent: str, evidence: dict, focus: dict | None,
                  source: str, history: list[dict] | None) -> tuple[str, str]:
     """(system, prompt) cho LLM — đáp án khóa thì system cấm viết lại cả chương trình."""
     system = _SYSTEM + (_UNLOCKED if evidence["gate"]["unlocked"] else _LOCKED)
+    if intent == "optimize":
+        system += _OPTIMIZE
     lines = source.splitlines()
     parts = [f"LOẠI CÂU HỎI: {intent}",
              "BẰNG CHỨNG (từ lần chạy thật, JSON):", json.dumps(evidence, ensure_ascii=False, indent=1)]

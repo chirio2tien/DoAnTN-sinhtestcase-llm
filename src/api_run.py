@@ -4,13 +4,23 @@
 from __future__ import annotations
 
 import atexit
+import json
+import os
+import re
 import shutil
 import tempfile
 import threading
+import urllib.error
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
+from urllib.request import urlopen
 
-from src.orchestrator import run_pipeline
+import yaml
+
+from src.orchestrator import CONTEST_TL_S, run_pipeline
+
+ROOT = Path(__file__).resolve().parents[1]
 
 MAX_RUNS = 20  # số lượt chạy gần nhất giữ trong RAM cho hỏi đáp (/api/ask)
 _RUNS: dict[str, dict] = {}
@@ -18,7 +28,7 @@ _RUNS_LOCK = threading.Lock()
 
 # Kết quả gửi trình duyệt: chuỗi dài hơn TRUNC_LIMIT dưới các khóa này bị cắt; bản đầy đủ lấy qua /api/full
 TRUNC_LIMIT = 4000
-TRUNC_KEYS = ("bugs", "tests", "icpc", "stress_tests", "explanation", "judge", "tle_profile", "scorecard")
+TRUNC_KEYS = ("bugs", "tests", "icpc", "stress_tests", "explanation", "judge", "tle_profile", "scorecard", "dmoj")
 
 TRY_TIMEOUT_S = 2.0  # TL của /api/try (như TL hệ thống dùng khi chấm)
 ORACLE_TIMEOUT_S = 10.0  # brute force được chậm hơn
@@ -99,16 +109,27 @@ def solution_available(entry: dict) -> bool:
     return bool(entry.get("oracle_verified") and (entry.get("oracle_code") or "").strip())
 
 
+_SOURCE_LABEL = {
+    "package": "lời giải chuẩn của bộ đề",
+    "reference": "lời giải tham chiếu bạn dán",
+    "offline": "lời giải dựng sẵn cho đề mẫu",
+    "python": "lời giải dựng sẵn cho đề mẫu (Python)",  # registry offline bản Python (máy không có g++)
+}
+
+
 def solution_source(oracle: dict) -> str:
-    """Nhãn tiếng Việt cho nguồn lời giải tham chiếu (theo note của oracle)."""
+    """Nhãn tiếng Việt cho nguồn lời giải tham chiếu: oracle.source (orchestrator), không có thì theo note."""
     note = (oracle.get("note") or "").lower()
+    source = oracle.get("source") or ""
     if not oracle.get("verified"):
         return "chưa có lời giải đã kiểm chứng trên ví dụ của đề"
-    if "reference implementation" in note:
-        return "lời giải tham chiếu bạn dán"
-    if "dựng sẵn" in note or "offline registry" in note:
-        return "lời giải dựng sẵn cho đề mẫu"
-    if "python" in note:
+    if source in _SOURCE_LABEL:
+        return _SOURCE_LABEL[source]
+    if not source and "reference implementation" in note:
+        return _SOURCE_LABEL["reference"]
+    if not source and ("dựng sẵn" in note or "offline registry" in note):
+        return _SOURCE_LABEL["offline"]
+    if oracle.get("runtime") == "python" or "python" in note:
         return "lời giải brute force do LLM viết (Python)"
     return "lời giải brute force do LLM viết"
 
@@ -337,24 +358,183 @@ def _write_problem_md(path: Path, title: str, statement: str, samples: list[dict
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+# ---------------------------------------------------------------- bộ đề (gói DMOJ do make_package.py tạo)
+
+_PKG_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
+def packages_dir() -> Path:
+    """Kho gói đề: env DOANTN_PACKAGES, mặc định <repo>/packages."""
+    return Path(os.environ.get("DOANTN_PACKAGES") or ROOT / "packages")
+
+
+def _package_path(problem_id: str) -> Path | None:
+    if not isinstance(problem_id, str) or not _PKG_ID.fullmatch(problem_id):
+        return None
+    pkg = packages_dir() / problem_id
+    return pkg if (pkg / "init.yml").is_file() and (pkg / "problem.md").is_file() else None
+
+
+def _strip_notes(constraints_yaml: str) -> str:
+    """Bỏ `notes` (ghi chú của người ra đề, có thể nêu thẳng trường hợp gây lỗi) khỏi constraints.yaml."""
+    try:
+        spec = yaml.safe_load(constraints_yaml or "")
+    except yaml.YAMLError:
+        return constraints_yaml or ""
+    if not isinstance(spec, dict) or "notes" not in spec:
+        return constraints_yaml or ""
+    spec.pop("notes")
+    return yaml.safe_dump(spec, allow_unicode=True, sort_keys=False)
+
+
+def _test_cases(pkg: Path) -> list[dict]:
+    init = yaml.safe_load((pkg / "init.yml").read_text(encoding="utf-8")) or {}
+    return [c for c in init.get("test_cases") or [] if isinstance(c, dict)]
+
+
+def load_package(problem_id: str) -> dict | None:
+    """Đề của một gói: {id, title, statement, samples, constraints_yaml} — không bao giờ kèm reference.cpp
+    hay file .out (ngoài output của ví dụ trong đề); None nếu không có gói."""
+    from src.problem_ingest.ingest import load_from_benchmark_dir
+
+    pkg = _package_path(problem_id)
+    if pkg is None:
+        return None
+    problem = load_from_benchmark_dir(pkg)
+    return {"id": problem_id, "title": problem.title, "statement": problem.statement,
+            "samples": [{"input": x.input_text, "output": x.output_text} for x in problem.samples],
+            "constraints_yaml": _strip_notes(problem.constraints_yaml or "")}
+
+
+def list_packages() -> list[dict]:
+    """[{id, title, tests, samples}] các gói trong kho (bỏ qua gói hỏng)."""
+    out = []
+    store = packages_dir()
+    for pkg in sorted(store.iterdir()) if store.is_dir() else []:
+        if _package_path(pkg.name) is None:
+            continue
+        try:
+            prob = load_package(pkg.name)
+            out.append({"id": pkg.name, "title": prob["title"], "tests": len(_test_cases(pkg)),
+                        "samples": len(prob["samples"])})
+        except (OSError, ValueError, yaml.YAMLError):
+            continue
+    return out
+
+
+def judge_package(problem_id: str, code: str, language: str) -> dict:
+    """Chấm chính thức bằng DMOJ trên gói đề → verdict từng test + input của test sai đầu tiên.
+    Không có dmoj-cli → {available: false}; máy chấm lỗi → verdict IE kèm error (pipeline vẫn chạy)."""
+    from src.judge import dmoj
+
+    if not dmoj.available():
+        return {"available": False}
+    pkg = _package_path(problem_id)
+    try:
+        out = dmoj.judge(pkg.parent, problem_id, code, language, time_limit_s=CONTEST_TL_S)
+    except Exception as exc:  # timeout / cấu hình máy chấm: không làm hỏng lượt phân tích
+        return {"available": True, "verdict": "IE", "error": f"Máy chấm DMOJ lỗi: {str(exc)[:300]}",
+                "compile_error": None, "tests": [], "passed": 0, "total": 0, "first_fail": None,
+                "first_fail_input": None}
+    first_input = None
+    cases = _test_cases(pkg)
+    if out.get("first_fail") and 0 < out["first_fail"] <= len(cases):
+        path = pkg / str(cases[out["first_fail"] - 1].get("in") or "")
+        if path.is_file() and path.parent == pkg:
+            first_input = path.read_text(encoding="utf-8", errors="replace")
+    return {"available": True, **out, "first_fail_input": first_input}
+
+
+# ---------------------------------------------------------------- Codeforces (verdict chính thức)
+
+CF_API = "https://codeforces.com/api/user.status?handle={handle}&from=1&count=50"
+CF_TIMEOUT_S = 6
+CF_NET_ERROR = "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)"
+_CF_VERDICT = {"OK": "AC", "WRONG_ANSWER": "WA", "TIME_LIMIT_EXCEEDED": "TLE", "MEMORY_LIMIT_EXCEEDED": "MLE",
+               "RUNTIME_ERROR": "RE", "COMPILATION_ERROR": "CE", "IDLENESS_LIMIT_EXCEEDED": "ILE",
+               "TESTING": "TESTING"}
+_CF_HANDLE = re.compile(r"[A-Za-z0-9_.\-]{1,40}")
+_CF_PROBLEM = re.compile(r"(\d{1,6})([A-Za-z][0-9]?)")
+
+
+class CfError(ValueError):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+def cf_status(handle: str, problem: str) -> dict:
+    """Verdict Codeforces chính thức của bài nộp mới nhất (trong 50 bài gần nhất) của handle cho bài
+    `problem` (vd 4A) qua API công khai user.status → {verdict, cf_verdict, passed_tests, submission_id,
+    when, problem_name}. Lỗi → CfError(status HTTP, thông điệp tiếng Việt)."""
+    handle, problem = (handle or "").strip(), (problem or "").strip()
+    m = _CF_PROBLEM.fullmatch(problem)
+    if not _CF_HANDLE.fullmatch(handle) or not m:
+        raise CfError(400, "Cần handle Codeforces và mã bài dạng 4A")
+    contest, index = int(m.group(1)), m.group(2).upper()
+    try:
+        with urlopen(CF_API.format(handle=handle), timeout=CF_TIMEOUT_S) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:  # handle không tồn tại → 400 kèm {"status":"FAILED","comment":…}
+            data = json.loads(exc.read().decode("utf-8"))
+        except (ValueError, OSError):
+            raise CfError(502, CF_NET_ERROR) from exc
+    except (OSError, ValueError) as exc:  # URLError, timeout, JSON hỏng
+        raise CfError(502, CF_NET_ERROR) from exc
+    if data.get("status") != "OK":
+        raise CfError(400, f"Codeforces từ chối: {str(data.get('comment') or 'không rõ lý do')[:200]}")
+    for sub in data.get("result") or []:
+        prob = sub.get("problem") or {}
+        if prob.get("contestId") == contest and str(prob.get("index") or "").upper() == index:
+            raw = sub.get("verdict") or "TESTING"
+            when = sub.get("creationTimeSeconds")
+            return {"verdict": _CF_VERDICT.get(raw, raw), "cf_verdict": raw,
+                    "passed_tests": sub.get("passedTestCount"), "submission_id": sub.get("id"),
+                    "when": datetime.fromtimestamp(when, timezone.utc).isoformat() if when else None,
+                    "problem_name": prob.get("name")}
+    raise CfError(404, f"Không thấy bài nộp nào của {handle} cho bài {contest}{index} trong 50 bài nộp gần nhất")
+
+
+# ---------------------------------------------------------------- nộp bài
+
+
 def run_pipeline_live(
     *,
-    title: str,
-    statement: str,
-    samples: list[dict],
-    constraints_yaml: str,
+    title: str = "",
+    statement: str = "",
+    samples: list[dict] | None = None,
+    constraints_yaml: str = "",
     code: str,
     language: str = "cpp",
     user_requested_hint: bool = False,
     reference: str | None = None,
+    package: str | None = None,
+    llm_tests: bool = False,
 ) -> dict:
     """Materialize temp benchmark → gọi run_pipeline.
 
-    reference: code C++ tham chiếu (tuỳ chọn) → oracle = bản tham chiếu cho lượt chạy này."""
+    reference: code C++ tham chiếu (tuỳ chọn) → oracle = bản tham chiếu cho lượt chạy này.
+    package: id gói trong bộ đề → đề/ràng buộc lấy từ gói, chấm DMOJ trước (result.dmoj, chính thức) rồi
+    phân tích với oracle = reference.cpp của gói.
+    llm_tests: bật vòng LLM sinh thêm test khó cho riêng lượt này (mặc định tắt; tham số của run_pipeline,
+    không đổi biến môi trường vì server chạy nhiều luồng)."""
+    from src.generator import llm_branch
     from src.problem_ingest.ingest import SampleTest
 
     if not (code or "").strip():
         raise ValueError("Code trống")
+    lang = language if language in ("cpp", "python") else "cpp"
+    dmoj_result = None
+    if package:
+        prob = load_package(package)
+        if prob is None:
+            raise ValueError("Không có bài này trong bộ đề")
+        title, statement, samples = prob["title"], prob["statement"], prob["samples"]
+        constraints_yaml = prob["constraints_yaml"]
+        ref = _package_path(package) / "reference.cpp"
+        reference = ref.read_text(encoding="utf-8") if ref.is_file() else None
+        dmoj_result = judge_package(package, code, lang)
     if not samples:
         raise ValueError("Chưa có ví dụ — hãy tải hoặc dán đề trước")
 
@@ -379,12 +559,11 @@ def run_pipeline_live(
             constraints_yaml.strip() + "\n" if constraints_yaml else "input_format: []\n",
             encoding="utf-8",
         )
-        if language == "python":
+        if lang == "python":
             (root / "buggy.py").write_text(code, encoding="utf-8")
         else:
             (root / "buggy.cpp").write_text(code, encoding="utf-8")
 
-        lang = language if language in ("cpp", "python") else "cpp"
         result = run_pipeline(
             str(root),
             user_requested_hint=user_requested_hint,
@@ -392,16 +571,27 @@ def run_pipeline_live(
             samples_override=sample_objs,
             constraints_yaml_override=constraints_yaml,
             reference_source=reference,
+            llm_loop=bool(llm_tests),
         )
         result["run_id"] = uuid.uuid4().hex[:12]
         oracle = result.get("oracle") or {}
-        note = (oracle.get("note") or "").lower()
+        if package:
+            result["package"] = package
+            result["dmoj"] = dmoj_result
+            if oracle.get("source") == "reference":
+                oracle["source"] = "package"  # oracle = lời giải chuẩn của gói, không phải code người học dán
+        active = bool((result.get("config") or {}).get("llm_branch"))
+        note = ""
+        if llm_tests and not active:
+            note = ("Chưa cấu hình LLM — chỉ chạy bộ sinh test thuật toán." if not llm_branch.have_llm() else
+                    "Vòng LLM cần đo độ phủ nhánh (chỉ C++ biên dịch được bản coverage) — không chạy ở lượt này.")
+        result["llm_tests"] = {"requested": bool(llm_tests), "active": active, "note": note}
         remember_run(
             result["run_id"], result, code,
             language=lang,
             oracle_code=oracle.get("code"),
-            # oracle Python (registry/LLM fallback) — note luôn ghi "python"; bản tham chiếu luôn C++
-            oracle_runtime=oracle.get("runtime") or ("python" if "python" in note else "cpp"),
+            oracle_runtime=oracle.get("runtime") or ("python" if "python" in (oracle.get("note") or "").lower()
+                                                     else "cpp"),
             oracle_verified=bool(oracle.get("verified")),
             constraints_yaml=constraints_yaml or "",
             title=title or result.get("problem") or "",

@@ -329,6 +329,99 @@ class LlmTests(OfflineCase):
             self.assertFalse(qa.answer("tại sao sai", make_run(), SRC)["llm"])
 
 
+class SpeedExplanationTests(OfflineCase):
+    """Addendum D: TLE / code chậm → vì sao chậm (bậc đo được, dòng nóng, số phép tính ở n lớn nhất so với
+    giới hạn) + hướng tốt hơn theo tên kỹ thuật và độ phức tạp mục tiêu; không code khi đáp án khóa."""
+
+    PROFILE = {"line": 6, "hot_lines": [{"line": 6, "hits": 97000295}, {"line": 7, "hits": 97000099}],
+               "input_chars": 1560, "original_chars": 799992, "code": "for (int j = i; j < n; j++) {"}
+
+    def test_quadratic_names_techniques_and_target(self):
+        a = qa.answer("Có cách nhanh hơn không?", make_run(), SRC)["answer"]
+        self.assertIn("4,0·10^9 phép tính", a)          # 40.2 s × 1e8
+        self.assertIn("chỉ đủ khoảng 10^8", a)
+        self.assertIn("cần khoảng O(n log n), tức giảm bậc từ O(n^2)", a)
+        for name in ("tiền tố cộng dồn", "hai con trỏ", "tìm kiếm nhị phân", "Fenwick"):
+            self.assertIn(name, a)
+        self.assertNotIn("```", a)
+        self.assertNotIn("ios::sync_with_stdio(false)", a)  # không đưa câu lệnh, chỉ nêu tên kỹ thuật
+
+    def test_linear_but_slow_points_at_cost_per_element(self):
+        cx = {"points": [{"size": 1, "seconds": 0.004}, {"size": 256, "seconds": 0.54}], "slope": 1.003,
+              "label": "O(n)", "r2": 0.999, "predicted_seconds": 197.98, "verdict": "tle_risk",
+              "max_size": 100000, "time_limit_s": 2.0}
+        run = make_run(complexity=cx, tle_profile=self.PROFILE,
+                       bugs=[{"input": "99999\n" + "1 " * 50, "kind": "tle", "user": "", "brute": None}])
+        r = qa.answer("Có cách nhanh hơn không?", run, SRC)
+        a = r["answer"]
+        self.assertEqual(r["evidence"]["hot_line"]["line"], 6)
+        self.assertIn("Dòng chạy nhiều nhất: dòng 6", a)
+        self.assertIn("97.000.295 lần ngay trên input đã thu nhỏ còn 1560 ký tự", a)
+        self.assertIn("bậc O(n log n) là đủ; code đã tăng theo O(n) nên chỗ chậm là chi phí cho mỗi phần tử", a)
+        self.assertIn("sàng Eratosthenes", a)
+        self.assertIn("nhanh hơn khoảng 99 lần", a)
+
+    def test_hot_line_only_in_tle_evidence(self):
+        """Lượt không TLE: bằng chứng (và prompt/cache LLM) giữ nguyên dạng cũ."""
+        self.assertNotIn("hot_line", qa.collect_evidence(make_run(), SRC))
+
+    def test_optimize_prompt_asks_for_named_approaches(self):
+        ev = qa.collect_evidence(make_run(), SRC)
+        system, _ = qa.build_prompt("tối ưu?", "optimize", ev, None, SRC, None)
+        self.assertIn("TÊN kỹ thuật", system)
+        self.assertIn("không viết code khi đáp án đang khóa", system)
+        system, _ = qa.build_prompt("tại sao sai", "why_wrong", ev, None, SRC, None)
+        self.assertNotIn("TÊN kỹ thuật", system)
+
+
+class ExplainerTests(unittest.TestCase):
+    """Thẻ giải thích (result.explanation): TLE giải thích vì sao chậm từ số đo, không in cả input lớn;
+    câu trả lời LLM không được chứa code đã sửa (đáp án luôn khóa khi có lỗi)."""
+
+    CX = {"label": "O(n^2)", "slope": 2.0, "r2": 0.99, "predicted_seconds": 40.0, "verdict": "tle_risk",
+          "max_size": 200000, "max_n": 200000, "time_limit_s": 2.0}
+
+    def test_tle_offline_uses_measurements(self):
+        from src.explainer.explainer import explain_bug
+
+        big = "200000\n" + "7 " * 200000
+        with mock.patch("src.explainer.explainer.llm.available", return_value=False):
+            text = explain_bug(SRC, big, "", "", "tle", facts={"complexity": self.CX,
+                                                               "tle_profile": SpeedExplanationTests.PROFILE})
+        self.assertIn("Quá thời gian (TLE)", text)
+        self.assertIn(f"({len(big)} ký tự", text)
+        self.assertNotIn("7 7 7 7", text)
+        self.assertIn("O(n^2)", text)
+        self.assertIn("phép tính", text)
+        self.assertIn("Dòng chạy nhiều nhất: dòng 6", text)
+        self.assertIn("hai con trỏ", text)
+        self.assertNotIn("Input tối thiểu", text)
+
+    def test_tle_without_measurements(self):
+        from src.explainer.explainer import explain_bug
+
+        with mock.patch("src.explainer.explainer.llm.available", return_value=False):
+            text = explain_bug("n=int(input())", "5\n", "", "", "tle",
+                               facts={"complexity": None, "tle_profile": None})
+        self.assertIn("không có số đo độ phức tạp", text)
+
+    def test_llm_explanation_redacts_fixed_code(self):
+        from src.explainer import explainer
+
+        reply = {"text": "Sửa dòng 4:\n```cpp\nint best = INT_MIN;\n```\nDòng 4 sai khi mọi tổng âm.",
+                 "tokens": 5, "cached": False, "model": "m", "missing": False}
+        with mock.patch.object(explainer.llm, "available", return_value=True), \
+                mock.patch.object(explainer.llm, "chat", return_value=reply) as chat:
+            text = explainer.explain_bug(SRC, "2\n-5 -3\n", "0", "-6", "logic_mismatch")
+            self.assertNotIn("INT_MIN", text)
+            self.assertIn("[đã ẩn đoạn code sửa", text)
+            self.assertIn("Dòng 4 sai khi mọi tổng âm.", text)
+            text = explainer.explain_bug(SRC, "9\n", "", "", "tle", facts={"complexity": self.CX})
+            self.assertNotIn("INT_MIN", text)
+            self.assertIn("Never write code", chat.call_args.kwargs["system"])
+            self.assertIn("Failing stdin: 2 chars (large)", chat.call_args.args[0])  # không gửi cả input lớn
+
+
 def _load_serve_web():
     path = Path(__file__).resolve().parents[1] / "scripts" / "serve_web.py"
     spec = importlib.util.spec_from_file_location("serve_web_under_test", path)

@@ -336,10 +336,13 @@ def run_pipeline(
     samples_override: list | None = None,
     constraints_yaml_override: str | None = None,
     reference_source: str | None = None,
+    llm_loop: bool | None = None,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
     Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
-    Chế độ auto (mặc định) KHÔNG đọc reference.cpp: pipeline không nhìn đáp án."""
+    Chế độ auto (mặc định) KHÔNG đọc reference.cpp: pipeline không nhìn đáp án.
+    llm_loop: bật/tắt vòng LLM sinh thêm test cho riêng lượt chạy này (server web nhiều luồng, không
+    đổi biến môi trường); None → theo DOANTN_LLM_BRANCH như thực nghiệm."""
     t0 = time.time()
     llm_client.reset_stats()  # đếm lời gọi/token LLM của riêng lượt chạy này
     root = Path(benchmark_dir).resolve()
@@ -386,7 +389,7 @@ def run_pipeline(
     try:
         return _run(
             root, problem, constraints, buggy, work, result, log,
-            user_requested_hint, language=lang, reference_source=reference_source, t0=t0,
+            user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -395,7 +398,7 @@ def run_pipeline(
 def _run(
     root, problem, constraints, buggy, work, result, log,
     user_requested_hint: bool, language: str = "cpp",
-    reference_source: str | None = None, t0: float | None = None,
+    reference_source: str | None = None, t0: float | None = None, llm_loop: bool | None = None,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -414,7 +417,9 @@ def _run(
     use_asan = os.environ.get("DOANTN_ASAN", "1") in ("1", "true", "True")
     use_cov = use_asan or os.environ.get("DOANTN_COV", "1") in ("1", "true", "True")
     compile_mode = "asan" if use_asan else ("cov" if use_cov else None)
-    llm_on = llm_branch.have_llm() and os.environ.get("DOANTN_LLM_BRANCH", "1") not in ("0", "false", "False")
+    if llm_loop is None:
+        llm_loop = os.environ.get("DOANTN_LLM_BRANCH", "1") not in ("0", "false", "False")
+    llm_on = llm_branch.have_llm() and llm_loop
     k_max = int(os.environ.get("DOANTN_KMAX", "3"))
     spec_k = int(os.environ.get("DOANTN_SPEC_K", "1"))  # mục tiêu spec không có tín hiệu độ phủ → 1 lượt
     objectives = llm_branch.objectives_from_env()
@@ -488,6 +493,11 @@ def _run(
         "degraded": oracle.degraded,
         "attempts": oracle.attempts,
         "note": oracle.note,
+        # nguồn oracle (reference | offline | llm | python) + runtime (cpp | python) — nhãn lời giải trên web
+        "source": getattr(oracle, "source", "") or "",
+        "runtime": getattr(oracle, "runtime", "cpp") or "cpp",
+        # đề nhiều đáp án đúng: WA được checker (special judge) xác nhận, không chỉ so chuỗi
+        "checker": bool(getattr(oracle, "checker_verified", False)),
     }
     log("solver", oracle.note or ("verified" if oracle.verified else "degraded"))
     if not oracle.verified:
@@ -1303,6 +1313,9 @@ def _run(
             b0.get("user") or "",
             b0.get("brute") or "",
             b0["kind"],
+            # TLE: giải thích vì sao chậm từ số đo (độ phức tạp, dòng nóng) thay vì in cả input lớn
+            facts={"complexity": result.get("complexity"), "tle_profile": result.get("tle_profile")}
+            if b0["kind"] == "tle" else None,
         )
         result["explanation"] = explanation
         log("explainer", explanation[:160].replace("\n", " "))
@@ -1353,6 +1366,7 @@ def _run(
         gate_unlocked=bool(gate.unlocked),
         executed_exact=exact_ok,
         checked_tests=checked_tests,
+        sample_tests=len(sample_tests),
     )
     result["scorecard"] = scorecard
     result["judge"] = scorecard.get("judge")
