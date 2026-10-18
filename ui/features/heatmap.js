@@ -104,7 +104,10 @@
     }
 
     // Sanitizer: dòng dừng + các khung gọi
-    const san = (L && L.sanitizer) || ((result.bugs || [])[0] || {}).sanitizer || null;
+    // Cổng đoán trước còn đóng: chỗ sanitizer dừng và dòng nóng TLE là đáp án của câu đố → chưa vẽ
+    const gated = !Tram.state.revealed;
+    model.gated = gated;
+    const san = gated ? null : ((L && L.sanitizer) || ((result.bugs || [])[0] || {}).sanitizer || null);
     if (san) {
       model.sanitizer = san;
       const frames = Array.isArray(san.frames) ? san.frames : [];
@@ -117,7 +120,7 @@
     }
 
     // TLE: các dòng chạy nhiều nhất, thang log
-    const T = result.tle_profile;
+    const T = gated ? null : result.tle_profile;
     if (T && Array.isArray(T.hot_lines) && T.hot_lines.length) {
       model.tle = T;
       model.hot = T.hot_lines.filter((h) => valid(h.line) && h.hits > 0).slice(0, MAX_HOT);
@@ -246,7 +249,7 @@
         txt += ` Điểm cao nhất: ${lineButtons([top[0]])} — chỗ nên đọc trước, không phải kết luận chắc chắn.`;
       }
       out.push(`<div class="callout callout-info f-heatmap-sum"><p>${txt}</p></div>`);
-    } else if (L && L.method === 'sanitizer' && !model.failed) {
+    } else if (L && L.method === 'sanitizer' && !model.failed && !model.gated) {
       out.push('<p class="small muted">Chưa xếp hạng Ochiai được: lần crash không cho ra test sai chạy xong để so sánh — dựa vào báo cáo sanitizer ở trên.</p>');
     }
     if (model.tle) {
@@ -323,6 +326,10 @@
     const lines = source.split('\n');
     if (lines.length && lines[lines.length - 1] === '') lines.pop();
     const model = collect(result, lines);
+    if (model.gated && !model.sbfl && !model.branches) {
+      slot.innerHTML = '<p class="muted">Bản đồ sẽ hiện chỗ chương trình dừng hoặc chạy chậm sau khi bạn trả lời (hoặc bỏ qua) phần đoán ở thẻ Phản ví dụ.</p>';
+      return;
+    }
     if (!model.sbfl && !model.sanitizer && !model.tle && !model.branches) {
       slot.innerHTML = '';   // không có dữ liệu (lỗi biên dịch, chưa đo được độ phủ…) → thẻ tự ẩn
       return;
@@ -408,6 +415,7 @@
 
   Tram.register('heatmap', {
     onResult(ctx) { render(ctx); },
+    onReveal() { if (lastCtx) render(lastCtx); },
     onReset() { lastCtx = null; if (slot) slot.innerHTML = ''; }
   });
 })();

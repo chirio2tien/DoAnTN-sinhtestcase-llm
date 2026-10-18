@@ -22,7 +22,7 @@
 .f-hints-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 .f-hints-list:empty { display: none; }
 .f-hints-item {
-  border: 1px solid var(--border); border-left: 4px solid var(--accent);
+  border: 1px solid var(--accent);
   border-radius: var(--radius-control); background: var(--surface-2); padding: var(--space-3) var(--space-4);
 }
 .f-hints-title { font-size: var(--fs-md); font-weight: 700; margin: 0 0 var(--space-2); }
