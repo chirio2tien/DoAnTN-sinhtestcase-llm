@@ -101,6 +101,25 @@ def _reference_oracle(reference_source: str, problem, work: Path, log) -> BruteF
     return oracle
 
 
+def _test_paths(tests_out: list[dict], known: dict[str, dict], measure, src_of) -> list[dict]:
+    """Đường đi (tập dòng đã chạy) của từng test cho UI: ≤ SBFL_MAX_TESTS test, test sai trước.
+
+    known = coverage dòng đã đo (input strip → {dòng: số lần}); measure(inputs) đo thêm test còn thiếu
+    (None → không chạy thêm). Test TLE bị kill nên không có profile → không đo. lines None = không đo được.
+    id trùng id trong icpc.protocol (tests_out)."""
+    ordered = ([t for t in tests_out if not t["ok"]] + [t for t in tests_out if t["ok"]])[:SBFL_MAX_TESTS]
+    missing = list(dict.fromkeys(t["input"] for t in ordered
+                                 if t["input"].strip() not in known and t["kind"] != "tle"))
+    if missing and measure is not None:
+        known = {**known, **{inp.strip(): cov for inp, cov in zip(missing, measure(missing))}}
+    out = []
+    for t in ordered:
+        cov = known.get(t["input"].strip()) if t["kind"] != "tle" else None
+        out.append({"id": t["id"], "ok": bool(t["ok"]), "kind": t["kind"], "src": src_of(t["input"]),
+                    "lines": sorted(ln for ln, h in cov.items() if h > 0) if cov else None})
+    return out
+
+
 def _cfg_with_coverage(cfg: dict, hit_lines: set[int] | None, branches: list[dict] | None = None) -> dict:
     """CFG Clang + cờ covered cho từng nút (UI tô màu, qa.py suy nhánh chưa chạy).
 
@@ -337,12 +356,15 @@ def run_pipeline(
     constraints_yaml_override: str | None = None,
     reference_source: str | None = None,
     llm_loop: bool | None = None,
+    test_paths: bool = False,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
     Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
     Chế độ auto (mặc định) KHÔNG đọc reference.cpp: pipeline không nhìn đáp án.
     llm_loop: bật/tắt vòng LLM sinh thêm test cho riêng lượt chạy này (server web nhiều luồng, không
-    đổi biến môi trường); None → theo DOANTN_LLM_BRANCH như thực nghiệm."""
+    đổi biến môi trường); None → theo DOANTN_LLM_BRANCH như thực nghiệm.
+    test_paths: đo coverage dòng từng test cả khi không có test fail (UI nối các test cùng đường đi);
+    False (thực nghiệm) → result["test_paths"] chỉ dùng lại số đo SBFL sẵn có, không chạy thêm."""
     t0 = time.time()
     llm_client.reset_stats()  # đếm lời gọi/token LLM của riêng lượt chạy này
     root = Path(benchmark_dir).resolve()
@@ -390,6 +412,7 @@ def run_pipeline(
         return _run(
             root, problem, constraints, buggy, work, result, log,
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
+            test_paths=test_paths,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -399,6 +422,7 @@ def _run(
     root, problem, constraints, buggy, work, result, log,
     user_requested_hint: bool, language: str = "cpp",
     reference_source: str | None = None, t0: float | None = None, llm_loop: bool | None = None,
+    test_paths: bool = False,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -1238,6 +1262,7 @@ def _run(
     # fail) cho SBFL định vị dòng nghi lỗi. Test TLE bị kill nên không có profile → bỏ; test lớn chỉ
     # lấy test fail (WA/crash).
     first_san = next((b["sanitizer"] for b in bugs if b.get("sanitizer")), None)
+    sbfl_cov: dict[str, dict] = {}  # input (strip) → coverage dòng đã đo cho SBFL, dùng lại cho test_paths
     if use_cov and user_runtime == "cpp":
         try:
             runs = [outcomes[k] for k in dict.fromkeys(t.strip() for t in tests_to_run) if k in outcomes]
@@ -1248,6 +1273,7 @@ def _run(
                 picked = (failing + [r for r in runs if r["kind"] in _NOT_FAIL])[:SBFL_MAX_TESTS]
                 covs = sandbox.line_coverage_per_test(user_bin, [r["input"] for r in picked], str(work),
                                                       timeout_s=SAN_TIMEOUT_S)
+                sbfl_cov = {r["input"].strip(): cov for r, cov in zip(picked, covs)}
                 # Test thiếu Expected không biết đúng/sai → không đưa vào phổ SBFL
                 rows = [(cov, r["kind"] not in _NOT_FAIL) for r, cov in zip(picked, covs) if r["kind"] != "no_expected"]
                 loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san)
@@ -1257,6 +1283,23 @@ def _run(
                                 f"{len(rows)} test | top: {top}")
         except Exception as exc:
             log("localize", f"skip: {exc}")
+    if use_cov and user_runtime == "cpp" and (sbfl_cov or test_paths):
+        try:
+            llm_set = {t.strip() for t in (result.get("llm_branch") or {}).get("added_inputs") or []}
+            large_set = {t.strip() for t in large_suite}
+
+            def src_of(inp: str) -> str:
+                k = inp.strip()
+                return ("sample" if k in sample_expected else "llm" if k in llm_set
+                        else "large" if k in large_set else "small")
+
+            measure = (lambda inputs: sandbox.line_coverage_per_test(
+                user_bin, inputs, str(work), timeout_s=SAN_TIMEOUT_S)) if test_paths else None
+            result["test_paths"] = _test_paths(tests_out, sbfl_cov, measure, src_of)
+            log("localize", f"đường đi {len(result['test_paths'])} test "
+                            f"({sum(p['lines'] is not None for p in result['test_paths'])} đo được)")
+        except Exception as exc:
+            log("localize", f"test_paths skip: {exc}")
     loc = result.get("localization") or {}
     top_sbfl = next((r["line"] for r in loc.get("ranking") or [] if r["score"] > 0), None)
     for b in uniq:

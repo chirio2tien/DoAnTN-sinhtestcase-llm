@@ -119,7 +119,7 @@ class TwoBuildRoutingTests(unittest.TestCase):
     C = {"input_format": [{"name": "w", "type": "int", "min": 1, "max": 100}]}
 
     def run_builds(self, *, batch=False, hang=lambda w: False, wrong=lambda w: False, llm_ask=None, san=None,
-                   env=None, oracle=None, llm_loop=None, explain=None):
+                   env=None, oracle=None, llm_loop=None, explain=None, lcov=None, test_paths=False):
         problem = SimpleNamespace(title="two builds", samples=[SampleTest("8\n", "YES\n")])
         calls, lcov_kwargs, minimized = [], [], []
 
@@ -147,8 +147,8 @@ class TwoBuildRoutingTests(unittest.TestCase):
             return inp
 
         def line_cov(binary, inputs, work, **kwargs):
-            lcov_kwargs.append(kwargs)
-            return [{} for _ in inputs]
+            lcov_kwargs.append({**kwargs, "inputs": list(inputs)} if lcov else kwargs)
+            return [lcov(int(i.split()[0])) if lcov else {} for i in inputs]
 
         oracle = oracle or SimpleNamespace(verified=True, degraded=False, attempts=1, note="test oracle",
                                            binary_path="oracle", runtime="cpp", checker_verified=False, code="test")
@@ -186,7 +186,8 @@ class TwoBuildRoutingTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 t0 = time.time()
                 result = pipeline._run(root, problem, self.C, source, root, {}, lambda *args: None,
-                                       False, language="cpp", t0=t0, llm_loop=llm_loop)
+                                       False, language="cpp", t0=t0, llm_loop=llm_loop,
+                                       test_paths=test_paths)
         return result, calls, lcov_kwargs, minimized
 
     def test_tle_decided_by_contest_build(self):
@@ -344,6 +345,60 @@ class LlmLoopParamTests(unittest.TestCase):
         explain.reset_mock()
         self.run_builds(wrong=lambda w: w == 4, explain=explain)
         self.assertIsNone(explain.call_args.kwargs.get("facts"))
+
+
+class TestPathsTests(unittest.TestCase):
+    """result["test_paths"]: đường đi (dòng đã chạy) từng test cho đồ thị kiểm thử trên UI. Dùng lại coverage
+    của SBFL; chỉ đo thêm khi test_paths=True (web) để thời gian thực nghiệm không đổi."""
+
+    C = TwoBuildRoutingTests.C
+    run_builds = TwoBuildRoutingTests.run_builds
+
+    @staticmethod
+    def lcov(w):
+        # dòng 1–2 luôn chạy; dòng 3 khi w chẵn, dòng 4 khi w lẻ; dòng 9 có trong profile nhưng 0 lần
+        return {1: 1, 2: 1, 3: int(w % 2 == 0), 4: int(w % 2 == 1), 9: 0}
+
+    def test_reuses_sbfl_coverage_without_extra_runs(self):
+        result, _, lcov_calls, _ = self.run_builds(wrong=lambda w: w == 4, lcov=self.lcov)
+        self.assertEqual(len(lcov_calls), 1)  # chỉ lượt đo của SBFL
+        paths = result["test_paths"]
+        tests = {t["id"]: t for t in result["tests"]}
+        self.assertLessEqual(len(paths), pipeline.SBFL_MAX_TESTS)
+        self.assertFalse(paths[0]["ok"])
+        oks = [p["ok"] for p in paths]
+        self.assertEqual(oks, sorted(oks))  # test sai trước, test đúng sau
+        for p in paths:
+            t = tests[p["id"]]
+            self.assertEqual((p["ok"], p["kind"]), (t["ok"], t["kind"]))
+            w = int(t["input"].split()[0])
+            self.assertEqual(p["lines"], [1, 2, 3] if w % 2 == 0 else [1, 2, 4])
+        self.assertEqual(next(p["src"] for p in paths if tests[p["id"]]["input"].strip() == "8"), "sample")
+        self.assertTrue({p["src"] for p in paths} <= {"sample", "small", "large", "llm"})
+        proto_ids = {p["id"] for p in result["icpc"]["protocol"]}
+        self.assertTrue({p["id"] for p in paths} <= proto_ids)
+
+    def test_all_pass_measures_only_on_request(self):
+        result, _, lcov_calls, _ = self.run_builds(lcov=self.lcov)
+        self.assertNotIn("test_paths", result)
+        self.assertEqual(lcov_calls, [])
+        result, _, lcov_calls, _ = self.run_builds(lcov=self.lcov, test_paths=True)
+        self.assertEqual(len(lcov_calls), 1)
+        self.assertEqual(lcov_calls[0]["timeout_s"], pipeline.SAN_TIMEOUT_S)
+        self.assertTrue(result["test_paths"])
+        self.assertTrue(all(p["ok"] and p["lines"] for p in result["test_paths"]))
+        self.assertEqual(len(result["test_paths"]), min(len(result["tests"]), pipeline.SBFL_MAX_TESTS))
+
+    def test_tle_tests_are_not_measured(self):
+        result, _, lcov_calls, _ = self.run_builds(hang=lambda w: w % 2 == 1, lcov=self.lcov, test_paths=True)
+        tests = {t["id"]: t for t in result["tests"]}
+        measured = {i.strip() for c in lcov_calls for i in c["inputs"]}
+        tle = [p for p in result["test_paths"] if p["kind"] == "tle"]
+        self.assertTrue(tle)
+        for p in tle:
+            self.assertIsNone(p["lines"])
+            self.assertNotIn(tests[p["id"]]["input"].strip(), measured)
+        self.assertTrue(all(p["lines"] == [1, 2, 3] for p in result["test_paths"] if p["ok"]))
 
 
 class ConfidenceTests(unittest.TestCase):

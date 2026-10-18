@@ -572,6 +572,7 @@ def run_pipeline_live(
             constraints_yaml_override=constraints_yaml,
             reference_source=reference,
             llm_loop=bool(llm_tests),
+            test_paths=True,  # UI nối các test cùng đường đi trên đồ thị kiểm thử
         )
         result["run_id"] = uuid.uuid4().hex[:12]
         oracle = result.get("oracle") or {}

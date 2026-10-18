@@ -42,13 +42,13 @@
   --code-line-hl: #FFF1C2;
 
   /* Đồ thị CFG (three.js đọc qua getComputedStyle) */
-  --cfg-covered: #1E7B4A;
-  --cfg-uncovered: #B42318;
-  --cfg-neutral: #1B7ABB;
   --cfg-edge: #7D93AA;
-  --cfg-back: #B26B00;
-  --cfg-select: #17436C;
   --cfg-bg: #F7F9FC;
+  --cfg-node: #2E6A9E;
+  --cfg-path: #C26A00;
+  --cfg-pass: #1E7B4A;
+  --cfg-fail: #C0261B;
+  --cfg-je: #7A4FB5;
 
   --shadow-1: 0 1px 2px rgba(15, 34, 54, 0.06), 0 1px 3px rgba(15, 34, 54, 0.08);
   --shadow-2: 0 4px 16px rgba(15, 34, 54, 0.10);
@@ -105,13 +105,13 @@
     --mark-text: #0E1726;
     --code-bg: #101C2E;
     --code-line-hl: #3A3016;
-    --cfg-covered: #5CCB8A;
-    --cfg-uncovered: #FF8A80;
-    --cfg-neutral: #5AAEE6;
     --cfg-edge: #6F86A3;
-    --cfg-back: #F5B455;
-    --cfg-select: #FFFFFF;
     --cfg-bg: #101C2E;
+    --cfg-node: #5AAEE6;
+    --cfg-path: #F5B455;
+    --cfg-pass: #5CCB8A;
+    --cfg-fail: #FF8A80;
+    --cfg-je: #C3A2F0;
     --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
     --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.4);
   }
@@ -145,13 +145,13 @@
   --mark-text: #0E1726;
   --code-bg: #101C2E;
   --code-line-hl: #3A3016;
-  --cfg-covered: #5CCB8A;
-  --cfg-uncovered: #FF8A80;
-  --cfg-neutral: #5AAEE6;
   --cfg-edge: #6F86A3;
-  --cfg-back: #F5B455;
-  --cfg-select: #FFFFFF;
   --cfg-bg: #101C2E;
+  --cfg-node: #5AAEE6;
+  --cfg-path: #F5B455;
+  --cfg-pass: #5CCB8A;
+  --cfg-fail: #FF8A80;
+  --cfg-je: #C3A2F0;
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.4);
 }

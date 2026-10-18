@@ -1,6 +1,6 @@
 /* Trạm kiểm thử thuật toán — lõi giao diện.
    Định nghĩa window.Tram (hook cho ui/features/*.js), nạp đề, editor, nộp bài (/api/run), các thẻ kết quả,
-   hỏi đáp (/api/ask) và phần phân tích nâng cao (CFG 3D tải lười).
+   hỏi đáp (/api/ask), đồ thị kiểm thử 3D (three.js tải lười) và phần phân tích nâng cao.
    Mọi chuỗi từ máy chủ / người dùng / LLM đều đi qua escapeHtml trước khi vào innerHTML. */
 (function () {
   'use strict';
@@ -235,7 +235,7 @@
     storeSet('doantn.theme', v);
     const radio = $(`theme-${v}`);
     if (radio) radio.checked = true;
-    cfgRecolor();
+    tgRetheme();
   }
 
   function initTheme() {
@@ -245,7 +245,7 @@
     document.querySelectorAll('input[name="theme"]').forEach((r) => {
       r.addEventListener('change', () => { if (r.checked) applyTheme(r.value); });
     });
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => cfgRecolor());
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => tgRetheme());
   }
 
   function initPresent() {
@@ -446,13 +446,15 @@
     } else {
       setIngestOk(`<span class="badge badge-success">OK</span> Đã tải đề “${escapeHtml(prob.title)}” · ${n} ví dụ · ${escapeHtml(viaLabel)}`);
     }
-    setStep(Tram.state.lastRun ? 3 : 2);
+    setStep(Tram.state.lastRun ? 4 : 2);
     Tram.emit('problem', prob);
   }
 
   function renderProblem() {
     const p = Tram.state.problem;
     $('problem-view').hidden = !p;
+    $('problem-side').hidden = !p;
+    $('problem-side-empty').hidden = !!p;
     if (!p) return;
     $('problem-title').textContent = p.title;
     const srcLabel = { pkg: 'Bộ đề CLB', cf: 'Codeforces', paste: 'dán tay', demo: 'ví dụ mẫu (nhúng sẵn, không cần mạng)' }[p.source] || '';
@@ -1004,9 +1006,21 @@
     return o.verified ? 'verified' : 'unverified';
   }
 
-  function hasComparableExpected(r) {
+  /** Lượt chấm có thứ để người học tự đoán trước khi xem (khớp modeFor của ui/features/predict.js):
+      output đúng (WA), loại lỗi sanitizer (RE) hoặc thời gian chạy ở n lớn nhất (TLE). */
+  function hasPredictable(r) {
     const b0 = (r.bugs || [])[0];
-    return !!(b0 && b0.kind === 'logic_mismatch' && str(b0.brute) !== '');
+    if (!b0) return false;
+    if (b0.kind === 'logic_mismatch') return str(b0.brute) !== '';
+    if (b0.kind === 'tle') {
+      const cx = r.complexity || {};
+      return cx.predicted_seconds != null && cx.max_n != null;
+    }
+    if (['memory_error', 'undefined_behavior', 'runtime_error'].includes(b0.kind)) {
+      const san = sanitizerOf(r);
+      return !!(san && san.kind);
+    }
+    return false;
   }
 
   function compileStderr(r) {
@@ -1053,9 +1067,11 @@
           sub: 'Hệ thống chưa dựng được lời giải đúng đã kiểm chứng cho đề này: test tự sinh chỉ chạy được, chưa chấm được đúng/sai. Các dòng JE không phải lỗi của bạn.' };
       }
       const san = sanitizerOf(r);
-      const what = kind === 'memory_error' ? 'truy cập bộ nhớ sai' : kind === 'undefined_behavior' ? 'hành vi không xác định' : '';
+      const hide = !Tram.state.revealed; // đang chờ người học đoán loại lỗi → chưa nói loại lỗi
+      const what = hide ? '' : kind === 'memory_error' ? 'truy cập bộ nhớ sai' : kind === 'undefined_behavior' ? 'hành vi không xác định' : '';
       return { ...out, code: 'RE', tone: 'danger', icon: '✗', title: `Lỗi khi chạy${what ? ` (${what})` : ''}${at}`,
-        sub: san ? sanitizerLabel(san) : 'Chương trình dừng bất thường (mã thoát khác 0).' };
+        sub: hide ? 'Chương trình dừng bất thường. Hãy tự đoán loại lỗi ở thẻ Phản ví dụ trước khi xem thông báo của sanitizer.'
+          : san ? sanitizerLabel(san) : 'Chương trình dừng bất thường (mã thoát khác 0).' };
     }
     if (oracleStatus(r) !== 'verified') {
       return { ...out, code: 'JE', tone: 'warning', icon: '!', title: 'Chưa có kết quả đúng để so',
@@ -1096,8 +1112,8 @@
     return `<pre class="code-block ${extraClass}"${scrollable ? ' tabindex="0"' : ''}>${escapeHtml(t)}</pre>`;
   }
 
-  function maskHtml() {
-    return '<div class="masked">Hãy tự đoán output đúng trước (hoặc bỏ qua) ở thẻ Phản ví dụ. ' +
+  function maskHtml(what = 'output đúng') {
+    return `<div class="masked">Hãy tự đoán ${escapeHtml(what)} trước (hoặc bỏ qua) ở thẻ Phản ví dụ. ` +
       '<button type="button" class="link-btn" data-goto-predict>Đến thẻ Phản ví dụ</button></div>';
   }
 
@@ -1240,7 +1256,7 @@
       body += `<h4 class="sub-title">Thông báo của trình biên dịch</h4>${codeBlock(msg || '(máy chủ không gửi thông báo)', 'wrap')}`;
     }
     if (V.notEnough) {
-      body += '<div class="callout callout-warning"><p>Mở “Ràng buộc đầu vào” ở bước 1, điền giới hạn của từng biến rồi chấm lại để hệ thống sinh được test.</p>' +
+      body += '<div class="callout callout-warning"><p>Mở “Ràng buộc đầu vào” ở mục 01 Đề bài, điền giới hạn của từng biến rồi chấm lại để hệ thống sinh được test.</p>' +
         '<div class="callout-actions"><button type="button" class="btn btn-secondary btn-sm" data-open-constraints>Mở ràng buộc đầu vào</button></div></div>';
     } else if (V.code === 'JE' && !(Tram.state.problem && Tram.state.problem.package_id)) {
       body += '<div class="callout callout-warning"><p>Nếu có lời giải đúng (C++), dán vào “Lời giải tham chiếu” rồi chấm lại để hệ thống so được kết quả.</p>' +
@@ -1330,10 +1346,11 @@
       const measured = b0.seconds ?? b0.time_s ?? (r.tle_profile && r.tle_profile.seconds);
       html += `<p>Input lớn (${escapeHtml(inputSummary(b0.input, chars))}) làm code chạy quá giới hạn. ${escapeHtml(where)}</p>`;
       html += '<div class="io-grid cols-2">' + inCell +
-        ioCell('Thời gian', `<dl class="kv"><dt>Giới hạn</dt><dd>${escapeHtml(fmtSeconds(tl))}</dd>` +
-          `<dt>Đo được</dt><dd>${measured != null ? escapeHtml(fmtSeconds(measured)) : `vượt ${escapeHtml(fmtSeconds(tl))} (bị dừng)`}</dd>` +
-          (cx.predicted_seconds != null && cx.max_n != null ? `<dt>Ước lượng ở n = ${escapeHtml(fmtInt(cx.max_n))}</dt><dd>khoảng ${escapeHtml(fmtSeconds(cx.predicted_seconds))}${cx.label ? ` (${escapeHtml(cx.label)})` : ''}</dd>` : '') +
-          '</dl>') + '</div>';
+        ioCell('Thời gian', `<dl class="kv"><dt>Giới hạn</dt><dd>${escapeHtml(fmtSeconds(tl))}</dd></dl>` + (revealed
+          ? `<dl class="kv"><dt>Đo được</dt><dd>${measured != null ? escapeHtml(fmtSeconds(measured)) : `vượt ${escapeHtml(fmtSeconds(tl))} (bị dừng)`}</dd>` +
+            (cx.predicted_seconds != null && cx.max_n != null ? `<dt>Ước lượng ở n = ${escapeHtml(fmtInt(cx.max_n))}</dt><dd>khoảng ${escapeHtml(fmtSeconds(cx.predicted_seconds))}${cx.label ? ` (${escapeHtml(cx.label)})` : ''}</dd>` : '') +
+            '</dl>'
+          : maskHtml('thời gian chạy ở n lớn nhất'))) + '</div>';
     } else if (b0.kind === 'no_expected') {
       html += `<p>Hệ thống chạy code của bạn trên input này nhưng chưa có kết quả đúng để so. ${escapeHtml(where)}</p>`;
       html += '<div class="io-grid">' + inCell +
@@ -1343,7 +1360,9 @@
       const san = sanitizerOf(r);
       html += `<p>Code của bạn dừng bất thường với input dưới đây. ${escapeHtml(where)}</p>`;
       let sanHtml = '';
-      if (san) {
+      if (san && !revealed) {
+        sanHtml = maskHtml('loại lỗi');
+      } else if (san) {
         const frames = Array.isArray(san.frames) ? san.frames : [];
         sanHtml = `<dl class="kv"><dt>Loại lỗi</dt><dd>${Tram.term(san.kind || 'RE', san.kind || 'lỗi khi chạy')}${SAN_VI[san.kind] ? ` — ${escapeHtml(SAN_VI[san.kind])}` : ''}</dd>` +
           (san.line ? `<dt>Dòng</dt><dd>${escapeHtml(san.line)}${san.col ? `, cột ${escapeHtml(san.col)}` : ''} <button type="button" class="link-btn" data-open-line="${escapeAttr(san.line)}">Mở dòng ${escapeHtml(san.line)} trong bài làm</button></dd>` : '') +
@@ -1638,7 +1657,8 @@
       ['Ghi chú', bd.note]
     ]) : '<p class="muted small">Không đo (Python hoặc code không có phép so sánh).</p>';
     html += '<h3 class="sub-title">Độ phức tạp thực nghiệm</h3>';
-    html += cx ? dl([
+    const hideTime = !Tram.state.revealed && ((r.bugs || [])[0] || {}).kind === 'tle';
+    html += hideTime ? maskHtml('thời gian chạy ở n lớn nhất') : cx ? dl([
       ['Bậc ước lượng', cx.label || 'không phân biệt được bậc'],
       ['Hệ số mũ k', cx.slope],
       ['R²', cx.r2],
@@ -1717,21 +1737,32 @@
     ]);
   }
 
-  /* ---------- CFG 3D (tải lười three.js, màu từ biến CSS, không tự xoay, không chiếm cuộn trang) ---------- */
+  /* ---------- [03] Đồ thị kiểm thử: CFG của code + các test gom cụm theo đường đi ----------
+     Mô hình (cụm, phía nhánh, node nghi ngờ) tính thuần JS; danh sách + bảng chi tiết là DOM nên vẫn dùng
+     được bằng bàn phím khi không có WebGL. Phần 3D: three.js tải lười, màu đọc từ biến CSS, chỉ vẽ lại khi
+     có thay đổi (không vòng lặp animation), không tự xoay, cuộn thường vẫn cuộn trang. */
 
-  const CFG = { three: null, renderer: null, scene: null, camera: null, group: null, nodes: [], selected: null, ro: null, builtFor: null };
+  const TG = {
+    three: null, renderer: null, scene: null, camera: null, group: null, ro: null, webglError: '',
+    model: null, sel: null, userPicked: false, zoom: 1, fit: 8, builtFor: null,
+    nodeMesh: new Map(), testMesh: new Map(), edges: [], clusterArt: new Map(), links: [], pickables: [], marker: null
+  };
+  const KIND_VI = { entry: 'vào hàm', exit: 'ra khỏi hàm', block: 'khối lệnh', cond: 'điều kiện', loop: 'vòng lặp' };
+  const SRC_VI = { sample: 'ví dụ trong đề', small: 'bộ test nhỏ tự sinh', large: 'bộ test lớn', llm: 'vòng LLM' };
+  const SIDE_VI = { T: 'điều kiện đúng', F: 'điều kiện sai', TF: 'cả hai phía' };
+  const LOOP_SIDE_VI = { T: 'vào thân vòng lặp', F: 'không vào thân vòng lặp', TF: 'lặp rồi thoát' };
 
   function loadThree() {
     if (window.THREE) return Promise.resolve(window.THREE);
-    if (CFG.three) return CFG.three;
-    CFG.three = new Promise((resolve, reject) => {
+    if (TG.three) return TG.three;
+    TG.three = new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = 'vendor/three.min.js';
       s.onload = () => (window.THREE ? resolve(window.THREE) : reject(new Error('three.js không có THREE')));
       s.onerror = () => reject(new Error('không tải được vendor/three.min.js'));
       document.head.appendChild(s);
     });
-    return CFG.three;
+    return TG.three;
   }
 
   function cssColor(name) {
@@ -1768,195 +1799,848 @@
     return layers.filter(Boolean);
   }
 
-  const KIND_VI = { entry: 'vào hàm', exit: 'ra khỏi hàm', block: 'khối lệnh', cond: 'điều kiện', loop: 'vòng lặp' };
+  /* ----- mô hình ----- */
 
-  function cfgRender() {
-    if (CFG.renderer) CFG.renderer.render(CFG.scene, CFG.camera);
+  function nodeLines(o) {
+    const out = [];
+    const a = o.n.kind === 'entry' || o.n.kind === 'exit' ? o.lo : o.n.start;
+    const b = o.n.kind === 'entry' || o.n.kind === 'exit' ? o.hi : (o.n.end ?? o.n.start);
+    for (let l = a; l <= b; l++) out.push(l);
+    return out;
   }
 
-  function cfgMaterial(n, selected) {
-    const T = window.THREE;
-    if (selected) return new T.MeshLambertMaterial({ color: new T.Color(cssColor('--cfg-select')) });
-    if (n.covered === false) return new T.MeshBasicMaterial({ color: new T.Color(cssColor('--cfg-uncovered')), wireframe: true });
-    if (n.covered === true) return new T.MeshLambertMaterial({ color: new T.Color(cssColor('--cfg-covered')) });
-    return new T.MeshLambertMaterial({ color: new T.Color(cssColor('--cfg-neutral')) });
+  /** Phía nhánh test t đi ở node điều kiện/vòng lặp o, suy từ dòng đã chạy: 'T' | 'F' | 'TF' | null.
+      Chỉ dùng dòng của node đích KHÔNG nằm trên dòng điều kiện (if viết một dòng không tách được), và bỏ
+      bằng chứng khi node đích phía này vẫn tới được từ phía kia (điểm hợp nhánh sau if). */
+  function sideOf(t, o) {
+    if (!t.lines || !o.T || !o.F || !t.nodes || !t.nodes.has(o.key)) return null;
+    const own = new Set(nodeLines(o));
+    const ev = (d) => {
+      const ex = nodeLines(d).filter((l) => !own.has(l));
+      return ex.length ? ex.some((l) => t.lines.has(l)) : null;
+    };
+    let tT = ev(o.T);
+    let tF = ev(o.F);
+    if (tF === true && o.T.reach.has(o.F.key)) tF = null;
+    if (tT === true && o.F.reach.has(o.T.key)) tT = null;
+    if (o.n.kind !== 'loop') {
+      if (tT === false && tF == null) tF = true;
+      if (tF === false && tT == null) tT = true;
+    }
+    if (tT && tF) return 'TF';
+    if (tT) return 'T';
+    if (tF) return 'F';
+    return null;
   }
 
-  function cfgRecolor() {
-    if (!CFG.group || !window.THREE) return;
-    CFG.nodes.forEach((m) => {
-      m.material.dispose();
-      m.material = cfgMaterial(m.userData.n, m === CFG.selected);
-    });
-    CFG.group.children.forEach((ch) => {
-      if (ch.isLine) ch.material.color = new window.THREE.Color(cssColor(ch.userData.back ? '--cfg-back' : '--cfg-edge'));
-    });
-    cfgRender();
+  function suspiciousLine(r) {
+    const loc = r.localization || {};
+    // Lỗi sanitizer: dòng là một phần đáp án của câu đoán → chỉ chỉ ra sau khi người học đoán xong
+    const san = sanitizerOf(r);
+    if (!Tram.state.revealed && san && san.line) return null;
+    if (san && san.line) return { line: Number(san.line), why: 'sanitizer' };
+    if (loc.line) return { line: Number(loc.line), why: loc.method === 'sanitizer' ? 'sanitizer' : 'sbfl' };
+    if (r.tle_profile && r.tle_profile.line) return { line: Number(r.tle_profile.line), why: 'tle' };
+    return null;
   }
 
-  function cfgSelect(mesh) {
-    const prev = CFG.selected;
-    CFG.selected = mesh;
-    [prev, mesh].forEach((m) => {
-      if (!m) return;
-      m.material.dispose();
-      m.material = cfgMaterial(m.userData.n, m === CFG.selected);
-      m.scale.setScalar(m === CFG.selected ? 1.4 : 1);
+  function tgModel(r) {
+    const g = r.cfg_graph;
+    const fns = (g && Array.isArray(g.functions) ? g.functions : []).filter((f) => Array.isArray(f.nodes) && f.nodes.length);
+    const rows = protocolRows(r).filter((p) => p.name !== 'compile');
+    const rowById = new Map(rows.map((p) => [String(p.id), p]));
+    const paths = Array.isArray(r.test_paths) && r.test_paths.length ? r.test_paths : null;
+
+    const nodes = [];
+    const nodeByKey = new Map();
+    fns.forEach((fn, fi) => {
+      const lo = Math.min(...fn.nodes.map((n) => n.start));
+      const hi = Math.max(...fn.nodes.map((n) => n.end ?? n.start));
+      fn.nodes.forEach((n) => {
+        const o = { key: `${fi}:${n.id}`, fi, fn, n, lo, hi, tests: [], T: null, F: null, reach: new Set() };
+        nodes.push(o);
+        nodeByKey.set(o.key, o);
+      });
+      const adj = new Map();
+      (fn.edges || []).forEach((e) => {
+        const a = nodeByKey.get(`${fi}:${e.src}`), b = nodeByKey.get(`${fi}:${e.dst}`);
+        if (!a || !b) return;
+        if (e.label === 'T') a.T = b;
+        if (e.label === 'F') a.F = b;
+        if (e.label === 'back') return;
+        if (!adj.has(a.key)) adj.set(a.key, []);
+        adj.get(a.key).push(b.key);
+      });
+      fn.nodes.forEach((n) => {
+        const o = nodeByKey.get(`${fi}:${n.id}`);
+        const stack = [...(adj.get(o.key) || [])];
+        while (stack.length) {
+          const k = stack.pop();
+          if (o.reach.has(k)) continue;
+          o.reach.add(k);
+          (adj.get(k) || []).forEach((x) => stack.push(x));
+        }
+      });
     });
-    cfgRender();
-    const panel = $('cfg-panel');
-    if (!mesh) { panel.hidden = true; return; }
-    const { n, fn } = mesh.userData;
+
+    const source = paths || rows.map((p) => ({ id: p.id, lines: null, src: null }));
+    const tests = [];
+    source.forEach((tp) => {
+      const row = rowById.get(String(tp.id));
+      if (!row) return;
+      const v = String(row.verdict || '?').toUpperCase();
+      const status = v === 'AC' ? 'pass' : v === 'JE' ? 'je' : 'fail';
+      const lines = Array.isArray(tp.lines) ? new Set(tp.lines) : null;
+      const t = { id: tp.id, row, v, status, src: tp.src || null, lines, nodes: null, cluster: null };
+      if (lines && nodes.length) t.nodes = new Set(nodes.filter((o) => nodeLines(o).some((l) => lines.has(l))).map((o) => o.key));
+      tests.push(t);
+    });
+
+    const mode = paths ? (nodes.length ? 'cfg' : 'lines') : 'verdict';
+    const groups = new Map();
+    tests.forEach((t) => {
+      let sig;
+      if (mode === 'verdict') sig = `v:${t.status === 'pass' ? 'AC' : t.v}`;
+      else if (!t.lines) sig = 'none';
+      else sig = mode === 'cfg' ? [...t.nodes].sort().join(',') : [...t.lines].sort((a, b) => a - b).join(',');
+      if (!groups.has(sig)) groups.set(sig, []);
+      groups.get(sig).push(t);
+    });
+    const rank = { fail: 0, je: 1, pass: 2 };
+    const clusters = [...groups.entries()].map(([sig, ts]) => ({
+      sig,
+      tests: ts.sort((a, b) => rank[a.status] - rank[b.status] || Number(a.id) - Number(b.id)),
+      fail: ts.filter((t) => t.status === 'fail').length,
+      je: ts.filter((t) => t.status === 'je').length,
+      unmeasured: sig === 'none',
+      sides: new Map()
+    })).sort((a, b) => (a.unmeasured - b.unmeasured) || (b.fail - a.fail) || (b.tests.length - a.tests.length));
+    let k = 0;
+    clusters.forEach((c) => {
+      c.tests.forEach((t) => { t.cluster = c; });
+      if (mode === 'verdict') {
+        const v = c.sig.slice(2);
+        c.name = v === 'AC' ? 'Đúng' : (PROTO_VI[v] || v);
+      } else if (c.unmeasured) {
+        c.name = 'Không đo được đường đi';
+      } else {
+        k += 1;
+        c.idx = k;
+        c.name = `Đường đi ${k}`;
+      }
+    });
+
+    // Node ← test đi qua; phía nhánh của từng test ở node điều kiện/vòng lặp
+    tests.forEach((t) => {
+      if (!t.nodes) return;
+      t.sides = new Map();
+      nodes.forEach((o) => {
+        if (!t.nodes.has(o.key)) return;
+        o.tests.push(t);
+        if (o.T && o.F) t.sides.set(o.key, sideOf(t, o));
+      });
+    });
+    // Điểm rẽ: node điều kiện/vòng lặp mà các test đi qua không cùng một phía → nối cụm tới đó
+    const decisions = nodes.filter((o) => o.T && o.F && new Set(o.tests.map((t) => t.sides.get(o.key)).filter(Boolean)).size >= 2);
+    clusters.forEach((c) => {
+      const t0 = c.tests[0];
+      if (!t0 || !t0.sides) return;
+      decisions.forEach((o) => { if (t0.sides.get(o.key)) c.sides.set(o.key, t0.sides.get(o.key)); });
+    });
+
+    const sus = suspiciousLine(r);
+    let susNode = null;
+    if (sus && nodes.length) {
+      const inside = nodes.filter((o) => o.n.kind !== 'entry' && o.n.kind !== 'exit' && o.n.start <= sus.line && sus.line <= (o.n.end ?? o.n.start));
+      inside.sort((a, b) => ((a.n.end - a.n.start) - (b.n.end - b.n.start)) || ((b.T ? 1 : 0) - (a.T ? 1 : 0)));
+      susNode = inside[0] || null;
+    }
+    return { fns, nodes, nodeByKey, tests, testById: new Map(tests.map((t) => [String(t.id), t])), clusters, mode, decisions,
+      sus, susNode, totalRows: rows.length, branches: (r.coverage_llvm && r.coverage_llvm.branches) || [] };
+  }
+
+  /* ----- DOM: chú giải, danh sách cụm, danh sách node, bảng chi tiết ----- */
+
+  function testBtn(t, pressed) {
+    const mark = t.status === 'fail' ? '✗' : t.status === 'je' ? '?' : '✓';
+    const what = t.status === 'fail' ? (PROTO_VI[t.v] || 'sai') : t.status === 'je' ? 'chưa có kết quả đúng' : 'đúng';
+    return `<li><button type="button" class="tg-test is-${t.status}" data-tg-test="${escapeAttr(t.id)}" aria-pressed="${pressed ? 'true' : 'false'}">` +
+      `<span aria-hidden="true">${mark}</span>#${escapeHtml(t.id)}<span class="visually-hidden"> (${escapeHtml(what)})</span></button></li>`;
+  }
+
+  function lineRef(o) {
+    const n = o.n;
+    return `dòng ${n.start}${n.end > n.start ? `–${n.end}` : ''}`;
+  }
+
+  function sideText(o, side) {
+    return ((o.n.kind === 'loop' ? LOOP_SIDE_VI : SIDE_VI)[side]) || '';
+  }
+
+  function clusterMeta(c, M) {
+    const parts = [`${c.tests.length} test`];
+    if (c.fail) parts.push(`${c.fail} sai`);
+    if (c.je) parts.push(`${c.je} chưa có kết quả đúng`);
+    const rs = [...c.sides.entries()].map(([key, side]) => `${lineRef(M.nodeByKey.get(key))}: ${side === 'TF' ? 'T+F' : side}`);
+    return parts.join(' · ') + (rs.length ? ` · rẽ ${rs.join(', ')}` : '');
+  }
+
+  function tgRenderLists() {
+    const M = TG.model;
+    $('tg-clusters-title').textContent = M.mode === 'verdict' ? 'Các nhóm test (theo kết quả)' : 'Các đường đi';
+    $('tg-clusters').innerHTML = M.clusters.map((c, i) =>
+      `<div class="tg-cluster" data-cluster="${i}"><div class="tg-cluster-head"><span class="tg-cluster-name">${escapeHtml(c.name)}</span>` +
+      `<span class="tg-cluster-meta">${escapeHtml(clusterMeta(c, M))}</span></div>` +
+      `<ul class="tg-tests" aria-label="${escapeAttr(c.name)}">${c.tests.map((t) => testBtn(t, false)).join('')}</ul></div>`).join('') ||
+      '<p class="muted small">Không có test nào để vẽ.</p>';
+    const order = { cond: 0, loop: 1, block: 2, entry: 3, exit: 4 };
+    const ns = [...M.nodes].sort((a, b) => (order[a.n.kind] - order[b.n.kind]) || (a.n.start - b.n.start));
+    $('tg-nodes').hidden = !ns.length;
+    $('cfg-list').innerHTML = ns.map((o) => {
+      const cov = o.n.covered === false ? ' · chưa chạy' : '';
+      return `<button type="button" class="btn btn-ghost btn-sm" data-tg-node="${escapeAttr(o.key)}" aria-pressed="false">` +
+        `${escapeHtml(o.fn.name)} · ${escapeHtml(KIND_VI[o.n.kind] || o.n.kind)} · ${escapeHtml(lineRef(o))} · ${o.tests.length} test${cov}</button>`;
+    }).join('');
+    const keys = [['pass', '✓', 'test đúng (chấm tròn)'], ['fail', '✗', 'test sai (dấu ✗)'], ['je', '', 'chưa có kết quả đúng (khối vuông)']]
+      .filter(([s]) => M.tests.some((t) => t.status === s));
+    let legend = keys.map(([s, m, l]) => `<li><span class="tg-key tg-key-${s}" aria-hidden="true">${s === 'fail' ? m : ''}</span>${escapeHtml(l)}</li>`).join('');
+    if (M.nodes.length) {
+      legend += '<li><span class="tg-key tg-key-block" aria-hidden="true"></span>khối lệnh</li>' +
+        '<li><span class="tg-key tg-key-cond" aria-hidden="true"></span>điều kiện (hình thoi)</li>' +
+        '<li><span class="tg-key tg-key-loop" aria-hidden="true"></span>vòng lặp (vòng tròn)</li>' +
+        '<li><span class="tg-key tg-key-unc" aria-hidden="true"></span>khung rỗng = chưa test nào chạy tới</li>' +
+        '<li><span class="tg-key tg-key-path" aria-hidden="true"></span>đường đi của test đang chọn</li>';
+    }
+    $('tg-legend').innerHTML = legend;
+  }
+
+  function codeLines(from, to, max = 10) {
     const lines = String(Tram.state.lastRun.source || '').split('\n');
-    const end = Math.min(n.end || n.start, n.start + 11);
-    const code = [];
-    for (let l = n.start; l <= end; l++) if (lines[l - 1] !== undefined) code.push(`${String(l).padStart(4)} | ${lines[l - 1]}`);
-    const state = n.covered === true ? 'đã chạy — ít nhất một test đi qua khối này' : n.covered === false ? 'chưa chạy — chưa test nào đi tới khối này' : 'chưa có số liệu độ phủ';
-    panel.innerHTML = `<p><strong>${escapeHtml(fn.name)} · ${escapeHtml(KIND_VI[n.kind] || n.kind)} · dòng ${escapeHtml(n.start)}${n.end > n.start ? `–${escapeHtml(n.end)}` : ''}</strong></p>` +
-      `<p class="small">Trạng thái: ${escapeHtml(state)}.</p>${code.length ? codeBlock(code.join('\n')) : ''}`;
-    panel.hidden = false;
+    const out = [];
+    for (let l = from; l <= Math.min(to, from + max - 1); l++) if (lines[l - 1] !== undefined) out.push(`${String(l).padStart(4)} | ${lines[l - 1]}`);
+    return out.join('\n');
   }
 
-  async function cfgBuild() {
+  function tgPanelHtml() {
+    const M = TG.model;
+    const sel = TG.sel;
+    if (sel && sel.type === 'test') {
+      const t = M.testById.get(String(sel.id));
+      const c = t.cluster;
+      const v = t.v;
+      let html = `<h3>Test #${escapeHtml(t.id)} <span class="vtag ${vClass(v)}">${Tram.term(v, v)}</span> <span class="small muted">${escapeHtml(PROTO_VI[v] || '')}</span></h3>`;
+      html += `<p class="small muted">${t.src ? `Nguồn: ${escapeHtml(SRC_VI[t.src] || t.src)} · ` : ''}${escapeHtml(c.name)} (${escapeHtml(clusterMeta(c, M).split(' · rẽ')[0])})</p>`;
+      if (t.sides && t.sides.size) {
+        const rs = [...t.sides.entries()].filter(([, s]) => s).map(([key, s]) => {
+          const o = M.nodeByKey.get(key);
+          return `<li>${escapeHtml(lineRef(o))} <code>${escapeHtml(String(o.n.label || '').slice(0, 40))}</code>: <span class="tg-side-label">${s === 'TF' ? 'T+F' : s}</span> ${escapeHtml(sideText(o, s))}</li>`;
+        });
+        if (rs.length) html += `<h4 class="sub-title">Các chỗ rẽ test này đi qua</h4><ul class="small">${rs.join('')}</ul>`;
+      } else if (!t.lines && M.mode !== 'verdict') {
+        html += '<p class="small muted">Không đo được đường đi của test này (bị dừng vì quá giờ hoặc chương trình dừng trước khi ghi số liệu).</p>';
+      }
+      html += protoDetailHtml(t.row);
+      const mates = c.tests.filter((x) => x !== t);
+      html += `<h4 class="sub-title">${M.mode === 'verdict' ? 'Test cùng kết quả' : 'Test cùng đường đi'}${mates.length ? '' : ': không có'}</h4>`;
+      if (mates.length) html += `<ul class="tg-tests">${mates.map((x) => testBtn(x, false)).join('')}</ul>`;
+      return html;
+    }
+    if (sel && sel.type === 'node') {
+      const o = M.nodeByKey.get(sel.key);
+      const n = o.n;
+      const fail = o.tests.filter((t) => t.status === 'fail');
+      const pass = o.tests.filter((t) => t.status === 'pass');
+      const je = o.tests.filter((t) => t.status === 'je');
+      const ref = lineRef(o);
+      let html = `<h3>${escapeHtml(ref.charAt(0).toUpperCase() + ref.slice(1))} · ${escapeHtml(KIND_VI[n.kind] || n.kind)} <span class="small muted">trong ${escapeHtml(o.fn.name)}()</span></h3>`;
+      if (M.susNode === o) {
+        const loc = Tram.state.lastRun.result.localization || {};
+        const why = M.sus.why === 'sanitizer' ? 'sanitizer báo lỗi ở dòng này'
+          : M.sus.why === 'tle' ? 'dòng chạy nhiều nhất trên input quá giờ'
+          : `hệ thống xếp dòng ${M.sus.line} nghi ngờ nhất (Ochiai)${loc.tie_size > 1 ? `, đồng hạng với ${loc.tie_size - 1} dòng khác — chưa chắc lỗi nằm đúng ở đây` : ''}`;
+        html += `<p class="callout callout-warning small">Chỗ nghi ngờ: ${escapeHtml(why)}.</p>`;
+      }
+      if (n.kind !== 'entry' && n.kind !== 'exit') html += codeBlock(codeLines(n.start, n.end ?? n.start), 'wrap');
+      html += `<p>${o.tests.length} test đi qua node này: <strong>sai ${fail.length}</strong> / đúng ${pass.length}${je.length ? ` / chưa có kết quả đúng ${je.length}` : ''}.</p>`;
+      if (n.covered === false) html += '<p class="small">Chưa test nào chạy tới node này — thử thiết kế một input đi vào đây.</p>';
+      if (o.T && o.F && o.tests.length) {
+        const by = { T: [], F: [], TF: [], '': [] };
+        o.tests.forEach((t) => by[t.sides.get(o.key) || ''].push(t));
+        const li = (side, label) => (by[side].length ? `<li><span><span class="tg-side-label">${side === 'TF' ? 'T+F' : side || '?'}</span> ${escapeHtml(label)}: ${by[side].length} test` +
+          `${by[side].filter((t) => t.status === 'fail').length ? ` (sai ${by[side].filter((t) => t.status === 'fail').length})` : ''}</span><ul class="tg-tests">${by[side].map((t) => testBtn(t, false)).join('')}</ul></li>` : '');
+        html += `<ul class="tg-branch">${li('T', sideText(o, 'T'))}${li('F', sideText(o, 'F'))}${li('TF', sideText(o, 'TF'))}${li('', 'không xác định được phía (điều kiện và lệnh trên cùng một dòng)')}</ul>`;
+      } else if (o.tests.length) {
+        html += `<ul class="tg-tests">${o.tests.map((t) => testBtn(t, false)).join('')}</ul>`;
+      }
+      const b = M.branches.filter((x) => x.line >= n.start && x.line <= (n.end ?? n.start));
+      if (b.length && (n.kind === 'cond' || n.kind === 'loop')) {
+        html += `<p class="small muted">Cả bộ test (đo bằng llvm-cov): ${b.map((x) => `nhánh đúng ${fmtInt(x.true_count)} lần, nhánh sai ${fmtInt(x.false_count)} lần`).join('; ')}.</p>`;
+      }
+      if (n.kind !== 'entry' && n.kind !== 'exit') html += `<p><button type="button" class="link-btn" data-open-line="${escapeAttr(n.start)}">Mở dòng ${escapeHtml(n.start)} trong bài làm</button></p>`;
+      return html;
+    }
+    const measured = M.tests.filter((t) => t.lines).length;
+    const fails = M.tests.filter((t) => t.status === 'fail').length;
+    let html = '<h3>Tổng quan</h3>';
+    if (M.mode === 'verdict') {
+      html += `<p>${M.tests.length} test, gom theo kết quả${fails ? ` — ${fails} test sai` : ''}.</p>`;
+    } else {
+      const k = M.clusters.filter((c) => !c.unmeasured).length;
+      html += `<p>${M.tests.length} test đi theo <strong>${k} đường đi</strong> khác nhau qua code của bạn${measured < M.tests.length ? ` (${M.tests.length - measured} test không đo được)` : ''}.` +
+        `${fails ? ` ${fails} test sai nằm ở ${M.clusters.filter((c) => c.fail).length} đường đi.` : ''}</p>`;
+      if (M.decisions.length) html += `<p class="small">Các đường đi tách nhau ở ${M.decisions.map((o) => escapeHtml(lineRef(o))).join(', ')} (nét đứt trên đồ thị).</p>`;
+    }
+    if (M.tests.length < M.totalRows) html += `<p class="small muted">Đồ thị vẽ ${M.tests.length}/${M.totalRows} test (test sai được ưu tiên).</p>`;
+    html += `<p class="small muted">Bấm một chấm (test)${M.nodes.length ? ' hoặc một node' : ''} trên đồ thị, hoặc chọn trong danh sách bên dưới.</p>`;
+    return html;
+  }
+
+  function tgSyncDom() {
+    const sel = TG.sel;
+    $('cfg-panel').innerHTML = tgPanelHtml();
+    const cl = sel && sel.type === 'test' ? TG.model.testById.get(String(sel.id)).cluster : null;
+    document.querySelectorAll('#tg-clusters .tg-cluster').forEach((el) => {
+      el.classList.toggle('is-active', !!cl && TG.model.clusters[Number(el.dataset.cluster)] === cl);
+    });
+    const through = sel && sel.type === 'node' ? new Set(TG.model.nodeByKey.get(sel.key).tests.map((t) => String(t.id))) : null;
+    document.querySelectorAll('#panel-graph [data-tg-test]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(!!sel && sel.type === 'test' && String(sel.id) === b.dataset.tgTest));
+      b.classList.toggle('is-dim', !!through && !through.has(b.dataset.tgTest) && !b.closest('#cfg-panel'));
+    });
+    document.querySelectorAll('#cfg-list [data-tg-node]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(!!sel && sel.type === 'node' && sel.key === b.dataset.tgNode));
+    });
+  }
+
+  function tgSelect(sel, { user = false, quiet = false } = {}) {
+    if (!TG.model) return;
+    if (sel && sel.type === 'test' && !TG.model.testById.has(String(sel.id))) sel = null;
+    if (sel && sel.type === 'node' && !TG.model.nodeByKey.has(sel.key)) sel = null;
+    TG.sel = sel;
+    if (user) TG.userPicked = true;
+    tgSyncDom();
+    tgApply3d();
+    if (!quiet && sel) {
+      if (sel.type === 'test') {
+        const t = TG.model.testById.get(String(sel.id));
+        announce(`Đã chọn test ${t.id}: ${PROTO_VI[t.v] || t.v}, ${t.cluster.name}, ${t.cluster.tests.length} test cùng nhóm.`);
+      } else {
+        const o = TG.model.nodeByKey.get(sel.key);
+        announce(`Đã chọn ${lineRef(o)}, ${KIND_VI[o.n.kind] || o.n.kind}: ${o.tests.length} test đi qua.`);
+      }
+    }
+  }
+
+  function tgDefaultSel() {
+    const M = TG.model;
+    if (M.susNode) return { type: 'node', key: M.susNode.key };
+    return null;
+  }
+
+  /** Dựng lại đồ thị cho lượt chấm hiện tại (gọi khi có kết quả, khi đổi theme). */
+  async function tgBuild({ force = false } = {}) {
     const lr = Tram.state.lastRun;
     if (!lr) return;
     const r = lr.result;
-    const g = r.cfg_graph;
-    const fns = g && Array.isArray(g.functions) ? g.functions.filter((f) => Array.isArray(f.nodes) && f.nodes.length) : [];
-    const note = $('cfg-note');
-    const strip = $('cfg-strip');
-    if (!fns.length) {
-      $('cfg-wrap').hidden = true;
-      note.textContent = lr.language === 'python'
-        ? 'Chưa có đồ thị luồng điều khiển cho Python. Dưới đây là kết quả từng test.'
-        : 'Lượt chấm này không có đồ thị luồng điều khiển (cần libclang). Dưới đây là kết quả từng test.';
-      const rows = protocolRows(r).filter((p) => p.name !== 'compile');
-      strip.innerHTML = `<ul class="test-strip" aria-label="Kết quả từng test">${rows.map((p) => {
-        const v = String(p.verdict || '?').toUpperCase();
-        return `<li class="${vClass(v)}"><span aria-hidden="true">${escapeHtml(v)}</span><span class="visually-hidden">Test ${escapeHtml(p.id)}: ${escapeHtml(PROTO_VI[v] || v)}</span></li>`;
-      }).join('')}</ul>`;
-      strip.hidden = false;
-      return;
+    const fresh = TG.builtFor !== lr.run_id;
+    if (fresh) {
+      TG.model = tgModel(r);
+      TG.userPicked = false;
+      TG.sel = tgDefaultSel();
+      TG.zoom = 1;
+      tgRenderLists();
+      const M = TG.model;
+      const note = $('cfg-note');
+      if (lr.language === 'python') {
+        note.textContent = 'Đồ thị luồng điều khiển hiện chỉ có cho C++. Với Python, các test được gom theo kết quả.';
+      } else if (!M.fns.length) {
+        note.textContent = M.mode === 'lines'
+          ? 'Không dựng được đồ thị luồng điều khiển (máy chủ thiếu libclang): test được gom theo tập dòng code đã chạy.'
+          : 'Không có đồ thị luồng điều khiển cho lượt này: test được gom theo kết quả.';
+      } else if (M.mode === 'verdict') {
+        note.textContent = 'Lượt này không đo được đường đi từng test: test được gom theo kết quả, bên cạnh đồ thị luồng điều khiển của code.';
+      } else {
+        note.textContent = `Code của bạn có ${M.nodes.length} node trong ${M.fns.length} hàm (khối lệnh, điều kiện, vòng lặp), vẽ từ trên xuống. ` +
+          'Mỗi chấm là một test; test chạy qua đúng cùng các node thì nằm chung một cụm, nối với nhau bằng đường mảnh.';
+      }
+      tgSyncDom();
+      TG.builtFor = lr.run_id;
     }
-    strip.hidden = true;
-    if (CFG.builtFor === lr.run_id) return;
+    if (!fresh && !force) return;
     let T;
     try {
       T = await loadThree();
     } catch (e) {
-      note.textContent = `Không tải được đồ thị 3D (${e.message}). Danh sách độ phủ từng dòng ở mục “Độ phủ code” vẫn dùng được.`;
-      $('cfg-wrap').hidden = true;
+      tgNo3d(`Không tải được đồ thị 3D (${e.message}). Danh sách đường đi bên cạnh vẫn dùng được.`);
       return;
     }
-    $('cfg-wrap').hidden = false;
-    const total = fns.reduce((s, f) => s + f.nodes.length, 0);
-    note.textContent = `${total} node trong ${fns.length} hàm. Mỗi node là một khối lệnh, điều kiện hoặc vòng lặp của code bạn.`;
-    const box = $('cfg3d');
-    if (!CFG.renderer) {
-      CFG.scene = new T.Scene();
-      CFG.camera = new T.PerspectiveCamera(50, 1, 0.1, 100);
-      CFG.camera.position.set(0, 0.4, 7);
-      CFG.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-      CFG.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      box.appendChild(CFG.renderer.domElement);
-      CFG.scene.add(new T.AmbientLight(0xffffff, 0.75));
-      const dir = new T.DirectionalLight(0xffffff, 0.6);
-      dir.position.set(3, 5, 6);
-      CFG.scene.add(dir);
-      CFG.group = new T.Group();
-      CFG.scene.add(CFG.group);
-      cfgBindControls(box);
-      CFG.ro = new ResizeObserver(() => {
-        const w = box.clientWidth, h = box.clientHeight;
-        if (!w || !h) return;
-        CFG.camera.aspect = w / h;
-        CFG.camera.updateProjectionMatrix();
-        CFG.renderer.setSize(w, h);
-        cfgRender();
-      });
-      CFG.ro.observe(box);
-    }
-    // xóa node cũ
-    while (CFG.group.children.length) {
-      const ch = CFG.group.children.pop();
-      if (ch.geometry) ch.geometry.dispose();
-      if (ch.material) ch.material.dispose();
-    }
-    CFG.nodes = [];
-    CFG.selected = null;
-    $('cfg-panel').hidden = true;
-    CFG.group.rotation.set(0, 0, 0);
-    const placed = [];
-    let offsetX = 0;
-    fns.forEach((fn) => {
-      const layers = cfgLayers(fn);
-      const width = Math.max(...layers.map((l) => l.length)) * 0.8;
-      const byId = new Map();
-      layers.forEach((layer, li) => layer.forEach((n, i) => {
-        const p = { x: offsetX + width / 2 + (i - (layer.length - 1) / 2) * 0.8, y: -li * 0.7, z: ((n.id * 37) % 7 - 3) * 0.12 };
-        byId.set(n.id, p);
-        placed.push({ fn, n, p });
-      }));
-      fn._pos = byId;
-      offsetX += width + 1;
-    });
-    const xs = placed.map((o) => o.p.x), ys = placed.map((o) => o.p.y);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    const k = Math.min(2.2, 6.4 / Math.max(Math.max(...xs) - Math.min(...xs), 0.1), 4 / Math.max(Math.max(...ys) - Math.min(...ys), 0.1));
-    placed.forEach(({ fn, n, p }) => {
-      const geo = n.kind === 'cond' || n.kind === 'loop' ? new T.OctahedronGeometry(0.2)
-        : n.kind === 'block' ? new T.BoxGeometry(0.26, 0.26, 0.26) : new T.SphereGeometry(0.16, 20, 20);
-      const mesh = new T.Mesh(geo, cfgMaterial(n, false));
-      mesh.position.set((p.x - cx) * k, (p.y - cy) * k, p.z);
-      p.v = mesh.position;
-      mesh.userData = { n, fn };
-      CFG.group.add(mesh);
-      CFG.nodes.push(mesh);
-    });
-    fns.forEach((fn) => (fn.edges || []).forEach((e) => {
-      const a = fn._pos.get(e.src), b = fn._pos.get(e.dst);
-      if (!a || !b) return;
-      const back = e.label === 'back';
-      const line = new T.Line(new T.BufferGeometry().setFromPoints([a.v, b.v]),
-        new T.LineBasicMaterial({ color: new T.Color(cssColor(back ? '--cfg-back' : '--cfg-edge')) }));
-      line.userData = { back };
-      CFG.group.add(line);
-    }));
-    CFG.camera.position.set(0, 0, 7);
-    CFG.builtFor = lr.run_id;
-    $('cfg-list').innerHTML = CFG.nodes.map((m, i) => {
-      const { n, fn } = m.userData;
-      const st = n.covered === true ? 'đã chạy' : n.covered === false ? 'chưa chạy' : 'không rõ';
-      return `<button type="button" class="btn btn-ghost btn-sm" data-cfg-node="${i}">${escapeHtml(fn.name)} · ${escapeHtml(KIND_VI[n.kind] || n.kind)} · dòng ${escapeHtml(n.start)} · ${st}</button>`;
-    }).join('');
-    cfgRender();
+    if (Tram.state.lastRun !== lr) return;
+    if (!tgEnsureRenderer(T)) return;
+    try { await document.fonts.ready; } catch (e) { /* không có Font Loading API */ }
+    tgScene(T);
+    tgApply3d();
   }
 
-  function cfgBindControls(box) {
-    const canvas = CFG.renderer.domElement;
+  function tgNo3d(msg) {
+    const box = $('cfg3d');
+    box.innerHTML = `<p class="cfg3d-fallback">${escapeHtml(msg)}</p>`;
+    box.style.cursor = 'default';
+  }
+
+  function tgEnsureRenderer(T) {
+    if (TG.renderer) return true;
+    if (TG.webglError) { tgNo3d(TG.webglError); return false; }
+    const box = $('cfg3d');
+    try {
+      TG.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+    } catch (e) {
+      TG.webglError = 'Trình duyệt không bật được WebGL nên không vẽ được đồ thị 3D. Danh sách đường đi bên cạnh vẫn dùng được.';
+      tgNo3d(TG.webglError);
+      return false;
+    }
+    TG.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    box.innerHTML = '';
+    box.appendChild(TG.renderer.domElement);
+    TG.scene = new T.Scene();
+    TG.camera = new T.PerspectiveCamera(40, 1, 0.1, 200);
+    TG.scene.add(new T.AmbientLight(0xffffff, 0.78));
+    const dir = new T.DirectionalLight(0xffffff, 0.55);
+    dir.position.set(3, 5, 8);
+    TG.scene.add(dir);
+    TG.group = new T.Group();
+    TG.scene.add(TG.group);
+    tgBindControls(box);
+    TG.ro = new ResizeObserver(() => {
+      const w = box.clientWidth, h = box.clientHeight;
+      if (!w || !h) return;
+      TG.camera.aspect = w / h;
+      TG.renderer.setSize(w, h);
+      // khung đổi giữa ngang/dọc → xếp lại các cụm (cột bên phải ↔ hàng bên dưới)
+      if (TG.model && TG.narrow !== undefined && (w / h < 1) !== TG.narrow) { tgScene(window.THREE); tgApply3d(); return; }
+      tgFit();
+    });
+    TG.ro.observe(box);
+    return true;
+  }
+
+  function tgRender() {
+    if (TG.renderer && TG.scene) TG.renderer.render(TG.scene, TG.camera);
+  }
+
+  function tgFit() {
+    if (!TG.camera) return;
+    const b = TG.bounds || { w: 8, h: 6 };
+    const half = Math.tan((TG.camera.fov * Math.PI) / 360);
+    TG.fit = Math.max(b.h / 2 / half, b.w / 2 / (half * TG.camera.aspect)) * 1.06 + 0.6;
+    TG.camera.position.set(0, 0, TG.fit / TG.zoom);
+    TG.camera.lookAt(0, 0, 0);
+    TG.camera.updateProjectionMatrix();
+    tgRender();
+  }
+
+  function textSprite(T, text, { size = 0.26, color = '--text', bg = true, weight = 600 } = {}) {
+    const px = 44;
+    const cv = document.createElement('canvas');
+    const ctx = cv.getContext('2d');
+    const font = `${weight} ${px}px "Be Vietnam Pro", "Segoe UI", sans-serif`;
+    ctx.font = font;
+    const pad = bg ? 14 : 4;
+    cv.width = Math.ceil(ctx.measureText(text).width) + pad * 2;
+    cv.height = px + pad * 1.4;
+    ctx.font = font;
+    if (bg) {
+      ctx.fillStyle = cssColor('--surface');
+      ctx.globalAlpha = 0.9;
+      const r = 10;
+      ctx.beginPath();
+      ctx.moveTo(r, 0); ctx.lineTo(cv.width - r, 0); ctx.quadraticCurveTo(cv.width, 0, cv.width, r);
+      ctx.lineTo(cv.width, cv.height - r); ctx.quadraticCurveTo(cv.width, cv.height, cv.width - r, cv.height);
+      ctx.lineTo(r, cv.height); ctx.quadraticCurveTo(0, cv.height, 0, cv.height - r);
+      ctx.lineTo(0, r); ctx.quadraticCurveTo(0, 0, r, 0); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = cssColor(color);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, pad, cv.height / 2 + 2);
+    const tex = new T.CanvasTexture(cv);
+    tex.minFilter = T.LinearFilter;
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sp.renderOrder = 10;
+    sp.scale.set((size * cv.width) / cv.height, size, 1);
+    sp.userData.width = (size * cv.width) / cv.height;
+    return sp;
+  }
+
+  function stick(T, a, b, radius, color) {
+    const dir = new T.Vector3().subVectors(b, a);
+    const len = dir.length() || 0.0001;
+    const m = new T.Mesh(new T.CylinderGeometry(radius, radius, len, 8, 1, true),
+      new T.MeshBasicMaterial({ color: new T.Color(color), transparent: true }));
+    m.position.copy(a).addScaledVector(dir, 0.5);
+    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize());
+    return m;
+  }
+
+  function tgClear() {
+    const dispose = (o) => {
+      o.children.slice().forEach(dispose);
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (o.material.map) o.material.map.dispose();
+        o.material.dispose();
+      }
+    };
+    TG.group.children.slice().forEach((ch) => { dispose(ch); TG.group.remove(ch); });
+    TG.nodeMesh = new Map();
+    TG.testMesh = new Map();
+    TG.edges = [];
+    TG.clusterArt = new Map();
+    TG.links = [];
+    TG.pickables = [];
+    TG.marker = null;
+  }
+
+  function tgScene(T) {
+    const M = TG.model;
+    tgClear();
+    TG.group.rotation.set(0, 0, 0);
+    const C = {
+      node: cssColor('--cfg-node'), edge: cssColor('--cfg-edge'), path: cssColor('--cfg-path'),
+      pass: cssColor('--cfg-pass'), fail: cssColor('--cfg-fail'), je: cssColor('--cfg-je')
+    };
+    TG.colors = C;
+    const root = new T.Group();
+    TG.group.add(root);
+
+    // 1) Xương sống: CFG từng hàm thành một cột, đọc từ trên xuống
+    // Hàm ngắn xếp chồng dưới hàm trước trong cùng cột (không cao quá hàm dài nhất) để đồ thị gọn, chữ to hơn
+    const pos = new Map();
+    const fnLay = M.fns.map((fn, fi) => {
+      const layers = cfgLayers(fn);
+      return { fn, fi, layers, w: Math.max(1, ...layers.map((l) => l.length)) * 1.3 + 0.6, h: 0.7 + (layers.length - 1) * 1.05 };
+    });
+    const tallest = Math.max(0, ...fnLay.map((f) => f.h));
+    const fcols = [];
+    fnLay.forEach((f) => {
+      const c = fcols.find((x) => x.h + 0.6 + f.h <= tallest);
+      if (c) {
+        f.y = -(c.h + 0.6);
+        c.h += 0.6 + f.h;
+        c.w = Math.max(c.w, f.w);
+        c.items.push(f);
+      } else {
+        f.y = 0;
+        fcols.push({ h: f.h, w: f.w, items: [f] });
+      }
+    });
+    let x0 = 0;
+    fcols.forEach((c) => {
+      c.items.forEach((f) => {
+        const mid = x0 + c.w / 2;
+        f.layers.forEach((layer, li) => layer.forEach((n, i) => {
+          pos.set(`${f.fi}:${n.id}`, new T.Vector3(mid + (i - (layer.length - 1) / 2) * 1.3, f.y - 0.7 - li * 1.05, 0));
+        }));
+        const lab = textSprite(T, `${f.fn.name}()`, { size: 0.34, weight: 700 });
+        lab.position.set(mid, f.y, 0);
+        root.add(lab);
+      });
+      x0 += c.w + 0.9;
+    });
+    const spineRight = M.fns.length ? x0 - 0.9 : 0;
+    const spineTop = 0.3;
+    const spineBottom = M.fns.length ? -tallest - 0.2 : 0;
+
+    M.nodes.forEach((o) => {
+      const p = pos.get(o.key);
+      const n = o.n;
+      let geo;
+      if (n.kind === 'cond') { geo = new T.OctahedronGeometry(0.26); }
+      else if (n.kind === 'loop') { geo = new T.TorusGeometry(0.19, 0.065, 10, 28); }
+      else if (n.kind === 'block') { geo = new T.BoxGeometry(0.4, 0.28, 0.28); }
+      else { geo = new T.SphereGeometry(0.13, 18, 14); }
+      const unc = n.covered === false;
+      const mat = new T.MeshLambertMaterial({ color: new T.Color(unc ? C.edge : C.node), transparent: true, wireframe: unc });
+      const mesh = new T.Mesh(geo, mat);
+      if (n.kind === 'cond') mesh.scale.set(1, 1.15, 0.55);
+      mesh.position.copy(p);
+      mesh.userData = { pick: { type: 'node', key: o.key }, base: unc ? C.edge : C.node };
+      root.add(mesh);
+      TG.nodeMesh.set(o.key, mesh);
+      TG.pickables.push(mesh);
+      if (n.kind !== 'exit') {
+        const text = n.kind === 'cond' || n.kind === 'loop'
+          ? `d.${n.start} ${String(n.label || '').slice(0, 24)}${String(n.label || '').length > 24 ? '…' : ''}`
+          : n.kind === 'entry' ? '' : `d.${n.start}${n.end > n.start ? `–${n.end}` : ''}`;
+        if (text) {
+          const lab = textSprite(T, text, { size: n.kind === 'block' ? 0.24 : 0.27, color: '--muted', bg: true, weight: 500 });
+          lab.position.set(p.x + 0.3 + lab.userData.width / 2, p.y, p.z);
+          root.add(lab);
+        }
+      }
+    });
+    M.fns.forEach((fn, fi) => (fn.edges || []).forEach((e) => {
+      const ka = `${fi}:${e.src}`, kb = `${fi}:${e.dst}`;
+      const a = pos.get(ka), b = pos.get(kb);
+      if (!a || !b) return;
+      let obj;
+      if (e.label === 'back') {
+        const mid = new T.Vector3(Math.min(a.x, b.x) - 0.85, (a.y + b.y) / 2, 0.25);
+        const curve = new T.QuadraticBezierCurve3(a, mid, b);
+        obj = new T.Mesh(new T.TubeGeometry(curve, 24, 0.014, 6, false),
+          new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true }));
+        obj.userData.base = C.edge;
+      } else {
+        obj = new T.Group();
+        const s = stick(T, a, b, 0.014, C.edge);
+        const dir = new T.Vector3().subVectors(b, a).normalize();
+        const cone = new T.Mesh(new T.ConeGeometry(0.06, 0.16, 10), new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true }));
+        cone.position.copy(a).lerp(b, 0.62);
+        cone.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
+        obj.add(s, cone);
+        obj.userData.base = C.edge;
+        if (e.label === 'T' || e.label === 'F') {
+          const lab = textSprite(T, e.label, { size: 0.2, color: '--muted', bg: true, weight: 700 });
+          lab.position.copy(a).lerp(b, 0.3).add(new T.Vector3(0.14, 0, 0));
+          root.add(lab);
+        }
+      }
+      obj.userData.edge = { a: ka, b: kb, label: e.label };
+      root.add(obj);
+      TG.edges.push(obj);
+    }));
+
+    // 2) Các cụm test: mỗi cụm là một đĩa, thành viên nối về tâm, quanh là quỹ đạo mảnh. Khung rộng → cột bên
+    //    phải xương sống; khung hẹp (điện thoại, dọc) → hàng bên dưới để đồ thị không bị thu quá nhỏ
+    const discs = M.clusters.map((c) => ({ c, R: 0.25 * Math.sqrt(c.tests.length) + 0.3 }));
+    const boxEl = $('cfg3d');
+    TG.narrow = (boxEl.clientWidth || 1) / (boxEl.clientHeight || 1) < 1;
+    if (!TG.narrow) {
+      const spineH = Math.max(spineTop - spineBottom, 3);
+      const columns = [];
+      let col = [], h = 0;
+      const maxH = Math.max(spineH * 1.3, 5);
+      discs.forEach((d) => {
+        const need = 2 * d.R + 0.75;
+        if (col.length && h + need > maxH) { columns.push(col); col = []; h = 0; }
+        col.push(d); h += need;
+      });
+      if (col.length) columns.push(col);
+      let cx = M.fns.length ? spineRight + 1.8 : 0;
+      columns.forEach((cl) => {
+        const width = Math.max(...cl.map((d) => d.R)) * 2;
+        const total = cl.reduce((s, d) => s + 2 * d.R + 0.75, 0);
+        let y = M.fns.length ? (spineTop + spineBottom) / 2 + total / 2 : total / 2;
+        cl.forEach((d) => {
+          y -= 0.55;
+          d.hub = new T.Vector3(cx + width / 2, y - d.R, 0.35);
+          y -= 2 * d.R + 0.2;
+        });
+        cx += width + 1.4;
+      });
+    } else {
+      const rowW = Math.max(spineRight, 6.5);
+      const rows = [];
+      let row = [], w = 0;
+      discs.forEach((d) => {
+        const need = 2 * d.R + 0.6;
+        if (row.length && w + need > rowW) { rows.push(row); row = []; w = 0; }
+        row.push(d); w += need;
+      });
+      if (row.length) rows.push(row);
+      let y = M.fns.length ? spineBottom - 0.6 : 0;
+      rows.forEach((rw) => {
+        const H = Math.max(...rw.map((d) => d.R)) * 2;
+        const total = rw.reduce((s, d) => s + 2 * d.R + 0.6, 0) - 0.6;
+        let x = (M.fns.length ? spineRight / 2 : 0) - total / 2;
+        rw.forEach((d) => {
+          d.hub = new T.Vector3(x + d.R, y - 0.55 - H / 2, 0.35);
+          x += 2 * d.R + 0.6;
+        });
+        y -= H + 1.0;
+      });
+    }
+    discs.forEach((d) => {
+      const hub = d.hub;
+      const art = { hub, ring: null, spokes: [], label: null };
+      const lab = textSprite(T, `${d.c.name} · ${d.c.tests.length} test${d.c.fail && M.mode !== 'verdict' ? ` (${d.c.fail} sai)` : ''}`,
+        { size: 0.3, color: d.c.fail ? '--danger' : '--text', weight: 600 });
+      lab.position.set(hub.x, hub.y + d.R + 0.22, hub.z);
+      root.add(lab);
+      art.label = lab;
+      const ring = new T.Mesh(new T.TorusGeometry(d.R, 0.008, 6, 64), new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true, opacity: 0.8 }));
+      ring.position.copy(hub);
+      root.add(ring);
+      art.ring = ring;
+      d.c.tests.forEach((t, i) => {
+        const rr = d.c.tests.length === 1 ? 0 : 0.25 * Math.sqrt(i + 0.6);
+        const th = i * 2.39996;
+        const p = new T.Vector3(hub.x + rr * Math.cos(th), hub.y + rr * Math.sin(th), hub.z + ((i % 3) - 1) * 0.05);
+        let mesh;
+        const color = C[t.status];
+        if (t.status === 'fail') {
+          mesh = new T.Group();
+          [Math.PI / 4, -Math.PI / 4].forEach((rot) => {
+            const bar = new T.Mesh(new T.BoxGeometry(0.34, 0.085, 0.085), new T.MeshLambertMaterial({ color: new T.Color(color), transparent: true }));
+            bar.rotation.z = rot;
+            mesh.add(bar);
+          });
+        } else if (t.status === 'je') {
+          mesh = new T.Mesh(new T.BoxGeometry(0.17, 0.17, 0.17), new T.MeshLambertMaterial({ color: new T.Color(color), transparent: true }));
+        } else {
+          mesh = new T.Mesh(new T.SphereGeometry(0.1, 16, 12), new T.MeshLambertMaterial({ color: new T.Color(color), transparent: true }));
+        }
+        mesh.position.copy(p);
+        root.add(mesh);
+        const hit = new T.Mesh(new T.SphereGeometry(0.17, 8, 6), new T.MeshBasicMaterial({ visible: false }));
+        hit.position.copy(p);
+        hit.userData.pick = { type: 'test', id: t.id };
+        root.add(hit);
+        TG.pickables.push(hit);
+        if (rr > 0) {
+          const sp = stick(T, hub, p, 0.006, C.edge);
+          sp.material.opacity = 0.7;
+          root.add(sp);
+          art.spokes.push(sp);
+        }
+        let tag = null;
+        if (t.status === 'fail') {
+          tag = textSprite(T, `#${t.id}`, { size: 0.22, color: '--danger', weight: 700 });
+          tag.position.set(p.x + 0.12 + tag.userData.width / 2, p.y + 0.14, p.z + 0.1);
+          root.add(tag);
+        }
+        TG.testMesh.set(String(t.id), { mesh, tag, pos: p });
+      });
+      TG.clusterArt.set(d.c, art);
+    });
+
+    // 3) Nét đứt: cụm → điểm rẽ (node điều kiện mà các cụm đi khác phía), nhãn T/F gần node
+    discs.forEach((d) => {
+      d.c.sides.forEach((side, key) => {
+        const p = pos.get(key);
+        if (!p) return;
+        const g = new T.BufferGeometry().setFromPoints([d.hub, p]);
+        const line = new T.Line(g, new T.LineDashedMaterial({ color: new T.Color(C.edge), dashSize: 0.12, gapSize: 0.09, transparent: true, opacity: 0.85 }));
+        line.computeLineDistances();
+        root.add(line);
+        // nhãn phía nhánh đặt ngay ngoài quỹ đạo của cụm: "cụm này đi phía T/F ở node kia"
+        const lab = textSprite(T, side === 'TF' ? 'T+F' : side, { size: 0.22, color: '--text', weight: 700 });
+        lab.position.copy(d.hub).addScaledVector(new T.Vector3().subVectors(p, d.hub).normalize(), d.R + 0.28);
+        root.add(lab);
+        TG.links.push({ c: d.c, key, line, lab });
+      });
+    });
+
+    // Vòng đánh dấu test đang chọn
+    TG.marker = new T.Mesh(new T.TorusGeometry(0.24, 0.025, 8, 40), new T.MeshBasicMaterial({ color: new T.Color(C.path) }));
+    TG.marker.visible = false;
+    root.add(TG.marker);
+
+    const box = new T.Box3().setFromObject(root);
+    const center = box.getCenter(new T.Vector3());
+    root.position.sub(center);
+    const size = box.getSize(new T.Vector3());
+    TG.bounds = { w: size.x, h: size.y };
+    TG.zoom = TG.zoom || 1;
+    tgFit();
+  }
+
+  /** Tô theo lựa chọn: test → đường đi của nó trên CFG + cụm của nó; node → các test đi qua node. */
+  function tgApply3d() {
+    if (!TG.renderer || !TG.model || !TG.nodeMesh.size && !TG.testMesh.size) { tgRender(); return; }
+    const T = window.THREE;
+    const M = TG.model;
+    const C = TG.colors;
+    const sel = TG.sel;
+    const selTest = sel && sel.type === 'test' ? M.testById.get(String(sel.id)) : null;
+    const selNode = sel && sel.type === 'node' ? M.nodeByKey.get(sel.key) : null;
+    const onPath = selTest && selTest.nodes ? selTest.nodes : null;
+    const through = selNode ? new Set(selNode.tests) : null;
+
+    TG.nodeMesh.forEach((mesh, key) => {
+      const o = M.nodeByKey.get(key);
+      const hot = (onPath && onPath.has(key)) || selNode === o;
+      mesh.material.color = new T.Color(hot ? C.path : mesh.userData.base);
+      mesh.material.opacity = selTest && !hot ? 0.25 : 1;
+      const s = selNode === o ? 1.55 : hot ? 1.25 : 1;
+      mesh.scale.set(s, s * (o.n.kind === 'cond' ? 1.15 : 1), s * (o.n.kind === 'cond' ? 0.55 : 1));
+    });
+    TG.edges.forEach((obj) => {
+      const { a, b, label } = obj.userData.edge;
+      let hot = false;
+      if (onPath && onPath.has(a) && onPath.has(b)) {
+        const side = selTest.sides && selTest.sides.get(a);
+        hot = !(label === 'T' || label === 'F') || !side || side === 'TF' || side === label;
+      }
+      const mats = obj.isGroup ? obj.children.map((c) => c.material) : [obj.material];
+      mats.forEach((m) => {
+        m.color = new T.Color(hot ? C.path : obj.userData.base);
+        m.opacity = selTest && !hot ? 0.2 : 1;
+      });
+      if (obj.isGroup) obj.children[0].scale.set(hot ? 2.6 : 1, 1, hot ? 2.6 : 1);
+    });
+    M.tests.forEach((t) => {
+      const art = TG.testMesh.get(String(t.id));
+      if (!art) return;
+      const dim = (selTest && t.cluster !== selTest.cluster) || (through && !through.has(t));
+      const mats = art.mesh.isGroup ? art.mesh.children.map((c) => c.material) : [art.mesh.material];
+      mats.forEach((m) => { m.opacity = dim ? 0.18 : 1; });
+      art.mesh.scale.setScalar(selTest === t ? 1.6 : 1);
+      if (art.tag) art.tag.material.opacity = dim ? 0.25 : 1;
+    });
+    TG.clusterArt.forEach((art, c) => {
+      const active = selTest ? selTest.cluster === c : through ? c.tests.some((t) => through.has(t)) : true;
+      art.ring.material.color = new T.Color(selTest && active ? C.path : C.edge);
+      art.ring.material.opacity = active ? 0.9 : 0.2;
+      art.spokes.forEach((sp) => { sp.material.opacity = active ? 0.75 : 0.12; sp.material.color = new T.Color(selTest && active ? C.path : C.edge); });
+      art.label.material.opacity = active ? 1 : 0.35;
+    });
+    TG.links.forEach((l) => {
+      const active = selTest ? selTest.cluster === l.c : selNode ? selNode.key === l.key : true;
+      l.line.material.opacity = active ? 0.95 : 0.12;
+      l.line.material.color = new T.Color(active && sel ? C.path : C.edge);
+      l.lab.material.opacity = active ? 1 : 0.2;
+    });
+    if (TG.marker) {
+      const art = selTest && TG.testMesh.get(String(selTest.id));
+      TG.marker.visible = !!art;
+      if (art) TG.marker.position.copy(art.pos);
+    }
+    tgRender();
+  }
+
+  function tgBindControls(box) {
+    const canvas = TG.renderer.domElement;
     const T = window.THREE;
     let drag = null;
+    const pick = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const ptr = new T.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      const rc = new T.Raycaster();
+      rc.setFromCamera(ptr, TG.camera);
+      const hit = rc.intersectObjects(TG.pickables, false)[0];
+      return hit ? hit.object.userData.pick : null;
+    };
     canvas.addEventListener('pointerdown', (e) => {
       drag = { x: e.clientX, y: e.clientY, moved: false };
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!drag) return;
+      if (!drag) {
+        canvas.style.cursor = pick(e) ? 'pointer' : 'grab';
+        return;
+      }
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-      CFG.group.rotation.y += dx * 0.008;
-      CFG.group.rotation.x = Math.max(-1, Math.min(1, CFG.group.rotation.x + dy * 0.006));
+      if (!drag.moved) return;
+      TG.group.rotation.y += dx * 0.008;
+      TG.group.rotation.x = Math.max(-1.2, Math.min(1.2, TG.group.rotation.x + dy * 0.006));
       drag.x = e.clientX; drag.y = e.clientY;
-      cfgRender();
+      tgRender();
     });
     canvas.addEventListener('pointerup', (e) => {
       if (drag && !drag.moved) {
-        const rect = canvas.getBoundingClientRect();
-        const ptr = new T.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-        const rc = new T.Raycaster();
-        rc.setFromCamera(ptr, CFG.camera);
-        const hit = rc.intersectObjects(CFG.nodes)[0];
-        cfgSelect(hit ? hit.object : null);
+        const p = pick(e);
+        tgSelect(p, { user: true });
       }
       drag = null;
     });
@@ -1965,30 +2649,75 @@
     box.addEventListener('wheel', (e) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
-      cfgZoom(e.deltaY > 0 ? 0.5 : -0.5);
+      tgZoom(e.deltaY > 0 ? 1 / 1.15 : 1.15);
     }, { passive: false });
   }
 
-  function cfgZoom(d) {
-    if (!CFG.camera) return;
-    CFG.camera.position.z = Math.max(3, Math.min(16, CFG.camera.position.z + d));
-    cfgRender();
+  function tgZoom(f) {
+    TG.zoom = Math.max(0.5, Math.min(5, TG.zoom * f));
+    tgFit();
   }
 
-  function initAdvanced() {
-    $('adv-cfg').addEventListener('toggle', () => { if ($('adv-cfg').open) cfgBuild(); });
-    $('cfg-zoom-in').addEventListener('click', () => cfgZoom(-0.8));
-    $('cfg-zoom-out').addEventListener('click', () => cfgZoom(0.8));
+  function tgRetheme() {
+    if (TG.renderer && TG.model && Tram.state.lastRun) tgBuild({ force: true });
+  }
+
+  function initGraph() {
+    $('cfg-zoom-in').addEventListener('click', () => tgZoom(1.25));
+    $('cfg-zoom-out').addEventListener('click', () => tgZoom(1 / 1.25));
     $('cfg-reset').addEventListener('click', () => {
-      if (!CFG.group) return;
-      CFG.group.rotation.set(0, 0, 0);
-      CFG.camera.position.set(0, 0, 7);
-      cfgRender();
+      TG.zoom = 1;
+      if (TG.group) TG.group.rotation.set(0, 0, 0);
+      tgFit();
     });
-    $('cfg-list').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-cfg-node]');
-      if (b) cfgSelect(CFG.nodes[Number(b.dataset.cfgNode)]);
+    $('panel-graph').addEventListener('click', (e) => {
+      const tb = e.target.closest('[data-tg-test]');
+      if (tb) {
+        const inPanel = !!tb.closest('#cfg-panel');
+        const same = !inPanel && TG.sel && TG.sel.type === 'test' && String(TG.sel.id) === tb.dataset.tgTest;
+        tgSelect(same ? null : { type: 'test', id: tb.dataset.tgTest }, { user: true });
+        if (inPanel) {
+          // nút vừa bấm bị vẽ lại → đưa focus về tiêu đề bảng chi tiết thay vì để rơi về <body>
+          const h = $('cfg-panel').querySelector('h3');
+          if (h) { h.tabIndex = -1; h.focus(); }
+        }
+        return;
+      }
+      const nb = e.target.closest('[data-tg-node]');
+      if (nb) {
+        const same = TG.sel && TG.sel.type === 'node' && TG.sel.key === nb.dataset.tgNode;
+        tgSelect(same ? null : { type: 'node', key: nb.dataset.tgNode }, { user: true });
+        return;
+      }
+      const line = e.target.closest('[data-open-line]');
+      if (line) {
+        const n = Number(line.dataset.openLine);
+        if (!selectEditorLine(n)) announce(`Code trong editor đã khác lần chấm nên không mở được dòng ${n}. Hãy nộp lại để cập nhật.`);
+        return;
+      }
+      const proto = e.target.closest('[data-goto-predict]');
+      if (proto) {
+        const slot = Tram.slot('predict');
+        const target = slot && slotHasContent(slot) ? slot : $('cx-card');
+        target.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
+      }
     });
+  }
+
+  /** Sau khi mở cổng (đoán xong): vẽ lại bảng chi tiết (hiện kết quả đúng); nếu người học chưa tự chọn
+      gì thì chỉ tới chỗ nghi ngờ vừa được phép hiện (vd. dòng sanitizer). */
+  function tgOnReveal() {
+    if (!TG.model || !Tram.state.lastRun) return;
+    const r = Tram.state.lastRun.result;
+    const sus = suspiciousLine(r);
+    if (sus && !TG.model.susNode) {
+      TG.model.sus = sus;
+      const inside = TG.model.nodes.filter((o) => o.n.kind !== 'entry' && o.n.kind !== 'exit' && o.n.start <= sus.line && sus.line <= (o.n.end ?? o.n.start));
+      inside.sort((a, b) => (a.n.end - a.n.start) - (b.n.end - b.n.start));
+      TG.model.susNode = inside[0] || null;
+      if (!TG.userPicked && TG.model.susNode) { tgSelect({ type: 'node', key: TG.model.susNode.key }, { quiet: true }); return; }
+    }
+    tgSyncDom();
   }
 
   /* ---------- slot: ẩn thẻ khi tính năng không vẽ gì ---------- */
@@ -2017,15 +2746,18 @@
     if (!lr) return;
     const r = lr.result;
     const V = classify(r);
+    renderVerdict(r, V);
     renderCounterexample(r, V);
     renderExplain(r, V);
     renderProtocol(r);
+    renderAdvMetrics(r);
   }
 
   function reveal() {
     if (Tram.state.revealed) return;
     Tram.state.revealed = true;
     renderRevealable();
+    tgOnReveal();
     Tram.emit('reveal', { run_id: Tram.state.lastRun && Tram.state.lastRun.run_id });
     flushPending();
   }
@@ -2034,6 +2766,8 @@
     Tram.state.lastRun = null;
     Tram.state.revealed = true;
     $('panel-results').hidden = true;
+    $('panel-graph').hidden = true;
+    TG.builtFor = null;
     $('mobile-bar').hidden = true;
     document.body.classList.remove('has-mobile-bar');
     clearSlots();
@@ -2055,28 +2789,27 @@
       llm_tests: !!payload.llm_tests
     };
     Tram.state.lastRun = lastRun;
-    Tram.state.revealed = !(featureActive('predict') && hasComparableExpected(result));
+    Tram.state.revealed = !(featureActive('predict') && hasPredictable(result));
     CHAT_HISTORY = [];
     pendingQuestions = [];
     $('chat-box').innerHTML = '';
-    CFG.builtFor = null;
+    TG.builtFor = null;
 
     const V = classify(result);
-    renderVerdict(result, V);
     renderRevealable();
     renderAdvCoverage(result);
-    renderAdvMetrics(result);
     renderAdvLog(result);
     renderAdvRubric(result);
     renderAdvTech(result);
-    if ($('adv-cfg').open) cfgBuild();
 
+    $('panel-graph').hidden = V.code === 'CE';
+    if (V.code !== 'CE') tgBuild();
     $('panel-results').hidden = false;
     $('mobile-bar').hidden = false;
     $('mb-cx').setAttribute('href', $('cx-card').hidden ? '#verdict' : '#cx-card');
     $('mb-cx').textContent = $('cx-card').hidden ? 'Xem kết quả' : 'Xem phản ví dụ';
     document.body.classList.add('has-mobile-bar');
-    setStep((result.bugs || []).length || V.code === 'CE' ? 4 : 3);
+    setStep(4);
     updateChangedBadge();
 
     Tram.emit('result', { result, run_id: data.run_id, source: payload.code, language: payload.language, problemKey: lastRun.problemKey });
@@ -2140,7 +2873,7 @@
   initEditor();
   initRun();
   initChat();
-  initAdvanced();
+  initGraph();
   initSlots();
   initResultsDelegation();
   setSource(storeGet('doantn.source') === 'club' ? 'club' : 'cf');

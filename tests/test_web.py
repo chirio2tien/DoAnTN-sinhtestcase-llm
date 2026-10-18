@@ -688,6 +688,20 @@ class RunP001Tests(unittest.TestCase):
         self.assertFalse(self.wa["result"]["config"]["llm_branch"])
         self.assertNotIn("dmoj", self.wa["result"])
 
+    def test_runs_carry_test_paths(self):
+        """Web luôn xin đường đi từng test (đồ thị kiểm thử): id khớp icpc.protocol, test sai trước."""
+        if not (shutil.which("llvm-profdata") and shutil.which("llvm-cov")):
+            self.skipTest("thiếu llvm-cov: không đo được coverage dòng")
+        for data in (self.wa, self.ac):
+            result = data["result"]
+            paths = result["test_paths"]
+            self.assertTrue(paths)
+            self.assertTrue({p["id"] for p in paths} <= {p["id"] for p in result["icpc"]["protocol"]})
+            self.assertTrue(all(p["lines"] for p in paths if p["kind"] != "tle"))
+            self.assertTrue({p["src"] for p in paths} <= {"sample", "small", "large", "llm"})
+        self.assertFalse(self.wa["result"]["test_paths"][0]["ok"])
+        self.assertTrue(all(p["ok"] for p in self.ac["result"]["test_paths"]))
+
     def test_try_on_real_run(self):
         status, data = call("/api/try", {"run_id": self.wa["run_id"], "input": "2", "predicted": "NO"})
         self.assertEqual(status, 200, data)
