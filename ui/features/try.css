@@ -1,0 +1,29 @@
+/* Tính năng 'try' — chỉ dùng token trong tokens.css. */
+.f-try > * + * { margin-top: var(--space-4); }
+.f-try p { margin-bottom: 0; }
+.f-try-form > * + * { margin-top: var(--space-3); }
+.f-try-labelrow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+.f-try-labelrow label { font-weight: 600; font-size: var(--fs-sm); }
+.f-try-form textarea { max-width: 100%; }
+.f-try-form .hint { margin: 0; }
+.f-try-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.f-try-actions .btn-primary { min-height: 44px; min-width: 8rem; }
+.f-try-err:empty { display: none; }
+.f-try-out > * + * { margin-top: var(--space-3); }
+.f-try-head { font-size: var(--fs-md); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.f-try-head:focus { outline: none; }
+.f-try-head:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.f-try-out h5 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
+.f-try-out .io-cell-head { flex-wrap: wrap; }
+.f-try-pre { max-height: 220px; }
+.f-try-input-box > summary, .f-try-stderr > summary {
+  cursor: pointer; font-size: var(--fs-sm); font-weight: 600; min-height: 32px;
+  display: inline-flex; align-items: center; gap: var(--space-2); list-style: none;
+}
+.f-try-input-box > summary::-webkit-details-marker, .f-try-stderr > summary::-webkit-details-marker { display: none; }
+.f-try-input-box > summary::before, .f-try-stderr > summary::before { content: "▸"; color: var(--muted); }
+.f-try-input-box[open] > summary::before, .f-try-stderr[open] > summary::before { content: "▾"; }
+.f-try-input-box > summary + *, .f-try-stderr > summary + * { margin-top: var(--space-2); }
+.f-try-list > * + * { margin-top: var(--space-2); }
+.f-try-list td { vertical-align: middle; }
+.f-try-preview { white-space: nowrap; }

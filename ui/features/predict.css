@@ -1,0 +1,28 @@
+/* Tính năng 'predict' — chỉ dùng token trong tokens.css. */
+.f-predict > * + * { margin-top: var(--space-3); }
+.f-predict-title { font-size: var(--fs-md); display: flex; align-items: center; gap: var(--space-2); }
+.f-predict-form > * + * { margin-top: var(--space-3); }
+.f-predict-form textarea { max-width: 48rem; }
+.f-predict-err:empty { display: none; }
+.f-predict-err { color: var(--danger); font-weight: 600; margin: 0; }
+.f-predict-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.f-predict-fieldset legend { font-weight: 600; font-size: var(--fs-sm); padding: 0; }
+.f-predict-options {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-2);
+}
+.f-predict-opt {
+  display: flex; align-items: center; gap: var(--space-2);
+  min-height: 44px; padding: 6px 12px; cursor: pointer;
+  border: 1px solid var(--control-border); border-radius: var(--radius-control);
+  background: var(--surface); font-size: var(--fs-sm);
+}
+.f-predict-opt:hover { background: var(--surface-2); }
+.f-predict-opt input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--primary); }
+.f-predict-opt:has(input:checked) { border-color: var(--accent); background: var(--info-bg); font-weight: 600; }
+.f-predict-opt:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.f-predict-result:focus { outline: none; }
+.f-predict-result:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.f-predict-result p { margin: 0; }
+.f-predict-result code { background: var(--surface); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+.f-predict-note { margin-bottom: 0; }
