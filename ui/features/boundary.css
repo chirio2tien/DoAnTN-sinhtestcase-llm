@@ -1,0 +1,44 @@
+/* Tính năng 'boundary' — checklist biên trong code. Chỉ dùng token trong tokens.css. */
+
+.f-boundary > * + * { margin-top: var(--space-3); }
+.f-boundary p { margin: 0; }
+
+.f-boundary-summary > * + * { margin-top: var(--space-1); }
+.f-boundary-big { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.f-boundary-big strong { font-size: var(--fs-xl); }
+.f-boundary-meter {
+  display: inline-block; width: 120px; height: 10px; flex: none;
+  border-radius: 5px; border: 1px solid var(--control-border); background: var(--surface); overflow: hidden;
+}
+.f-boundary-meter > span { display: block; height: 100%; background: var(--accent); }
+.f-boundary-counts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); color: var(--muted); }
+
+.f-boundary-caption {
+  padding: var(--space-2) var(--space-3); border-left: 4px solid var(--warning);
+  background: var(--warning-bg); border-radius: var(--radius-control); color: var(--text);
+}
+.f-boundary-h { margin-top: var(--space-4); }
+
+.f-boundary-lines, .f-boundary-pts { list-style: none; margin: 0; padding: 0; }
+.f-boundary-lines { display: flex; flex-direction: column; gap: var(--space-3); }
+.f-boundary-line { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); background: var(--surface); }
+.f-boundary-lhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-2) !important; }
+.f-boundary-src {
+  font-size: 12px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 6px;
+  overflow-wrap: anywhere; min-width: 0;
+}
+.f-boundary-pts { display: flex; flex-direction: column; gap: var(--space-2); }
+.f-boundary-pt { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); gap: var(--space-2); font-size: var(--fs-sm); }
+.f-boundary-pt code { overflow-wrap: anywhere; }
+.f-boundary-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.5em; height: 1.5em; border-radius: 50%; font-weight: 700; line-height: 1;
+  border: 1px solid currentColor;
+}
+.f-boundary-status { font-weight: 600; }
+.f-boundary-prompt { color: var(--text); margin-top: 2px !important; }
+
+.f-boundary-pt.is-eq .f-boundary-mark { color: var(--success); background: var(--success-bg); }
+.f-boundary-pt.is-near .f-boundary-mark { color: var(--warning); background: var(--warning-bg); }
+.f-boundary-pt.is-never .f-boundary-mark { color: var(--danger); background: var(--danger-bg); }
+.f-boundary-pt.is-unreached .f-boundary-mark { color: var(--muted); background: var(--surface-2); border-style: dashed; }

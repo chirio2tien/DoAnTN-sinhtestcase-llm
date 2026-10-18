@@ -1,0 +1,99 @@
+/* Tính năng 'heatmap' — bản đồ nghi ngờ trên code (chỉ đọc). Chỉ dùng token trong tokens.css. */
+
+.f-heatmap > * + * { margin-top: var(--space-3); }
+.f-heatmap-sum p { margin: 0; }
+.f-heatmap-sum > * + * { margin-top: var(--space-2); }
+.f-heatmap-frames { margin: 0; padding-left: 1.4em; font-size: var(--fs-sm); }
+.f-heatmap-frames code { overflow-wrap: anywhere; }
+
+.f-heatmap-goto {
+  font: inherit; color: var(--link); background: none; border: 0; padding: 0 2px;
+  min-height: 24px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.f-heatmap-goto:hover { text-decoration-thickness: 2px; }
+
+.f-heatmap-tools { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); align-items: flex-start; justify-content: space-between; }
+.f-heatmap-legend { list-style: none; margin: 0; padding: 0; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.f-heatmap-legend li { display: block; }
+.f-heatmap-legend .f-heatmap-key { margin-right: var(--space-2); }
+.f-heatmap-key { flex: none; display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--border); transform: translateY(2px); }
+.f-heatmap-key-heat { background: color-mix(in srgb, var(--danger) 26%, var(--code-bg)); border-left: 5px solid var(--danger); }
+.f-heatmap-key-hot { background: color-mix(in srgb, var(--warning) 26%, var(--code-bg)); }
+.f-heatmap-key-crash { background: var(--danger-bg); border-left: 5px solid var(--danger); }
+.f-heatmap-tools > * { min-width: 0; }
+.f-heatmap-toggle { flex: 0 1 auto; align-items: flex-start; }
+.f-heatmap-toggle input { flex: none; margin-top: 3px; }
+
+/* ---------- khung code: cuộn ngang/dọc bên trong, không làm tràn trang ---------- */
+.f-heatmap-scroll {
+  container-type: inline-size;
+  max-height: min(70vh, 640px); overflow: auto;
+  border: 1px solid var(--border); border-radius: var(--radius-control);
+  background: var(--code-bg);
+}
+.f-heatmap-code { width: max-content; min-width: 100%; padding: var(--space-2) 0; }
+
+.f-heatmap-line {
+  --s: 0; --h: 0;
+  display: grid; grid-template-columns: 4.5ch minmax(0, 1fr); gap: var(--space-3);
+  padding: 0 var(--space-4) 0 0;
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.7;
+}
+.f-heatmap-line:focus { outline: none; }
+.f-heatmap-line:focus-visible, .f-heatmap-line.is-target { outline: 3px solid var(--focus); outline-offset: -3px; }
+.f-heatmap-ln { text-align: right; color: var(--muted); user-select: none; padding-left: var(--space-2); }
+.f-heatmap-src { font-size: inherit; white-space: pre; color: var(--text); }
+
+/* độ nghi ngờ: nền + vạch trái dày dần (không chỉ dựa vào màu) */
+.f-heatmap-line.is-heat {
+  background: color-mix(in srgb, var(--danger) calc(var(--s) * 26%), var(--code-bg));
+  box-shadow: inset calc(1px + var(--s) * 5px) 0 0 var(--danger);
+}
+.f-heatmap-line.is-hot {
+  background: color-mix(in srgb, var(--warning) calc(var(--h) * 28%), var(--code-bg));
+  box-shadow: inset calc(1px + var(--h) * 5px) 0 0 var(--warning);
+}
+.f-heatmap-line.is-frame { box-shadow: inset 3px 0 0 var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--code-bg)); }
+.f-heatmap-line.is-crash { background: var(--danger-bg); box-shadow: inset 6px 0 0 var(--danger); }
+.f-heatmap-line.is-heat .f-heatmap-ln,
+.f-heatmap-line.is-hot .f-heatmap-ln,
+.f-heatmap-line.is-crash .f-heatmap-ln { color: var(--text); font-weight: 600; }
+
+/* chú thích dưới dòng: dính mép trái, rộng đúng bằng khung nhìn → không cuộn theo dòng code dài */
+.f-heatmap-note {
+  position: sticky; left: 0;
+  width: 100cqi; box-sizing: border-box;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3) var(--space-2) calc(4.5ch + var(--space-3) + var(--space-2));
+  margin-bottom: var(--space-1);
+  font-family: var(--font-sans); font-size: var(--fs-sm);
+  border-bottom: 1px dashed var(--border);
+}
+.f-heatmap-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+.f-heatmap-badges code { font-size: 12px; }
+.f-heatmap-badges .badge { white-space: normal; }
+.f-heatmap-spec { font-size: var(--fs-xs); font-weight: 600; color: var(--text); }
+.f-heatmap-acts { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.f-heatmap-acts .btn { min-height: 28px; padding: 2px 10px; }
+
+.f-heatmap-hits { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); font-weight: 600; }
+.f-heatmap-meter { display: inline-block; width: 64px; height: 8px; border-radius: 4px; border: 1px solid var(--control-border); background: var(--surface); overflow: hidden; }
+.f-heatmap-meter > span { display: block; height: 100%; background: var(--warning); }
+
+.f-heatmap-brs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.f-heatmap-brlabel { font-size: var(--fs-xs); color: var(--muted); }
+.f-heatmap-brgroup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.f-heatmap-col { font-size: var(--fs-xs); color: var(--muted); }
+.f-heatmap-br {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 0 8px; border-radius: var(--radius-pill); border: 1px solid var(--control-border);
+  background: var(--surface); font-size: var(--fs-xs); line-height: 1.6; white-space: nowrap;
+}
+.f-heatmap-br b { font-family: var(--font-mono); }
+.f-heatmap-br.is-zero { border-style: dashed; border-color: var(--warning); background: var(--warning-bg); color: var(--warning); font-weight: 600; }
+
+@media (max-width: 640px) {
+  .f-heatmap-line { grid-template-columns: 3.5ch minmax(0, 1fr); gap: var(--space-2); }
+  .f-heatmap-note { padding-left: var(--space-3); }
+  .f-heatmap-scroll { max-height: 70vh; }
+}
