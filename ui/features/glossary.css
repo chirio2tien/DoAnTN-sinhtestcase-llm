@@ -1,0 +1,43 @@
+/* Tính năng 'glossary' — nút thuật ngữ, ô định nghĩa, hộp danh sách đầy đủ. */
+.term.f-glossary-term {
+  display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; justify-content: center;
+  margin: 0; padding: 0 2px; border: 0; background: none;
+  font: inherit; color: inherit; line-height: inherit;
+  text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 3px;
+  cursor: help; border-radius: 4px;
+}
+.term.f-glossary-term:hover { text-decoration-style: solid; }
+.term.f-glossary-term[aria-expanded="true"] { text-decoration-style: solid; text-decoration-thickness: 2px; }
+.vtag .term.f-glossary-term { min-height: 20px; }
+
+.f-glossary-pop {
+  position: fixed; z-index: 60; left: 16px; top: 0;
+  width: max-content; max-width: min(360px, calc(100vw - 32px));
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--control-border); border-radius: var(--radius-control);
+  box-shadow: var(--shadow-2); padding: var(--space-3) var(--space-4);
+  font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: 400; line-height: 1.55;
+  text-align: left; white-space: normal;
+}
+.f-glossary-pop:focus { outline: none; }
+.f-glossary-pop:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.f-glossary-pop > * + * { margin-top: var(--space-2); }
+.f-glossary-pop-title { margin: 0; }
+.f-glossary-pop-full { color: var(--muted); }
+.f-glossary-pop-def { margin: 0; }
+.f-glossary-pop-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
+
+.f-glossary-dlg { width: min(720px, calc(100vw - 32px)); max-width: min(720px, calc(100vw - 32px)); max-height: min(88vh, 900px); }
+.f-glossary-dlg > * + * { margin-top: var(--space-3); }
+.f-glossary-dlg-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.f-glossary-dlg-head .dialog-title { margin: 0; }
+.f-glossary-group { font-size: var(--fs-md); font-weight: 700; margin: var(--space-4) 0 var(--space-2); }
+.f-glossary-list { margin: 0; }
+.f-glossary-entry { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); scroll-margin: var(--space-4); }
+.f-glossary-entry + .f-glossary-entry { border-top: 1px solid var(--border); }
+.f-glossary-entry.is-current { background: var(--info-bg); }
+.f-glossary-entry:focus { outline: none; }
+.f-glossary-entry:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.f-glossary-entry dt { font-weight: 400; }
+.f-glossary-full { color: var(--muted); font-size: var(--fs-sm); }
+.f-glossary-entry dd { margin: var(--space-1) 0 0; font-size: var(--fs-sm); }

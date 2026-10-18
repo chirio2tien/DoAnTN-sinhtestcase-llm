@@ -1,0 +1,46 @@
+/* Tính năng 'hints' — thang gợi ý 4 bậc + lời giải sau xác nhận. */
+.f-hints > * + * { margin-top: var(--space-4); }
+.f-hints-intro { color: var(--muted); font-size: var(--fs-sm); }
+
+.f-hints-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.f-hints-steps { display: flex; align-items: center; list-style: none; margin: 0; padding: 0; }
+.f-hints-steps li { display: flex; align-items: center; }
+.f-hints-steps li + li::before {
+  content: ""; width: 20px; height: 2px; background: var(--border); display: block;
+}
+.f-hints-steps li.is-done + li::before { background: var(--accent); }
+.f-hints-steps span {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  border: 2px solid var(--control-border); background: var(--surface); color: var(--muted);
+  font-size: var(--fs-xs); font-weight: 700;
+}
+.f-hints-steps .f-hints-step-sol span { width: 34px; border-radius: var(--radius-pill); }
+.f-hints-steps li.is-next span { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 3px var(--info-bg); }
+.f-hints-steps li.is-done span { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.f-hints-count { font-weight: 600; font-size: var(--fs-sm); margin: 0; }
+
+.f-hints-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.f-hints-list:empty { display: none; }
+.f-hints-item {
+  border: 1px solid var(--border); border-left: 4px solid var(--accent);
+  border-radius: var(--radius-control); background: var(--surface-2); padding: var(--space-3) var(--space-4);
+}
+.f-hints-title { font-size: var(--fs-md); font-weight: 700; margin: 0 0 var(--space-2); }
+.f-hints-num { color: var(--muted); font-weight: 600; font-size: var(--fs-sm); margin-right: var(--space-1); }
+.f-hints-text > * + * { margin-top: var(--space-2); }
+.f-hints-text ul { margin: var(--space-2) 0 0; padding-left: 1.25em; }
+.f-hints-text li + li { margin-top: var(--space-1); }
+.f-hints-text code, .f-hints-solution code {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.f-hints-hyp textarea { min-height: 72px; }
+.f-hints-len { margin: 0; }
+.f-hints-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.f-hints-actions:not(:has(.btn:not([hidden]))) { display: none; }
+.f-hints-err:empty { display: none; }
+.f-hints-solution > * + * { margin-top: var(--space-2); }
+.f-hints-solution .code-block { max-height: 480px; }
+.f-hints-title:focus { outline: none; }
+.f-hints-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
