@@ -1,0 +1,62 @@
+/* Tính năng 'complexity' — đồ thị log-log, bảng ngân sách, khối "vì sao chậm". Chỉ dùng token của tokens.css. */
+.f-complexity { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.f-complexity p { margin: 0; }
+.f-complexity h4 { margin-top: var(--space-2); }
+.f-complexity-guess { display: flex; flex-direction: column; gap: var(--space-3); }
+.f-complexity-guess fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.f-complexity-guess legend { font-weight: 600; padding: 0; margin-bottom: var(--space-1); }
+.f-complexity-seg label { font-family: var(--font-mono); font-size: 13px; padding: 4px 10px; }
+.f-complexity-err { color: var(--danger); font-weight: 600; }
+.f-complexity-reveal { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.f-complexity-reveal:focus { outline: none; }
+.f-complexity-reveal:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: var(--radius-control); }
+
+.f-complexity-chart { width: 100%; min-width: 0; }
+.f-complexity-svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+.f-complexity-grid { stroke: var(--border); stroke-width: 1; }
+.f-complexity-axis { stroke: var(--control-border); stroke-width: 1; }
+.f-complexity-tick { fill: var(--muted); font-size: 12px; font-family: var(--font-sans); }
+.f-complexity-axis-label { fill: var(--muted); font-size: 12px; font-family: var(--font-sans); }
+.f-complexity-tl { stroke: var(--danger); stroke-width: 2; stroke-dasharray: 6 4; }
+.f-complexity-tl-label { fill: var(--danger); font-size: 12px; font-weight: 600; font-family: var(--font-sans); }
+.f-complexity-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.f-complexity-proj-line { stroke: var(--warning); stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; }
+.f-complexity-hit { fill: transparent; stroke: none; }
+.f-complexity-pt circle:not(.f-complexity-hit) { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.f-complexity-pt.is-timeout circle:not(.f-complexity-hit) { fill: var(--surface); stroke: var(--danger); stroke-width: 2.5; }
+.f-complexity-proj path { fill: var(--warning); stroke: var(--surface); stroke-width: 2; }
+
+.f-complexity-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--fs-sm); color: var(--muted); }
+.f-complexity-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.f-complexity-sw { flex: none; overflow: visible; }
+.f-complexity-sw-pt { fill: var(--accent); }
+.f-complexity-sw-to { fill: var(--surface); stroke: var(--danger); stroke-width: 2.5; }
+.f-complexity-sw-proj { fill: var(--warning); }
+.f-complexity-sw-tl { stroke: var(--danger); stroke-width: 2; stroke-dasharray: 4 3; }
+
+.f-complexity-table > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); min-height: 32px; display: inline-flex; align-items: center; }
+.f-complexity-table .table-scroll { margin-top: var(--space-2); }
+.f-complexity-mono { font-family: var(--font-mono); }
+.f-complexity-badges { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.f-complexity-badges .badge { white-space: normal; text-align: left; }
+
+.f-complexity-budget th[scope="row"] { font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
+.f-complexity-budget th[scope="row"] .badge { font-family: var(--font-sans); margin-left: 4px; }
+.f-complexity-fit { font-weight: 600; }
+.f-complexity-fit.is-ok { color: var(--success); }
+.f-complexity-fit.is-bad { color: var(--danger); }
+
+.f-complexity-slow {
+  border: 1px solid var(--border); border-left: 4px solid var(--warning);
+  border-radius: var(--radius-control); background: var(--warning-bg);
+  padding: var(--space-3) var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-2);
+}
+.f-complexity-slow h4 { margin: 0; }
+.f-complexity-slow ul { margin: 0; padding-left: 1.3em; font-size: var(--fs-sm); }
+.f-complexity-slow li + li { margin-top: 2px; }
+
+@media (max-width: 640px) {
+  .f-complexity-budget th, .f-complexity-budget td { padding: 6px 8px; }
+  .f-complexity-budget th[scope="row"] { white-space: normal; }
+}

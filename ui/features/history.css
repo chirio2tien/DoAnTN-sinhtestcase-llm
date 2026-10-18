@@ -1,0 +1,44 @@
+/* Tính năng 'history' — dòng thời gian, diff theo dòng, sổ lỗi. Chỉ dùng token của tokens.css. */
+.f-history { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.f-history p { margin: 0; }
+.f-history h4 { margin-top: var(--space-2); }
+
+.f-history-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.f-history-chip { gap: 6px; flex-wrap: wrap; text-align: left; border-left-width: 4px; }
+.f-history-chip.tone-bad { border-left-color: var(--danger); }
+.f-history-chip.tone-ok { border-left-color: var(--success); }
+.f-history-chip.tone-warn { border-left-color: var(--warning); }
+.f-history-chip[aria-pressed="true"] { background: var(--info-bg); border-color: var(--accent); font-weight: 600; }
+.f-history-chip[aria-pressed="true"].tone-bad { border-left-color: var(--danger); }
+.f-history-chip[aria-pressed="true"].tone-ok { border-left-color: var(--success); }
+.f-history-chip[aria-pressed="true"].tone-warn { border-left-color: var(--warning); }
+.f-history-v { font-family: var(--font-mono); font-weight: 600; font-size: 13px; }
+.f-history-when, .f-history-cur { color: var(--muted); font-size: var(--fs-xs); }
+
+.f-history-sel { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-3) var(--space-4); background: var(--surface-2); }
+.f-history-sel h4 { margin: 0 0 var(--space-2); font-size: var(--fs-sm); }
+
+.f-history-stat { font-family: var(--font-mono); font-size: 13px; }
+.f-history-diffbox > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); min-height: 32px; display: inline-flex; align-items: center; }
+.f-history-diff-cap { margin: var(--space-1) 0 var(--space-2) !important; }
+.f-history-diff { padding: var(--space-2) 0; white-space: normal; }
+.f-history-dl { display: grid; grid-template-columns: 3.2em 3.2em 1.4em minmax(0, 1fr); align-items: baseline; padding: 0 var(--space-3) 0 0; }
+.f-history-dl.is-add { background: var(--success-bg); }
+.f-history-dl.is-del { background: var(--danger-bg); }
+.f-history-ln { color: var(--muted); text-align: right; padding-right: 8px; user-select: none; }
+.f-history-sign { font-weight: 700; text-align: center; }
+.f-history-dl.is-add .f-history-sign { color: var(--success); }
+.f-history-dl.is-del .f-history-sign { color: var(--danger); }
+.f-history-txt { white-space: pre; }
+.f-history-gap { color: var(--muted); font-style: italic; padding: 2px var(--space-3) 2px calc(7.8em); font-family: var(--font-sans); font-size: var(--fs-xs); }
+
+.f-history-log th[scope="row"] { font-weight: 500; }
+.f-history-log td { font-variant-numeric: tabular-nums; }
+.f-history-actions { justify-content: flex-end; }
+.f-history-danger { border-color: var(--danger); color: var(--danger); }
+.f-history-confirm:focus { outline: none; }
+
+@media (max-width: 640px) {
+  .f-history-dl { grid-template-columns: 2.4em 2.4em 1.2em minmax(0, 1fr); }
+  .f-history-gap { padding-left: 6em; }
+}
