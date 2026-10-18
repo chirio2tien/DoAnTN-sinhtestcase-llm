@@ -1,0 +1,13 @@
+{
+ "key": "f0a0215eb61fd198c0f6a662bce85c85e67a11f866ad5c8c7d92982bbbae78b5",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 15 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   6 | int main() {\n   7 |     int t;\n   8 |     cin >> t;\n   9 |     while (t--) {\n  10 |         int n;\n  11 |         string s;\n  12 |         cin >> n >> s;\n  13 |         bool used[26] = {false};\n  14 |         bool ok = true;\n  15 |         for (int i = 0; i < n; i++) {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  16 |             if (i > 0 && s[i] == s[i - 1]) continue;\n  17 |             if (used[s[i] - 'A']) ok = false;\n  18 |             used[s[i] - 'A'] = true;\n  19 |         }\n  20 |         cout << (ok ? \"YES\" : \"NO\") << \"\\n\";\n  21 |     }\n  22 |     return 0;\n  23 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 1000}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 50}\n- {'name': 's', 'type': 'string', 'length_from': 'n', 'charset': 'upper', 'min_len': 1, 'max_len': 50}\n\nSample inputs:\n```input\n5\n3\nABA\n11\nDDBBCCCBBEZ\n7\nFFGZZZY\n1\nZ\n2\nAB\n```\n\nAttempt 2. Previous attempts did NOT exceed the time limit:\n- attempt 1: 54005 characters, program ran < 1% of the time limit\n```gen\nT = 1000\nout = [str(T)]\nfor t in range(T):\n    s = ''.join(chr(ord('A') + (i + t) % 26) for i in range(50))\n    out.append('50')\n    out.append(s)\nprint('\\n'.join(out))\n```\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The loop at line 15 runs n times per test. The constraints cap this at t = 1000 and n = 50, so line 15 can run at most 50000 times. No valid input can be slower than this, so the maximum is the best possible. I use t = 1000 and n = 50. Each string alternates through letters so that every iteration goes through the used[] checks and does not skip on s[i] == s[i-1].\n\n```gen\nT = 1000\nout = [str(T)]\nfor t in range(T):\n    s = ''.join(chr(ord('A') + ((i * 3 + t) % 26)) for i in range(50))\n    out.append('50')\n    out.append(s)\nprint('\\n'.join(out))\n```",
+ "tokens": 604,
+ "tokens_estimated": true,
+ "source": "import"
+}

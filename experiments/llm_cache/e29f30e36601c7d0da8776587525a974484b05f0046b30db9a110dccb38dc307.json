@@ -1,0 +1,13 @@
+{
+ "key": "e29f30e36601c7d0da8776587525a974484b05f0046b30db9a110dccb38dc307",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 14 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   6 | int main() {\n   7 |     int t;\n   8 |     cin >> t;\n   9 |     while (t--) {\n  10 |         int n;\n  11 |         string s;\n  12 |         cin >> n >> s;\n  13 |         bool ok = false;\n  14 |         for (int k = 0; k <= 4; k++) {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  15 |             if (s.substr(0, k) + s.substr(n - (4 - k)) == \"2020\") ok = true;\n  16 |         }\n  17 |         cout << (ok ? \"YES\" : \"NO\") << \"\\n\";\n  18 |     }\n  19 |     return 0;\n  20 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 1000}\n- {'name': 'n', 'type': 'int', 'min': 4, 'max': 200}\n- {'name': 's', 'type': 'string', 'length_from': 'n', 'charset': 'digits', 'min_len': 4, 'max_len': 200}\n\nSample inputs:\n```input\n6\n8\n20192020\n8\n22019020\n4\n2020\n5\n20002\n6\n729040\n6\n200200\n```\n\nAttempt 2. Previous attempts did NOT exceed the time limit:\n- attempt 1: 205005 characters, program ran < 1% of the time limit\n```gen\nt = 1000\nout = [str(t)]\nfor i in range(t):\n    n = 200\n    s = ''.join(str((i * 7 + j * 3) % 10) for j in range(n))\n    out.append(str(n))\n    out.append(s)\nprint('\\n'.join(out))\n```\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The loop on line 14 runs exactly 5 times per test case, whatever the string. The maximum is t = 1000 test cases, which gives 5000 executions. n = 200 makes each substr a little larger, but the total work is still tiny. No valid input can approach the time limit; the maximum-size input is the worst case.\n\n```gen\nt = 1000\nout = [str(t)]\nfor i in range(t):\n    n = 200\n    s = '2' + '0' * (n - 2) + '2'\n    out.append(str(n))\n    out.append(s)\nprint('\\n'.join(out))\n```",
+ "tokens": 562,
+ "tokens_estimated": true,
+ "source": "import"
+}

@@ -1,0 +1,13 @@
+{
+ "key": "783b7b753dcba5581c73e08ca0cbe16233063fccf90e2a377dd5f69188c8fee4",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 14 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   7 | int main() {\n   8 |     int t;\n   9 |     cin >> t;\n  10 |     while (t--) {\n  11 |         int n;\n  12 |         cin >> n;\n  13 |         vector<int> a(n);\n  14 |         for (auto& x : a) cin >> x;   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  15 |         int pos = n - 1;\n  16 |         while (pos > 0 && a[pos - 1] >= a[pos]) pos--;\n  17 |         while (pos > 0 && a[pos - 1] <= a[pos]) pos--;\n  18 |         cout << pos << \"\\n\";\n  19 |     }\n  20 |     return 0;\n  21 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 20000}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 200000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 200000}\n\nSample inputs:\n```input\n5\n4\n1 2 3 4\n7\n4 3 3 8 4 5 2\n3\n1 1 1\n7\n1 3 1 4 5 3 2\n5\n5 4 3 2 3\n```\n\nAttempt 2. Previous attempts did NOT exceed the time limit:\n- attempt 1: 1288904 characters, program ran 1-10% of the time limit\n```gen\nn = 200000\nprint(1)\nprint(n)\nprint(' '.join(str(200000 - (i * 7919) % 200000) for i in range(n)))\n```\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Line 14 runs once per element, so the total is the sum of n over all test cases. The stated constraints put no limit on that sum, so the only real cap is the 4 MB output limit. I use single-digit values (2 chars per element): 10 test cases with n = 200000 come to about 4.0e6 chars, which is under 4 MB. I make all values equal, so the scan at line 16 also goes all the way to 0. That gives 2,000,000 reads in total, about 10x attempt 1.\n\n```gen\nimport sys\nT = 10\nn = 200000\nrow = ' '.join(['1'] * n)\nout = [str(T)]\nfor _ in range(T):\n    out.append(str(n))\n    out.append(row)\nsys.stdout.write('\\n'.join(out) + '\\n')\n```",
+ "tokens": 580,
+ "tokens_estimated": true,
+ "source": "import"
+}

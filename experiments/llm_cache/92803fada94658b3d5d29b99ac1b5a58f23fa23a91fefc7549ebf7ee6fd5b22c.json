@@ -1,0 +1,13 @@
+{
+ "key": "92803fada94658b3d5d29b99ac1b5a58f23fa23a91fefc7549ebf7ee6fd5b22c",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 11 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   4 | int main() {\n   5 |     int t;\n   6 |     cin >> t;\n   7 |     while (t--) {\n   8 |         int n;\n   9 |         cin >> n;\n  10 |         vector<int> a(n);\n  11 |         for (int& v : a) cin >> v;   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n  12 |         sort(a.begin(), a.end());\n  13 |         bool ok = adjacent_find(a.begin(), a.end()) == a.end();\n  14 |         cout << (ok ? \"YES\" : \"NO\") << \"\\n\";\n  15 |     }\n  16 |     return 0;\n  17 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 100}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000000000}\n\nSample inputs:\n```input\n3\n4\n1 1 1 1\n5\n8 7 1 3 4\n1\n5\n```\n\nAttempt 2. Previous attempts did NOT exceed the time limit:\n- attempt 1: 100405 characters, program ran < 1% of the time limit\n```gen\nt = 100\nout = [str(t)]\nfor i in range(t):\n    n = 100\n    out.append(str(n))\n    out.append(' '.join(str(10**9 - (i * 100 + j) * 37 % 1000000) for j in range(n)))\nprint('\\n'.join(out))\n```\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The marked line reads t*n <= 100*100 = 1e4 integers in total, and the previous attempt already hit that bound. TLE is impossible. I keep the maximum t and n with 10-digit-ish distinct values in descending order, which gives the largest read cost and makes sort and adjacent_find do full passes.\n\n```gen\nt = 100\nout = [str(t)]\nfor i in range(t):\n    n = 100\n    out.append(str(n))\n    out.append(' '.join(str(10**9 - i * 1000 - j * 7) for j in range(n)))\nprint('\\n'.join(out))\n```",
+ "tokens": 549,
+ "tokens_estimated": true,
+ "source": "import"
+}

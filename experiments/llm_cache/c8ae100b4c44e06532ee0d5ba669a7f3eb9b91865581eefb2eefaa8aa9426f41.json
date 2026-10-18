@@ -1,0 +1,13 @@
+{
+ "key": "c8ae100b4c44e06532ee0d5ba669a7f3eb9b91865581eefb2eefaa8aa9426f41",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 7 (column 9) evaluate to FALSE at least once.\nCondition source: `!s.empty()`\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n   5 |     string s;\n   6 |     if (!(cin >> s)) return 0;\n   7 |     if (!s.empty()) s[0] = toupper((unsigned char)s[0]);   // <-- TARGET: cần nhánh FALSE\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 's', 'type': 'string', 'charset': 'lower', 'min_len': 1, 'max_len': 11}\n\nSample inputs:\n```input\nhello\n```\n```input\nabc\n```\n\nAttempt 2. Already tried, did NOT reach the target:\n```input\na\n```\n```input\nz\n```\n```input\nabcdefghijk\n```\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "When `cin >> s` succeeds, s holds at least one non-whitespace character. If extraction fails, the program returns at line 6 before reaching line 7. So `!s.empty()` can never be false at line 7, and the target is unreachable. Below are valid inputs of other shapes.\n\n```input\nq\n```\n```input\nzzzzzzzzzzz\n```\n```input\nmixed\n```",
+ "tokens": 300,
+ "tokens_estimated": true,
+ "source": "import"
+}

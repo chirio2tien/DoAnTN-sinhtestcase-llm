@@ -1,0 +1,13 @@
+{
+ "key": "d94756c825bab08ad548d24d4b90ea2f5f1edefa3ac0b3e12f91c14b4ef8bc0c",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the divisor `i` of `x % i` at line 9 equal to 0 at least once when that division is evaluated (boundary value of the divisor).\n\nRelevant code (other code omitted):\n    // ... (5 dòng lược bỏ)\n   6 | bool prime(long long x) {\n    // ... (1 dòng lược bỏ)\n   8 |     for (long long i = 2; i * i <= x; i++)\n   9 |         if (x % i == 0) return false;   // <-- TARGET: cần số chia `i` = 0\n    // ... (3 dòng lược bỏ)\n  13 | int main() {\n  14 |     int t;\n  15 |     cin >> t;\n  16 |     while (t--) {\n  17 |         long long d;\n  18 |         cin >> d;\n  19 |         long long p = 1 + d;\n  20 |         while (!prime(p)) p++;\n  21 |         long long q = p + d;\n  22 |         while (!prime(q)) q++;\n  23 |         cout << p * q << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 3000}\n- {'name': 'd', 'type': 'int', 'min': 1, 'max': 10000}\n\nSample inputs:\n```input\n2\n1\n2\n```\n\nAttempt 2. Already tried, did NOT reach the target:\n```input\n1\n1\n```\n```input\n1\n10000\n```\n```input\n5\n1\n2\n9999\n10000\n5000\n```\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "In `prime`, `i` starts at 2 and only increases (`i++`). The loop stops once `i*i > x`, and x is at most about 10000 + gap + 10000 + gap, so it is small. So `i` never wraps around and can never be 0. The divisor is always >= 2, which makes this target unreachable for any valid input. Below are a few more valid inputs (various d, including many test cases) for coverage only.\n\n```input\n3\n9973\n7\n9998\n```\n```input\n4\n3\n4\n6\n8\n```\n```input\n2\n9997\n1234\n```",
+ "tokens": 443,
+ "tokens_estimated": true,
+ "source": "import"
+}
