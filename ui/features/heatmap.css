@@ -2,6 +2,7 @@
 
 .f-heatmap > * + * { margin-top: var(--space-3); }
 .f-heatmap-sum p { margin: 0; }
+.f-heatmap-sum.is-crash { color: var(--danger); }
 .f-heatmap-sum > * + * { margin-top: var(--space-2); }
 .f-heatmap-frames { margin: 0; padding-left: 1.4em; font-size: var(--fs-sm); }
 .f-heatmap-frames code { overflow-wrap: anywhere; }
@@ -13,9 +14,9 @@
 .f-heatmap-goto:hover { text-decoration-thickness: 2px; }
 
 .f-heatmap-tools { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); align-items: flex-start; justify-content: space-between; }
-.f-heatmap-legend { list-style: none; margin: 0; padding: 0; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
-.f-heatmap-legend li { display: block; }
-.f-heatmap-legend .f-heatmap-key { margin-right: var(--space-2); }
+.f-heatmap-legend { list-style: none; margin: 0; padding: 0; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px var(--space-4); }
+.f-heatmap-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.f-heatmap-legend .f-heatmap-key { transform: none; }
 .f-heatmap-key { flex: none; display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--border); transform: translateY(2px); }
 .f-heatmap-key-heat { background: color-mix(in srgb, var(--danger) 26%, var(--code-bg)); border-left: 5px solid var(--danger); }
 .f-heatmap-key-hot { background: color-mix(in srgb, var(--warning) 26%, var(--code-bg)); }
@@ -81,7 +82,6 @@
 .f-heatmap-meter > span { display: block; height: 100%; background: var(--warning); }
 
 .f-heatmap-brs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
-.f-heatmap-brlabel { font-size: var(--fs-xs); color: var(--muted); }
 .f-heatmap-brgroup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .f-heatmap-col { font-size: var(--fs-xs); color: var(--muted); }
 .f-heatmap-br {

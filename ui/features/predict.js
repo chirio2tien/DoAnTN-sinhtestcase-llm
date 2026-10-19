@@ -97,14 +97,14 @@
 
   function multiNote(r) {
     return r.oracle && r.oracle.checker
-      ? '<p class="small f-predict-note"><strong>Đề này có nhiều đáp án đúng:</strong> dự đoán khác chữ với “Kết quả đúng” chưa chắc đã sai — hãy tự kiểm tra theo yêu cầu của đề.</p>'
-      : '<p class="small muted f-predict-note">Nếu đề cho phép nhiều đáp án, dự đoán khác chữ chưa chắc đã sai.</p>';
+      ? '<p class="small f-predict-note">Nhiều đáp án đúng: khác chữ chưa chắc sai.</p>'
+      : '';
   }
 
   function actions(checkLabel) {
     return '<div class="action-row">' +
       `<button type="submit" class="btn btn-primary">${esc(checkLabel)}</button>` +
-      '<button type="button" class="btn btn-ghost" data-f-predict-skip>Bỏ qua, xem luôn</button></div>';
+      '<button type="button" class="btn btn-ghost" data-f-predict-skip aria-label="Bỏ qua, xem luôn">Bỏ qua</button></div>';
   }
 
   function optionList(name, opts) {
@@ -122,16 +122,15 @@
     if (S.mode.kind === 'output') {
       body = '<h4 class="f-predict-title" id="f-predict-h">Đoán trước khi xem</h4>' +
         '<form class="f-predict-form" id="f-predict-form" novalidate>' +
-        '<div class="field"><label for="f-predict-out">Bạn dự đoán output đúng cho input ở trên là…</label>' +
-        '<p class="hint" id="f-predict-out-hint">Tự tính tay theo đề, không nhìn code. Khoảng trắng và xuống dòng thừa không tính.</p>' +
-        '<textarea id="f-predict-out" class="code-input" rows="3" spellcheck="false" autocomplete="off" aria-describedby="f-predict-out-hint f-predict-err"></textarea></div>' +
+        '<div class="field"><label for="f-predict-out">Output đúng là…</label>' +
+        '<textarea id="f-predict-out" class="code-input" rows="3" spellcheck="false" autocomplete="off" placeholder="Tính tay theo đề, không nhìn code" ' +
+        'title="Khoảng trắng và xuống dòng thừa không tính" aria-describedby="f-predict-err"></textarea></div>' +
         '<p id="f-predict-err" class="f-predict-err small" role="alert"></p>' +
         actions('Kiểm tra') + '</form>' + multiNote(r);
     } else if (S.mode.kind === 'failure-class') {
       body = '<h4 class="f-predict-title" id="f-predict-h">Đoán loại lỗi</h4>' +
         '<form class="f-predict-form" id="f-predict-form" novalidate>' +
-        '<fieldset class="f-predict-fieldset" aria-describedby="f-predict-err"><legend>Theo bạn, vì sao chương trình dừng với input ở trên?</legend>' +
-        '<p class="hint">Chọn trước khi đọc kỹ thông báo của sanitizer phía trên.</p>' +
+        '<fieldset class="f-predict-fieldset" aria-describedby="f-predict-err"><legend>Vì sao chương trình dừng?</legend>' +
         optionList('f-predict-class', CLASSES) + '</fieldset>' +
         '<p id="f-predict-err" class="f-predict-err small" role="alert"></p>' +
         actions('Kiểm tra') + '</form>';
@@ -139,8 +138,8 @@
       const cx = S.mode.cx;
       body = '<h4 class="f-predict-title" id="f-predict-h">Đoán thời gian chạy</h4>' +
         '<form class="f-predict-form" id="f-predict-form" novalidate>' +
-        `<fieldset class="f-predict-fieldset" aria-describedby="f-predict-err"><legend>Với n lớn nhất theo đề (${esc(cx.size_var || 'n')} = ${esc(num(cx.max_n, 0))}), code của bạn chạy khoảng bao lâu?</legend>` +
-        `<p class="hint">Giới hạn thời gian là ${esc(secs(cx.time_limit_s || 2))}. Thử ước lượng số phép tính của vòng lặp chính rồi chia cho khoảng 10⁸ phép tính mỗi giây.</p>` +
+        `<fieldset class="f-predict-fieldset" aria-describedby="f-predict-err"><legend>Chạy bao lâu khi ${esc(cx.size_var || 'n')} = ${esc(num(cx.max_n, 0))}?</legend>` +
+        `<p class="hint">Giới hạn ${esc(secs(cx.time_limit_s || 2))} · ~10⁸ phép tính/giây</p>` +
         optionList('f-predict-time', TIMES) + '</fieldset>' +
         '<p id="f-predict-err" class="f-predict-err small" role="alert"></p>' +
         actions('Kiểm tra') + '</form>';
@@ -173,12 +172,12 @@
     const m = S.mode;
     if (m.kind === 'output') {
       const guess = el.querySelector('#f-predict-out').value;
-      if (!norm(guess)) { showErr('Hãy ghi dự đoán trước khi kiểm tra (hoặc bấm “Bỏ qua, xem luôn”).', '#f-predict-out'); return; }
+      if (!norm(guess)) { showErr('Ghi dự đoán trước (hoặc bấm Bỏ qua).', '#f-predict-out'); return; }
       finish(gradeOutput(guess));
     } else {
       const name = m.kind === 'failure-class' ? 'f-predict-class' : 'f-predict-time';
       const picked = el.querySelector(`input[name="${name}"]:checked`);
-      if (!picked) { showErr('Hãy chọn một phương án trước khi kiểm tra.', `input[name="${name}"]`); return; }
+      if (!picked) { showErr('Chọn một phương án trước.', `input[name="${name}"]`); return; }
       finish(m.kind === 'failure-class' ? gradeClass(picked.value) : gradeTime(picked.value));
     }
   }
@@ -197,19 +196,16 @@
     const xs = inlineVal(expected);
     const us = inlineVal(user);
     let tone, head, html;
+    const ans = xs || 'ở ô Kết quả đúng';
     if (correct) {
       tone = 'success'; head = 'Bạn đoán đúng';
-      html = `<p>Kết quả đúng là ${xs || 'output ở ô “Kết quả đúng” phía trên'}, khớp với dự đoán của bạn${caseOnly ? ' (chỉ khác chữ hoa/thường — nhiều đề chấp nhận, hãy xem lại đề)' : ''}. ` +
-        `Code của bạn lại in ${us || 'output khác'}: bạn hiểu đúng yêu cầu ở trường hợp này, nên chỗ sai nằm ở cách code tính.</p>` +
-        '<p>Thử chạy tay code với input này và so từng bước với cách bạn vừa tính.</p>';
+      html = `<p>Code in ${us || 'output khác'}: lỗi nằm ở cách code tính${caseOnly ? ' (chỉ khác chữ hoa/thường)' : ''}.</p>`;
     } else if (g === u) {
-      tone = 'warning'; head = 'Dự đoán trùng với output của code';
-      html = `<p>Bạn đoán ${inlineVal(guess) || 'giống hệt output code đang in'}, nhưng kết quả đúng là ${xs || 'output ở ô “Kết quả đúng” phía trên'}.</p>` +
-        '<p>Có thể bạn và code cùng hiểu sai một điều kiện của đề. Đọc lại đề cho đúng trường hợp của input này trước khi sửa code.</p>';
+      tone = 'warning'; head = 'Trùng output của code';
+      html = `<p>Đáp án ${ans}. Đọc lại đề cho trường hợp này.</p>`;
     } else {
       tone = 'warning'; head = 'Chưa khớp';
-      html = `<p>Bạn đoán ${inlineVal(guess) || 'một output khác'}, kết quả đúng là ${xs || 'output ở ô “Kết quả đúng” phía trên'}.</p>` +
-        '<p>Tính lại tay theo đề để hiểu vì sao ra kết quả này, rồi mới quay lại code.</p>';
+      html = `<p>Đáp án ${ans}. Tính lại tay theo đề.</p>`;
     }
     return { correct, tone, head, html, say: `${head}.` };
   }
@@ -218,14 +214,12 @@
     const { san, answer } = S.mode;
     const correct = pick === answer;
     const ans = CLASSES.find((c) => c.id === answer);
-    const mine = CLASSES.find((c) => c.id === pick);
     const where = san.line ? `dòng ${san.line}` : 'chỗ bị báo lỗi';
     const kindVi = KIND_VI[san.kind] ? ` — ${KIND_VI[san.kind]}` : '';
     const ask = ans.ask(where);
-    const html = `<p>Sanitizer báo <strong>${esc(san.kind)}</strong>${esc(kindVi)}${san.line ? ` ở dòng ${esc(san.line)}` : ''}, ` +
-      `thuộc nhóm “${esc(ans.label.toLowerCase())}”. Bạn chọn “${esc(mine.label.toLowerCase())}”.</p>` +
-      (ask ? `<p>Câu hỏi để tự kiểm tra: ${esc(ask)}</p>` : '') +
-      (san.line ? `<p><button type="button" class="link-btn" data-open-line="${Tram.escapeAttr(san.line)}">Mở dòng ${esc(san.line)} trong bài làm</button></p>` : '');
+    const html = `<p><strong>${esc(san.kind)}</strong>${esc(kindVi)} · nhóm “${esc(ans.label.toLowerCase())}”${san.line ? ` · dòng ${esc(san.line)}` : ''}</p>` +
+      (ask ? `<p>${esc(ask)}</p>` : '') +
+      (san.line ? `<p><button type="button" class="link-btn" data-open-line="${Tram.escapeAttr(san.line)}" aria-label="Mở dòng ${Tram.escapeAttr(san.line)} trong bài làm">Mở dòng ${esc(san.line)}</button></p>` : '');
     return { correct, tone: correct ? 'success' : 'warning', head: correct ? 'Bạn đoán đúng loại lỗi' : 'Chưa đúng loại lỗi', html,
       say: correct ? 'Bạn đoán đúng loại lỗi.' : `Chưa đúng: lỗi thuộc nhóm ${ans.label.toLowerCase()}.` };
   }
@@ -238,18 +232,14 @@
     const sameSide = (Math.pow(10, mine.lg) <= tl) === (Number(cx.predicted_seconds) <= tl);
     const near = timeFits(pick, cx.predicted_seconds);
     const correct = near && sameSide;
-    const why = correct ? ': cùng bậc độ lớn và cùng phía với giới hạn'
-      : !sameSide ? `: ${Math.pow(10, mine.lg) <= tl ? 'mức này kịp giới hạn, còn code thực tế thì không' : 'mức này vượt giới hạn, còn code thực tế thì kịp'}`
-      : ': lệch khá xa so với ước lượng';
+    const why = correct ? ''
+      : !sameSide ? (Math.pow(10, mine.lg) <= tl ? 'Mức bạn chọn kịp giới hạn, code thực tế thì không.' : 'Mức bạn chọn vượt giới hạn, code thực tế thì kịp.')
+      : 'Lệch xa so với ước lượng.';
     const ratio = Number(cx.predicted_seconds) / tl;
-    const fit = [cx.label ? `tăng theo ${esc(cx.label)}` : 'chưa phân biệt được bậc',
-      cx.slope != null ? `số mũ k ≈ ${esc(num(cx.slope, 2))}` : '', cx.r2 != null ? `R² = ${esc(num(cx.r2, 3))}` : ''].filter(Boolean).join(', ');
-    const rough = cx.r2 != null && Number(cx.r2) < 0.9 ? ' Độ khớp thấp (R² < 0,9) nên đây chỉ là ước lượng thô.' : '';
-    const html = `<p>Ngoại suy từ các lần đo, ở ${esc(cx.size_var || 'n')} = ${esc(num(cx.max_n, 0))} code chạy khoảng <strong>${esc(secs(cx.predicted_seconds))}</strong>` +
-      `${ratio >= 1.05 ? `, gấp khoảng ${esc(num(ratio, ratio < 10 ? 1 : 0))} lần giới hạn ${esc(secs(tl))}` : `, giới hạn là ${esc(secs(tl))}`}. ` +
-      `Bạn chọn “${esc(mine.label.toLowerCase())}”${esc(why)}.</p>` +
-      `<p>Thời gian đo được ${fit}.${esc(rough)}</p>` +
-      '<p>Xem thẻ “Độ phức tạp thời gian” để so bậc này với bậc mà đề cho phép.</p>';
+    const rough = cx.r2 != null && Number(cx.r2) < 0.9 ? ' (ước lượng thô)' : '';
+    const html = `<p>Ước lượng ở ${esc(cx.size_var || 'n')} = ${esc(num(cx.max_n, 0))}: <strong>${esc(secs(cx.predicted_seconds))}</strong>${esc(rough)}` +
+      `${ratio >= 1.05 ? ` · gấp ~${esc(num(ratio, ratio < 10 ? 1 : 0))} lần giới hạn ${esc(secs(tl))}` : ` · giới hạn ${esc(secs(tl))}`}</p>` +
+      (why ? `<p>${esc(why)}</p>` : '');
     return { correct, tone: correct ? 'success' : 'warning', head: correct ? 'Bạn ước lượng đúng mức' : 'Chưa đúng mức', html,
       say: correct ? 'Bạn ước lượng đúng mức thời gian.' : `Chưa đúng: code chạy khoảng ${secs(cx.predicted_seconds)}.` };
   }
@@ -281,10 +271,7 @@
     const g = S.outcome || {};
     let html;
     if (g.skipped || g.external) {
-      const what = S.mode.kind === 'output' ? 'Kết quả đúng đã hiện ở ô phía trên'
-        : S.mode.kind === 'failure-class' ? 'Loại lỗi xem ở thông báo sanitizer phía trên' : 'Ước lượng thời gian xem ở phía trên';
-      html = `<div class="callout f-predict-result" tabindex="-1"><h4 class="f-predict-title">${g.external ? 'Đã hiện kết quả đúng' : 'Bạn đã bỏ qua phần đoán'}</h4>` +
-        `<p class="small">${esc(what)}${g.external ? ' (mở từ phần khác của trang)' : ''}. Lần sau thử đoán trước: tự tính ra đáp án là cách nhanh nhất để thấy mình hiểu đề tới đâu.</p></div>`;
+      html = `<p class="f-predict-result small muted" tabindex="-1">${g.external ? 'Đã hiện kết quả đúng' : 'Đã bỏ qua phần đoán'}</p>`;
     } else {
       html = `<div class="callout callout-${g.tone} f-predict-result" tabindex="-1">` +
         `<h4 class="f-predict-title"><span aria-hidden="true">${g.correct ? '✓' : '!'}</span> ${esc(g.head)}</h4>${g.html}</div>` +

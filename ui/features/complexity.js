@@ -103,13 +103,12 @@
       `<input type="radio" name="${id}-g" id="${id}-g${i}" value="${esc(cl.key)}"><label for="${id}-g${i}">${esc(cl.label)}</label>`).join('');
     return `<form class="f-complexity-guess" id="${id}-form" novalidate>
       <fieldset>
-        <legend>Bạn nghĩ code của bạn là…</legend>
-        <p class="muted small" id="${id}-gh">Đếm số vòng lặp lồng nhau theo <code>${esc(S.a.sizeVar)}</code> rồi chọn trước khi xem số đo.</p>
-        <div class="segmented f-complexity-seg" aria-describedby="${id}-gh">${radios}</div>
+        <legend title="Đếm số vòng lặp lồng nhau theo ${esc(S.a.sizeVar)}">Bạn đoán code là…</legend>
+        <div class="segmented f-complexity-seg">${radios}</div>
       </fieldset>
       <div class="action-row">
         <button type="submit" class="btn btn-primary btn-sm">Xem số đo</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-cx-skip>Bỏ qua, xem luôn</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-cx-skip aria-label="Bỏ qua, xem luôn">Bỏ qua</button>
       </div>
     </form>`;
   }
@@ -120,14 +119,13 @@
     if (!g) return '';
     const gl = CLASSES[idxOf(g)].label;
     if (!m) {
-      return `<p class="callout callout-info small">Bạn đoán <strong>${esc(gl)}</strong>. Số đo chưa đủ để so: thời gian không tăng rõ theo kích thước. Hãy tự kiểm lại bằng cách đếm số lần vòng lặp trong cùng chạy khi <code>${esc(S.a.sizeVar)}</code> = ${fmtInt(S.a.maxN)}.</p>`;
+      return `<p class="small">Bạn đoán <strong>${esc(gl)}</strong> · số đo chưa đủ để so</p>`;
     }
     const d = Math.abs(idxOf(g) - idxOf(m));
     const ml = CLASSES[idxOf(m)] ? CLASSES[idxOf(m)].label : m;
-    if (d === 0) return `<p class="callout callout-success small"><span aria-hidden="true">✓ </span>Bạn đoán <strong>${esc(gl)}</strong> — khớp với số đo.</p>`;
-    const near = (Math.min(idxOf(g), idxOf(m)) === 2 && d === 1)
-      ? ' O(n) và O(n log n) chỉ lệch nhau một thừa số log n nên đo thời gian khó tách hai bậc này.' : '';
-    return `<p class="callout ${d === 1 ? 'callout-info' : 'callout-warning'} small">Bạn đoán <strong>${esc(gl)}</strong>, số đo cho thấy <strong>${esc(ml)}</strong>.${near} Hãy tìm vòng lặp nào làm số phép tính tăng nhanh hơn bạn nghĩ.</p>`;
+    if (d === 0) return `<p class="small f-complexity-ok"><span aria-hidden="true">✓ </span>Bạn đoán <strong>${esc(gl)}</strong> — khớp số đo</p>`;
+    const near = (Math.min(idxOf(g), idxOf(m)) === 2 && d === 1) ? ' (hai bậc này khó tách bằng đo thời gian)' : '';
+    return `<p class="small">Bạn đoán <strong>${esc(gl)}</strong>, số đo: <strong>${esc(ml)}</strong>${near}</p>`;
   }
 
   /* ---------------- bước 2: đồ thị log-log ---------------- */
@@ -213,11 +211,11 @@
   function legendHtml(a) {
     const sw = (inner) => `<svg class="f-complexity-sw" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">${inner}</svg>`;
     const items = [`${sw('<circle cx="8" cy="8" r="5" class="f-complexity-sw-pt"/>')} đo được`];
-    if (a.anyTimeout) items.push(`${sw('<circle cx="8" cy="8" r="5" class="f-complexity-sw-to"/>')} chạm giới hạn — dừng đo`);
+    if (a.anyTimeout) items.push(`${sw('<circle cx="8" cy="8" r="5" class="f-complexity-sw-to"/>')} chạm giới hạn`);
     if (a.predicted != null && a.pts.length && a.maxN > a.pts[a.pts.length - 1].size) {
-      items.push(`${sw('<path d="M8,1 l7,7 l-7,7 l-7,-7 z" class="f-complexity-sw-proj"/>')} ngoại suy tới ${esc(a.sizeVar)} = ${fmtInt(a.maxN)}`);
+      items.push(`${sw('<path d="M8,1 l7,7 l-7,7 l-7,-7 z" class="f-complexity-sw-proj"/>')} ngoại suy`);
     }
-    items.push(`${sw('<line x1="0" x2="16" y1="8" y2="8" class="f-complexity-sw-tl"/>')} giới hạn thời gian`);
+    items.push(`${sw('<line x1="0" x2="16" y1="8" y2="8" class="f-complexity-sw-tl"/>')} giới hạn`);
     return `<ul class="f-complexity-legend">${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
   }
 
@@ -235,13 +233,13 @@
   function fitHtml(a) {
     const ml = a.label && CLASSES[idxOf(a.label)] ? CLASSES[idxOf(a.label)].label : a.label;
     const badges = [];
-    if (!a.label) badges.push('<span class="badge badge-warning"><span aria-hidden="true">! </span>không phân biệt được bậc: mọi lần chạy ≈ thời gian khởi động</span>');
+    if (!a.label) badges.push('<span class="badge badge-warning" title="Mọi lần chạy ≈ thời gian khởi động"><span aria-hidden="true">! </span>không phân biệt được bậc</span>');
     else if (a.r2 != null && Number(a.r2) < 0.9) badges.push('<span class="badge badge-warning"><span aria-hidden="true">! </span>ước lượng thô</span>');
-    if (a.anyTimeout) badges.push('<span class="badge badge-info">có lần đo chạm giới hạn — số ngoại suy là cận dưới</span>');
+    if (a.anyTimeout) badges.push('<span class="badge badge-info" title="Có lần đo chạm giới hạn">ngoại suy là cận dưới</span>');
     const kv = `<dl class="kv f-complexity-kv">
       <dt>Bậc khớp được</dt><dd>${a.label ? `<strong class="f-complexity-mono">${esc(ml)}</strong>` : '<strong>chưa suy được</strong>'}</dd>
-      <dt>Hệ số mũ k</dt><dd>${a.k != null ? fmtNum(a.k, 3) : '—'} <span class="muted small">(độ dốc trên đồ thị log-log ≈ số mũ của ${esc(a.sizeVar)})</span></dd>
-      <dt>${Tram.term('R²', 'R²')}</dt><dd>${a.r2 != null ? fmtNum(a.r2, 3) : '—'} <span class="muted small">(càng gần 1 thì các điểm càng thẳng hàng)</span></dd>
+      <dt title="Độ dốc trên đồ thị log-log ≈ số mũ của ${esc(a.sizeVar)}">Hệ số mũ k</dt><dd>${a.k != null ? fmtNum(a.k, 3) : '—'}</dd>
+      <dt>${Tram.term('R²', 'R²')}</dt><dd>${a.r2 != null ? fmtNum(a.r2, 3) : '—'}</dd>
     </dl>`;
     return `${kv}${badges.length ? `<p class="f-complexity-badges">${badges.join(' ')}</p>` : ''}`;
   }
@@ -267,14 +265,12 @@
         : `<span class="f-complexity-fit is-bad"><span aria-hidden="true">✗</span> vượt ${r.ratio >= 1e6 ? 'rất xa' : `~${fmtPow(Math.log10(r.ratio))} lần`}</span>`;
       return `<tr><th scope="row">${esc(r.cl.label)} ${tags.join(' ')}</th><td>${fmtPow(r.lg)}</td><td>${st}</td></tr>`;
     }).join('');
-    return `<h4>Ngân sách phép tính</h4>
-      <p class="small">Với <code>${esc(a.sizeVar)}</code> = ${fmtInt(a.maxN)} (lớn nhất theo đề) và quy ước khoảng 10${sup(8)} phép tính mỗi giây,
-        ${fmtNum(a.tl)} s cho phép khoảng <strong>${fmtPow(lgBudget)}</strong> phép tính.</p>
+    return `<details class="f-complexity-table"${a.tle ? ' open' : ''}><summary>Ngân sách phép tính</summary>
+      <p class="small" title="Quy ước ~10${sup(8)} phép tính/giây; ước lượng thô, hằng số thật có thể lệch ~10 lần"><code>${esc(a.sizeVar)}</code> = ${fmtInt(a.maxN)} · ${fmtNum(a.tl)} s ≈ <strong>${fmtPow(lgBudget)}</strong> phép tính</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng ngân sách phép tính"><table class="table f-complexity-budget">
         <caption class="visually-hidden">Số phép tính của từng bậc khi ${esc(a.sizeVar)} = ${fmtInt(a.maxN)} so với ngân sách</caption>
         <thead><tr><th scope="col">Bậc</th><th scope="col">Số phép tính</th><th scope="col">So với ngân sách</th></tr></thead>
-        <tbody>${rows}</tbody></table></div>
-      <p class="muted small">Hệ thống dùng TL = 2 s. Đây là ước lượng thô: hằng số thật của code có thể làm lệch khoảng 10 lần.</p>`;
+        <tbody>${rows}</tbody></table></div></details>`;
   }
 
   /* ---------------- TLE: vì sao chậm / hướng nhanh hơn ---------------- */
@@ -283,7 +279,7 @@
     const why = [];
     const ml = a.label && CLASSES[idxOf(a.label)] ? CLASSES[idxOf(a.label)].label : null;
     why.push(ml ? `Thời gian đo được tăng theo <strong>${esc(ml)}</strong> (k ≈ ${fmtNum(a.k, 2)}).`
-      : 'Chưa suy được bậc từ số đo (quá ít điểm vượt thời gian khởi động).');
+      : 'Chưa suy được bậc từ số đo.');
     if (a.predicted != null) {
       const lgOps = Math.log10(Math.max(1e-9, Number(a.predicted)) * OPS_PER_SEC);
       const lgBudget = Math.log10(OPS_PER_SEC * a.tl);
@@ -292,13 +288,13 @@
         ≈ ${fmtPow(lgOps)} phép tính, trong khi ${fmtNum(a.tl)} s chỉ đủ khoảng ${fmtPow(lgBudget)}${times > 1.05 ? ` — cần nhanh hơn khoảng ${times >= 1e4 ? fmtPow(Math.log10(times)) : fmtNum(times, 1)} lần` : ''}.`);
       const row = a.label ? budgetRows(a)[idxOf(a.label)] : null;
       if (row && !row.fits) {
-        why.push(`Tính theo bậc ${esc(ml)} ở bảng ngân sách: khoảng ${fmtPow(row.lg)} phép tính. Hai con số lệch nhau vì hằng số thật của code khác 1${a.anyTimeout ? ' và số ngoại suy chỉ là cận dưới' : ''}.`);
+        why.push(`Theo bậc ${esc(ml)}: ~${fmtPow(row.lg)} phép tính.`);
       }
     }
     const tp = result.tle_profile;
     if (tp && tp.line) {
       const hot = (tp.hot_lines || []).find((h) => h.line === tp.line) || (tp.hot_lines || [])[0];
-      why.push(`Dòng chạy nhiều nhất: dòng ${esc(tp.line)}${hot && hot.hits ? ` — ${fmtInt(hot.hits)} lần` : ''}${tp.input_chars ? ` trên input đã thu nhỏ còn ${fmtInt(tp.input_chars)} ký tự` : ''}.`);
+      why.push(`Chạy nhiều nhất: dòng ${esc(tp.line)}${hot && hot.hits ? ` — ${fmtInt(hot.hits)} lần` : ''}${tp.input_chars ? ` (input thu nhỏ ${fmtInt(tp.input_chars)} ký tự)` : ''}.`);
     }
     const rows = budgetRows(a);
     const cur = a.label ? idxOf(a.label) : CLASSES.length;
@@ -307,23 +303,22 @@
     const how = [];
     let lead;
     if (target >= 0) {
-      lead = `Để kịp <code>${esc(a.sizeVar)}</code> = ${fmtInt(a.maxN)} trong ${fmtNum(a.tl)} s, bậc <strong>${esc(CLASSES[target].label)}</strong> trở xuống là đủ${ml ? `, tức phải giảm bậc từ ${esc(ml)}` : ''}. Kỹ thuật thường dùng (chọn cái hợp với đề):`;
+      lead = `Cần bậc <strong>${esc(CLASSES[target].label)}</strong> trở xuống${ml ? ` (đang ${esc(ml)})` : ''}. Kỹ thuật thường dùng:`;
       const keys = [CLASSES[target].key];
       if (target > 0 && rows[target - 1].fits && target - 1 >= 2) keys.push(CLASSES[target - 1].key);
       if (a.label === 'O(2^n)') keys.push('O(2^n)');
       keys.forEach((k) => (TECH[k] || []).forEach((t) => { if (how.length < 6 && !how.includes(t)) how.push(t); }));
     } else if (cur < CLASSES.length && rows[cur].fits) {
-      lead = `Bậc đo được (${esc(ml)}) đã vừa ngân sách — chỗ chậm có thể là hằng số lớn ở mỗi bước. Kiểm tra:`;
+      lead = `Bậc ${esc(ml)} đã vừa ngân sách — có thể do hằng số lớn. Kiểm tra:`;
       CONSTANT_TIPS.forEach((t) => how.push(t));
     } else {
-      lead = 'Hãy ước lượng số phép tính của từng vòng lặp ở bảng ngân sách phía trên và tìm bậc vừa giới hạn.';
+      lead = 'Ước lượng số phép tính từng vòng lặp, so với bảng ngân sách.';
     }
     return `<section class="f-complexity-slow" aria-labelledby="${S.id}-slow">
-      <h4 id="${S.id}-slow">Vì sao chậm / hướng nhanh hơn</h4>
+      <h4 id="${S.id}-slow">Vì sao chậm</h4>
       <ul>${why.map((w) => `<li>${w}</li>`).join('')}</ul>
       <p class="small">${lead}</p>
       ${how.length ? `<ul>${how.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      <p class="muted small">Hệ thống chỉ nêu tên kỹ thuật và bậc cần đạt, không viết code thay bạn.</p>
       <div class="chips"><button type="button" class="chip" data-cx-ask>Có cách nhanh hơn không?</button></div>
     </section>`;
   }
@@ -352,12 +347,11 @@
 
   function render() {
     const { slot, a, result } = S;
-    const intro = `<p class="small">Hệ thống chạy code của bạn với <code>${esc(a.sizeVar)}</code> tăng dần (×4 mỗi lần) và đo thời gian, rồi khớp đường thẳng trên đồ thị log-log.</p>`;
     if (!S.revealed) {
-      slot.innerHTML = `<div class="f-complexity">${intro}${guessHtml(S.id)}</div>`;
+      slot.innerHTML = `<div class="f-complexity">${guessHtml(S.id)}</div>`;
       return;
     }
-    slot.innerHTML = `<div class="f-complexity">${intro}<div class="f-complexity-reveal" id="${S.id}-rev" tabindex="-1">${revealHtml(a, result)}</div></div>`;
+    slot.innerHTML = `<div class="f-complexity"><div class="f-complexity-reveal" id="${S.id}-rev" tabindex="-1">${revealHtml(a, result)}</div></div>`;
     S.chartW = 0;
     drawChart();
     if (resizeObs) resizeObs.disconnect();
@@ -380,7 +374,7 @@
     if (!sel) {
       let err = e.target.querySelector('.f-complexity-err');
       if (!err) {
-        e.target.insertAdjacentHTML('beforeend', '<p class="f-complexity-err small" role="alert">Chọn một bậc trước, hoặc bấm "Bỏ qua, xem luôn".</p>');
+        e.target.insertAdjacentHTML('beforeend', '<p class="f-complexity-err small" role="alert">Chọn một bậc trước (hoặc Bỏ qua).</p>');
       }
       const first = e.target.querySelector('input[type="radio"]');
       if (first) first.focus();
@@ -405,14 +399,14 @@
       if (!slot) return;
       const result = ctx.result || {};
       if (!Tram.supports('complexity')) {
-        slot.innerHTML = '<p class="muted small">Chưa hỗ trợ cho Python: hệ thống chỉ đo thời gian theo kích thước cho bài nộp C++.</p>';
+        slot.innerHTML = '<p class="muted small">Chỉ có cho C++</p>';
         return;
       }
       const c = result.complexity;
       if (!c || typeof c !== 'object') return;
       const a = analyse(c, result);
       if (!a.pts.length) {
-        slot.innerHTML = `<p class="muted small">Chưa đo được thời gian theo kích thước${c.note ? `: ${esc(c.note)}` : ''}.</p>`;
+        slot.innerHTML = `<p class="muted small">Chưa đo được${c.note ? `: ${esc(c.note)}` : ''}</p>`;
         return;
       }
       uid += 1;

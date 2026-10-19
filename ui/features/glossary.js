@@ -68,7 +68,7 @@
     const e = lookup(key, label);
     if (!e) return esc(text);
     return `<button type="button" class="term f-glossary-term" data-term="${T.escapeAttr(e.id)}" aria-expanded="false" ` +
-      `aria-controls="f-glossary-pop">${esc(text)}<span class="visually-hidden"> (giải thích thuật ngữ)</span></button>`;
+      `aria-controls="f-glossary-pop">${esc(text)}<span class="visually-hidden"> (giải thích)</span></button>`;
   };
 
   /* ---------- ô định nghĩa (popover) ---------- */
@@ -200,7 +200,6 @@
         '<h2 id="f-glossary-dlg-title" class="dialog-title">Thuật ngữ</h2>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-dlg-close>Đóng</button>' +
       '</div>' +
-      '<p class="small muted">Nghĩa của các nhãn và khái niệm trên trang. Bấm vào một nhãn có gạch chấm (vd. WA, TLE) để xem nhanh nghĩa của nó.</p>' +
       '<div class="f-glossary-dlg-body">' +
       GROUPS.map(([group, items], gi) => `<section aria-labelledby="f-glossary-g${gi}"><h3 id="f-glossary-g${gi}" class="f-glossary-group">${esc(group)}</h3><dl class="f-glossary-list">` +
         items.map(([id, label, full, def]) => `<div class="f-glossary-entry" id="f-glossary-e-${esc(id)}" tabindex="-1">` +

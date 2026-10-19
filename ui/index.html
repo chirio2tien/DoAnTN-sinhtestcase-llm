@@ -45,7 +45,7 @@
         <img class="brand-logo logo-dark" src="assets/logo-clb-sang-tao-so-dark.png" alt="" width="72" height="51">
         <span class="brand-text">
           <h1 class="brand-title">Trạm kiểm thử thuật toán</h1>
-          <span class="brand-sub">CLB Sáng tạo số · Viện Công nghệ số · Trường Đại học Thủ Dầu Một</span>
+          <span class="brand-sub">CLB Sáng tạo số · TDMU</span>
         </span>
       </a>
       <div class="header-tools">
@@ -55,7 +55,7 @@
           <span id="status-detail" class="visually-hidden"></span>
         </p>
         <button type="button" id="btn-glossary" class="btn btn-ghost btn-sm" hidden>Thuật ngữ</button>
-        <button type="button" id="btn-present" class="btn btn-ghost btn-sm" aria-pressed="false">Chế độ trình bày</button>
+        <button type="button" id="btn-present" class="btn btn-ghost btn-sm" aria-pressed="false" aria-label="Chế độ trình bày">Trình bày</button>
         <fieldset id="theme-toggle" class="segmented segmented-sm">
           <legend class="visually-hidden">Giao diện</legend>
           <input type="radio" name="theme" id="theme-light" value="light">
@@ -63,7 +63,7 @@
           <input type="radio" name="theme" id="theme-dark" value="dark">
           <label for="theme-dark">Tối</label>
           <input type="radio" name="theme" id="theme-system" value="system">
-          <label for="theme-system">Theo hệ thống</label>
+          <label for="theme-system" title="Theo hệ thống">Tự động</label>
         </fieldset>
       </div>
     </div>
@@ -83,7 +83,6 @@
     <section id="card-problem" class="panel panel-problem" aria-labelledby="h-problem">
       <div class="panel-head">
         <h2 id="h-problem" class="panel-title"><span class="panel-num" aria-hidden="true">01</span>Đề bài</h2>
-        <p class="panel-sub">Chọn trong bộ đề CLB, tải từ Codeforces hoặc dán tay khi bị chặn</p>
       </div>
       <div class="panel-cols">
         <div class="panel-col">
@@ -92,17 +91,17 @@
             <input type="radio" name="src" id="src-club-radio" value="club">
             <label for="src-club-radio">Bộ đề CLB</label>
             <input type="radio" name="src" id="src-cf-radio" value="cf" checked>
-            <label for="src-cf-radio">Đề Codeforces / dán đề</label>
+            <label for="src-cf-radio">Codeforces / dán đề</label>
           </fieldset>
 
           <div id="src-club" class="src-panel" hidden>
-            <p class="muted small" id="pkg-hint">Đề do CLB soạn, có bộ test chính thức chấm bằng máy chấm DMOJ.</p>
+            <p class="muted small" id="pkg-hint" hidden></p>
             <div id="pkg-list" class="pkg-list" role="list" aria-describedby="pkg-hint"></div>
           </div>
 
           <div id="src-cf" class="src-panel">
             <div class="field">
-              <label for="cf-url">Link bài trên Codeforces</label>
+              <label for="cf-url">Link Codeforces</label>
               <div class="input-row">
                 <input id="cf-url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
                        placeholder="https://codeforces.com/problemset/problem/4/A">
@@ -111,17 +110,16 @@
             </div>
             <div class="action-row">
               <details id="paste-box" class="paste-box">
-                <summary class="btn btn-ghost">Dán đề thủ công</summary>
+                <summary class="btn btn-ghost">Dán đề</summary>
                 <div class="paste-inner">
                   <div class="field">
-                    <label for="problem-paste">Dán đề bài kèm ví dụ (Input/Output)</label>
-                    <p class="hint" id="paste-help">Chép cả đề từ Codeforces, gồm tiêu đề, phần Input, Output và các ví dụ.</p>
-                    <textarea id="problem-paste" rows="8" spellcheck="false" aria-describedby="paste-help"></textarea>
+                    <label for="problem-paste">Đề bài kèm ví dụ</label>
+                    <textarea id="problem-paste" rows="8" spellcheck="false" placeholder="Tiêu đề, Input, Output, ví dụ…"></textarea>
                   </div>
-                  <button type="button" id="btn-paste" class="btn btn-secondary">Dùng đề đã dán</button>
+                  <button type="button" id="btn-paste" class="btn btn-secondary">Dùng đề này</button>
                 </div>
               </details>
-              <button type="button" id="btn-demo" class="btn btn-ghost">Thử với ví dụ mẫu (4A Watermelon)</button>
+              <button type="button" id="btn-demo" class="btn btn-ghost" title="Codeforces 4A — Watermelon, kèm code mẫu có lỗi">Ví dụ mẫu</button>
             </div>
           </div>
 
@@ -134,7 +132,7 @@
               <p id="problem-meta" class="muted small"></p>
             </div>
             <details id="stmt-details" class="disclosure" open>
-              <summary>Xem đề bài</summary>
+              <summary>Đề bài</summary>
               <div class="stmt-tabs" role="tablist" aria-label="Ngôn ngữ đề bài">
                 <button type="button" role="tab" id="tab-en" aria-selected="true" aria-controls="problem-body">Tiếng Anh</button>
                 <button type="button" role="tab" id="tab-vi" aria-selected="false" aria-controls="problem-body" tabindex="-1">Tiếng Việt</button>
@@ -145,10 +143,10 @@
           </div>
         </div>
         <div class="panel-col panel-col-side">
-          <p id="problem-side-empty" class="panel-empty">Ví dụ Input/Output và ràng buộc đầu vào của đề hiện ở đây sau khi tải đề.</p>
+          <p id="problem-side-empty" class="panel-empty">Chưa có đề</p>
           <div id="problem-side" hidden>
             <div class="samples-wrap">
-              <h4 class="sub-title">Ví dụ trong đề</h4>
+              <h4 class="sub-title">Ví dụ</h4>
               <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng ví dụ trong đề">
                 <table class="table samples-table">
                   <thead><tr><th scope="col">#</th><th scope="col">Input</th><th scope="col">Output</th></tr></thead>
@@ -157,22 +155,20 @@
               </div>
             </div>
             <details id="constraints-box" class="disclosure">
-              <summary>Ràng buộc đầu vào (YAML, nâng cao)</summary>
+              <summary>Ràng buộc đầu vào (YAML)</summary>
               <div class="field">
-                <label for="code-constraints">Ràng buộc đầu vào (YAML)</label>
-                <p class="hint" id="constraints-help">Bộ sinh test dựa vào đây để tạo input hợp lệ và test biên. Để trống thì hệ thống chỉ chấm được các ví dụ trong đề.</p>
-                <textarea id="code-constraints" class="code-input" rows="7" spellcheck="false" aria-describedby="constraints-help"></textarea>
+                <label for="code-constraints" class="visually-hidden">Ràng buộc đầu vào (YAML)</label>
+                <textarea id="code-constraints" class="code-input" rows="7" spellcheck="false" title="Bộ sinh test dùng để tạo input hợp lệ và test biên"></textarea>
               </div>
-              <p id="constraints-warn" class="callout callout-warning small" hidden>Chưa có ràng buộc: hệ thống sẽ không sinh được test, kết quả chỉ dựa trên ví dụ trong đề.</p>
+              <p id="constraints-warn" class="callout callout-warning small" hidden>Chưa có ràng buộc: chỉ chấm ví dụ trong đề.</p>
             </details>
             <details id="cf-check" class="disclosure" hidden>
-              <summary>Đối chiếu verdict trên Codeforces (tùy chọn)</summary>
-              <p class="hint">Nếu bạn đã nộp bài này trên Codeforces, nhập handle để xem verdict chính thức của lần nộp gần nhất.</p>
+              <summary>Verdict trên Codeforces</summary>
               <div class="field">
-                <label for="cf-handle">Handle Codeforces</label>
+                <label for="cf-handle">Handle</label>
                 <div class="input-row">
                   <input id="cf-handle" type="text" autocomplete="username" spellcheck="false" placeholder="vd. tourist">
-                  <button type="button" id="btn-cf-status" class="btn btn-secondary">Lấy verdict Codeforces</button>
+                  <button type="button" id="btn-cf-status" class="btn btn-secondary" title="Lần nộp gần nhất của handle này">Lấy verdict</button>
                 </div>
               </div>
               <p id="cf-status-out" class="status-line" role="status" aria-live="polite"></p>
@@ -186,7 +182,6 @@
     <section id="card-code" class="panel panel-code" aria-labelledby="h-code">
       <div class="panel-head">
         <h2 id="h-code" class="panel-title"><span class="panel-num" aria-hidden="true">02</span>Bài làm của bạn</h2>
-        <p class="panel-sub">C++ hoặc Python · chấm như máy chấm thi đấu</p>
       </div>
       <div class="panel-cols panel-cols-code">
         <div class="panel-col">
@@ -200,47 +195,36 @@
 
           <div class="field editor-field">
             <div class="editor-head">
-              <label for="code-buggy" id="code-label">Code C++ của bạn</label>
-              <span id="code-changed" class="badge badge-warning" hidden>Đã sửa so với lần chấm</span>
+              <label for="code-buggy" id="code-label">Code C++</label>
+              <span id="code-changed" class="badge badge-warning" hidden>Đã sửa sau lượt chấm</span>
             </div>
             <div class="editor">
               <div id="gutter-buggy" class="gutter" aria-hidden="true"></div>
               <textarea id="code-buggy" class="editor-ta" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"
-                        placeholder="Dán code C++ của bạn vào đây…" aria-describedby="editor-help"></textarea>
+                        placeholder="Dán code C++ vào đây…"></textarea>
             </div>
-            <p id="editor-help" class="hint">Mỗi ngôn ngữ giữ code riêng — đổi C++/Python không làm mất code bạn đã gõ.</p>
           </div>
         </div>
         <div class="panel-col panel-col-side">
           <div id="run-area" class="run-area">
             <div id="run-idle">
-              <button type="button" id="btn-run" class="btn btn-primary btn-lg">Kiểm tra bài làm</button>
-              <p class="promise">Hệ thống tự sinh test biên, tìm input làm code sai và chỉ chỗ nghi ngờ — không đưa lời giải trừ khi bạn yêu cầu.</p>
+              <button type="button" id="btn-run" class="btn btn-primary btn-lg" aria-label="Kiểm tra bài làm"
+                      title="Biên dịch g++ -O2 · sinh test biên và ngẫu nhiên · ASan/UBSan · 2 giây mỗi test">Kiểm tra</button>
             </div>
             <div id="run-busy" class="run-busy" hidden>
               <p class="run-busy-text"><span id="run-elapsed">Đang chấm… 0 giây</span></p>
               <div class="progress-indeterminate" role="progressbar" aria-label="Đang chấm bài"><span></span></div>
-              <p class="hint">Biên dịch, sinh test và chạy thường mất 5–60 giây; bài quá thời gian có thể lâu hơn.</p>
             </div>
             <div id="run-error" class="callout callout-danger" role="alert" hidden></div>
           </div>
-          <div class="judge-box">
-            <h3 class="sub-title">Hệ thống chấm thế nào</h3>
-            <ol class="judge-steps">
-              <li>Biên dịch code C++ bằng g++ -O2 như Codeforces (Python chạy trực tiếp); lỗi biên dịch thì dừng ở đây.</li>
-              <li>Sinh test biên và test ngẫu nhiên từ ràng buộc của đề; với C++ chạy thêm bản có AddressSanitizer/UBSan để bắt lỗi bộ nhớ.</li>
-              <li>So output với lời giải đúng đã kiểm chứng, giới hạn 2 giây mỗi test, rồi vẽ đường đi của từng test ở mục 03.</li>
-            </ol>
-          </div>
           <details id="reference-box" class="disclosure">
             <summary>Lời giải tham chiếu (tùy chọn)</summary>
-            <p class="hint" id="reference-help">Nếu có lời giải đúng (C++), dán vào đây để hệ thống dùng làm “kết quả đúng” khi so. Không bắt buộc: hệ thống tự dựng nếu được.</p>
             <div class="field">
-              <label for="code-reference">Lời giải tham chiếu (C++)</label>
-              <textarea id="code-reference" class="code-input" rows="8" spellcheck="false" wrap="off" aria-describedby="reference-help"></textarea>
+              <label for="code-reference" class="visually-hidden">Lời giải tham chiếu (C++)</label>
+              <textarea id="code-reference" class="code-input" rows="8" spellcheck="false" wrap="off" placeholder="Lời giải đúng (C++) để so"></textarea>
             </div>
           </details>
-          <p id="reference-pkg-note" class="hint" hidden>Đề trong Bộ đề CLB đã có lời giải tham chiếu của CLB — bạn không cần dán.</p>
+          <p id="reference-pkg-note" class="hint" hidden>Đề CLB đã có lời giải tham chiếu.</p>
         </div>
       </div>
     </section>
@@ -249,7 +233,6 @@
     <section id="panel-graph" class="panel panel-graph" aria-labelledby="h-graph" hidden>
       <div class="panel-head">
         <h2 id="h-graph" class="panel-title"><span class="panel-num" aria-hidden="true">03</span>Đồ thị kiểm thử</h2>
-        <p class="panel-sub">Test đi cùng một đường qua code của bạn nằm chung một cụm</p>
       </div>
       <p id="cfg-note" class="hint"></p>
       <div class="tg-layout">
@@ -257,10 +240,9 @@
           <div class="cfg-toolbar" role="toolbar" aria-label="Điều khiển đồ thị">
             <button type="button" class="btn btn-ghost btn-sm" id="cfg-zoom-in" aria-label="Phóng to">+</button>
             <button type="button" class="btn btn-ghost btn-sm" id="cfg-zoom-out" aria-label="Thu nhỏ">−</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="cfg-reset">Đặt lại góc nhìn</button>
-            <span class="hint cfg-help">Kéo để xoay · Ctrl/⌘ + cuộn để phóng to · bấm một chấm hoặc một node</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="cfg-reset" aria-label="Đặt lại góc nhìn">Đặt lại</button>
           </div>
-          <div id="cfg3d" class="cfg3d" role="img" aria-label="Đồ thị kiểm thử ba chiều; danh sách đường đi bên cạnh cho phép chọn bằng bàn phím"></div>
+          <div id="cfg3d" class="cfg3d" role="img" aria-label="Đồ thị kiểm thử ba chiều; danh sách đường đi bên cạnh cho phép chọn bằng bàn phím" title="Kéo để xoay · Ctrl/⌘ + cuộn để phóng to · bấm một chấm hoặc một node"></div>
           <ul id="tg-legend" class="tg-legend small" aria-label="Chú giải"></ul>
         </div>
         <div class="tg-side">
@@ -269,7 +251,7 @@
             <h3 class="sub-title" id="tg-clusters-title">Các đường đi</h3>
             <div id="tg-clusters" class="tg-clusters" role="group" aria-labelledby="tg-clusters-title"></div>
             <details id="tg-nodes" class="disclosure">
-              <summary>Node của đồ thị (chọn bằng bàn phím)</summary>
+              <summary>Danh sách node</summary>
               <div id="cfg-list" class="cfg-list"></div>
             </details>
           </div>
@@ -281,7 +263,6 @@
     <section id="panel-results" class="panel results" aria-labelledby="h-results" hidden>
       <div class="panel-head">
         <h2 id="h-results" class="panel-title"><span class="panel-num" aria-hidden="true">04</span>Kết quả</h2>
-        <p class="panel-sub">Phản ví dụ, chỗ nghi ngờ, hỏi đáp và gợi ý — không đưa lời giải khi bạn chưa yêu cầu</p>
       </div>
       <section id="verdict" class="card verdict" aria-labelledby="verdict-title" data-tone="info">
         <div class="verdict-head">
@@ -295,10 +276,10 @@
         <div id="verdict-dmoj" class="verdict-dmoj" hidden></div>
         <div id="verdict-body"></div>
         <div class="verdict-actions">
-          <button type="button" id="btn-compare" class="btn btn-secondary" hidden>So sánh với lời giải tham chiếu</button>
-          <button type="button" id="btn-run-llm" class="btn btn-ghost" aria-describedby="llm-note">Sinh thêm test khó bằng LLM</button>
+          <button type="button" id="btn-compare" class="btn btn-secondary" hidden aria-label="So sánh với lời giải tham chiếu">So sánh lời giải</button>
+          <button type="button" id="btn-run-llm" class="btn btn-ghost" aria-describedby="llm-note">Sinh test khó (LLM)</button>
         </div>
-        <p id="llm-note" class="hint"></p>
+        <p id="llm-note" class="hint llm-note"></p>
         <div id="compare-out" hidden></div>
       </section>
 
@@ -309,7 +290,7 @@
       </section>
 
       <section class="card slot-card" id="slot-card-heatmap" aria-labelledby="slot-h-heatmap" hidden>
-        <h3 id="slot-h-heatmap" class="card-title">Bản đồ nghi ngờ trên code</h3>
+        <h3 id="slot-h-heatmap" class="card-title">Dòng nghi ngờ</h3>
         <div data-slot="heatmap"></div>
       </section>
 
@@ -320,9 +301,9 @@
           <div id="chat-chips" class="chips" role="group" aria-label="Câu hỏi gợi ý"></div>
           <div id="chat-box" class="chat-log" role="log" aria-live="polite" aria-label="Hỏi đáp về lượt chấm"></div>
           <form id="chat-form" class="chat-form" autocomplete="off">
-            <label for="chat-text">Câu hỏi của bạn</label>
+            <label for="chat-text" class="visually-hidden">Câu hỏi của bạn</label>
             <div class="input-row">
-              <input id="chat-text" type="text" placeholder="vd. Vì sao code của mình sai với input này?">
+              <input id="chat-text" type="text" placeholder="Hỏi về lượt chấm này…">
               <button type="submit" id="chat-send" class="btn btn-secondary">Gửi</button>
             </div>
           </form>
@@ -330,22 +311,22 @@
       </section>
 
       <section class="card slot-card" id="slot-card-hints" aria-labelledby="slot-h-hints" hidden>
-        <h3 id="slot-h-hints" class="card-title">Gợi ý theo bậc</h3>
+        <h3 id="slot-h-hints" class="card-title">Gợi ý</h3>
         <div data-slot="hints"></div>
       </section>
 
       <section class="card slot-card" id="slot-card-try" aria-labelledby="slot-h-try" hidden>
-        <h3 id="slot-h-try" class="card-title">Thử input của bạn</h3>
+        <h3 id="slot-h-try" class="card-title">Thử input</h3>
         <div data-slot="try"></div>
       </section>
 
       <div class="card-pair">
         <section class="card slot-card" id="slot-card-boundary" aria-labelledby="slot-h-boundary" hidden>
-          <h3 id="slot-h-boundary" class="card-title">Biên trong code của bạn</h3>
+          <h3 id="slot-h-boundary" class="card-title">Biên trong code</h3>
           <div data-slot="boundary"></div>
         </section>
         <section class="card slot-card" id="slot-card-complexity" aria-labelledby="slot-h-complexity" hidden>
-          <h3 id="slot-h-complexity" class="card-title">Độ phức tạp thời gian</h3>
+          <h3 id="slot-h-complexity" class="card-title">Độ phức tạp</h3>
           <div data-slot="complexity"></div>
         </section>
       </div>
@@ -375,27 +356,27 @@
       </section>
 
       <section class="card slot-card" id="slot-card-history" aria-labelledby="slot-h-history" hidden>
-        <h3 id="slot-h-history" class="card-title">Lịch sử nộp bài</h3>
+        <h3 id="slot-h-history" class="card-title">Lịch sử nộp</h3>
         <div data-slot="history"></div>
       </section>
 
       <details id="advanced" class="card advanced">
-        <summary><h2 class="section-title-inline">Phân tích nâng cao</h2><span class="muted small"> — độ phủ từng dòng, số liệu thô, nhật ký, thông tin kỹ thuật</span></summary>
+        <summary title="Độ phủ từng dòng, số liệu thô, nhật ký, thông tin kỹ thuật"><h2 class="section-title-inline">Phân tích nâng cao</h2></summary>
         <div class="adv-grid">
           <details class="disclosure adv-item" id="adv-coverage">
             <summary>Độ phủ code</summary>
             <div id="adv-coverage-body"></div>
           </details>
           <details class="disclosure adv-item" id="adv-metrics">
-            <summary>Biên, độ phức tạp và vòng LLM (số liệu thô)</summary>
+            <summary>Số liệu thô</summary>
             <div id="adv-metrics-body"></div>
           </details>
           <details class="disclosure adv-item" id="adv-log">
-            <summary>Nhật ký các bước chấm</summary>
+            <summary>Nhật ký chấm</summary>
             <div id="adv-log-body"></div>
           </details>
           <details class="disclosure adv-item" id="adv-rubric">
-            <summary>Đánh giá chi tiết (thang điểm)</summary>
+            <summary>Thang điểm</summary>
             <div id="adv-rubric-body"></div>
           </details>
           <details class="disclosure adv-item" id="adv-tech">
@@ -408,13 +389,12 @@
   </main>
 
   <footer class="site-footer">
-    <p>Đồ án tốt nghiệp — Phan Trọng Tiến · Viện Công nghệ số · ĐH Thủ Dầu Một · GVHD: ThS. Trần Hữu Duật</p>
-    <p class="muted">Giao diện theo nhận diện CLB Sáng tạo số TDMU</p>
+    <p class="muted">Đồ án tốt nghiệp — Phan Trọng Tiến · Viện Công nghệ số · ĐH Thủ Dầu Một · GVHD: ThS. Trần Hữu Duật</p>
   </footer>
 
   <nav id="mobile-bar" class="mobile-bar" aria-label="Lối tắt sau khi chấm" hidden>
     <a href="#card-code" class="btn btn-ghost" id="mb-code">Sửa code</a>
-    <a href="#cx-card" class="btn btn-primary" id="mb-cx">Xem phản ví dụ</a>
+    <a href="#cx-card" class="btn btn-primary" id="mb-cx">Phản ví dụ</a>
   </nav>
 
   <dialog id="dlg-confirm" class="dialog" aria-labelledby="dlg-confirm-title">

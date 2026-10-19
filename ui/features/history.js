@@ -215,7 +215,7 @@
       const isCur = cur && a.run_id === cur.run_id;
       return `<li><button type="button" class="chip f-history-chip tone-${isBad(v) ? 'bad' : v === 'AC' ? 'ok' : 'warn'}" data-hist-idx="${i}" aria-pressed="${i === selected}">` +
         `<span>Lần ${i + 1}</span><span class="f-history-v"><span aria-hidden="true">${icon(v)} </span>${esc(v)}</span>` +
-        `<span class="f-history-when">${esc(fmtWhen(a.at))}</span>${isCur ? '<span class="f-history-cur">(lần này)</span>' : ''}</button></li>`;
+        `<span class="f-history-when">${esc(fmtWhen(a.at))}</span>${isCur ? '<span class="f-history-cur">· hiện tại</span>' : ''}</button></li>`;
     }).join('');
     return `<ol class="f-history-timeline" aria-label="Các lần nộp bài này, cũ nhất trước">${items}</ol>`;
   }
@@ -264,41 +264,36 @@
   }
 
   function compareHtml(p, idx) {
-    if (idx < 1) {
-      return '<p class="muted small">Đây là lần nộp đầu tiên của bài này được lưu. Sửa code rồi nộp lại để so sánh với lần trước.</p>';
-    }
     const prev = p.attempts[idx - 1], now = p.attempts[idx];
     const head = `Lần ${idx}: ${esc(prev.verdict)} → lần ${idx + 1}: ${esc(now.verdict)}`;
     if (prev.source == null || now.source == null) {
-      return `<p class="small">${head}.</p><p class="muted small">Không so được code: một trong hai lần dài hơn 20 KB hoặc mã nguồn cũ đã bị bỏ để tiết kiệm dung lượng.</p>`;
+      return `<p class="small">${head} · <span class="muted" title="Một trong hai lần dài hơn 20 KB hoặc mã nguồn cũ đã bị bỏ">không so được code</span></p>`;
     }
     const a = splitLines(prev.source), b = splitLines(now.source);
     const ops = diffLines(a, b);
-    if (!ops) return `<p class="small">${head}.</p><p class="muted small">Code quá dài để so từng dòng trong trình duyệt.</p>`;
+    if (!ops) return `<p class="small">${head} · <span class="muted">code quá dài để so</span></p>`;
     const add = ops.filter((o) => o.t === '+').length, del = ops.filter((o) => o.t === '-').length;
     if (!add && !del) {
-      return `<p class="small">${head}.</p><p class="callout callout-info small">Code giống hệt lần trước (bỏ qua khoảng trắng cuối dòng).</p>`;
+      return `<p class="small">${head} · code giống hệt lần trước</p>`;
     }
     const sus = Array.isArray(prev.suspect_lines) ? prev.suspect_lines : [];
     const t = touchedOld(ops, a.length);
-    let note;
-    if (!sus.length) {
-      note = '<p class="callout callout-info small">Lần trước hệ thống không chỉ ra dòng nghi ngờ nào (ví dụ lần chấm quá thời gian, đúng hết hoặc Python) nên không đối chiếu được chỗ sửa.</p>';
-    } else {
+    let note = '';
+    if (sus.length) {
       const hit = sus.filter((n) => t.exact.has(n));
       const nearHit = sus.filter((n) => !t.exact.has(n) && t.near.has(n));
-      const susTxt = `dòng ${esc(lineList(sus))}`;
-      if (hit.length) note = `<p class="callout callout-success small">Bạn đã sửa dòng ${esc(lineList(hit))} — nằm trong vùng nghi ngờ của lần trước (${susTxt}, đánh số theo code cũ).</p>`;
-      else if (nearHit.length) note = `<p class="callout callout-info small">Bạn chèn code ngay cạnh dòng ${esc(lineList(nearHit))} — sát vùng nghi ngờ của lần trước (${susTxt}, đánh số theo code cũ).</p>`;
-      else note = `<p class="callout callout-warning small">Các chỗ bạn sửa không chạm vào vùng nghi ngờ của lần trước (${susTxt}, đánh số theo code cũ). Nếu lỗi vẫn còn, hãy đọc lại vùng đó.</p>`;
+      const tip = `title="Vùng nghi ngờ lần trước: dòng ${esc(lineList(sus))} (đánh số theo code cũ)"`;
+      if (hit.length) note = `<p class="small f-history-note is-ok" ${tip}>✓ Đã sửa dòng ${esc(lineList(hit))}, trong vùng nghi ngờ lần trước</p>`;
+      else if (nearHit.length) note = `<p class="small f-history-note" ${tip}>Đã sửa sát vùng nghi ngờ lần trước (dòng ${esc(lineList(nearHit))})</p>`;
+      else note = `<p class="small f-history-note is-warn" ${tip}>! Chỗ sửa không chạm vùng nghi ngờ lần trước (dòng ${esc(lineList(sus))})</p>`;
     }
     const isLatest = idx === p.attempts.length - 1;
-    return `<p class="small">${head} · <span class="f-history-stat">+${add} dòng thêm, −${del} dòng xóa</span></p>
+    return `<p class="small">${head} · <span class="f-history-stat">+${add} −${del} dòng</span></p>
       ${note}
       <details class="f-history-diffbox"${isLatest ? ' open' : ''}>
-        <summary>Xem từng dòng thay đổi</summary>
-        <p class="muted small f-history-diff-cap">Cột trái: số dòng lần ${idx}, cột giữa: số dòng lần ${idx + 1}; dấu − là dòng bị xóa, + là dòng thêm.</p>
-        <div class="code-block f-history-diff" tabindex="0" role="region" aria-label="Thay đổi từ lần ${idx} sang lần ${idx + 1}">${diffListHtml(ops)}</div>
+        <summary>Thay đổi</summary>
+        <div class="code-block f-history-diff" tabindex="0" role="region" aria-label="Thay đổi từ lần ${idx} sang lần ${idx + 1}"
+             title="Cột trái: số dòng lần ${idx}; cột giữa: số dòng lần ${idx + 1}; − dòng xóa, + dòng thêm">${diffListHtml(ops)}</div>
       </details>`;
   }
 
@@ -320,7 +315,7 @@
         rows.set(id, row);
       });
     });
-    if (!attempts) return '';
+    if (attempts < 2) return '';   // một lần nộp: sổ lỗi chỉ lặp lại kết quả đang hiện
     const list = [...rows.values()].sort((x, y) => y.count - x.count || ERROR_CODES.indexOf(x.v) - ERROR_CODES.indexOf(y.v));
     const body = list.length
       ? `<div class="table-scroll" tabindex="0" role="region" aria-label="Sổ lỗi"><table class="table f-history-log">
@@ -328,9 +323,8 @@
           <thead><tr><th scope="col">Loại lỗi</th><th scope="col">Số lần</th><th scope="col">Số bài</th></tr></thead>
           <tbody>${list.map((r) => `<tr><th scope="row">${Tram.term(r.v, r.v)} ${esc(VERDICT_VI[r.v] || '')}${r.sk ? ` · ${Tram.term(r.sk, r.sk)}` : ''}</th>` +
             `<td>${r.count}</td><td>${r.keys.size}</td></tr>`).join('')}</tbody></table></div>`
-      : '<p class="small">Chưa ghi nhận lỗi nào trong các lần nộp đã lưu.</p>';
-    return `<h4>Sổ lỗi</h4>${body}
-      <p class="muted small">Tính trên ${problems} bài, ${attempts} lần nộp lưu trong trình duyệt này.</p>`;
+      : '<p class="small muted">Chưa có lỗi nào</p>';
+    return `<h4 title="Mọi bài đã lưu trong trình duyệt này">Sổ lỗi <span class="muted small">· ${problems} bài, ${attempts} lần nộp</span></h4>${body}`;
   }
 
   function clearHtml() {
@@ -341,7 +335,7 @@
     let n = 0;
     Object.values(DB).forEach((p) => { n += p.attempts.length; });
     return `<div class="callout callout-warning f-history-confirm" role="group" aria-labelledby="f-history-confirm-q">
-      <p id="f-history-confirm-q" class="small">Xóa ${n} lần nộp của ${Object.keys(DB).length} bài khỏi trình duyệt này? Không hoàn tác được.</p>
+      <p id="f-history-confirm-q" class="small">Xóa ${n} lần nộp (${Object.keys(DB).length} bài)? Không hoàn tác được.</p>
       <div class="callout-actions">
         <button type="button" class="btn btn-sm f-history-danger" data-hist-clear-yes>Xóa hẳn</button>
         <button type="button" class="btn btn-sm" data-hist-clear-no>Giữ lại</button>
@@ -354,18 +348,19 @@
     if (!slot) return;
     let html = '';
     if (!storageOk || saveFailed) {
-      html += '<p class="callout callout-warning small">Trình duyệt không cho lưu dữ liệu cục bộ — lịch sử chỉ giữ tới khi tải lại trang.</p>';
+      html += '<p class="callout callout-warning small">Trình duyệt chặn lưu — lịch sử mất khi tải lại trang.</p>';
     }
     if (notice) html += `<p class="callout callout-info small">${esc(notice)}</p>`;
     const p = cur && DB[cur.key];
     if (p && p.attempts.length) {
       if (selected < 0 || selected >= p.attempts.length) selected = p.attempts.length - 1;
-      html += `<p class="small">Bài <strong>${esc(p.title)}</strong>: ${p.attempts.length} lần nộp đã lưu (tối đa ${MAX_ATTEMPTS}). Chọn một lần để xem lại.</p>`;
       html += timelineHtml(p);
-      html += `<div class="f-history-sel"><h4>Lần ${selected + 1}</h4>${detailHtml(p.attempts[selected])}</div>`;
-      html += `<h4>So sánh với lần trước</h4>${compareHtml(p, selected)}`;
+      const sel = p.attempts[selected];
+      // Lần đang hiện trên trang thì không lặp lại chi tiết; lần đầu tiên thì không có gì để so
+      if (!(cur && sel.run_id === cur.run_id)) html += `<div class="f-history-sel"><h4>Lần ${selected + 1}</h4>${detailHtml(sel)}</div>`;
+      if (selected >= 1) html += `<h4>So với lần trước</h4>${compareHtml(p, selected)}`;
     } else if (!notice) {
-      html += '<p class="muted small">Chưa có lần nộp nào của bài này được lưu.</p>';
+      html += '<p class="muted small">Chưa có lần nộp</p>';
     }
     html += logbookHtml();
     html += clearHtml();
@@ -393,7 +388,7 @@
       confirming = false;
       clearAll();
       selected = -1;
-      notice = 'Đã xóa toàn bộ lịch sử nộp bài trong trình duyệt này.';
+      notice = 'Đã xóa lịch sử nộp bài.';
       render();
       Tram.announce(notice);
       const slot = Tram.slot('history');

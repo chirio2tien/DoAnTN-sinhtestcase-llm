@@ -68,20 +68,15 @@
     const ready = S.ready;
     const cx = S.cx;
     el.innerHTML = '<div class="f-try">' +
-      `<p class="small">Tự nghĩ một input (vd. trường hợp biên bạn còn nghi ngờ) và chạy code bạn đã nộp ở lượt chấm này. ${ready
-        ? 'Muốn xem kết quả đúng thì phải ghi dự đoán trước.'
-        : 'Hệ thống chưa có lời giải đã kiểm chứng cho bài này nên chỉ hiện output của bạn.'}</p>` +
-      '<p class="callout callout-warning small f-try-changed" id="f-try-changed" hidden>Code trong editor đã khác lần chấm: phần này vẫn chạy code đã nộp. Nộp lại để thử code mới.</p>' +
+      '<p class="callout callout-warning small f-try-changed" id="f-try-changed" hidden>Đã sửa sau lượt chấm — đang chạy code đã nộp.</p>' +
       '<form id="f-try-form" class="f-try-form" novalidate>' +
-      '<div class="field"><div class="f-try-labelrow"><label for="f-try-input">Input (stdin)</label>' +
+      '<div class="field"><div class="f-try-labelrow"><label for="f-try-input">Input</label>' +
       (cx ? '<button type="button" class="btn btn-ghost btn-sm" id="f-try-use-cx">Dùng phản ví dụ</button>' : '') + '</div>' +
-      '<textarea id="f-try-input" class="code-input" rows="5" spellcheck="false" autocomplete="off" aria-describedby="f-try-input-hint"></textarea>' +
-      '<p class="hint" id="f-try-input-hint">Đúng định dạng input của đề, tối đa 64 KB. Mỗi lần chạy tối đa 2 giây.</p></div>' +
-      `<div class="field"><label for="f-try-pred">${ready ? 'Bạn dự đoán output đúng là…' : 'Bạn dự đoán output là… (tùy chọn)'}</label>` +
+      '<textarea id="f-try-input" class="code-input" rows="5" spellcheck="false" autocomplete="off" placeholder="Đúng định dạng input của đề" ' +
+      'title="Tối đa 64 KB; mỗi lần chạy tối đa 2 giây"></textarea></div>' +
+      `<div class="field"><label for="f-try-pred">${ready ? 'Dự đoán output đúng' : 'Dự đoán output (tùy chọn)'}</label>` +
       '<textarea id="f-try-pred" class="code-input" rows="2" spellcheck="false" autocomplete="off" aria-describedby="f-try-pred-hint"></textarea>' +
-      `<p class="hint" id="f-try-pred-hint">${ready
-        ? 'Bắt buộc nếu muốn xem kết quả đúng. Bỏ trống thì chỉ thấy output của bạn.'
-        : 'Chỉ so được với output code của bạn, không có kết quả đúng để so.'}</p></div>` +
+      `<p class="hint" id="f-try-pred-hint">${ready ? 'Cần để xem kết quả đúng' : 'Chưa có kết quả đúng để so'}</p></div>` +
       '<div class="f-try-actions"><button type="submit" class="btn btn-primary" id="f-try-run">Chạy</button>' +
       '<span class="small muted" id="f-try-left"></span></div>' +
       '<div id="f-try-err" role="alert" class="f-try-err"></div>' +
@@ -114,8 +109,8 @@
     if (!el || !S) return;
     const left = triesLeft[S.key];
     const run = q('#f-try-run');
-    if (left == null) el.textContent = `Mỗi bài được thử tối đa ${LIMIT} lần.`;
-    else el.textContent = left > 0 ? `Còn ${left}/${LIMIT} lần thử cho bài này.` : `Đã dùng hết ${LIMIT} lần thử cho bài này.`;
+    if (left == null) el.textContent = `Tối đa ${LIMIT} lần`;
+    else el.textContent = left > 0 ? `Còn ${left}/${LIMIT} lần` : 'Hết lượt thử';
     const off = S.expired || left === 0;
     // aria-disabled thay cho disabled: nút đang có focus mà bị disabled thì focus rơi về <body>
     if (run && !S.busy) run.setAttribute('aria-disabled', off ? 'true' : 'false');
@@ -137,7 +132,7 @@
     const full = Tram.truncated(S.cx.path);
     if (full) {
       if (full > MAX_BYTES) {
-        setErr(`Phản ví dụ dài ${esc(full.toLocaleString('vi-VN'))} ký tự, vượt giới hạn 64 KB của phần thử. Hãy tự thu nhỏ input (giữ dạng của nó) rồi chạy.`);
+        setErr(`Phản ví dụ dài ${esc(full.toLocaleString('vi-VN'))} ký tự, vượt 64 KB — hãy tự thu nhỏ.`);
         return;
       }
       btn.setAttribute('aria-disabled', 'true');
@@ -146,14 +141,14 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         text = await res.text();
       } catch (e) {
-        setErr('Không tải được bản đầy đủ của phản ví dụ — hãy nộp lại bài rồi thử lại.');
+        setErr('Không tải được phản ví dụ đầy đủ — nộp lại bài rồi thử.');
         return;
       } finally {
         btn.setAttribute('aria-disabled', 'false');
       }
     }
     if (bytes(text) > MAX_BYTES) {
-      setErr('Phản ví dụ vượt giới hạn 64 KB của phần thử. Hãy tự thu nhỏ input rồi chạy.');
+      setErr('Phản ví dụ vượt 64 KB — hãy tự thu nhỏ.');
       return;
     }
     q('#f-try-input').value = text;
@@ -181,7 +176,7 @@
     const predicted = q('#f-try-pred').value;
     setErr('');
     if (!input.trim()) {
-      setErr('Hãy nhập input trước khi chạy.');
+      setErr('Nhập input trước.');
       q('#f-try-input').setAttribute('aria-invalid', 'true');
       q('#f-try-input').focus();
       return;
@@ -223,14 +218,14 @@
     const inp = q('#f-try-input');
     if (st === 429) {
       triesLeft[S.key] = 0;
-      setErr(`${esc(msg)}. Bạn vẫn có thể hỏi ở phần “Hiểu lỗi” hoặc nộp lại sau khi sửa.`);
+      setErr(esc(msg));
     } else if (st === 409) {
-      setErr('Máy chấm đang bận với một lượt chấm khác. Đợi vài giây rồi bấm <strong>Chạy</strong> lại.');
+      setErr('Máy chấm đang bận — thử lại sau vài giây.');
     } else if (st === 404) {
       S.expired = true;
-      setErr(`${esc(msg)}: máy chủ không còn giữ lượt chấm này. Bấm “Kiểm tra bài làm” để nộp lại.`);
+      setErr(`${esc(msg)} — bấm Kiểm tra để nộp lại.`);
     } else if (st === 400 && /ràng buộc/i.test(msg)) {
-      setErr(`${esc(msg)}. <button type="button" class="link-btn" data-open-constraints>Xem ràng buộc đầu vào</button>`);
+      setErr(`${esc(msg)}. <button type="button" class="link-btn" data-open-constraints>Xem ràng buộc</button>`);
       inp.setAttribute('aria-invalid', 'true');
       inp.focus();
     } else if (st === 400 && /input/i.test(msg)) {
@@ -256,29 +251,28 @@
     const hasExp = d.expected != null;
     let expCell;
     if (hasExp) expCell = codeBlock(d.expected, '(không in gì)');
-    else if (!d.expected_available) expCell = '<div class="masked">Chưa có lời giải đã kiểm chứng cho bài này.</div>';
-    else if (!guess) expCell = '<div class="masked">Ghi dự đoán rồi chạy lại thì mới xem được kết quả đúng.</div>';
+    else if (!d.expected_available) expCell = '<div class="masked">Chưa có kết quả đúng để so</div>';
+    else if (!guess) expCell = '<div class="masked">Đoán trước để xem</div>';
     else expCell = `<div class="masked">${esc(d.note || 'Không tính được kết quả đúng cho input này.')}</div>`;
 
     let predBadge = '';
-    if (guess && d.predicted_match != null) predBadge = badge(d.predicted_match, 'dự đoán đúng', 'dự đoán sai');
+    if (guess && d.predicted_match != null) predBadge = badge(d.predicted_match, 'đúng', 'sai');
     else if (guess && !hasExp && !u.timed_out) {
       predBadge = norm(guess) === norm(u.stdout)
         ? '<span class="badge badge-info">= trùng output code</span>' : '<span class="badge badge-info">≠ khác output code</span>';
     }
-    const userBadge = d.user_match_expected != null ? badge(d.user_match_expected, 'khớp kết quả đúng', 'khác kết quả đúng') : '';
     const meta = [u.timed_out ? 'bị dừng sau 2 giây' : '', u.exit_code != null && u.exit_code !== 0 ? `mã thoát ${u.exit_code}` : ''].filter(Boolean).join(' · ');
     const cell = (title, b, inner) => `<div class="io-cell"><div class="io-cell-head"><h5>${esc(title)}</h5>${b}</div>${inner}</div>`;
 
     box.innerHTML = `<h4 class="f-try-head" id="f-try-out-h" tabindex="-1">Lần thử ${i + 1} ` +
       `<span class="badge badge-${v.tone}"><span aria-hidden="true">${v.icon}</span> ${esc(v.label)}</span></h4>` +
-      `<details class="f-try-input-box"><summary>Input đã chạy (${esc(t.input.length.toLocaleString('vi-VN'))} ký tự)</summary>${codeBlock(t.input, '(trống)')}</details>` +
+      `<details class="f-try-input-box"><summary>Input (${esc(t.input.length.toLocaleString('vi-VN'))} ký tự)</summary>${codeBlock(t.input, '(trống)')}</details>` +
       '<div class="io-grid">' +
-      cell('Bạn in ra', userBadge, codeBlock(u.stdout, '(không in gì)') + (meta ? `<p class="small muted">${esc(meta)}</p>` : '')) +
+      cell('Bạn in ra', '', codeBlock(u.stdout, '(không in gì)') + (meta ? `<p class="small muted">${esc(meta)}</p>` : '')) +
       cell('Kết quả đúng', '', expCell) +
-      cell('Bạn dự đoán', predBadge, guess ? codeBlock(guess, '') : '<div class="masked">Không ghi dự đoán.</div>') +
+      cell('Bạn dự đoán', predBadge, guess ? codeBlock(guess, '') : '<div class="masked">—</div>') +
       '</div>' +
-      (str(u.stderr_tail).trim() ? `<details class="f-try-stderr"><summary>Thông báo lỗi (stderr, phần cuối)</summary>${codeBlock(u.stderr_tail, '')}</details>` : '') +
+      (str(u.stderr_tail).trim() ? `<details class="f-try-stderr"><summary>stderr</summary>${codeBlock(u.stderr_tail, '')}</details>` : '') +
       (d.note ? `<p class="small muted">${esc(d.note)}</p>` : '');
     box.hidden = false;
     if (focus) box.querySelector('#f-try-out-h').focus({ preventScroll: false });
@@ -297,7 +291,7 @@
         `<td>${esc(pred)}</td>` +
         `<td><button type="button" class="btn btn-ghost btn-sm" data-f-try-show="${i}" aria-label="Xem lần thử ${i + 1}">Xem</button></td></tr>`;
     }).reverse().join('');
-    box.innerHTML = '<h4 class="f-try-head">Các lần thử trong lượt chấm này</h4>' +
+    box.innerHTML = '<h4 class="f-try-head">Các lần thử</h4>' +
       '<div class="table-scroll" tabindex="0" role="region" aria-label="Các lần thử"><table class="table">' +
       '<thead><tr><th scope="col">#</th><th scope="col">Input</th><th scope="col">Kết quả</th><th scope="col">Dự đoán</th><th scope="col"><span class="visually-hidden">Thao tác</span></th></tr></thead>' +
       `<tbody>${rows}</tbody></table></div>`;

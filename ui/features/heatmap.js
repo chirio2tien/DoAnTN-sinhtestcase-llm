@@ -161,8 +161,8 @@
       const f = Number(b.false_count) || 0;
       const where = multi && b.col ? `<span class="f-heatmap-col">cột ${esc(b.col)}</span>` : '';
       const chip = (letter, cnt, word) =>
-        `<span class="f-heatmap-br${cnt === 0 ? ' is-zero' : ''}" title="Điều kiện ${word} ${fmtInt(cnt)} lần">` +
-        `<b>${letter}</b> ${cnt === 0 ? '0 lần — chưa test nào' : `${esc(fmtCompact(cnt))} lần`}</span>`;
+        `<span class="f-heatmap-br${cnt === 0 ? ' is-zero' : ''}" title="Điều kiện ${word} ${fmtInt(cnt)} lần${cnt === 0 ? ' — chưa test nào' : ''}">` +
+        `<b>${letter}</b> ${esc(fmtCompact(cnt))}</span>`;
       return `<span class="f-heatmap-brgroup">${where}${chip('T', t, 'đúng')}${chip('F', f, 'sai')}</span>`;
     }).join('');
   }
@@ -171,38 +171,38 @@
     const parts = [];
     if (rec.crash) {
       const san = model.sanitizer;
-      parts.push(`<span class="badge badge-danger">✖ Chương trình dừng ở đây${san.col ? ` (cột ${esc(san.col)})` : ''}</span>`);
+      parts.push(`<span class="badge badge-danger">✖ Dừng ở đây${san.col ? ` (cột ${esc(san.col)})` : ''}</span>`);
     }
     if (rec.frames) {
       rec.frames.forEach((fr) => {
         if (fr.idx === 1 && rec.crash) return;
-        parts.push(`<span class="badge">Khung gọi ${esc(fr.idx)}: <code>${esc(shortFunc(fr.func))}</code></span>`);
+        parts.push(`<span class="badge">#${esc(fr.idx)} <code>${esc(shortFunc(fr.func))}</code></span>`);
       });
     }
     if (rec.sbflNote) {
       if (rec.tied) parts.push(`<span class="badge badge-warning">${Tram.term('đồng hạng', 'đồng hạng')} ×${esc(model.L.tie_size)}</span>`);
-      else if (rec.top) parts.push('<span class="badge badge-warning">điểm cao nhất</span>');
-      parts.push(`<span class="badge">Ochiai ${esc(fmtScore(rec.score))}</span>`);
+      else if (rec.top) parts.push('<span class="badge badge-warning">cao nhất</span>');
+      parts.push(`<span class="badge" title="Điểm Ochiai">${esc(fmtScore(rec.score))}</span>`);
       if (rec.spec) {
-        parts.push(`<span class="f-heatmap-spec">sai ${esc(rec.spec.ef)}/${esc(model.failed)} · đúng ${esc(rec.spec.ep)}/${esc(model.passed)}</span>`);
+        parts.push(`<span class="f-heatmap-spec" title="Số test sai / số test đúng chạy qua dòng này">✗ ${esc(rec.spec.ef)}/${esc(model.failed)} · ✓ ${esc(rec.spec.ep)}/${esc(model.passed)}</span>`);
       }
     }
     if (rec.hits) {
       const pct = Math.max(4, Math.round(hotLevel(rec, model) * 100));
-      parts.push(`<span class="badge badge-warning">${rec.hotRank === 1 ? 'chạy nhiều nhất' : `nóng thứ ${esc(rec.hotRank)}`}</span>` +
+      parts.push(`<span class="badge badge-warning">${rec.hotRank === 1 ? 'nhiều nhất' : `thứ ${esc(rec.hotRank)}`}</span>` +
         `<span class="f-heatmap-hits"><span class="f-heatmap-meter" aria-hidden="true"><span style="width:${pct}%"></span></span>` +
         `${esc(fmtCompact(rec.hits))} lần${rec.hits >= 1000 ? ` <span class="muted">(${esc(fmtInt(rec.hits))})</span>` : ''}</span>`);
     }
-    if (rec.branches.length) parts.push(`<span class="f-heatmap-brs"><span class="f-heatmap-brlabel">Nhánh:</span>${branchChips(rec.branches)}</span>`);
+    if (rec.branches.length) parts.push(`<span class="f-heatmap-brs">${branchChips(rec.branches)}</span>`);
 
     const code = String(lines[rec.line - 1] || '').trim();
     const q = `Dòng ${rec.line}${code ? ` \`${code.slice(0, 80)}\`` : ''} chạy thế nào với input phản ví dụ, và giá trị ở đó có như mình nghĩ không?`;
     const dis = changed();
     const focus = rec.crash || rec.frames || rec.sbflNote || rec.hits;   // dòng chỉ có chip nhánh: không cần nút
     const actions = !focus ? '' : `<span class="f-heatmap-acts">` +
-      `<button type="button" class="btn btn-ghost btn-sm" data-f-heatmap-ask="${escA(q)}">Hỏi về dòng ${esc(rec.line)}</button>` +
+      `<button type="button" class="btn btn-ghost btn-sm" data-f-heatmap-ask="${escA(q)}" aria-label="Hỏi về dòng ${escA(rec.line)}">Hỏi</button>` +
       `<button type="button" class="btn btn-ghost btn-sm" data-f-heatmap-open="${escA(rec.line)}"${dis ? ' aria-disabled="true"' : ''} ` +
-      `title="${dis ? 'Code trong editor đã sửa sau lần chấm — nộp lại để mở đúng dòng' : `Chọn dòng ${escA(rec.line)} trong editor`}">Mở trong editor</button></span>`;
+      `aria-label="Mở dòng ${escA(rec.line)} trong editor" title="${dis ? 'Đã sửa sau lượt chấm — nộp lại để mở đúng dòng' : `Chọn dòng ${escA(rec.line)} trong editor`}">Mở</button></span>`;
     return `<div class="f-heatmap-note" id="f-heatmap-note-${esc(rec.line)}"><span class="visually-hidden">Chú thích dòng ${esc(rec.line)}: </span>` +
       `<span class="f-heatmap-badges">${parts.join('')}</span>${actions}</div>`;
   }
@@ -227,50 +227,42 @@
     if (model.sanitizer) {
       const s = model.sanitizer;
       const frames = (s.frames || []).filter((f) => f && f.line);
-      out.push(`<div class="callout callout-danger f-heatmap-sum"><p><strong>${esc(toolName(s.tool))} dừng chương trình:</strong> ` +
-        `${Tram.term(s.kind || 'ASan', s.kind || 'lỗi khi chạy')}${s.line ? ` ở ${lineButtons([s.line])}${s.col ? `, cột ${esc(s.col)}` : ''}` : ''}. ` +
-        'Đây là chỗ chương trình truy cập sai, chưa chắc là chỗ tạo ra giá trị sai — hãy lần theo các khung gọi.</p>' +
+      out.push(`<div class="f-heatmap-sum is-crash"><p><strong>${esc(toolName(s.tool))}:</strong> ` +
+        `${Tram.term(s.kind || 'ASan', s.kind || 'lỗi khi chạy')}${s.line ? ` ở ${lineButtons([s.line])}${s.col ? `, cột ${esc(s.col)}` : ''}` : ''} ` +
+        '<span class="muted">(chỗ dừng, chưa chắc là chỗ gây lỗi)</span></p>' +
         (frames.length ? `<ol class="f-heatmap-frames">${frames.map((f) =>
           `<li><code>${esc(shortFunc(f.func))}</code> — ${lineButtons([f.line])}</li>`).join('')}</ol>` : '') + '</div>');
     }
     if (model.sbfl) {
       const tieN = Number(L.tie_size) || 0;
-      let txt = `Xếp hạng ${Tram.term('Ochiai', 'Ochiai')} từ ${esc(model.failed)} test sai và ${esc(model.passed)} test đúng: ` +
-        'dòng chạy trong nhiều test sai mà ít test đúng thì điểm cao.';
+      let txt = `<span class="muted">${Tram.term('Ochiai', 'Ochiai')} · ✗ ${esc(model.failed)} · ✓ ${esc(model.passed)} test</span> `;
       if (tieN > 1) {
         const shown = model.tie;
         const hid = model.tieTrivial;
-        txt += ` <strong>${esc(tieN)} dòng ${Tram.term('đồng hạng', 'đồng hạng')}</strong> (cùng điểm ${esc(fmtScore(model.tieScore))}) — ` +
-          'các test hiện có chưa đủ để tách riêng một dòng, nên đừng coi dòng nào trong nhóm là "dòng lỗi". ' +
-          (shown.length ? `Đọc lại: ${lineButtons(shown)}.` : '') +
-          (hid.length ? ` ${esc(hid.length)} dòng tầm thường cùng nhóm (${esc(hid.join(', '))}) ${showTrivial ? 'đang được hiện' : 'đang ẩn'}.` : '');
+        txt += `<strong>${esc(tieN)} dòng ${Tram.term('đồng hạng', 'đồng hạng')}</strong>, chưa tách được dòng lỗi` +
+          (shown.length ? `: ${lineButtons(shown)}` : '') +
+          (hid.length ? ` <span class="muted">(+${esc(hid.length)} dòng tầm thường${showTrivial ? '' : ' ẩn'})</span>` : '');
       } else {
         const top = L.ranking_full[0];
-        txt += ` Điểm cao nhất: ${lineButtons([top[0]])} — chỗ nên đọc trước, không phải kết luận chắc chắn.`;
+        txt += `Nghi ngờ nhất: ${lineButtons([top[0]])} <span class="muted">(chưa chắc chắn)</span>`;
       }
-      out.push(`<div class="callout callout-info f-heatmap-sum"><p>${txt}</p></div>`);
-    } else if (L && L.method === 'sanitizer' && !model.failed && !model.gated) {
-      out.push('<p class="small muted">Chưa xếp hạng Ochiai được: lần crash không cho ra test sai chạy xong để so sánh — dựa vào báo cáo sanitizer ở trên.</p>');
+      out.push(`<div class="f-heatmap-sum"><p>${txt}</p></div>`);
     }
     if (model.tle) {
       const T = model.tle;
       const top = model.hot[0];
       const trunc = Tram.truncated('tle_profile.input');
-      out.push(`<div class="callout callout-warning f-heatmap-sum"><p><strong>Dòng chạy nhiều nhất:</strong> ` +
+      out.push(`<div class="f-heatmap-sum"><p><strong>Chạy nhiều nhất:</strong> ` +
         (top ? `${lineButtons([top.line])} — ${esc(fmtCompact(top.hits))} lần` : '') +
-        `, đo trên <strong>input đã thu nhỏ còn ${esc(fmtInt(T.input_chars))} ký tự</strong>` +
-        (T.original_chars ? ` (input gây quá thời gian dài ${esc(fmtInt(T.original_chars))} ký tự)` : '') +
-        '. Với input đầy đủ, số lần còn lớn hơn nhiều. Thanh bên cạnh dùng thang log.</p>' +
-        (trunc ? `<p class="small"><a href="${escA(Tram.fullUrl('tle_profile.input'))}" download>Tải input đã thu nhỏ (${esc(fmtInt(trunc))} ký tự)</a></p>` : '') +
+        ` <span class="muted" title="${T.original_chars ? `Input gây quá thời gian dài ${escA(fmtInt(T.original_chars))} ký tự; ` : ''}với input đầy đủ số lần còn lớn hơn">(input thu nhỏ, ${esc(fmtInt(T.input_chars))} ký tự)</span></p>` +
+        (trunc ? `<p class="small"><a href="${escA(Tram.fullUrl('tle_profile.input'))}" download>Tải input thu nhỏ (${esc(fmtInt(trunc))} ký tự)</a></p>` : '') +
         '</div>');
     }
     if (!model.sbfl && !model.sanitizer && !model.tle) {
       const kind = ((result.bugs || [])[0] || {}).kind;
-      const why = kind === 'no_expected'
-        ? 'Chưa có kết quả đúng để so nên chưa biết test nào sai — chưa xếp hạng dòng nghi ngờ.'
-        : (result.bugs || []).length ? 'Lượt chấm này không có dữ liệu xếp hạng dòng nghi ngờ.'
-          : 'Không có test sai nên không có dòng nghi ngờ.';
-      out.push(`<p>${esc(why)}${model.branches ? ' Chip T/F cho biết mỗi điều kiện đã đúng/sai bao nhiêu lần qua toàn bộ test — nhánh "0 lần" là chỗ chưa test nào đi vào.' : ''}</p>`);
+      const why = kind === 'no_expected' ? 'Chưa xếp hạng: thiếu kết quả đúng'
+        : (result.bugs || []).length ? 'Không có dữ liệu xếp hạng' : 'Không có test sai';
+      out.push(`<p class="muted small">${esc(why)}</p>`);
     }
     return out.join('');
   }
@@ -281,11 +273,11 @@
 
   function legendHtml(model) {
     const items = [];
-    if (model.sbfl) items.push('<li><span class="f-heatmap-key f-heatmap-key-heat" aria-hidden="true"></span>Nền đỏ đậm và vạch trái dày = điểm Ochiai cao (so với điểm cao nhất).</li>',
-      '<li><span class="f-heatmap-spec">sai a/b · đúng c/d</span>: dòng chạy trong a trên b test sai và c trên d test đúng.</li>');
-    if (model.tle) items.push('<li><span class="f-heatmap-key f-heatmap-key-hot" aria-hidden="true"></span>Nền vàng = dòng chạy nhiều (thang log).</li>');
-    if (model.sanitizer) items.push('<li><span class="f-heatmap-key f-heatmap-key-crash" aria-hidden="true"></span>Vạch đỏ liền = nơi sanitizer dừng chương trình.</li>');
-    if (model.branches) items.push('<li><b>T</b>/<b>F</b>: số lần điều kiện ở dòng đó đúng/sai qua mọi test.</li>');
+    if (model.sbfl) items.push('<li title="Nền đỏ đậm, vạch trái dày: điểm Ochiai cao"><span class="f-heatmap-key f-heatmap-key-heat" aria-hidden="true"></span>Ochiai cao</li>',
+      '<li title="Số test sai / số test đúng chạy qua dòng"><span class="f-heatmap-spec">✗ a/b · ✓ c/d</span></li>');
+    if (model.tle) items.push('<li title="Nền vàng, thang log"><span class="f-heatmap-key f-heatmap-key-hot" aria-hidden="true"></span>chạy nhiều</li>');
+    if (model.sanitizer) items.push('<li title="Nơi sanitizer dừng chương trình"><span class="f-heatmap-key f-heatmap-key-crash" aria-hidden="true"></span>chỗ dừng</li>');
+    if (model.branches) items.push('<li title="Số lần điều kiện đúng / sai qua mọi test"><b>T</b>/<b>F</b> số lần đúng/sai</li>');
     return items.length ? `<ul class="f-heatmap-legend small">${items.join('')}</ul>` : '';
   }
 
@@ -319,7 +311,7 @@
     lastCtx = ctx;
     const result = ctx.result || {};
     if (!Tram.supports('heatmap')) {
-      slot.innerHTML = '<p class="muted">Chưa hỗ trợ cho Python: bản đồ nghi ngờ cần đo độ phủ từng dòng của chương trình C++.</p>';
+      slot.innerHTML = '<p class="muted small">Chỉ có cho C++</p>';
       return;
     }
     const source = String(ctx.source ?? (Tram.state.lastRun && Tram.state.lastRun.source) ?? '').replace(/\r\n?/g, '\n');
@@ -327,7 +319,7 @@
     if (lines.length && lines[lines.length - 1] === '') lines.pop();
     const model = collect(result, lines);
     if (model.gated && !model.sbfl && !model.branches) {
-      slot.innerHTML = '<p class="muted">Bản đồ sẽ hiện chỗ chương trình dừng hoặc chạy chậm sau khi bạn trả lời (hoặc bỏ qua) phần đoán ở thẻ Phản ví dụ.</p>';
+      slot.innerHTML = '<div class="masked">Đoán trước để xem</div>';
       return;
     }
     if (!model.sbfl && !model.sanitizer && !model.tle && !model.branches) {
@@ -335,12 +327,12 @@
       return;
     }
     const toggle = (model.tieTrivial.length || model.hiddenScored)
-      ? `<label class="check f-heatmap-toggle"><input type="checkbox" data-f-heatmap-trivial${showTrivial ? ' checked' : ''}> <span>Hiện cả dòng tầm thường (ngoặc, khai báo, <code>return 0</code>…)</span></label>`
+      ? `<label class="check f-heatmap-toggle" title="Ngoặc, khai báo, return 0…"><input type="checkbox" data-f-heatmap-trivial${showTrivial ? ' checked' : ''}> <span>Hiện dòng tầm thường</span></label>`
       : '';
     slot.innerHTML = `<div class="f-heatmap">` +
       summaryHtml(model, lines, result) +
       `<p class="f-heatmap-changed callout callout-warning small" id="f-heatmap-changed"${changed() ? '' : ' hidden'}>` +
-      'Code trong editor đã sửa sau lần chấm này — bản đồ vẫn là của code cũ; nút "Mở trong editor" tạm tắt. Nộp lại để cập nhật.</p>' +
+      'Đã sửa sau lượt chấm — nộp lại để cập nhật.</p>' +
       `<div class="f-heatmap-tools">${legendHtml(model)}${toggle}</div>` +
       `<div class="f-heatmap-scroll" role="region" aria-label="Code đã chấm, kèm chú thích từng dòng" tabindex="0">` +
       `<div class="f-heatmap-code">${codeHtml(model, lines)}</div></div></div>`;
@@ -373,7 +365,7 @@
     if (note) note.hidden = !dis;
     slot.querySelectorAll('[data-f-heatmap-open]').forEach((b) => {
       if (dis) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
-      b.title = dis ? 'Code trong editor đã sửa sau lần chấm — nộp lại để mở đúng dòng' : `Chọn dòng ${b.dataset.fHeatmapOpen} trong editor`;
+      b.title = dis ? 'Đã sửa sau lượt chấm — nộp lại để mở đúng dòng' : `Chọn dòng ${b.dataset.fHeatmapOpen} trong editor`;
     });
   }
 

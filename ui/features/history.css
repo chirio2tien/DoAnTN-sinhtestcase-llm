@@ -19,8 +19,12 @@
 .f-history-sel h4 { margin: 0 0 var(--space-2); font-size: var(--fs-sm); }
 
 .f-history-stat { font-family: var(--font-mono); font-size: 13px; }
-.f-history-diffbox > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); min-height: 32px; display: inline-flex; align-items: center; }
-.f-history-diff-cap { margin: var(--space-1) 0 var(--space-2) !important; }
+.f-history-diffbox > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); min-height: 32px; display: inline-flex; align-items: center; gap: var(--space-2); list-style: none; }
+.f-history-diffbox > summary::-webkit-details-marker { display: none; }
+.f-history-diffbox > summary::before { content: "▸"; color: var(--muted); }
+.f-history-diffbox[open] > summary::before { content: "▾"; }
+.f-history-diffbox > .f-history-diff { margin-top: var(--space-2); }
+.f-history-note.is-ok { color: var(--success); }
 .f-history-diff { padding: var(--space-2) 0; white-space: normal; }
 .f-history-dl { display: grid; grid-template-columns: 3.2em 3.2em 1.4em minmax(0, 1fr); align-items: baseline; padding: 0 var(--space-3) 0 0; }
 .f-history-dl.is-add { background: var(--success-bg); }

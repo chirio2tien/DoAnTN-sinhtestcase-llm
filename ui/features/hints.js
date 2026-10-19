@@ -75,28 +75,24 @@
 
   function render(slot) {
     const gate = st.gate;
-    const src = gate.solution_source ? `Nguồn lời giải: ${gate.solution_source}.` : '';
+    const src = gate.solution_source ? `Nguồn: ${gate.solution_source}` : '';
     slot.innerHTML =
       '<div class="f-hints">' +
-        '<p class="f-hints-intro">Bí thì mở từng bậc một. Gợi ý chỉ dựa trên những gì code của bạn đã chạy — ' +
-        'không chứa code sửa, không chứa kết quả đúng.</p>' +
-        '<div class="f-hints-progress">' +
+        '<div class="f-hints-progress" title="Gợi ý không chứa code sửa, không chứa kết quả đúng">' +
           `<ol class="f-hints-steps" aria-hidden="true">${[1, 2, 3, 4].map((n) => `<li data-n="${n}"><span>${n}</span></li>`).join('')}` +
             '<li data-n="5" class="f-hints-step-sol"><span>LG</span></li></ol>' +
-          '<p id="f-hints-count" class="f-hints-count"></p>' +
+          '<p id="f-hints-count" class="f-hints-count visually-hidden"></p>' +
         '</div>' +
         '<ol id="f-hints-list" class="f-hints-list"></ol>' +
         '<div id="f-hints-hyp" class="f-hints-hyp field" hidden>' +
           '<label for="f-hints-hyp-text">Mình nghĩ lỗi là…</label>' +
-          `<p id="f-hints-hyp-help" class="hint">Viết giả thuyết của bạn (ít nhất ${MIN_HYP} ký tự) trước khi mở bậc tiếp theo. ` +
-            'Giả thuyết được ghi vào phần hỏi đáp để trợ giảng biết bạn đang nghĩ gì.</p>' +
-          '<textarea id="f-hints-hyp-text" rows="3" aria-describedby="f-hints-hyp-help f-hints-hyp-len" ' +
-            'placeholder="Viết bằng lời của bạn: dòng nào, với input nào, vì sao…"></textarea>' +
+          '<textarea id="f-hints-hyp-text" rows="3" aria-describedby="f-hints-hyp-len" ' +
+            `title="Cần để mở gợi ý tiếp theo; được ghi vào phần hỏi đáp" placeholder="Dòng nào, input nào, vì sao… (≥ ${MIN_HYP} ký tự)"></textarea>` +
           '<p id="f-hints-hyp-len" class="f-hints-len small muted"></p>' +
         '</div>' +
         '<div class="f-hints-actions">' +
           '<button type="button" id="f-hints-next" class="btn btn-secondary"></button>' +
-          '<button type="button" id="f-hints-sol" class="btn btn-ghost" hidden>Xem lời giải tham chiếu…</button>' +
+          '<button type="button" id="f-hints-sol" class="btn btn-ghost" hidden>Xem lời giải…</button>' +
         '</div>' +
         `<p id="f-hints-src" class="small muted" hidden>${esc(src)}</p>` +
         '<div id="f-hints-err" class="f-hints-err" role="alert"></div>' +
@@ -120,7 +116,7 @@
 
   function updateLen() {
     const n = st.hyp.trim().length;
-    $('f-hints-hyp-len').textContent = n >= MIN_HYP ? `${n} ký tự — đủ để mở bậc tiếp theo.` : `${n}/${MIN_HYP} ký tự tối thiểu.`;
+    $('f-hints-hyp-len').textContent = n >= MIN_HYP ? `${n} ký tự ✓` : `${n}/${MIN_HYP} ký tự`;
   }
 
   function update() {
@@ -134,13 +130,13 @@
     });
     const next = $('f-hints-next');
     next.hidden = k >= MAX;
-    next.textContent = k === 0 ? `Xem gợi ý 1/${MAX}` : `Xem gợi ý ${k + 1}/${MAX}`;
+    next.textContent = `Gợi ý ${k + 1}/${MAX}`;
     next.disabled = st.busy;
     next.setAttribute('aria-busy', String(st.busy));
     const sol = $('f-hints-sol');
     sol.hidden = k < MAX || st.solutionShown;
     sol.disabled = st.busy;
-    sol.textContent = st.gate.solution_available === false ? 'Mở khóa hỏi đáp đầy đủ…' : 'Xem lời giải tham chiếu…';
+    sol.textContent = st.gate.solution_available === false ? 'Mở khóa hỏi đáp…' : 'Xem lời giải…';
     $('f-hints-src').hidden = sol.hidden || !st.gate.solution_source;
     // ô giả thuyết: hiện khi bậc tiếp theo (2–4 hoặc lời giải) cần nó
     $('f-hints-hyp').hidden = k < 1 || st.solutionShown;
@@ -154,7 +150,7 @@
 
   function needHyp(what) {
     if (hypOk()) return false;
-    setErr(`Viết giả thuyết “Mình nghĩ lỗi là…” (ít nhất ${MIN_HYP} ký tự) trước khi ${what}.`);
+    setErr(`Viết giả thuyết (≥ ${MIN_HYP} ký tự) trước khi ${what}.`);
     $('f-hints-hyp-text').focus();
     return true;
   }
@@ -167,7 +163,7 @@
   }
 
   function errorText(e) {
-    if (e && e.status === 404) return `${e.message}. Máy chủ chỉ giữ các lượt chấm gần nhất, hoặc vừa khởi động lại.`;
+    if (e && e.status === 404) return `${e.message} — hãy nộp lại bài.`;
     return e && e.message ? e.message : 'Không tải được gợi ý.';
   }
 
@@ -211,11 +207,8 @@
     const dlg = $('dlg-confirm');
     const noSol = st.gate.solution_available === false;
     const title = noSol ? 'Mở khóa hỏi đáp đầy đủ?' : 'Xem lời giải tham chiếu?';
-    const text = (noSol
-      ? 'Chưa có lời giải tham chiếu đã kiểm chứng cho đề này, nên không có code để xem. '
-      : `Bạn đã dùng ${st.level}/${MAX} gợi ý. Mở lời giải sẽ hiện toàn bộ code tham chiếu (${st.gate.solution_source || 'không rõ nguồn'}). `) +
-      'Thao tác này cũng mở khóa phần hỏi đáp: trợ giảng sẽ được phép đưa code sửa đầy đủ. ' +
-      'Nếu còn muốn tự tìm lỗi, hãy chạy tay thêm một lần với phản ví dụ trước.';
+    const text = (noSol ? 'Chưa có lời giải tham chiếu. ' : 'Hiện toàn bộ code lời giải. ') +
+      'Trợ giảng sẽ được đưa code sửa. Thử chạy tay phản ví dụ thêm một lần trước?';
     const ok = noSol ? 'Mở khóa hỏi đáp' : 'Xem lời giải';
     const cancel = 'Để mình thử tiếp';
     const back = document.activeElement;
@@ -252,10 +245,10 @@
       st.solutionShown = true;
       const box = $('f-hints-solution');
       const source = d.solution_source || st.gate.solution_source || 'không rõ';
-      const unlocked = d.unlocked ? '<p class="small">Hỏi đáp đã mở khóa: từ giờ trợ giảng có thể đưa code sửa đầy đủ.</p>' : '';
+      const unlocked = d.unlocked ? '<p class="small">Đã mở khóa hỏi đáp</p>' : '';
       if (d.solution) {
         box.innerHTML = '<h4 id="f-hints-sol-h" class="f-hints-title" tabindex="-1">Lời giải tham chiếu</h4>' +
-          `<p class="small muted">Nguồn: ${esc(source)}. So với bài của bạn: cách xử lý trường hợp biên và độ phức tạp.</p>` +
+          `<p class="small muted">Nguồn: ${esc(source)}</p>` +
           unlocked + codeBlock(d.solution);
       } else {
         box.innerHTML = '<h4 id="f-hints-sol-h" class="f-hints-title" tabindex="-1">Lời giải tham chiếu</h4>' +

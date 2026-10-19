@@ -1,6 +1,5 @@
 /* Tính năng 'hints' — thang gợi ý 4 bậc + lời giải sau xác nhận. */
 .f-hints > * + * { margin-top: var(--space-4); }
-.f-hints-intro { color: var(--muted); font-size: var(--fs-sm); }
 
 .f-hints-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
 .f-hints-steps { display: flex; align-items: center; list-style: none; margin: 0; padding: 0; }

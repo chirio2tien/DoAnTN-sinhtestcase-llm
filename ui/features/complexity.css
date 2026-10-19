@@ -7,6 +7,7 @@
 .f-complexity-guess legend { font-weight: 600; padding: 0; margin-bottom: var(--space-1); }
 .f-complexity-seg label { font-family: var(--font-mono); font-size: 13px; padding: 4px 10px; }
 .f-complexity-err { color: var(--danger); font-weight: 600; }
+.f-complexity-ok { color: var(--success); }
 .f-complexity-reveal { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .f-complexity-reveal:focus { outline: none; }
 .f-complexity-reveal:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: var(--radius-control); }
@@ -34,7 +35,10 @@
 .f-complexity-sw-proj { fill: var(--warning); }
 .f-complexity-sw-tl { stroke: var(--danger); stroke-width: 2; stroke-dasharray: 4 3; }
 
-.f-complexity-table > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); min-height: 32px; display: inline-flex; align-items: center; }
+.f-complexity-table > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); min-height: 32px; display: inline-flex; align-items: center; gap: var(--space-2); list-style: none; }
+.f-complexity-table > summary::-webkit-details-marker { display: none; }
+.f-complexity-table > summary::before { content: "▸"; color: var(--muted); }
+.f-complexity-table[open] > summary::before { content: "▾"; }
 .f-complexity-table .table-scroll { margin-top: var(--space-2); }
 .f-complexity-mono { font-family: var(--font-mono); }
 .f-complexity-badges { display: flex; flex-wrap: wrap; gap: var(--space-2); }
