@@ -4,10 +4,12 @@ Mục tiêu của buổi demo: cho hội đồng **thấy tận mắt** từng c
 benchmark cụ thể, rồi trả lời câu hỏi một cách trung thực. Mỗi bước dưới đây ghi: cam kết của đề cương (ID theo
 [`doi_chieu_de_cuong.md`](doi_chieu_de_cuong.md)) → lệnh → điều cần chỉ ra → câu nói gợi ý.
 
-> **Trạng thái của kịch bản.** Các lệnh dưới đây đúng với mã nguồn hiện tại, nhưng **chưa được diễn tập trong môi
-> trường phát triển** (môi trường đó không có Docker daemon và không chạy pipeline trong lúc viết tài liệu này). Phần
-> "kỳ vọng" lấy từ điều mà test tự động đã khẳng định. Bắt buộc diễn tập toàn bộ trên **chính máy dùng để bảo vệ**,
-> ghi lại thời gian từng bước và kết quả thật; chỗ nào kết quả khác kỳ vọng thì sửa lời nói theo kết quả thật.
+> **Trạng thái của kịch bản.** Các lệnh dưới đây đúng với mã nguồn hiện tại. Riêng đường Docker (bước 7) đã chạy trên
+> daemon thật ngày 08/10/2026 (Docker 29.6.2, `tests.test_localize.DockerIsolationTests`, xem
+> [`doi_chieu_de_cuong.md` MT2.2](doi_chieu_de_cuong.md)). Các bước còn lại, gồm giao diện web mới (bước 8) và bộ đề
+> DMOJ (bước 9), **chưa được diễn tập** theo kịch bản này; phần "kỳ vọng" lấy từ điều mà test tự động đã khẳng định.
+> Bắt buộc diễn tập toàn bộ trên **chính máy dùng để bảo vệ**, ghi lại thời gian từng bước và kết quả thật; chỗ nào kết
+> quả khác kỳ vọng thì sửa lời nói theo kết quả thật.
 
 Lệnh viết cho bash (Linux/macOS/WSL). PowerShell: đặt biến bằng `$env:TEN_BIEN="giá trị"; python scripts\run_one.py …`
 ([`huong_dan_su_dung.md`](huong_dan_su_dung.md)).
@@ -25,7 +27,8 @@ Lệnh viết cho bash (Linux/macOS/WSL). PowerShell: đặt biến bằng `$env
 | Ghi cache LLM cho demo | Mục 3, bước 6 (chế độ live, cache riêng) | Lượt replay sau đó có `llm_stats.llm_branch.missing = 0` |
 | Kết quả thực nghiệm | `python scripts/summarize_experiments.py experiments/results/full` | `summary.md`, `charts/*.png`; số liệu khớp [`thuc_nghiem.md`](thuc_nghiem.md) |
 | Hình CFG | Mục 3, bước 1 (cần Graphviz) | `isPrime.png` mở được |
-| Tắt mạng thử | Chạy lại bước 2–6 khi ngắt mạng | Mọi bước trừ "tải đề theo URL" và "LLM live" vẫn chạy |
+| Tắt mạng thử | Chạy lại bước 2–8 khi ngắt mạng | Mọi bước trừ "tải đề theo URL", "verdict Codeforces" và "LLM live" vẫn chạy |
+| Bộ đề DMOJ (nếu demo bước 9) | `pip install dmoj` (Linux, `libseccomp-dev`), `python scripts/make_package.py benchmarks/p001_example` | `packages/p001_example/init.yml` có; web hiện p001 trong **Bộ đề CLB** |
 
 Nếu file `.env` có khóa API mà bước demo không cần LLM, luôn đặt `DOANTN_LLM_MODE=off` trước lệnh (biến đặt trên
 dòng lệnh được ưu tiên hơn `.env`).
@@ -34,12 +37,13 @@ dòng lệnh được ưu tiên hơn `.env`).
 
 ## 2. Bản rút gọn 3 phút
 
-1. **Mở web, nộp p001** (mục 3, bước 8): "Đầu vào chỉ là đề + mã, không cần đáp án." Chỉ verdict WA, input tái hiện
-   `2`, dòng 8, CFG 3D, câu trả lời của chatbot cho "Tại sao sai?".
+1. **Mở web, bấm Ví dụ mẫu rồi Kiểm tra** (mục 3, bước 8): "Đầu vào chỉ là đề + mã, không cần đáp án." Chỉ verdict sai
+   kết quả, input tái hiện `2`, đoán kết quả đúng trước khi xem, dòng 8 trong nhóm nghi ngờ, đồ thị kiểm thử 3D, câu
+   trả lời của trợ giảng cho "Vì sao sai?".
 2. **Báo cáo p013** đã chạy sẵn (bước 3): lỗi bộ nhớ, ASan chỉ đúng dòng 6 — lớp 1.
 3. **Báo cáo p017 replay** (bước 6): suite thuật toán không lộ lỗi; mục tiêu `boundary` của LLM "làm số chia bằng 0"
    lộ lỗi UB — LLM bù đúng khoảng trống mà thuật toán để lại, với số lời gọi có chặn.
-4. **Một biểu đồ thực nghiệm** (bước 10): T so với TL.
+4. **Một biểu đồ thực nghiệm** (bước 11): T so với TL.
 
 Câu chốt: *"Thuật toán sinh phần lớn test vì rẻ và kiểm chứng được; LLM chỉ được hỏi cho những khoảng trống đo được,
 tối đa K_max lượt mỗi mục tiêu, với ngữ cảnh là lát cắt của điều kiện; lỗi được phát hiện hai lớp — sanitizer cho bộ
@@ -57,9 +61,10 @@ flowchart LR
     S4 --> S5["5. TLE<br/>p019"]
     S5 --> S6["6. LLM bù khoảng trống<br/>p017, p021, p010"]
     S6 --> S7["7. Docker"]
-    S7 --> S8["8. Web + hỏi đáp<br/>p001"]
-    S8 --> S9["9. Model mã nguồn mở<br/>(tùy chọn)"]
-    S9 --> S10["10. Thực nghiệm"]
+    S7 --> S8["8. Web + tính năng học<br/>p001"]
+    S8 --> S9["9. Bộ đề CLB / DMOJ<br/>p001, p017"]
+    S9 --> S10["10. Model mã nguồn mở<br/>(tùy chọn)"]
+    S10 --> S11["11. Thực nghiệm"]
 ```
 
 ### Bước 1 — Phân tích tĩnh: AST và CFG (ND1, ND2, ND5, PP1)
@@ -136,7 +141,7 @@ mới đếm số lần chạy từng dòng. Dòng nóng là nơi tốn thời g
 ### Bước 6 — LLM bù khoảng trống (MT1.1, MT1.2, MT1.4, ND3)
 
 **Phương án chính: phát lại câu trả lời đã ghi** (không phụ thuộc mạng). Trước buổi bảo vệ, trên máy có mạng và khóa
-API (hoặc Ollama, bước 9), ghi cache riêng cho demo:
+API (hoặc Ollama, bước 10), ghi cache riêng cho demo:
 
 ```bash
 export DOANTN_LLM_CACHE="$PWD/.cache/llm-demo" DOANTN_ORACLE=reference DOANTN_LLM_PURPOSES=llm_branch
@@ -189,40 +194,84 @@ lời gọi — đây là cận suy từ cấu hình, số đo thực tế nằm
 
 ```bash
 python scripts/docker_status.py
+python -m unittest tests.test_localize.DockerIsolationTests -v     # test trên container thật, tự bỏ qua khi thiếu daemon/image
 python scripts/serve_web.py                     # rồi chạy một lượt ở bước 8; giữ server chạy
 docker ps --filter name=doantn- --format '{{.ID}} {{.Names}} {{.Status}}'
 docker inspect --format 'network={{json .HostConfig.NetworkMode}} mem={{json .HostConfig.Memory}} pids={{json .HostConfig.PidsLimit}} capdrop={{json .HostConfig.CapDrop}}' <ID>
 docker exec <ID> python3 -c "import urllib.request; urllib.request.urlopen('http://example.com', timeout=3)"
 ```
 
-**Chỉ ra:** container `doantn-…` còn sống sau lượt chạy (một container dài hạn cho mỗi thư mục làm việc, bị xóa khi
-server tắt hoặc khi lượt sau bắt đầu); `network="none"`, giới hạn bộ nhớ (512 MB = 536870912 byte), `pids=128`,
-`capdrop=["ALL"]`; lệnh cuối **phải lỗi** vì không có mạng.
+**Chỉ ra:** hai test của `DockerIsolationTests` qua: `test_session_flags` đọc `docker inspect` của container do
+`_start_session` tạo, `test_network_pids_and_memory_limits_hold` chạy một chương trình thăm dò trong sandbox (mạng bị
+chặn, số tiến trình con dừng dưới 128, cấp phát dừng trước 512 MB, mã thoát 137 do OOM killer). Container `doantn-…`
+còn sống sau lượt chạy web (một container dài hạn cho mỗi thư mục làm việc, bị xóa khi server tắt hoặc khi lượt sau
+bắt đầu); `network="none"`, giới hạn bộ nhớ 512 MB = 536870912 byte, `pids=128`, `capdrop=["ALL"]`; lệnh cuối **phải
+lỗi** vì không có mạng.
 
-**Nói (trung thực):** "Môi trường phát triển không có Docker daemon; đường Docker được test tự động bằng cách chạy
-`entrypoint.sh` trực tiếp, và thực nghiệm chạy local vì benchmark là mã tin cậy. Đây là lần chạy trên Docker thật." —
-chỉ nói câu cuối nếu đã diễn tập thành công.
+**Nói (trung thực):** "Cờ cô lập đã được kiểm bằng test trên container thật: ngày 08/10/2026, Docker 29.6.2,
+`DockerIsolationTests` qua và `run_one.py` trên p001 với `DOANTN_USE_DOCKER=1` cho cùng kết luận như chạy local
+([`doi_chieu_de_cuong.md` MT2.2](doi_chieu_de_cuong.md)). Thực nghiệm 432 lượt vẫn chạy local vì benchmark là mã tin
+cậy." Câu "vừa rồi chạy trên chính máy này" chỉ nói khi đã diễn tập bước này trên máy bảo vệ.
 
-### Bước 8 — Giao diện web và chatbot (SP2, phần mở rộng)
+### Bước 8 — Giao diện web, tính năng học và hỏi đáp (SP2, phần mở rộng)
 
 ```bash
 DOANTN_LLM_MODE=off python scripts/serve_web.py     # http://127.0.0.1:8765/
 ```
 
-1. **[01] Đề bài:** nhập `https://codeforces.com/problemset/problem/4/A` → **TẢI ĐỀ** (cần mạng). Không có mạng: mở
-   "Dán tay", dán nội dung `benchmarks/p001_example/problem.md` → **ÁP DỤNG ĐỀ DÁN**. Kiểm tra ô `constraints.yaml`
-   (trích tự động có thể thiếu — dán nội dung `benchmarks/p001_example/constraints.yaml` nếu cần).
-2. **[02] Code:** giao diện đã nạp sẵn bài Watermelon có lỗi (C++). Bấm **NỘP BÀI // ICPC JUDGE**.
-3. **[03] Pipeline:** nhật ký từng giai đoạn, đồng hồ độ phủ, CFG 3D (nút đã chạy / chưa chạy theo coverage gộp).
-4. **[04] Kết quả:** verdict WA, bảng protocol (bấm một dòng để xem input/output/Expected), danh sách lỗi với dòng 8 và
-   input `2`, khung đáp án **đang khóa**.
-5. **Hỏi đáp:** gõ "Tại sao sai?" → câu trả lời trích phản ví dụ, output của bài và Expected, dòng SBFL; gõ "nhánh nào
-   chưa chạy?" → phía nhánh chưa chạy theo coverage thật (nếu còn). Không có LLM thì câu trả lời ghép tất định từ bằng chứng.
-6. Bấm **CẦN GỢI Ý** → mở gợi ý bậc thang và đáp án.
+Trang chạy được khi ngắt mạng: font, three.js và logo nằm trong `ui/vendor/`, `ui/assets/`.
 
-**Nói:** "Chatbot chỉ trả lời từ bằng chứng thực thi; khi đáp án còn khóa thì không được viết lại cả chương trình."
+1. **[01] Đề bài:** chọn "Codeforces / dán đề", bấm "Ví dụ mẫu": trang nạp đề 4A Watermelon và code C++ có lỗi (giống
+   `benchmarks/p001_example/buggy.cpp`), không cần mạng. Có mạng thì có thể dán
+   `https://codeforces.com/problemset/problem/4/A` rồi bấm "Tải đề". Mở "Ràng buộc đầu vào (YAML)" để chỉ schema
+   `w` từ 1 tới 100 mà bộ sinh test dùng.
+2. **[02] Bài làm:** bấm "Kiểm tra". Chip trạng thái ở header ghi `LLM tắt`; lượt web mặc định không chạy vòng LLM.
+3. **[04] Kết quả, thẻ Phản ví dụ:** verdict sai kết quả, input `2`, output của bài là `YES`, ô kết quả đúng bị che.
+   Trong khung "Đoán trước khi xem" gõ `NO` rồi bấm "Kiểm tra": trang so dự đoán rồi mới mở kết quả đúng ở mọi thẻ.
+4. **Dòng nghi ngờ:** SBFL (Ochiai) xếp dòng 8 trong một nhóm đồng hạng; thẻ hiện cả nhóm, không gọi một dòng là "dòng
+   lỗi".
+5. **[03] Đồ thị kiểm thử:** CFG 3D của `main`, các test gom cụm theo đường đi (`result.test_paths`). Chỉ cụm có test
+   sai và đường đi của nó qua điều kiện `w % 2 == 0`; diễn tập trước để biết test `2` nằm chung cụm với những test nào.
+6. **Hiểu lỗi:** bấm câu hỏi gợi ý "Vì sao sai?" → câu trả lời trích phản ví dụ, output của bài, kết quả đúng và các
+   dòng SBFL, nhãn `Tự động` (không có LLM thì câu trả lời ghép tất định từ bằng chứng).
+7. **Gợi ý:** bấm "Gợi ý 1/4" (Hiểu kết luận); để mở bậc 2 phải viết giả thuyết "Mình nghĩ lỗi là…" ít nhất 15 ký tự.
+   Chỉ ra rằng tới bậc 4 vẫn không có code sửa; "Xem lời giải…" chỉ hiện sau bậc 4 và phải qua hộp xác nhận.
+8. **Thử input:** nhập `4`, ghi dự đoán `YES`, bấm "Chạy" → hệ thống so output của bài với kết quả đúng.
+9. Sửa dòng 8 thành `if (w > 2 && w % 2 == 0)` rồi bấm "Kiểm tra" lại: AC, nút "So sánh lời giải" xuất hiện, thẻ
+   Lịch sử nộp so hai lần nộp và nhận xét chỗ sửa có chạm vùng nghi ngờ của lần trước không.
+10. Nút "Sinh test khó (LLM)" đang mờ vì `DOANTN_LLM_MODE=off` (tooltip "Máy chủ chưa cấu hình LLM"). Chỉ bấm khi
+    server có LLM live hoặc replay đã có cache cho lượt này. Mục "Verdict trên Codeforces" cần mạng tới
+    `codeforces.com`; bỏ qua khi demo offline.
 
-### Bước 9 — Model mã nguồn mở qua Ollama (CN3, tùy chọn)
+**Nói:** "Hệ thống không giải hộ. Kết quả đúng bị che tới khi người học đoán, gợi ý đi từ kết luận tới câu hỏi gợi mở,
+còn lời giải chỉ mở sau bậc 4 và một hộp xác nhận. Phản hồi của `/api/run` không chứa mã oracle hay lời giải
+(`tests.test_web.RunP001Tests.test_wa_response_hides_oracle_and_ignores_hint`). Trợ giảng chỉ trả lời từ bằng chứng
+thực thi; khi đáp án còn khóa thì không được viết lại cả chương trình."
+
+### Bước 9 — Bộ đề CLB chấm bằng DMOJ (phần mở rộng, chỉ Linux)
+
+Cần `pip install dmoj` và `libseccomp-dev` (hướng dẫn: [`huong_dan_su_dung.md` mục 7.7](huong_dan_su_dung.md)).
+
+```bash
+python scripts/make_package.py benchmarks/p001_example        # → packages/p001_example + report.json
+python scripts/make_package.py benchmarks/p017_water          # validator.py loại input vi phạm a + b ≤ n
+python scripts/judge_dmoj.py packages p001_example benchmarks/p001_example/buggy.cpp
+python scripts/judge_dmoj.py packages p001_example benchmarks/p001_example/reference.cpp
+```
+
+**Chỉ ra:** báo cáo của `make_package.py` (số test, số input bị loại theo ràng buộc / validator / lời giải tham chiếu
+lỗi, độ phủ nhánh của lời giải tham chiếu); `judge_dmoj.py` trả verdict từng test, bài có lỗi dừng ở WA với
+`first_fail`, lời giải tham chiếu AC. Trên web (tải lại trang sau khi đóng gói để danh sách đề đọc lại kho): chọn
+"Bộ đề CLB" → p001 → dán `buggy.cpp` → "Kiểm tra"; thẻ kết luận có dòng verdict DMOJ, phần dưới là phân tích của
+pipeline với oracle là `reference.cpp` của gói.
+
+**Nói:** "Gói đề làm việc của Polygon: test do bộ sinh của hệ thống tạo, qua validator theo đề, đáp án lấy từ lời giải
+chuẩn. Verdict chính thức do máy chấm DMOJ đưa ra; hệ thống phân tích lỗi đứng sau và không gửi lời giải chuẩn hay file
+`.out` xuống trình duyệt." Kỳ vọng WA ở test 2 của gói tí hon `8, 2, 7` có trong
+`tests.test_dmoj.DmojJudgeTests` (tự bỏ qua khi thiếu `dmoj-cli`); gói thật có nhiều test hơn nên số thứ tự test sai
+khác, nói theo kết quả diễn tập.
+
+### Bước 10 — Model mã nguồn mở qua Ollama (CN3, tùy chọn)
 
 Chỉ làm nếu máy đủ mạnh và đã diễn tập:
 
@@ -236,7 +285,7 @@ python scripts/run_one.py benchmarks/p017_water
 `DEEPSEEK_API_KEY`, `OPENAI_API_KEY` phải để trống vì được ưu tiên hơn `DOANTN_LLM_BASE_URL`. Kết quả phụ thuộc model;
 trình bày đúng như kết quả thật.
 
-### Bước 10 — Kết quả thực nghiệm (PP3, SP3)
+### Bước 11 — Kết quả thực nghiệm (PP3, SP3)
 
 Mở `experiments/results/full/summary.md` và `charts/`: `detection_rate.png` (T vs TL, nhóm `deep_branch`),
 `branch_coverage.png`, `boundary_coverage.png`, `latency.png`, `llm_cost.png`, `localization.png`, `kmax_sweep.png`,
@@ -258,6 +307,7 @@ hạn chế.
 | Lượt chạy quá lâu | Mở báo cáo `experiments/results/<bài>_last.md` đã chạy sẵn |
 | Replay báo thiếu câu trả lời (`missing`) | Nói rõ prompt đã khác lượt ghi (thường do `perf`); chuyển sang test LLM giả |
 | Web lỗi | Dùng CLI `scripts/run_one.py` và báo cáo Markdown |
+| Không có `dmoj-cli` | Bỏ bước 9; danh sách Bộ đề CLB báo "DMOJ chưa chạy" và lượt chấm chỉ còn phần phân tích |
 
 ---
 
@@ -360,8 +410,10 @@ không khẳng định điều chưa đo.
   chạy local — chỉ dành cho mã tin cậy.
 
 **D2. Đường Docker đã được kiểm thử chưa?**
-- Trung thực: môi trường phát triển không có daemon; `entrypoint.sh` được test bằng cách chạy trực tiếp trên máy; thực
-  nghiệm chạy local. Đã/chưa diễn tập trên máy có Docker — nói đúng tình trạng thật.
+- Có, trên daemon thật ngày 08/10/2026 (Docker 29.6.2): `DockerIsolationTests` khẳng định cờ cô lập và giới hạn mạng,
+  tiến trình, RAM; `run_one.py` trên p001 với Docker cho cùng kết luận như chạy local (MT2.2 của
+  [`doi_chieu_de_cuong.md`](doi_chieu_de_cuong.md)). Thực nghiệm 432 lượt vẫn chạy local. Đã/chưa diễn tập trên máy
+  bảo vệ: nói đúng tình trạng thật.
 
 **D3. Đề cương có "logic backend", hệ thống có làm không?**
 - Không. Phạm vi thu hẹp về chương trình stdin/stdout vì oracle, validator và bộ sinh đều dựa trên đặc tả input của đề.
@@ -405,7 +457,8 @@ không khẳng định điều chưa đo.
 ## 6. Không nên khẳng định
 
 - "Hệ thống phát hiện mọi lỗi" / "đạt 100% độ phủ" / "hội tụ tới tối ưu".
-- "Đã kiểm thử trên Docker thật" — trừ khi đã diễn tập thành công.
+- "Đã diễn tập trên máy bảo vệ" hoặc "thực nghiệm chạy trong Docker": test trên container thật đã qua (bước 7), nhưng
+  thực nghiệm chạy local và diễn tập trên máy bảo vệ là việc riêng.
 - "Thực nghiệm dùng DeepSeek-Coder/Llama" — trừ khi đúng như khai báo trong [`thuc_nghiem.md`](thuc_nghiem.md).
 - Bất kỳ con số nào không có trong [`thuc_nghiem.md`](thuc_nghiem.md).
 - "LLM là thành phần sinh test chính" — sai với thiết kế.

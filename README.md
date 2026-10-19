@@ -28,7 +28,16 @@ sandbox Docker; báo cáo chỉ ra **dòng lệnh nghi lỗi** kèm **testcase t
 - **Độ đo** — độ phủ nhánh (llvm-cov) và độ phủ biên (cài đo mọi phép so sánh/phép chia), đo cho mọi cấu hình.
 - **Tái lập** — một client LLM duy nhất (DeepSeek API / OpenAI-compatible / model mã nguồn mở qua Ollama) với cache đĩa
   và chế độ `live` / `replay` / `off`.
-- **Giao diện web** + **chatbot hỏi đáp** trả lời dựa trên bằng chứng thực thi, không lộ đáp án khi người học đang sửa.
+- **Giao diện web** theo nhận diện CLB Sáng tạo số TDMU (sáng/tối, chạy offline): bốn bảng [01] Đề bài, [02] Bài làm,
+  [03] Đồ thị kiểm thử (CFG 3D, test gom cụm theo đường đi qua code), [04] Kết quả. Đề lấy từ Bộ đề CLB, URL
+  Codeforces, dán tay hoặc đề mẫu 4A; nút "Sinh test khó (LLM)" bật vòng LLM cho riêng một lượt; verdict Codeforces theo
+  handle. Server không gửi lời giải xuống trình duyệt.
+- **Tính năng học**: đoán trước rồi mới xem kết quả đúng, gợi ý 4 bậc (từ bậc 2 phải tự viết giả thuyết; lời giải chỉ
+  mở sau bậc 4 và hộp xác nhận), dòng nghi ngờ, biên trong code, độ phức tạp (giải thích TLE không kèm code), thử input
+  của bạn, lịch sử nộp, thuật ngữ; **chatbot hỏi đáp** trả lời dựa trên bằng chứng thực thi, không lộ đáp án khi người
+  học đang sửa.
+- **Bộ đề CLB chấm bằng DMOJ**: `scripts/make_package.py` đóng gói đề (test sinh tự động, lọc theo validator của đề,
+  đáp án từ lời giải tham chiếu), `dmoj-cli` cho verdict chính thức trước khi pipeline phân tích lỗi (chỉ Linux).
 
 ## Pipeline
 
@@ -58,12 +67,14 @@ Chi tiết từng giai đoạn, sơ đồ tuần tự và lý do thiết kế: [
 | `src/localize/` | Parse báo cáo sanitizer, SBFL |
 | `src/llm/` | Client LLM chung: provider, cache, live/replay/off |
 | `src/explainer/` | Giải thích lỗi, hỏi đáp (`qa.py`) |
-| `src/judge/`, `src/scorer/`, `src/answer_gate/` | Verdict ICPC, scorecard, khóa/mở đáp án |
+| `src/judge/`, `src/scorer/`, `src/answer_gate/` | Verdict ICPC, máy chấm DMOJ (`judge/dmoj.py`), scorecard, khóa/mở đáp án, gợi ý 4 bậc từ bằng chứng (`answer_gate/hints.py`) |
 | `src/problem_ingest/`, `src/report/` | Tải/parse/dịch đề; báo cáo JSON + Markdown |
-| `ui/`, `scripts/serve_web.py`, `src/api_run.py` | Giao diện web + HTTP API |
+| `ui/` | Giao diện web: `index.html`, `app.js`, `css/`, `features/` (8 tính năng học), `vendor/` (font, three.js), `assets/` (logo CLB) |
+| `scripts/serve_web.py`, `src/api_run.py` | HTTP API: chạy pipeline, gợi ý, thử input, Bộ đề CLB, verdict Codeforces ([`docs/kien_truc.md` §12](docs/kien_truc.md#12-web-api)) |
 | `docker/` | Image sandbox (g++, clang-14/llvm-14, python3) |
 | `benchmarks/p001..p024` | 24 bài có lỗi cài sẵn (18 đề Codeforces + 6 đề tự soạn kiểu CF p013–p018; danh mục: [`benchmarks/CATALOG.md`](benchmarks/CATALOG.md)), `reference.cpp`, `bug.yaml` |
-| `scripts/` | Chạy một bài, thực nghiệm, mutation, tổng hợp, replay LLM, xem CFG |
+| `scripts/` | Chạy một bài, thực nghiệm, mutation, tổng hợp, replay LLM, xem CFG, đóng gói và chấm đề DMOJ |
+| `packages/` | Kho gói đề của Bộ đề CLB do `make_package.py` tạo (không commit; đổi bằng `DOANTN_PACKAGES`) |
 | `experiments/` | Tài liệu harness thực nghiệm; kết quả trong `experiments/results/` (không commit) |
 | `tests/` | Kiểm thử tự động (`unittest`) |
 
@@ -79,6 +90,10 @@ python scripts/docker_status.py
 python scripts/run_one.py benchmarks/p001_example      # → experiments/results/p001_example_last.json/.md
 python scripts/serve_web.py                            # → http://127.0.0.1:8765/
 python scripts/run_experiments.py --benchmarks p001_example --configs R T --seeds 0 --out experiments/results/thu
+
+# Bộ đề CLB (Linux, cần: sudo apt install libseccomp-dev; pip install dmoj)
+python scripts/make_package.py benchmarks/p001_example          # → packages/p001_example (thêm --llm: test khó do LLM sinh)
+python scripts/judge_dmoj.py packages p001_example benchmarks/p001_example/buggy.cpp
 ```
 
 Không có Docker: `DOANTN_USE_DOCKER=0` dùng g++/clang++/llvm-cov trên máy (không cô lập — chỉ cho mã tin cậy).
@@ -89,7 +104,7 @@ Không có LLM: pipeline vẫn chạy (oracle dựng sẵn cho đề demo hoặc
 | Tài liệu | Nội dung |
 |---|---|
 | [`docs/kien_truc.md`](docs/kien_truc.md) | Kiến trúc, luồng xử lý, hai bản build, oracle, sandbox, client LLM, JSON kết quả, Web API, xử lý lỗi, giới hạn |
-| [`docs/huong_dan_su_dung.md`](docs/huong_dan_su_dung.md) | Cài đặt Linux/Windows, Docker, biến môi trường, chạy benchmark, web, hỏi đáp, thực nghiệm, xử lý sự cố |
+| [`docs/huong_dan_su_dung.md`](docs/huong_dan_su_dung.md) | Cài đặt Linux/Windows, Docker, biến môi trường, chạy benchmark, web và tính năng học, Bộ đề CLB (DMOJ), hỏi đáp, thực nghiệm, xử lý sự cố |
 | [`docs/thuat_toan.md`](docs/thuat_toan.md) | Thuật toán: sinh test, AST/CFG O(\|V\|+\|E\|), lát cắt, vòng LLM đa mục tiêu, độ phủ biên, SBFL, độ phức tạp, đột biến |
 | [`docs/doi_chieu_de_cuong.md`](docs/doi_chieu_de_cuong.md) | Đối chiếu từng mục đề cương → mã nguồn → cách kiểm chứng → trạng thái |
 | [`docs/dan_y_bao_cao.md`](docs/dan_y_bao_cao.md) | Dàn ý quyển báo cáo và nguồn tư liệu cho từng mục |

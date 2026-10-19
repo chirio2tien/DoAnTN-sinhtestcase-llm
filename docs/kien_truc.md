@@ -28,7 +28,7 @@ Mục lục
 ## 1. Bài toán và ánh xạ đề cương → mã nguồn
 
 **Đầu vào:** mã nguồn bài nộp (C++; Python được hỗ trợ ở chế độ rút gọn — mục 14) và đề bài Codeforces
-(URL, dán tay, hoặc thư mục benchmark). **Không** yêu cầu đáp án. **Đầu ra:** verdict kiểu ICPC
+(URL, dán tay, thư mục benchmark, hoặc gói đề DMOJ của Bộ đề CLB trên web). **Không** yêu cầu đáp án. **Đầu ra:** verdict kiểu ICPC
 (AC/WA/RE/TLE/CE…), danh sách lỗi kèm **dòng lệnh nghi lỗi** và **testcase tái hiện** (phản ví dụ sai kết quả được thu nhỏ), độ phủ
 nhánh, độ phủ biên, giải thích bằng tiếng Việt, báo cáo JSON + Markdown.
 
@@ -59,7 +59,8 @@ flowchart LR
         CLI["CLI<br/>scripts/run_one.py<br/>scripts/run_experiments.py"]
         CORE["Pipeline<br/>src/orchestrator.py"]
     end
-    CF["Codeforces<br/>(tải đề theo URL)"]
+    CF["Codeforces<br/>(tải đề theo URL,<br/>API user.status)"]
+    DJ["dmoj-cli<br/>(máy chấm DMOJ, Linux)"]
     MM["MyMemory<br/>(dịch đề dự phòng)"]
     LLM["Nhà cung cấp LLM<br/>DeepSeek API, OpenAI-compatible,<br/>Ollama chạy local"]
     DK["Docker Engine<br/>image doantn-sandbox"]
@@ -68,7 +69,8 @@ flowchart LR
     R --> CLI
     UI --> CORE
     CLI --> CORE
-    UI -. "ingest URL" .-> CF
+    UI -. "ingest URL, verdict theo handle" .-> CF
+    UI -. "chấm gói Bộ đề CLB" .-> DJ
     UI -. "dịch khi không có LLM" .-> MM
     CORE -- "prompt, câu trả lời (qua cache)" --> LLM
     CORE -- "biên dịch, chạy test, llvm-cov" --> DK
@@ -99,22 +101,25 @@ một lượt chạy có thể tái lập mà không cần mạng.
 | `src/solver/brute.py` | Oracle chế độ `auto`: LLM viết brute (C++, dự phòng Python), verify trên sample, cặp brute để đối chiếu chéo, checker cho đề nhiều đáp án; registry đáp án dựng sẵn cho 5 đề demo khi không có LLM | `Problem` → `BruteForceResult` |
 | `src/oracle/differential.py` | So sánh output (chuẩn hóa CRLF, bỏ khoảng trắng cuối dòng và đầu/cuối output), `classify_failure`, `minimize_input`, `checker_verdict` | kết quả chạy → loại lỗi |
 | `src/oracle/icpc_verdict.py`, `src/judge/`, `src/scorer/` | Ánh xạ loại lỗi → verdict ICPC, bảng protocol từng test, chống chấm sai nguồn (`integrity.py`: sha256 + so khớp file), scorecard 0–100 | tests + bugs → `icpc`, `scorecard` |
+| `src/judge/dmoj.py` | Máy chấm DMOJ cho Bộ đề CLB: `build_package` ghi gói đề (`init.yml` + `N.in`/`N.out`), `judge` gọi `dmoj-cli submit` (seccomp + ptrace, chỉ Linux), `parse_output` đọc verdict từng test; `available()` = có `dmoj-cli` (hoặc `DOANTN_DMOJ_CLI`) | input + đáp án → gói đề; gói + bài nộp → `{verdict, tests[], passed, total, first_fail, compile_error}` |
 | `src/sandbox/runner.py` | Session container Docker, biên dịch, chạy test (đơn lẻ / lô), coverage gộp & từng test, chạy bản đo biên, chạy chương trình sinh input | lệnh → `{stdout, exit_code, timed_out, asan_report, sanitizer, elapsed_s}` |
 | `src/sandbox/py_fallback.py` | Chạy Python trên máy chủ (oracle Python dự phòng, bài nộp Python) | — |
 | `src/localize/sanitizer.py` | Parse báo cáo ASan/UBSan → `{tool, kind, file, line, col, message, frames}` (chỉ khung thuộc file người dùng) | stderr → vị trí lỗi |
 | `src/localize/sbfl.py` | SBFL: Ochiai / Tarantula / DStar, phá hòa ưu tiên dòng vị từ, EXAM/top-k | coverage từng test + pass/fail → xếp hạng dòng |
 | `src/explainer/explainer.py` | Giải thích lỗi đầu tiên bằng tiếng Việt (LLM, dự phòng offline) | bằng chứng → văn bản |
 | `src/explainer/qa.py` | Chatbot hỏi đáp bám bằng chứng (`answer`): phân loại ý định, trích vùng code, gom bằng chứng, LLM hoặc trả lời tất định | câu hỏi + `result` + source → câu trả lời |
-| `src/answer_gate/` | Khóa/mở đáp án và gợi ý | trạng thái pass + yêu cầu gợi ý → gate |
+| `src/answer_gate/` | Khóa/mở đáp án (`evaluate_gate`); `hints.py`: gợi ý 4 bậc dựng từ dữ kiện đã đo, không gọi LLM, không chứa code oracle, code sửa hay output đúng của phản ví dụ (bậc: Hiểu kết luận, Vùng nghi ngờ, Cơ chế, Câu hỏi gợi mở; lượt AC có bộ tiêu đề riêng) | trạng thái pass + yêu cầu gợi ý → gate; `result` + source → `[{level, title, text}]` |
 | `src/llm/client.py` | Client LLM duy nhất: chọn provider, cache đĩa, chế độ live/replay/off, công tắc mục đích, thống kê | prompt → `{text, tokens, cached, model, missing}` |
 | `src/report/reporter.py` | Ghi JSON và Markdown | `result` → file |
-| `src/api_run.py`, `scripts/serve_web.py`, `ui/` | Web: dựng benchmark tạm từ payload UI, giữ lượt chạy cho hỏi đáp, HTTP server + giao diện | HTTP ↔ pipeline |
-| `scripts/` | CLI: `run_one.py`, `run_experiments.py` + `exp_worker.py`, `summarize_experiments.py`, `mutation_experiment.py` + `mutate.py`, `oracle_accuracy.py`, `llm_pending.py`, `dump_cfg.py`, `docker_status.py`, `build_sandbox.ps1` | — |
+| `src/api_run.py`, `scripts/serve_web.py` | Web backend: dựng benchmark tạm từ payload UI hoặc từ gói đề, chấm DMOJ khi chạy gói, giữ 20 lượt gần nhất trong RAM cho hỏi đáp/gợi ý/thử input, `web_view` (bỏ mã oracle và lời giải, cắt chuỗi dài), `/api/try`, verdict Codeforces theo handle; HTTP server có khóa một lượt chấm tại một thời điểm | HTTP ↔ pipeline (mục 12) |
+| `ui/` | Giao diện tĩnh theo nhận diện CLB Sáng tạo số TDMU: `index.html`, `app.js` (lõi: nạp đề, editor, bốn bảng [01]–[04], đồ thị kiểm thử 3D, hỏi đáp, cổng che kết quả đúng, `window.Tram` cho các tính năng), `css/` (`tokens.css` sáng/tối, `app.css`), `features/*.js` (8 tính năng học), `vendor/` (font, three.js), `assets/` (logo) | JSON của `/api/*` → DOM |
+| `scripts/` | CLI: `run_one.py`, `run_experiments.py` + `exp_worker.py`, `summarize_experiments.py`, `mutation_experiment.py` + `mutate.py`, `oracle_accuracy.py`, `llm_pending.py`, `dump_cfg.py`, `docker_status.py`, `build_sandbox.ps1`, `make_package.py` (đóng gói đề DMOJ, `--llm` thêm test khó), `judge_dmoj.py` (chấm một bài nộp trên gói) | — |
 | `benchmarks/p001..p024` | 24 bài (18 đề CF + 6 đề tự soạn kiểu CF p013–p018, xem `benchmarks/CATALOG.md`; rating từng bài không lưu trong repo), mỗi bài: `problem.md`, `constraints.yaml`, `buggy.cpp`, `reference.cpp`, `bug.yaml` (loại lỗi, dòng lỗi, `deep_branch`…), `bug_info.md` | — |
 
 ```mermaid
 flowchart LR
     API["api_run / serve_web"] --> ORC["orchestrator"]
+    API --> DMJ["judge.dmoj<br/>(dmoj-cli)"]
     ORC --> ING["problem_ingest"]
     ORC --> STA["static_analysis"]
     ORC --> GEN["generator"]
@@ -226,9 +231,14 @@ sequenceDiagram
     participant L as llm.client
     participant LO as localize
     participant RP as reporter
-    U->>UI: Tải đề, dán code, bấm NỘP BÀI
-    UI->>S: POST /api/run (problem, code, language, reference)
-    S->>A: run_pipeline_live(...)
+    participant DJ as dmoj-cli
+    U->>UI: Chọn hoặc tải đề, dán code, bấm Kiểm tra
+    UI->>S: POST /api/run (problem, code, language, reference?, package?, llm_tests)
+    S->>A: run_pipeline_live(...) trong khóa _BUSY (lượt thứ hai → 409)
+    opt package (Bộ đề CLB)
+        A->>DJ: judge_package: dmoj-cli submit trên gói đề
+        DJ-->>A: verdict từng test → result.dmoj
+    end
     A->>A: Tạo benchmark tạm (problem.md, constraints.yaml, buggy.cpp)
     A->>O: run_pipeline(dir, samples_override, reference_source)
     O->>SA: analyze_file(buggy.cpp)
@@ -246,7 +256,7 @@ sequenceDiagram
         D-->>SB: exit code, stdout, cờ sanitizer, cờ quá TL
     end
     O->>SB: measure_coverage / branch_coverage
-    opt Có LLM và đo được coverage
+    opt llm_tests = true, có LLM và đo được coverage
         loop Mỗi mục tiêu, tối đa K_max lượt
             O->>L: chat(ngữ cảnh rút gọn, purpose llm_branch)
             L-->>O: Input ứng viên (từ cache hoặc API)
@@ -257,8 +267,8 @@ sequenceDiagram
     O->>L: chat(purpose explain) cho lỗi đầu tiên
     O->>RP: write_report, write_markdown
     O-->>A: result
-    A-->>S: result + run_id (giữ trong RAM cho hỏi đáp)
-    S-->>UI: ok, result, run_id
+    A-->>S: result + run_id (bản đầy đủ giữ trong RAM)
+    S-->>UI: ok, run_id, web_view(result): không mã oracle, không lời giải
     U->>UI: Hỏi "tại sao sai?"
     UI->>S: POST /api/ask (run_id, question, history)
     S->>A: ask(run_id, question, history)
@@ -627,28 +637,58 @@ hiện, chi phí LLM.
 ## 12. Web API
 
 `scripts/serve_web.py` (ThreadingHTTPServer, lắng nghe `127.0.0.1`, cổng mặc định 8765 hoặc tham số dòng lệnh) phục
-vụ tĩnh thư mục `ui/` và các endpoint JSON:
+vụ tĩnh thư mục `ui/` và các endpoint JSON. Mọi phản hồi, kể cả file tĩnh, có `Cache-Control: no-store`.
 
-| Phương thức, đường dẫn | Body | Trả về |
+| Phương thức, đường dẫn | Body / tham số | Trả về |
 |---|---|---|
-| `GET /api/health` | — | `{ok, service, ingest, pipeline}` |
-| `POST /api/ingest/url` | `{url}` | `{ok, problem, via: "url"}` — `problem` gồm `title`, `statement`, `samples[]`, `constraints_yaml`, `source_url`, `rating_hint` |
+| `GET /api/health` | — | `{ok, service: "doantn-web", api_version: 2, busy, sandbox: {mode: "docker"\|"local", docker_active, daemon_up, image_present}, tools: {gpp, clangpp, llvm_cov, libclang}, llm: {mode, provider, model, available}}`; trạng thái Docker cache 30 s (`HEALTH_TTL_S`) |
+| `POST /api/ingest/url` | `{url}` | `{ok, problem, via: "url"}`; `problem` gồm `title`, `statement`, `samples[]`, `constraints_yaml`, `source_url`, `rating_hint` |
 | `POST /api/ingest/paste` | `{text}` | `{ok, problem, via: "paste"}` |
-| `POST /api/translate/vi` | `{text}` | `{ok, translated, via}` — `via`: `llm` hoặc `mymemory` |
-| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml}, code, language: "cpp"\|"python", hint, reference?}` | `{ok, result, run_id}` — `result` như mục 11; mã oracle bị tách ra, giữ phía server |
-| `POST /api/hint` | `{run_id}` | `{ok, unlocked, reason, hints, solution}` — mở gợi ý/đáp án theo yêu cầu người dùng |
+| `POST /api/translate/vi` | `{text}` | `{ok, translated, via}`; `via`: `llm` hoặc `mymemory` |
+| `GET /api/problems` | — | `{ok, dmoj, problems: [{id, title, tests, samples}]}`: các gói trong kho `DOANTN_PACKAGES` (mặc định `<repo>/packages`), bỏ gói thiếu `init.yml` hoặc `problem.md`; `dmoj` = có `dmoj-cli` |
+| `GET /api/problem?id=<id>` | `id` khớp `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` | `{ok, problem: {id, title, statement, samples, constraints_yaml}}`; `constraints_yaml` đã bỏ khóa `notes`; không bao giờ kèm `reference.cpp` hay file `.out`; 404 nếu không có gói |
+| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python", reference?, package?, llm_tests?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ hoặc code trống; 409 khi server đang bận |
+| `GET /api/full?run_id=…&path=…` | `path` dạng chấm, vd `bugs.0.input`, bắt đầu bằng một khóa có thể bị cắt | `text/plain` tải về (`Content-Disposition: attachment`): chuỗi đầy đủ; 404 cho `oracle.*`, `answer_gate.*`, đường dẫn không trỏ tới chuỗi |
+| `POST /api/hint` | `{run_id, level: 1..4}` hoặc `{run_id, want_solution: true}` | `{ok, level, max_level: 4, hints: [{level, title, text}], solution_available}`; với `want_solution` thêm `{unlocked: true, solution, solution_source, reason}` và mở khóa hỏi đáp cho lượt đó. Level ngoài 1..4 → 400 |
+| `POST /api/try` | `{run_id, input, predicted?}` | `{ok, verdict: "AC"\|"WA"\|"RE"\|"TLE"\|"RUN", user: {stdout, exit_code, timed_out, stderr_tail}, expected, expected_available, predicted_match, user_match_expected, tries_left, note}`. Chạy code đã nộp của lượt đó, TL 2 s; `expected` chỉ có khi `predicted` khác rỗng và oracle đã kiểm chứng. Input ≤ 64 KB và phải qua validator theo `constraints_yaml` của lượt (400 nếu không); 20 lần mỗi bài trong một tiến trình server (`TRY_LIMIT`), hết lượt → 429; 409 khi bận |
 | `POST /api/ask` | `{run_id, question, history?}` | `{ok, intent, answer, evidence, llm, focus_lines}`; 400 nếu câu hỏi trống, 404 nếu `run_id` không còn |
+| `GET /api/cf_status?handle=<h>&problem=<4A>` | handle Codeforces, mã bài dạng số cuộc thi + chỉ số | `{ok, verdict, cf_verdict, passed_tests, submission_id, when, problem_name}`: lần nộp mới nhất cho bài đó trong 50 lần nộp gần nhất (API `user.status`, timeout 6 s). 400 tham số sai hoặc Codeforces từ chối; 404 không thấy lần nộp; 502 khi máy chủ không ra được `codeforces.com` |
 
-Lỗi xử lý → HTTP 400 `{ok: false, error, hint, detail}`; endpoint lạ → 404. Server giữ trong RAM 8 phiên cho
-`/api/hint` và 20 lượt chạy gần nhất cho `/api/ask` (`MAX_RUNS`); khởi động lại server là mất.
+**`result` gửi trình duyệt** là `web_view(result)` (`src/api_run.py`), khác file `*_last.json` ở mục 11 ba điểm: không
+có `oracle.code` và `answer_gate.solution`; `answer_gate` thêm `solution_available` và `solution_source` (vd "lời giải
+dựng sẵn cho đề mẫu", "lời giải chuẩn của bộ đề"); chuỗi dài hơn 4000 ký tự (`TRUNC_LIMIT`) dưới `bugs`, `tests`,
+`icpc`, `stress_tests`, `explanation`, `judge`, `tle_profile`, `scorecard`, `dmoj` bị cắt và ghi vào `truncated`
+(`[{path, chars}]`), bản đầy đủ lấy qua `/api/full`. Các khóa web cần thêm: `test_paths` (đường đi từng test cho đồ thị
+kiểm thử, `run_pipeline(test_paths=True)`), `confidence: {checked_tests, enough}`, `llm_tests: {requested, active,
+note}`, và ở chế độ gói `package`, `dmoj` (`{available: false}` khi không có `dmoj-cli`; IE kèm `error` khi máy chấm
+lỗi). Lượt AC mà `confidence.checked_tests = 0` (không test sinh nào được so với oracle đã kiểm chứng) có
+`scorecard.label` "Chỉ chấm được N ví dụ — chưa đủ để kết luận" và khóa đáp án vẫn đóng
+(`tests.test_web.RunP001Tests.test_samples_only_run_is_not_ac_unlocked`).
+
+Lỗi xử lý POST → HTTP 400 `{ok: false, error, hint, detail}`; lỗi GET → 500; endpoint lạ → 404; body không phải JSON →
+400. Khóa `_BUSY` cho phép một `/api/run` hoặc `/api/try` tại một thời điểm, vì sandbox Docker là một phiên container
+dùng chung; lượt thứ hai nhận 409 `{busy: true}`. Server giữ 20 lượt chạy gần nhất trong RAM (`MAX_RUNS`) cho
+`/api/ask`, `/api/hint`, `/api/try`, `/api/full`; quá hạn → 404 "Hết phiên — hãy nộp lại bài" (`/api/ask` giữ thông báo
+"Không tìm thấy run_id"); khởi động lại server là mất.
+
+**Giao diện** (`ui/`): trang tĩnh không cần bước build và không tải gì từ Internet. Font Be Vietnam Pro và JetBrains
+Mono (`ui/vendor/fonts/`, giấy phép OFL), three.js (`ui/vendor/three.min.js`, giấy phép MIT; tải lười khi bảng [03] được dựng sau lượt chấm)
+và logo (`ui/assets/`) đều nằm trong repo. Tám tính năng học trong `ui/features/` đăng ký qua `window.Tram` (hook
+`onResult`, `onReset`, `onReveal`, `onProblem`) và vẽ vào các ô `data-slot`. Cổng che kết quả đúng nằm ở lõi
+`app.js`: sau mỗi lượt, nếu tính năng "đoán trước" có gì để hỏi, `Tram.state.revealed = false` và mọi thẻ che kết quả
+đúng, chỗ sanitizer dừng, dòng nóng TLE, câu trả lời hỏi đáp cho tới khi người học đoán hoặc bấm Bỏ qua
+(`Tram.reveal()`). Cổng này chỉ là lớp trình bày: kết quả đúng vẫn có trong `result` gửi xuống; thứ không bao giờ gửi
+xuống khi chưa yêu cầu là mã oracle và lời giải.
 
 **Hỏi đáp** (`src/explainer/qa.py`): phân loại ý định (`why_wrong`, `explain_flow`, `optimize`, `general`) bằng từ
 khóa tiếng Việt có/không dấu + tiếng Anh; trích vùng code người dùng hỏi ("dòng 12", "line 10-14", tên hàm); **tính**
 bằng chứng từ kết quả pipeline mà không gọi LLM (phản ví dụ nhỏ nhất, sanitizer, top SBFL, phía nhánh chưa chạy,
-độ phức tạp đo được, trạng thái khóa đáp án); rồi LLM trả lời **chỉ dựa trên bằng chứng** đó. Khi đáp án còn khóa,
-prompt hệ thống cấm viết lại cả chương trình và bộ lọc `redact_full_program` ẩn mọi khối code có `main()`. Không có
-LLM, lỗi API hoặc replay thiếu câu trả lời → câu trả lời tất định ghép từ bằng chứng (`llm: false`). *Vì sao:* chatbot
-không được bịa test/số liệu và không được lộ đáp án khi người học đang tự sửa.
+độ phức tạp đo được, dòng nóng khi TLE, trạng thái khóa đáp án); rồi LLM trả lời **chỉ dựa trên bằng chứng** đó. Câu
+hỏi kiểu "Có cách nhanh hơn không?" (`optimize`) nhận lý do chậm bằng số đo, bậc độ phức tạp cần đạt và tên kỹ thuật,
+không kèm code. Khi đáp án còn khóa, prompt hệ thống cấm viết lại cả chương trình; khối code sửa bị thay bằng
+"[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]" và bộ lọc `redact_full_program` ẩn mọi khối code có `main()`.
+Không có LLM, lỗi API hoặc replay thiếu câu trả lời → câu trả lời tất định ghép từ bằng chứng (`llm: false`). *Vì sao:*
+chatbot không được bịa test/số liệu và không được lộ đáp án khi người học đang tự sửa.
 
 ---
 
@@ -656,7 +696,12 @@ không được bịa test/số liệu và không được lộ đáp án khi ng
 
 | Tình huống | Hành vi | Ghi nhận trong kết quả |
 |---|---|---|
-| Không có Docker (daemon tắt, thiếu image, `DOANTN_USE_DOCKER=0`) | Biên dịch/chạy bằng trình biên dịch local (không cô lập); `batch_run` chạy từng test | `submission`, log `sandbox` |
+| Không có Docker (daemon tắt, thiếu image, `DOANTN_USE_DOCKER=0`) | Biên dịch/chạy bằng trình biên dịch local (không cô lập); `batch_run` chạy từng test | `submission`, log `sandbox`; web: `/api/health` `sandbox.mode = "local"` |
+| Lượt web với gói Bộ đề CLB mà không có `dmoj-cli` | Bỏ chấm DMOJ, pipeline phân tích vẫn chạy với oracle `reference.cpp` của gói; danh sách đề báo "DMOJ chưa chạy" | `result.dmoj = {available: false}`; `/api/problems` `dmoj: false` |
+| Máy chấm DMOJ lỗi (timeout, cấu hình, gói hỏng) | Không làm hỏng lượt phân tích | `result.dmoj.verdict = "IE"`, `result.dmoj.error` |
+| Web: bấm "Sinh test khó (LLM)" khi không có LLM hoặc không đo được coverage | Chạy lại không có vòng LLM; nút bị vô hiệu ngay trên UI khi `llm.available = false` | `result.llm_tests.active = false`, `result.llm_tests.note` |
+| Web: AC nhưng không test sinh nào được so với oracle đã kiểm chứng | Không công bố AC: nhãn "Chỉ chấm được N ví dụ — chưa đủ để kết luận", khóa đáp án vẫn đóng | `confidence.enough = false` |
+| Web: không có mạng tới `codeforces.com` | Tải đề theo URL và verdict Codeforces báo lỗi; mọi chức năng khác chạy, giao diện không tải tài nguyên ngoài | `/api/cf_status` → 502 |
 | Không có cả Docker lẫn trình biên dịch C++ | **Từ chối** chấm, không đoán: CE `via=no-compiler` | `compile_error.via` |
 | Lỗi cú pháp (lint hoặc g++) | Dừng sớm, verdict CE, không chạy test | `compile_error`, `ce_last.json` |
 | Clang từ chối mã mà g++ nhận | Chỉ chạy bản contest: không sanitizer, không coverage, không vòng LLM | `config.asan=false`, `config.llm_branch=false` |
@@ -691,7 +736,11 @@ AC, không chạy đúng mã nộp thì không chấm (`executed_exact=false` �
   container (`DOANTN_MEMORY`); tiến trình bị kill vì hết bộ nhớ thường hiện thành lỗi runtime. Trường
   `icpc.memory_limit_mb` (256) chỉ là nhãn hiển thị.
 - **Web server phục vụ một người dùng**: runner giữ **một** container session cho một thư mục làm việc tại một thời
-  điểm; hai lượt `/api/run` đồng thời sẽ tranh nhau container. Không có xác thực (chỉ nghe `127.0.0.1`).
+  điểm, nên server chỉ chấm một `/api/run` hoặc `/api/try` tại một thời điểm (khóa `_BUSY`, lượt thứ hai nhận 409).
+  Không có xác thực (chỉ nghe `127.0.0.1`). Lượt chạy, số lần thử input và trạng thái gợi ý nằm trong RAM; lịch sử nộp
+  nằm trong `localStorage` của trình duyệt.
+- **Máy chấm DMOJ** chỉ chạy trên Linux (cần `dmoj` và libseccomp) và chạy trên máy chủ, ngoài container Docker; DMOJ
+  tự cô lập bài nộp bằng seccomp + ptrace. TL của gói cố định 2 s, bộ nhớ 262144 KB (`judge_package`).
 - **Lát cắt ngược** theo tên biến, không theo con trỏ/alias, liên thủ tục không phân biệt ngữ cảnh gọi (bảo thủ, có
   thể thừa dòng). CFG ở mức câu lệnh: `&&`, `||`, `?:` có trong danh sách nhánh nhưng không tách nút CFG.
 - **SBFL** không phân biệt được các dòng mà mọi test đều chạy qua; dòng kết luận trong nhóm hòa là lựa chọn heuristic

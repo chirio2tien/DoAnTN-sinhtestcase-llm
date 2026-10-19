@@ -173,7 +173,7 @@ toán và mã giả).
 
 | Mục | Viết gì | Luận điểm chính | Nguồn | Hình/bảng gợi ý |
 |---|---|---|---|---|
-| 2.1 Phân tích yêu cầu | Tác nhân (người học, người làm thực nghiệm); yêu cầu chức năng (nhận đề + mã, phân tích, sinh test, chấm, định vị, báo cáo, hỏi đáp, thực nghiệm); yêu cầu phi chức năng (cô lập mã không tin cậy, tái lập, chi phí LLM có chặn, không lộ đáp án, vẫn chạy khi thiếu LLM/Docker) | Mỗi yêu cầu phi chức năng dẫn tới một quyết định thiết kế ở các mục sau | `kien_truc.md` §1–§2 | Sơ đồ use case; sơ đồ ngữ cảnh (H2) |
+| 2.1 Phân tích yêu cầu | Tác nhân (người học, người ra đề của CLB, người làm thực nghiệm); yêu cầu chức năng (nhận đề + mã từ Bộ đề CLB, URL Codeforces hoặc đề dán; phân tích, sinh test, chấm nội bộ và chấm DMOJ cho gói đề, định vị, báo cáo, hỏi đáp, gợi ý theo bậc, thử input, đóng gói đề, thực nghiệm); yêu cầu phi chức năng (cô lập mã không tin cậy, tái lập, chi phí LLM có chặn, không lộ đáp án và không gửi lời giải xuống trình duyệt, không kết luận AC khi chưa có test sinh nào được kiểm chứng, vẫn chạy khi thiếu LLM/Docker/DMOJ, giao diện chạy offline) | Mỗi yêu cầu phi chức năng dẫn tới một quyết định thiết kế ở các mục sau | `kien_truc.md` §1–§2 | Sơ đồ use case; sơ đồ ngữ cảnh (H2) |
 | 2.2 Kiến trúc tổng thể | Bản đồ module, luồng xử lý đầu-cuối, sơ đồ tuần tự lượt chạy từ web | Pipeline tuyến tính, mỗi giai đoạn có thời gian riêng và đường lui riêng | `kien_truc.md` §3–§4 | H1, H3, H4, H5 |
 | 2.3 Thiết kế sinh test | Tầng thuật toán; tầng LLM bù khoảng trống; bốn loại mục tiêu; vòng `_loop`; cận số lời gọi | **Vì sao thuật toán trước, LLM sau** (chi phí, tất định, đo được đóng góp); vì sao cần bốn loại mục tiêu chứ không chỉ độ phủ nhánh; vì sao input LLM phải qua validator và cùng đường chấm | `kien_truc.md` §5, `thuat_toan.md` §3 | Bảng bốn loại mục tiêu; H6 (lưu đồ `_loop`); mã giả `_loop` |
 | 2.4 Thiết kế độ phủ biên | Ngữ nghĩa của phép cài đo (mỗi toán hạng tính đúng một lần, ghi sự kiện trước khi chia), các ngữ cảnh bị bỏ qua | Đo "chạm biên" độc lập với cấu hình, không làm thay đổi hành vi chương trình | `thuat_toan.md` §4 | H11 (trước/sau khi cài đo) |
@@ -182,8 +182,10 @@ toán và mã giả).
 | 2.7 Thiết kế sandbox | Session container, cờ cô lập, giới hạn thời gian, giao thức `batch-run` | Vì sao TL áp trong container; vì sao một container dài hạn | `kien_truc.md` §8 | Bảng cờ Docker |
 | 2.8 Thiết kế định vị lỗi | Thứ tự sanitizer → SBFL → profile; phá hòa | Bằng chứng trực tiếp trước bằng chứng thống kê | `kien_truc.md` §9 | — |
 | 2.9 Thiết kế client LLM và tái lập | Chọn provider (gồm Ollama cho model mã nguồn mở), cache, `live`/`replay`/`off`, công tắc mục đích | Tái lập được thực nghiệm với một LLM không tất định; "chỉ một biến thay đổi" giữa T và TL | `kien_truc.md` §10 | Bảng chế độ |
-| 2.10 Dữ liệu và giao diện | Cấu trúc JSON kết quả, Web API, hỏi đáp bám bằng chứng | Chatbot không được bịa số liệu và không lộ đáp án | `kien_truc.md` §11–§12 | Bảng khóa JSON chính |
+| 2.10 Dữ liệu và giao diện | Cấu trúc JSON kết quả, Web API (12 endpoint, `web_view` bỏ mã oracle và lời giải, khóa một lượt chấm), hỏi đáp bám bằng chứng | Chatbot không được bịa số liệu và không lộ đáp án | `kien_truc.md` §11–§12 | Bảng khóa JSON chính; bảng endpoint |
 | 2.11 Xử lý lỗi và đường lui | Bảng tình huống → hành vi | "Thiếu công cụ thì bỏ bớt lớp phân tích, không đoán kết quả" | `kien_truc.md` §13 | Bảng §13 |
+| 2.12 Thiết kế giao diện và tính năng học | Bốn bảng [01] Đề bài → [02] Bài làm → [03] Đồ thị kiểm thử → [04] Kết quả; thứ tự thẻ kết quả (phản ví dụ đặt đầu); cổng che kết quả đúng tới khi người học đoán; tám tính năng học (đoán trước rồi xem, gợi ý 4 bậc kèm tự giải thích, dòng nghi ngờ, biên trong code, độ phức tạp, thử input, lịch sử nộp, thuật ngữ) và bằng chứng mỗi tính năng dùng; nhận diện CLB Sáng tạo số TDMU, sáng/tối, khả năng truy cập bằng bàn phím | Mỗi tính năng đưa bằng chứng để người học tự sửa, không đưa code sửa; lời giải chỉ mở sau bậc 4 và hộp xác nhận. Nói rõ hiệu quả học tập chưa được đo với người dùng thật | [`huong_dan_su_dung.md` §7](huong_dan_su_dung.md), `kien_truc.md` §12, `ui/features/*.js` | H12; bảng tính năng → dữ liệu `result` dùng → điều không bao giờ hiện |
+| 2.13 Thiết kế Bộ đề CLB | Gói đề định dạng DMOJ; quy trình đóng gói (suite thuật toán → `constraints.yaml` → `validator.py` → đáp án từ lời giải tham chiếu, `--llm` thêm test khó); chấm DMOJ trước, phân tích sau | Verdict chính thức tách khỏi phần phân tích; lời giải chuẩn và file `.out` ở lại máy chủ | `kien_truc.md` §3, §12; `scripts/make_package.py` | Sơ đồ quy trình đóng gói |
 
 **Kết chương:** bảng "quyết định thiết kế → lý do → phương án đã cân nhắc → hệ quả/giới hạn".
 
@@ -201,10 +203,11 @@ toán và mã giả).
 | 3.6 Độ phủ biên | `instrument`, `build` (bỏ điểm trên dòng lỗi biên dịch, ≤ 3 lần), `Tracker` | `src/static_analysis/boundary.py` | H11 |
 | 3.7 Sandbox | `_start_session`, `compile_program`, `batch_run`, `run_generator`, `entrypoint.sh` | `src/sandbox/runner.py`, `docker/` | Bảng lệnh entrypoint ([`docker/README.md`](../docker/README.md)) |
 | 3.8 Oracle, phân loại, định vị | `_reference_oracle`, `generate_brute_pair`, `classify_failure`, `sbfl.rank_lines`/`localize`, `_profile_tle` | `src/orchestrator.py`, `src/solver/brute.py`, `src/localize/` | Trích khóa sắp xếp của `rank_lines` |
-| 3.9 Báo cáo, web, hỏi đáp | `reporter.write_markdown`, `serve_web.py`, `ui/app.js` (CFG 3D), `qa.answer` | `src/report/`, `ui/`, `src/explainer/qa.py` | H12 (ảnh chụp giao diện), ví dụ báo cáo Markdown của p013 |
+| 3.9 Báo cáo, web, hỏi đáp | `reporter.write_markdown`, `serve_web.py` (khóa `_BUSY`, `/api/try`, `/api/cf_status`), `api_run.web_view`, `ui/app.js` (bốn bảng, đồ thị kiểm thử 3D từ `test_paths`, `window.Tram`), `ui/features/*.js`, `answer_gate/hints.py`, `qa.answer` | `src/report/`, `src/api_run.py`, `ui/`, `src/answer_gate/`, `src/explainer/qa.py` | H12 (ảnh chụp giao diện), ví dụ báo cáo Markdown của p013 |
 | 3.10 Harness thực nghiệm | `run_experiments.py`, `exp_worker.py` (kiểm soát biến), `summarize_experiments.py`, `mutation_experiment.py`, `llm_pending.py` | [`experiments/README.md`](../experiments/README.md) | Sơ đồ quy trình replay |
-| 3.11 Kiểm thử hệ thống | Chiến lược: test đơn vị (hàm thuần), test tích hợp chạy pipeline thật với LLM giả, test kiểm chứng benchmark, test chạy `entrypoint.sh` trên máy chủ thay cho Docker; test tự bỏ qua khi thiếu công cụ | `tests/` | Bảng tệp test → phạm vi → số test (đếm bằng `grep -c "def test_" tests/test_*.py` ở commit cuối) |
+| 3.11 Kiểm thử hệ thống | Chiến lược: test đơn vị (hàm thuần), test tích hợp chạy pipeline thật với LLM giả, test kiểm chứng benchmark, test chạy `entrypoint.sh` trên máy chủ thay cho Docker và test trên container thật (`DockerIsolationTests`), test HTTP của server web gồm cả việc không lộ lời giải (`tests/test_web.py`), test máy chấm DMOJ (`tests/test_dmoj.py`); test tự bỏ qua khi thiếu công cụ | `tests/` | Bảng tệp test → phạm vi → số test (đếm bằng `grep -c "def test_" tests/test_*.py` ở commit cuối) |
 | 3.12 Khó khăn và cách giải quyết | Ví dụ thật từ lịch sử commit: chương trình lặp vô hạn làm treo lượt chạy Docker (áp TL trong container); lỗi thật bị đẩy khỏi báo cáo bởi test thiếu Expected (xếp lỗi đã xác nhận trước); TLE giả do instrument (hai bản build); `stack-overflow` chỉ ở bản ASan; LLM lỗi giữa vòng (giữ input đã chấm); prompt thích nghi khi replay (dừng mục tiêu khi thiếu câu trả lời); đồng hạng SBFL | `git log`, [`kien_truc.md` §13](kien_truc.md) | Bảng vấn đề → nguyên nhân → cách xử lý |
+| 3.13 Bộ đề CLB và DMOJ | `dmoj.build_package`, `dmoj.judge`, `dmoj.parse_output`, `make_package.build`, `api_run.judge_package`; `validator.py` của p005, p017 | `src/judge/dmoj.py`, `scripts/make_package.py`, `scripts/judge_dmoj.py` | `report.json` của một gói; output `judge_dmoj.py` |
 
 **Lưu ý khi trích mã:** đoạn ngắn, có số dòng, giải thích từng ý; không dán cả tệp. Mã đầy đủ để ở phụ lục hoặc
 dẫn tới repo.
@@ -284,8 +287,9 @@ input trùng, không đạt mục tiêu trong K_max lượt); so sánh với k�
   [`doi_chieu_de_cuong.md` mục 1](doi_chieu_de_cuong.md) (Đạt / Đạt một phần / Chưa đạt) — viết trung thực.
 - **Hạn chế:** [`kien_truc.md` §14](kien_truc.md), [`doi_chieu_de_cuong.md` mục 9](doi_chieu_de_cuong.md): phạm vi
   stdin/stdout, lát cắt không theo alias và không phân biệt ngữ cảnh gọi, SBFL đồng hạng, TL cố định 2 s, không phân
-  biệt MLE, web một người dùng, đường Docker chưa diễn tập trong môi trường phát triển, chưa có lượt chạy live với model
-  mã nguồn mở (nếu đến lúc nộp vẫn chưa có).
+  biệt MLE, web một người dùng (một lượt chấm tại một thời điểm), thực nghiệm chạy local chứ không trong Docker (Docker
+  chỉ được kiểm bằng test trên container thật), DMOJ chỉ chạy trên Linux, hiệu quả học tập của các tính năng trên web
+  chưa đo với người dùng thật, chưa có lượt chạy live với model mã nguồn mở (nếu đến lúc nộp vẫn chưa có).
 - **Hướng phát triển:** driver đưa module backend về stdin/stdout; đột biến input có cấu trúc; lát cắt có phân tích
   alias / phân biệt ngữ cảnh gọi; chỉ số đường dẫn sâu tính tự động từ AST; kết hợp thực thi ký hiệu cho mục tiêu
   `branch`; TL và giới hạn bộ nhớ theo đề; đánh giá trên nhiều model mã nguồn mở; mở rộng benchmark (cây, đồ thị, lưới).
@@ -341,7 +345,7 @@ Các lệnh dưới đây nhẹ (không chạy pipeline), trừ H12–H13 cần 
 | H9 | Bảng tóm tắt phân tích tĩnh (\|V\|, \|E\|, McCabe, độ sâu lặp, nhánh, đồ thị gọi hàm) | `python scripts/dump_cfg.py benchmarks/p009_different_divisors/buggy.cpp` |
 | H10 | Ngữ cảnh rút gọn (lát cắt) gửi LLM cho nhánh `x < 2` của p009 | `python -c "from src.generator import llm_branch as b; s=open('benchmarks/p009_different_divisors/buggy.cpp').read(); print(b.reduced_context(s, {'line': 5, 'col': 9, 'side': 'true'}, [], b._static_info(s)))"` (cần libclang) |
 | H11 | Mã trước/sau khi cài đo biên (p017, dòng `return n / w;`) | `python -c "from src.static_analysis import boundary; code, pts = boundary.instrument(open('benchmarks/p017_water/buggy.cpp').read()); print(code); print(pts)"` (cần libclang) |
-| H12 | Ảnh chụp giao diện: đề, CFG 3D, bảng protocol, bảng lỗi, hỏi đáp | `python scripts/serve_web.py` → `http://127.0.0.1:8765/` (kịch bản: [`bao_ve_demo.md`](bao_ve_demo.md)) |
+| H12 | Ảnh chụp giao diện mới (sáng và tối): [01] Đề bài với Bộ đề CLB, [03] Đồ thị kiểm thử, [04] Kết quả gồm thẻ Phản ví dụ khi đang che kết quả đúng và sau khi đoán, Dòng nghi ngờ, Gợi ý ở bậc 2 kèm ô giả thuyết, Độ phức tạp, Thử input, Lịch sử nộp, hỏi đáp | `python scripts/serve_web.py` → `http://127.0.0.1:8765/`, nút **Ví dụ mẫu** rồi **Kiểm tra** (kịch bản: [`bao_ve_demo.md` bước 8–9](bao_ve_demo.md)); nút **Trình bày** phóng chữ khi chụp |
 | H13 | Biểu đồ thực nghiệm | `python scripts/summarize_experiments.py experiments/results/full` → `charts/detection_rate.png`, `branch_coverage.png`, `boundary_coverage.png`, `latency.png`, `llm_cost.png`, `localization.png`, `kmax_sweep.png`, `mutation_score.png` |
 | H14 | `cfg_ms` theo \|V\|+\|E\| | Chưa có script: lấy `static.functions[]` từ `experiments/results/<bài>_last.json` hoặc `dump_cfg.py --json` của 24 bài rồi vẽ scatter |
 

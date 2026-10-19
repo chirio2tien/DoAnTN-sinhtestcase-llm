@@ -1,7 +1,7 @@
 # Hướng dẫn cài đặt và sử dụng
 
 Tài liệu hướng dẫn cài đặt (Linux, Windows), dựng sandbox Docker, cấu hình biến môi trường, chạy một benchmark, dùng
-giao diện web và hỏi đáp, chạy thực nghiệm (kể cả quy trình replay LLM, DeepSeek live, model mã nguồn mở qua
+giao diện web, bộ đề DMOJ và hỏi đáp, chạy thực nghiệm (kể cả quy trình replay LLM, DeepSeek live, model mã nguồn mở qua
 Ollama) và xử lý sự cố. Kiến trúc và lý do thiết kế: [`kien_truc.md`](kien_truc.md).
 
 Mục lục
@@ -13,6 +13,13 @@ Mục lục
 5. [Biến môi trường](#5-biến-môi-trường)
 6. [Chạy một benchmark](#6-chạy-một-benchmark)
 7. [Giao diện web](#7-giao-diện-web)
+   1. [Khởi động](#71-khởi-động)
+   2. [[01] Đề bài](#72-01-đề-bài)
+   3. [[02] Bài làm](#73-02-bài-làm)
+   4. [[03] Đồ thị kiểm thử](#74-03-đồ-thị-kiểm-thử)
+   5. [[04] Kết quả](#75-04-kết-quả)
+   6. [Tính năng học](#76-tính-năng-học)
+   7. [Bộ đề CLB: gói đề và máy chấm DMOJ](#77-bộ-đề-clb-gói-đề-và-máy-chấm-dmoj)
 8. [Hỏi đáp về bài nộp](#8-hỏi-đáp-về-bài-nộp)
 9. [Chạy thực nghiệm](#9-chạy-thực-nghiệm)
 10. [Kiểm thử tự động của dự án](#10-kiểm-thử-tự-động-của-dự-án)
@@ -229,34 +236,164 @@ Thêm benchmark mới: sao chép một thư mục `pXXX_*`, thay `problem.md`, `
 
 ## 7. Giao diện web
 
+### 7.1. Khởi động
+
 ```bash
 python scripts/serve_web.py          # http://127.0.0.1:8765/
 python scripts/serve_web.py 8800     # cổng khác
 ```
 
-Server chỉ nghe `127.0.0.1` (dùng một người, không xác thực). Quy trình trên giao diện:
+Server chỉ nghe `127.0.0.1` (dùng một người, không xác thực) và phục vụ thư mục `ui/`. Mọi tài nguyên của trang nằm
+trong repo: font Be Vietnam Pro và JetBrains Mono (`ui/vendor/fonts/`, giấy phép OFL), three.js (`ui/vendor/three.min.js`,
+giấy phép MIT), logo CLB Sáng tạo số TDMU (`ui/assets/`). Trang vì vậy mở được khi máy không có Internet; chỉ ba việc
+cần mạng: tải đề theo URL Codeforces, lấy verdict Codeforces theo handle (mục 7.2) và LLM gọi API thật.
 
-1. **[01] ĐỀ BÀI CODEFORCES** — nhập URL đề rồi bấm **TẢI ĐỀ**. Codeforces chặn/đổi HTML → mở "Không tải được? Dán tay
-   đề bài + sample tại đây", dán đề (có `Input:`/`Output:` của sample) rồi bấm **ÁP DỤNG ĐỀ DÁN**. Nút **TIẾNG VIỆT**
-   dịch đề (LLM nếu có, không thì dịch vụ MyMemory). **Kiểm tra ô `constraints.yaml`**: đây là schema mà bộ sinh test
-   và validator dùng; trích tự động từ đề có thể thiếu — sửa tay nếu cần.
-2. **[02] CODE NGƯỜI DÙNG** — chọn C++ hoặc PYTHON, dán bài nộp. Tùy chọn: mở "Code tham chiếu (tuỳ chọn)" và dán một
-   lời giải đúng → oracle chế độ tham chiếu cho lượt chạy này (phải khớp sample). Bấm **NỘP BÀI // ICPC JUDGE**.
-3. **[03] PIPELINE** — nhật ký các giai đoạn (phát lại từ `result.stages` sau khi `/api/run` trả kết quả, không phải
-   luồng trực tiếp), đồng hồ độ phủ, CFG 3D của chương trình (từ `result.cfg_graph` của libclang; nút xanh = đã
-   chạy, đỏ = chưa chạy theo coverage gộp). Kéo để xoay, lăn để zoom, bấm một nút để xem chi tiết. Không có CFG
-   (thiếu libclang, bài Python) → bố cục dự phòng "1 nút = 1 test".
-4. **[04] ICPC JUDGE** — verdict, bảng protocol từng test (bấm một dòng để xem input/output/Expected), scorecard, danh
-   sách lỗi kèm dòng, khung khóa đáp án với nút **CẦN GỢI Ý**, và khung hỏi đáp (mục 8).
+Thanh trên cùng có chip trạng thái máy chủ (`Sẵn sàng · LLM bật` hoặc `LLM tắt`, `Đang bận` khi có lượt đang chấm; rê
+chuột để xem có g++, clang++, llvm-cov, libclang hay không), nút "Thuật ngữ" (mục 7.6), nút "Trình bày" (chữ lớn hơn,
+mở sẵn mọi mục "Phân tích nâng cao", dùng khi chiếu lên màn hình) và bộ chọn giao diện "Sáng / Tối / Tự động" (theo hệ
+điều hành, lưu trong trình duyệt). Trang có bốn bảng đánh số; thanh bước dưới header nhảy tới từng bảng.
+
+### 7.2. [01] Đề bài
+
+Chọn nguồn đề bằng công tắc trên cùng:
+
+- **Bộ đề CLB**: danh sách gói đề DMOJ trong kho (mục 7.7), mỗi bài ghi số test chính thức và số ví dụ. Bấm một bài để
+  nạp đề. Kho trống thì danh sách báo "Bộ đề CLB trống".
+- **Codeforces / dán đề**: dán link (vd `https://codeforces.com/problemset/problem/4/A`) rồi bấm **Tải đề**. Codeforces
+  chặn tải tự động thì trang báo "Codeforces chặn tải tự động — hãy dán đề" kèm hai nút "Mở ô dán đề" và "Ví dụ mẫu". Mở **Dán
+  đề**, chép cả đề (tiêu đề, Input, Output, các ví dụ) rồi bấm **Dùng đề này**. Nút **Ví dụ mẫu** nạp đề 4A Watermelon nhúng sẵn trong
+  `ui/app.js` kèm code C++ có lỗi (giống `benchmarks/p001_example/buggy.cpp`), không cần mạng.
+
+Sau khi có đề, cột phải hiện bảng ví dụ và mục **Ràng buộc đầu vào (YAML)**. Đây là schema mà bộ sinh test và validator
+dùng; trích tự động từ đề có thể thiếu, cần kiểm tra và sửa tay. Để trống thì trang cảnh báo "Chưa có ràng buộc: chỉ chấm
+ví dụ trong đề" và hệ thống không sinh được test. Tab **Tiếng Việt** dịch đề (LLM nếu có, không thì dịch vụ MyMemory;
+bản dịch gắn nhãn "Bản dịch máy").
+
+Với đề có link Codeforces (kể cả Ví dụ mẫu), mục **Verdict trên Codeforces** cho nhập handle rồi bấm **Lấy verdict**:
+server gọi API `user.status` của Codeforces, tìm lần nộp mới nhất cho đúng bài trong 50 lần nộp gần nhất của handle và
+in verdict, số test đã qua, mã lần nộp, thời điểm. Máy chủ phải ra được Internet tới `codeforces.com`; không kết nối
+được thì trang báo "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)".
+
+### 7.3. [02] Bài làm
+
+Chọn C++ hoặc Python rồi dán code (mỗi ngôn ngữ giữ ô code riêng). Mục **Lời giải tham chiếu (tùy chọn)** nhận một lời
+giải C++ đúng: oracle dùng bản này cho lượt chạy (phải khớp mọi ví dụ của đề, không khớp thì quay về oracle `auto`). Đề
+trong Bộ đề CLB đã có lời giải tham chiếu nên mục này ẩn đi.
+
+Bấm **Kiểm tra**. Lượt chấm mặc định không chạy vòng LLM bù khoảng trống (`llm_tests` tắt); LLM, nếu có, chỉ được dùng
+để viết brute cho oracle `auto`, dịch đề, giải thích và hỏi đáp. Sau lượt chấm, sửa code trong editor sẽ hiện nhãn "Đã sửa sau
+lượt chấm" để nhắc nộp lại.
 
 Một lượt chạy C++ đầy đủ cần Docker đang chạy với image `doantn-sandbox` (hoặc trình biên dịch local khi
-`DOANTN_USE_DOCKER=0`). Không chạy hai lượt cùng lúc (xem [`kien_truc.md` mục 14](kien_truc.md#14-giới-hạn-đã-biết)).
+`DOANTN_USE_DOCKER=0`). Server chỉ chấm một lượt `/api/run` hoặc `/api/try` tại một thời điểm; lượt thứ hai nhận HTTP
+409 và trang báo "Đang chấm bài khác — đợi rồi nộp lại".
+
+### 7.4. [03] Đồ thị kiểm thử
+
+Bảng này vẽ CFG của chương trình (từ `result.cfg_graph`, libclang) thành đồ thị 3D: khối lệnh, điều kiện (hình thoi),
+vòng lặp (vòng tròn); khung rỗng là chỗ chưa test nào chạy tới. Mỗi test là một chấm (đúng: chấm tròn, sai: dấu ✗, chưa
+có kết quả đúng: khối vuông), các test đi cùng một đường qua code nằm chung một cụm. Đường đi của từng test lấy từ
+`result.test_paths`: tập dòng đã chạy, đo bằng coverage cho tối đa 60 test, test sai xếp trước (`SBFL_MAX_TESTS`,
+`src/orchestrator.py`); test TLE bị dừng giữa chừng nên không có đường đi.
+
+Kéo để xoay, Ctrl/⌘ + cuộn để phóng to, nút "+", "−", "Đặt lại"; bấm một chấm hoặc một node để xem chi tiết và
+nút "Mở dòng N" (chọn dòng đó trong editor). Danh sách "Các đường đi" và "Danh sách node" bên cạnh cho phép chọn bằng
+bàn phím. Trường hợp không vẽ được: bài Python gom test theo kết quả; thiếu libclang gom theo dòng đã chạy; trình duyệt
+không bật được WebGL thì chỉ dùng danh sách. Lượt CE không có bảng này.
+
+### 7.5. [04] Kết quả
+
+Thứ tự các thẻ, từ trên xuống:
+
+| Thẻ | Nội dung |
+|---|---|
+| Kết luận | Verdict bằng tiếng Việt, với đề CLB thêm dòng verdict DMOJ. AC mà không có test sinh nào được so với oracle đã kiểm chứng thì ghi "Chỉ chấm được N ví dụ — chưa đủ để kết luận" chứ không ghi AC. Nút "So sánh lời giải" chỉ hiện khi AC và có lời giải đã kiểm chứng. Nút "Sinh test khó (LLM)" chấm lại đúng code vừa nộp với vòng LLM bật (chậm hơn) |
+| Phản ví dụ | Input làm code sai, output của bạn, kết quả đúng (bị che tới khi bạn đoán, mục 7.6), thông tin sanitizer hoặc thời gian; input dài bị cắt ở 4000 ký tự, bản đầy đủ tải qua `/api/full` |
+| Dòng nghi ngờ | Bản đồ nghi ngờ trên code (mục 7.6) |
+| Hiểu lỗi | Giải thích và khung hỏi đáp (mục 8) với các câu hỏi gợi ý theo verdict |
+| Gợi ý | Thang gợi ý 4 bậc (mục 7.6) |
+| Thử input | Chạy code đã nộp trên input bạn tự nghĩ (mục 7.6) |
+| Biên trong code, Độ phức tạp | Danh sách kiểm tra biên và huấn luyện độ phức tạp (mục 7.6) |
+| Tất cả test | Bảng từng test, mặc định lọc "Chỉ test sai"; bấm một dòng để xem input, output, kết quả đúng |
+| Lịch sử nộp | Các lần nộp trước của cùng bài (mục 7.6) |
+| Phân tích nâng cao | Độ phủ code, Số liệu thô (biên, độ phức tạp, vòng LLM), Nhật ký chấm, Thang điểm, Thông tin kỹ thuật |
+
+Nút "Sinh test khó (LLM)" bị vô hiệu khi `/api/health` báo `llm.available = false`, tooltip ghi "Máy chủ chưa cấu hình
+LLM". Cần cấu hình một provider ở mục 5 (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY` hoặc `DOANTN_LLM_BASE_URL`) và
+`DOANTN_LLM_MODE` khác `off`, hoặc dùng `replay` với cache đã có. Vòng LLM chỉ chạy với C++ có bản build coverage; không
+chạy được thì dòng ghi chú dưới nút nêu lý do (`result.llm_tests.note`).
+
+Server không gửi lời giải xuống trình duyệt trong `/api/run`: mã oracle và `answer_gate.solution` bị bỏ khỏi kết quả
+(`src/api_run.py`, `web_view`). Lời giải chỉ tới trình duyệt qua `/api/hint` với `want_solution`, sau hộp xác nhận.
+
+### 7.6. Tính năng học
+
+Tám tính năng nằm trong `ui/features/*.js`, mỗi tệp tự gắn vào một ô của trang qua `window.Tram`. Không tính năng nào
+đưa code sửa.
+
+| Tính năng | Tệp | Cách dùng |
+|---|---|---|
+| Đoán trước rồi xem | `predict.js` | Trong thẻ Phản ví dụ, trước khi xem kết quả đúng: lỗi sai kết quả thì gõ output đúng cho phản ví dụ; lỗi khi chạy có sanitizer thì chọn loại lỗi (chỉ số ngoài mảng, tràn số, chia 0, đệ quy sâu, khác); TLE thì đoán thời gian chạy ở n lớn nhất. Bấm "Kiểm tra" để so, hoặc "Bỏ qua". Tới lúc đó trang che kết quả đúng ở mọi thẻ, chỗ sanitizer dừng và dòng nóng TLE; câu hỏi gửi trợ giảng được giữ lại và trả lời sau khi mở |
+| Gợi ý theo bậc | `hints.js` | Bấm "Gợi ý 1/4" … "Gợi ý 4/4"; bốn bậc là Hiểu kết luận, Vùng nghi ngờ, Cơ chế, Câu hỏi gợi mở (lượt AC: Hiểu kết luận, Phạm vi đã kiểm tra, Giới hạn của kiểm thử, So sánh với lời giải tham chiếu). Từ bậc 2 phải viết giả thuyết "Mình nghĩ lỗi là…" dài ít nhất 15 ký tự. Sau bậc 4 có nút "Xem lời giải…", mở qua hộp xác nhận; chưa có lời giải đã kiểm chứng thì nút thành "Mở khóa hỏi đáp…" |
+| Dòng nghi ngờ | `heatmap.js` | Tô code theo điểm Ochiai, hiện cả nhóm dòng đồng hạng thay vì chọn một dòng, kèm dòng sanitizer, dòng nóng TLE và số lần mỗi điều kiện đúng/sai; nút "Hỏi" gửi câu hỏi về một dòng cho trợ giảng |
+| Biên trong code | `boundary.js` | Liệt kê các phép so sánh và phép chia đã đo biên (`result.boundary.details`), xếp mỗi điểm vào một trong bốn nhóm: đã chạm, chỉ lệch 1, chưa chạm, chưa chạy tới; mỗi điểm kèm gợi ý thiết kế test (vd "Thử thêm lệch 1 về mỗi phía"), không kết luận dòng đó có lỗi |
+| Độ phức tạp | `complexity.js` | Chọn bậc bạn nghĩ code đạt (O(1) … O(2^n)) rồi bấm "Xem số đo": đồ thị log-log, hệ số k, R², bảng ngân sách phép tính ở n lớn nhất. TLE có thêm khối "Vì sao chậm" và hướng nhanh hơn, chỉ nêu tên kỹ thuật và bậc cần đạt; chip "Có cách nhanh hơn không?" hỏi trợ giảng |
+| Thử input | `try.js` | Nhập input (≤ 64 KB, phải đúng ràng buộc), có thể bấm "Dùng phản ví dụ", ghi dự đoán output rồi bấm "Chạy". Kết quả đúng chỉ hiện khi đã ghi dự đoán và oracle đã kiểm chứng. Mỗi bài 20 lần thử trong một tiến trình server (`TRY_LIMIT`, `scripts/serve_web.py`) |
+| Lịch sử nộp | `history.js` | Lưu trong `localStorage` của trình duyệt, tối đa 30 lần mỗi bài: dòng thời gian, so với lần trước (diff theo dòng, ghi chỗ sửa có chạm vùng nghi ngờ lần trước không), sổ lỗi đếm theo loại, nút "Xóa lịch sử" |
+| Thuật ngữ | `glossary.js` | Nhãn verdict, loại lỗi sanitizer… thành nút mở định nghĩa tại chỗ; nút "Thuật ngữ" ở header mở toàn bộ danh sách |
+
+Luồng gợi ý cho một lượt sai: đọc phản ví dụ → đoán kết quả đúng → xem Dòng nghi ngờ → hỏi trợ giảng hoặc mở gợi ý
+từng bậc → sửa code → "Kiểm tra" lại → so lần nộp trong Lịch sử nộp.
+
+### 7.7. Bộ đề CLB: gói đề và máy chấm DMOJ
+
+Bộ đề CLB là kho gói đề định dạng DMOJ (`src/judge/dmoj.py`). Mỗi gói `<kho>/<id>/` gồm `init.yml`, `1.in`/`1.out`,
+`2.in`/`2.out`…, `problem.md`, `constraints.yaml`, `validator.py` (nếu đề có), `reference.cpp` và `report.json`. Kho
+mặc định là `packages/` ở gốc repo (trong `.gitignore`), đổi bằng biến `DOANTN_PACKAGES`. Server chỉ gửi đề, ví dụ và
+ràng buộc (đã bỏ khóa `notes`) xuống trình duyệt, không gửi `reference.cpp` hay file `.out`.
+
+Cài máy chấm (chỉ Linux, vì DMOJ cô lập bài nộp bằng seccomp + ptrace):
+
+```bash
+sudo apt install libseccomp-dev
+pip install dmoj                         # cung cấp dmoj-cli và dmoj-autoconf
+which dmoj-cli                           # hoặc đặt DOANTN_DMOJ_CLI=/đường/dẫn/dmoj-cli
+```
+
+Đóng gói một bài từ thư mục benchmark (cần `problem.md`, `constraints.yaml`, lời giải tham chiếu mặc định
+`reference.cpp`):
+
+```bash
+python scripts/make_package.py benchmarks/p001_example                  # → packages/p001_example
+python scripts/make_package.py benchmarks/p017_water --n-random 30     # nhiều test ngẫu nhiên hơn (mặc định 20)
+python scripts/make_package.py benchmarks/p005_bear --llm              # thêm test khó do vòng LLM sinh
+python scripts/make_package.py <thư mục đề> --reference sol.cpp --out /đường/dẫn/kho
+```
+
+Script sinh suite thuật toán, bỏ input sai `constraints.yaml`, bỏ input mà `validator.py` của đề từ chối (chương trình
+đọc một input từ stdin, thoát mã 0 nếu hợp lệ; repo có cho p005, ràng buộc a ≤ b, và p017, a + b ≤ n), lấy đáp án bằng
+cách chạy lời giải tham chiếu, rồi in báo cáo: số test, số input bị loại theo lý do, độ phủ nhánh của lời giải tham
+chiếu và số nhánh chưa chạy đủ hai phía. Với `--llm`, script chạy pipeline trên chính lời giải tham chiếu với vòng LLM
+bật và thêm các input vòng LLM sinh ra; cần LLM live hoặc replay có cache.
+
+Chấm một bài nộp bằng dòng lệnh:
+
+```bash
+python scripts/judge_dmoj.py packages p001_example benchmarks/p001_example/buggy.cpp
+python scripts/judge_dmoj.py packages p001_example sol.py --tl 1          # Python, TL 1 s (mặc định 2 s, 262144 KB)
+```
+
+Lệnh in JSON `{verdict, compile_error, tests[], passed, total, first_fail, …}` và thoát mã 0 khi AC. Trên web, chọn
+Bộ đề CLB, chọn bài, dán code rồi bấm **Kiểm tra**: server chấm bằng DMOJ trước (`result.dmoj`, verdict chính thức
+trên toàn bộ test của gói), sau đó chạy pipeline phân tích với oracle là `reference.cpp` của gói. Không có `dmoj-cli`
+thì danh sách đề báo "DMOJ chưa chạy: không có verdict chính thức" và lượt chấm chỉ có phần phân tích.
 
 ---
 
 ## 8. Hỏi đáp về bài nộp
 
-Sau khi chạy xong một lượt trên web, gõ câu hỏi vào khung hỏi đáp, ví dụ:
+Sau khi chạy xong một lượt trên web, gõ câu hỏi vào ô "Hỏi về lượt chấm này…" của thẻ Hiểu lỗi hoặc bấm một câu hỏi
+gợi ý (Vì sao sai?, Chạy tay, Biên tương tự?, Cách nhanh hơn?). Ví dụ:
 
 - "Tại sao sai?" / "lỗi ở đâu?" → ý định `why_wrong`: phản ví dụ nhỏ nhất, output của bạn và Expected, dòng sanitizer,
   các dòng SBFL nghi ngờ nhất.
@@ -265,8 +402,9 @@ Sau khi chạy xong một lượt trên web, gõ câu hỏi vào khung hỏi đ�
 - "Tối ưu được không?" / "vì sao TLE?" → `optimize`: độ phức tạp đo thực nghiệm, độ sâu vòng lặp, dòng nóng.
 - Nhắc vị trí cụ thể: "dòng 12", "line 10-14", "dòng 10 đến 14", hoặc tên một hàm có trong code.
 
-Câu trả lời chỉ dựa trên bằng chứng của lượt chạy (mở "bằng chứng (JSON)" để xem), có các chip "dòng N". Khi đáp án
-còn khóa, hệ thống không đưa chương trình hoàn chỉnh. Không có LLM → câu trả lời tất định ghép từ bằng chứng.
+Câu trả lời chỉ dựa trên bằng chứng của lượt chạy (mở "Bằng chứng (JSON)" để xem), kèm nút "Mở dòng N" chọn dòng đó
+trong editor. Khi đáp án còn khóa, hệ thống không đưa chương trình hoàn chỉnh và thay khối code sửa bằng dòng
+"[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]". Không có LLM → câu trả lời tất định ghép từ bằng chứng.
 
 Gọi API trực tiếp (`run_id` lấy từ phản hồi của `/api/run`; server giữ 20 lượt gần nhất trong RAM):
 
@@ -414,9 +552,14 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Lượt TL/RL có `llm_missing` > 0 | Replay thiếu câu trả lời | Quy trình mục 9.2 |
 | Cache "biến mất", `llm_pending.py list` báo 0 dù runner báo thiếu | `DOANTN_LLM_CACHE` tương đối hoặc chỉ đặt trong `.env` | Dùng đường dẫn tuyệt đối và đặt trong shell cho cả hai lệnh |
 | TLE chập chờn giữa các lần chạy | Máy đang tải nặng (jobs song song, Ollama, việc khác) | Giảm `--jobs`, dừng tác vụ nặng, dùng `--docker` (`--cpus=1` cho mỗi container) |
-| Web: "Không tìm thấy run_id" / "Hết phiên — hãy chạy lại pipeline" | Server đã khởi động lại, hoặc quá 20 lượt (hỏi đáp) / 8 phiên (gợi ý) | Chạy lại pipeline |
-| Web: "Chưa có API — chạy: python scripts/serve_web.py" | Mở `ui/index.html` trực tiếp thay vì qua server | Chạy server và mở `http://127.0.0.1:8765/` |
-| Không tải được đề từ URL | Codeforces chặn bot / đổi HTML | Dán tay đề (mục 7) |
+| Web: "Hết phiên — hãy nộp lại bài" (gợi ý, thử input) / "Không tìm thấy run_id" (hỏi đáp) | Server đã khởi động lại, hoặc lượt đó đã bị đẩy khỏi 20 lượt gần nhất giữ trong RAM (`MAX_RUNS`) | Bấm "Kiểm tra" lại |
+| Web: chip trạng thái "Mất kết nối máy chủ" | Mở `ui/index.html` trực tiếp thay vì qua server, hoặc server đã tắt | Chạy `python scripts/serve_web.py` và mở `http://127.0.0.1:8765/` |
+| Web: "Đang chấm bài khác — đợi rồi nộp lại" (HTTP 409) | Server đang chạy một lượt `/api/run` hoặc `/api/try` khác | Đợi lượt kia xong rồi bấm lại |
+| Web: nút "Sinh test khó (LLM)" mờ, tooltip "Máy chủ chưa cấu hình LLM" | `/api/health` báo `llm.available = false` | Cấu hình provider LLM (mục 5) rồi khởi động lại server |
+| Web: "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)" | Máy chủ không ra được Internet | Bỏ qua verdict Codeforces, hoặc chạy server trên máy có mạng |
+| Web: "DMOJ chưa chạy: không có verdict chính thức" | Không tìm thấy `dmoj-cli` | Mục 7.7: `pip install dmoj` trên Linux có `libseccomp-dev`, hoặc đặt `DOANTN_DMOJ_CLI` |
+| Web: "Bộ đề CLB trống" | Kho `packages/` (hoặc `DOANTN_PACKAGES`) chưa có gói hợp lệ (thiếu `init.yml` hoặc `problem.md`) | `python scripts/make_package.py benchmarks/<bài>` |
+| Không tải được đề từ URL ("Codeforces chặn tải tự động — hãy dán đề") | Codeforces chặn bot / đổi HTML | "Dán đề" rồi "Dùng đề này" (mục 7.2) |
 | `OSError: [Errno 98] Address already in use` | Cổng 8765 đang bận | `python scripts/serve_web.py 8800` |
 | Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |
 | Windows: `Activate.ps1 cannot be loaded` | Execution policy | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |

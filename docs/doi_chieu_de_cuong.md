@@ -217,8 +217,9 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
 ### MT2.3 — "Lỗi logic xác nhận bằng kiểm thử đối chứng với bản cài đặt tham chiếu"
 
 - **Hiện thực.** `orchestrator._reference_oracle`: biên dịch bản tham chiếu như contest, bắt buộc khớp **mọi** sample,
-  không đạt → quay về oracle `auto`. Nguồn: `reference.cpp` khi `DOANTN_ORACLE=reference`, hoặc code người dùng dán
-  trên web. So sánh `differential.compare_outputs` (chuẩn hóa khoảng trắng/CRLF); đề nhiều đáp án dùng checker; ở suite
+  không đạt → quay về oracle `auto`. Nguồn: `reference.cpp` khi `DOANTN_ORACLE=reference`, code người dùng dán
+  trên web, hoặc `reference.cpp` của gói Bộ đề CLB (`oracle.source = "package"`). Trên web mã oracle không bao giờ gửi
+  xuống trình duyệt; lời giải chỉ trả về qua `/api/hint` khi người học yêu cầu (`want_solution`). So sánh `differential.compare_outputs` (chuẩn hóa khoảng trắng/CRLF); đề nhiều đáp án dùng checker; ở suite
   nhỏ, test sai kết quả được **chạy lại** để loại lỗi chập chờn trước khi kết luận `logic_mismatch`. Với oracle tham chiếu, test
   lớn cũng có Expected (bắt được WA trên test lớn).
 - **Kiểm chứng (test).** `tests.test_integration.EndToEndTests.test_p013_memory_reference_sanitizer_line`,
@@ -406,7 +407,7 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
   `TL-boundary`, …). Kiểm soát biến: mọi cấu hình cùng oracle tham chiếu; worker chặn mọi mục đích LLM khác
   `llm_branch` nên T và TL chỉ khác nhau ở vòng LLM. `scripts/mutation_experiment.py`: mutation score của suite T và R.
   `scripts/summarize_experiments.py`: `summary.md` + `charts/*.png`.
-- **Kiểm chứng (test).** `tests.test_experiments` (18 test: tính cột `runs.csv`, lập lưới, mean ± std theo seed, loại
+- **Kiểm chứng (test).** `tests.test_experiments` (20 test: tính cột `runs.csv`, lập lưới, mean ± std theo seed, loại
   lượt lỗi / thiếu câu trả lời LLM, mutation score, `WorkerSmokeTests.test_p001_traditional_detects_logic_bug`).
 - **Trạng thái.** Đạt (harness). Kết quả: [`thuc_nghiem.md`](thuc_nghiem.md) (432 lượt, bản chụp `experiments/report/`).
 
@@ -463,7 +464,7 @@ liệu với DeepSeek-Coder/Llama đúng nghĩa đề cương: chạy `run_exper
 | SP1.a | Quyển: cơ sở lý thuyết phân tích tĩnh | Tài liệu nền [`thuat_toan.md` §2](thuat_toan.md) (AST, CFG một lượt, McCabe, đồ thị gọi hàm, lát cắt) | Đạt một phần | Quyển chưa viết; dàn ý: [`dan_y_bao_cao.md`](dan_y_bao_cao.md) |
 | SP1.b | Quyển: "định lý hội tụ của hàm mục tiêu" | [`thuat_toan.md` §3.9](thuat_toan.md): Bổ đề 3.2 (đơn điệu), Mệnh đề 3.3 (bị chặn, ổn định sau hữu hạn bước tăng), Định lý 3.4 (dừng sau ≤ K(2M+1)+K_s vòng) | Đạt một phần | Diễn giải: "hội tụ" = dãy giá trị hàm mục tiêu không giảm, bị chặn nên ổn định; **không** khẳng định hội tụ tới tối ưu hay 100% (sai khác D2) |
 | SP1.c | Quyển: đánh giá thực nghiệm | Harness PP3; kết quả → [`thuc_nghiem.md`](thuc_nghiem.md) | Đạt một phần | Đã có số liệu 432 lượt, 8 phân tích tình huống; câu trả lời LLM từ replay, không phải DeepSeek (§1 của tài liệu đó); oracle `auto` chưa đo |
-| SP2 | Nền tảng kiểm thử tự động | **Nhận mã**: web (`ui/`, `scripts/serve_web.py`, `src/api_run.py` — dán mã + tải đề CF theo URL hoặc dán đề) và CLI (`scripts/run_one.py <thư mục bài>`). **Trích AST/CFG**: `result["static"]`, `result["cfg_graph"]` (CFG 3D trên web), `scripts/dump_cfg.py`. **Sinh testcase biên**: BVA + mục tiêu `boundary` + độ phủ biên. **Báo cáo dòng lỗi + testcase chứng minh**: JSON + Markdown, bảng lỗi trên web | Đạt | Web nhận mã bằng ô dán (chưa có nút tải file lên); CLI đọc `buggy.cpp` trong thư mục bài |
+| SP2 | Nền tảng kiểm thử tự động | **Nhận mã**: web (`ui/`, `scripts/serve_web.py`, `src/api_run.py` — dán mã; đề từ Bộ đề CLB, URL Codeforces hoặc dán đề) và CLI (`scripts/run_one.py <thư mục bài>`). **Trích AST/CFG**: `result["static"]`, `result["cfg_graph"]` (bảng [03] Đồ thị kiểm thử trên web: CFG 3D kèm đường đi từng test), `scripts/dump_cfg.py`. **Sinh testcase biên**: BVA + mục tiêu `boundary` + độ phủ biên. **Báo cáo dòng lỗi + testcase chứng minh**: JSON + Markdown; trên web là thẻ Phản ví dụ, Dòng nghi ngờ và bảng Tất cả test | Đạt | Web nhận mã bằng ô dán (chưa có nút tải file lên); CLI đọc `buggy.cpp` trong thư mục bài. Lượt web mặc định không chạy vòng LLM; bật cho từng lượt bằng nút "Sinh test khó (LLM)". Các tính năng học và máy chấm DMOJ là phần mở rộng (mục 10) |
 | SP3 | Bảng thống kê đối chứng: độ phủ nhánh, tài nguyên, lỗi phát hiện | `scripts/summarize_experiments.py`: "Độ phủ nhánh (llvm-cov)", "Độ phủ biên", "Tỷ lệ phát hiện lỗi cài sẵn", "Độ trễ phát hiện", "Chi phí LLM", "Định vị lỗi", "Quét K_max", "Mutation score", "Tổng quan dữ liệu" (thời gian pipeline, tổng wall) | Đạt một phần | "Tài nguyên" hiện gồm thời gian (`total_seconds`, `wall_seconds`), số test, số lời gọi và token LLM; **chưa** đo RAM/CPU của tiến trình. Bảng số: `experiments/report/summary.md` |
 
 ---
@@ -512,11 +513,36 @@ Mỗi mục: sai khác là gì, vì sao, và cách trình bày khi bảo vệ.
 
 Không được đề cương yêu cầu; liệt kê để phân biệt rõ với phần cam kết:
 
-- **Giao diện web** (`ui/`, `scripts/serve_web.py`): tải đề CF theo URL, dịch đề, CFG 3D tô theo coverage, bảng
-  protocol từng test, khóa đáp án.
+- **Giao diện web** (`ui/`, `scripts/serve_web.py`, `src/api_run.py`) theo nhận diện CLB Sáng tạo số TDMU: giao diện
+  sáng/tối, chạy offline (font và three.js nằm trong `ui/vendor/`), bốn bảng [01] Đề bài, [02] Bài làm, [03] Đồ thị
+  kiểm thử (CFG 3D, các test gom cụm theo đường đi qua code, `result.test_paths`), [04] Kết quả (phản ví dụ đặt đầu).
+  Nguồn đề: Bộ đề CLB, URL Codeforces, dán đề, hoặc đề mẫu 4A nhúng sẵn. Nút "Sinh test khó (LLM)" chấm lại cùng code
+  với vòng LLM bật cho riêng lượt đó (`llm_tests`); lượt web mặc định không chạy vòng LLM
+  (`tests.test_web.RunP001Tests.test_web_runs_default_to_no_llm_loop`). Server không gửi mã oracle hay lời giải trong
+  `/api/run` (`test_wa_response_hides_oracle_and_ignores_hint`), chỉ chấm một lượt tại một thời điểm
+  (`BusyTests.test_second_job_gets_409`), và không công bố AC khi không có test sinh nào được so với oracle đã kiểm
+  chứng (`test_samples_only_run_is_not_ac_unlocked`). `tests/test_web.py` có 39 test.
+- **Tính năng học** (`ui/features/*.js`, `src/answer_gate/hints.py`, `POST /api/hint`, `POST /api/try`): đoán trước
+  rồi xem (kết quả đúng, loại lỗi khi chạy, thời gian ở n lớn nhất bị che tới khi người học đoán); thang gợi ý 4 bậc
+  dựng từ dữ kiện đo được, không gọi LLM, từ bậc 2 bắt viết giả thuyết, lời giải chỉ mở sau bậc 4 và hộp xác nhận
+  (`HintTests.test_levels_never_leak_oracle_or_expected`, `test_want_solution_unlocks_qa`); bản đồ dòng nghi ngờ
+  (Ochiai, hiện cả nhóm đồng hạng); danh sách kiểm tra biên dạng gợi ý thiết kế test; huấn luyện độ phức tạp (đoán bậc
+  rồi xem số đo, giải thích TLE bằng số đo và tên kỹ thuật, không kèm code); thử input của bạn (kết quả đúng chỉ hiện
+  sau khi ghi dự đoán và khi oracle đã kiểm chứng, 20 lần mỗi bài, `TryTests`); lịch sử nộp trong trình duyệt; từ điển
+  thuật ngữ. Phần này bám mục tiêu định hướng của đồ án: người học nhận bằng chứng để tự sửa, không nhận lời giải khi
+  chưa yêu cầu. Hiệu quả học tập của các tính năng **chưa được đo** với người dùng thật.
+- **Máy chấm DMOJ cho Bộ đề CLB** (`src/judge/dmoj.py`, `scripts/make_package.py`, `scripts/judge_dmoj.py`): đóng gói
+  đề như Polygon (suite thuật toán → lọc theo `constraints.yaml` và `validator.py` của đề → đáp án từ lời giải tham
+  chiếu; `--llm` thêm test khó do vòng LLM sinh trên chính lời giải tham chiếu), chấm bằng `dmoj-cli` (chỉ Linux, cần
+  libseccomp). Trên web, lượt chạy gói đề có verdict DMOJ chính thức (`result.dmoj`) rồi mới phân tích lỗi. Kiểm chứng:
+  `tests.test_dmoj` (5 test; `DmojJudgeTests` tự bỏ qua khi thiếu `dmoj-cli`), `tests.test_web.PackageTests`.
+- **Verdict Codeforces theo handle** (`GET /api/cf_status`, `api_run.cf_status`): lấy verdict của lần nộp mới nhất cho
+  bài đang mở qua API `user.status` (50 lần nộp gần nhất), cần máy chủ có mạng tới `codeforces.com`
+  (`tests.test_web.CfStatusTests`, gọi mạng được giả lập).
 - **Chatbot hỏi đáp** (`src/explainer/qa.py`, `POST /api/ask`): phân loại ý định, trích vùng code, trả lời **chỉ** dựa
-  trên bằng chứng thực thi; khi đáp án còn khóa thì cấm viết lại cả chương trình và lọc mọi khối code có `main()`
-  (`tests.test_qa`, 30 test).
+  trên bằng chứng thực thi; khi đáp án còn khóa thì cấm viết lại cả chương trình, thay khối code sửa bằng thông báo ẩn
+  và lọc mọi khối code có `main()`; câu hỏi tối ưu nhận lý do chậm bằng số đo và hướng nhanh hơn không kèm code
+  (`tests.test_qa`, 38 test).
 - **Khóa/mở đáp án** (`src/answer_gate/`) và **verdict/scorecard kiểu ICPC** (`src/judge/`, `src/scorer/`).
 - **Độ phủ biên** như một độ đo (`boundary.py`), đo cho mọi cấu hình kể cả không LLM.
 - **Độ phức tạp thực nghiệm** (`complexity.py`): hồi quy log-log, gán nhãn O(·), ngoại suy tới kích thước tối đa.
