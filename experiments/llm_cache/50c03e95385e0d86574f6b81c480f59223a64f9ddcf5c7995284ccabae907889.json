@@ -1,0 +1,13 @@
+{
+ "key": "50c03e95385e0d86574f6b81c480f59223a64f9ddcf5c7995284ccabae907889",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 7 (column 9) evaluate to TRUE at least once.\nCondition source: `x < 2`\n\nRelevant code (other code omitted):\n    // ... (5 dòng lược bỏ)\n   6 | bool prime(long long x) {\n   7 |     if (x < 2) return false;   // <-- TARGET: cần nhánh TRUE\n    // ... (5 dòng lược bỏ)\n  13 | int main() {\n  14 |     int t;\n  15 |     cin >> t;\n  16 |     while (t--) {\n  17 |         long long d;\n  18 |         cin >> d;\n  19 |         long long p = 1 + d;\n  20 |         while (!prime(p)) p++;\n  21 |         long long q = p + d;\n  22 |         while (!prime(q)) q++;\n  23 |         cout << p * q << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 3000}\n- {'name': 'd', 'type': 'int', 'min': 1, 'max': 10000}\n\nSample inputs:\n```input\n2\n1\n2\n```\n\nAttempt 3. Already tried, did NOT reach the target:\n```input\n1\n1\n```\n```input\n3\n1\n2\n3\n```\n```input\n2\n10000\n1\n```\n```input\n1\n9999\n```\n```input\n5\n1\n4\n6\n100\n5000\n```\n```input\n3\n7\n8\n9973\n```\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "prime() is called only with p = 1 + d (and larger values) and q = p + d > p. Since d >= 1, p >= 2 and q >= 3, so `x < 2` can never be true under the constraints. The branch is unreachable for valid inputs. The smallest arguments come from d = 1 (p = 2), which is the closest valid input to the boundary:\n\n```input\n1\n1\n```\n```input\n3\n1\n1\n1\n```\n```input\n2\n2\n1\n```",
+ "tokens": 404,
+ "tokens_estimated": true,
+ "source": "import"
+}

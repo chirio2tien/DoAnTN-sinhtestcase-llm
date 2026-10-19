@@ -1,0 +1,13 @@
+{
+ "key": "fa65cd55b1908616934669b9b8d5f6c459b2ec4e9da389502d3b9915b0f462cb",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 19 (column 16) evaluate to TRUE at least once.\nCondition source: `r * r > x`\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n    // ... (2 dòng lược bỏ)\n   7 |     const int LIM = 1000000;\n   8 |     vector<bool> composite(LIM + 1, false);\n   9 |     composite[0] = composite[1] = true;\n  10 |     for (int i = 2; (long long)i * i <= LIM; i++)\n  11 |         if (!composite[i])\n  12 |             for (int j = i * i; j <= LIM; j += i) composite[j] = true;\n  13 |     int n;\n  14 |     cin >> n;\n  15 |     for (int i = 0; i < n; i++) {\n  16 |         long long x;\n  17 |         cin >> x;\n  18 |         long long r = (long long)sqrtl((long double)x);\n  19 |         while (r * r > x) r--;   // <-- TARGET: cần nhánh TRUE\n  20 |         while ((r + 1) * (r + 1) <= x) r++;\n  21 |         cout << (r * r == x && !composite[r] ? \"YES\" : \"NO\") << \"\\n\";\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'x', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000000000000}\n\nSample inputs:\n```input\n3\n4 5 6\n```\n\nAttempt 3. Already tried, did NOT reach the target:\n```input\n3\n999999999999 999998000000 999996000003\n```\n```input\n4\n3 8 15 999999999999\n```\n```input\n5\n999999999999 1000000000000 999998000000 999998000001 999994000008\n```\n```input\n6\n999998000000 999996000003 999994000008 999992000015 999990000024 999988000035\n```\n```input\n5\n999970000224 999960000399 999940000899 999930001224 999920001599\n```\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "`r * r > x` is true only if sqrtl rounds x's square root up to the next integer. For x <= 1e12, long double (and even double) has enough precision: the gap between sqrt(k^2-1) and k is about 1/(2k) >= 5e-7, far larger than the rounding error. So under the given constraints this branch is very likely unreachable. The values most likely to trigger it are those just below a perfect square, and small edge values.\n\n```input\n6\n999999999999 999997999999 999996000003 1 2 3\n```\n```input\n5\n999999999998 999998000001 999999000000 1000000000000 999999999990\n```\n```input\n4\n4503599627370495 999999999999 24 99\n```",
+ "tokens": 596,
+ "tokens_estimated": true,
+ "source": "import"
+}

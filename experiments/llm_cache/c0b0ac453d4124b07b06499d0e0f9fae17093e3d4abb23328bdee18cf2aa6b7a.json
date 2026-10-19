@@ -1,0 +1,13 @@
+{
+ "key": "c0b0ac453d4124b07b06499d0e0f9fae17093e3d4abb23328bdee18cf2aa6b7a",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the divisor `w` of `n / w` at line 9 equal to 0 at least once when that division is evaluated (boundary value of the divisor).\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n   5 |     long long n, a, b;\n   6 |     if (!(cin >> n >> a >> b)) return 0;\n   7 |     long long w = n - a - b;\n   8 |     if (w == 0) cout << 0 << \"\\n\";\n   9 |     else cout << n / w << \"\\n\";   // <-- TARGET: cần số chia `w` = 0\n    // ... (2 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100}\n- {'name': 'a', 'type': 'int', 'min': 0, 'max': 100}\n- {'name': 'b', 'type': 'int', 'min': 0, 'max': 100}\n\nSample inputs:\n```input\n10 3 4\n```\n```input\n6 1 2\n```\n\nAttempt 3. Already tried, did NOT reach the target:\n```input\n10 3 7\n```\n```input\n1 0 1\n```\n```input\n100 50 50\n```\n```input\n2 1 1\n```\n```input\n100 0 100\n```\n```input\n5 3 3\n```\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The division at line 9 is in the else branch, which only runs when w != 0. When w == 0, line 8 handles it. So w can never be 0 at the division, and this target cannot be reached. The inputs below are boundary cases: w = 0 (the guarded branch), w = 1, and w negative with a large absolute value.\n\n```input\n100 100 0\n```\n```input\n1 0 0\n```\n```input\n1 100 100\n```",
+ "tokens": 371,
+ "tokens_estimated": true,
+ "source": "import"
+}

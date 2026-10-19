@@ -1,0 +1,13 @@
+{
+ "key": "5630cfc4766ff83af7ccf5ab94477f5f9723b20d35dd56b4aaeab05cf8259091",
+ "purpose": "llm_branch",
+ "model": "agent-replay",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the condition at line 7 (column 9) evaluate to FALSE at least once.\nCondition source: `!s.empty()`\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | int main() {\n   5 |     string s;\n   6 |     if (!(cin >> s)) return 0;\n   7 |     if (!s.empty()) s[0] = toupper((unsigned char)s[0]);   // <-- TARGET: cần nhánh FALSE\n    // ... (3 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 's', 'type': 'string', 'charset': 'lower', 'min_len': 1, 'max_len': 11}\n\nSample inputs:\n```input\nhello\n```\n```input\nabc\n```\n\nAttempt 3. Already tried, did NOT reach the target:\n```input\na\n```\n```input\nz\n```\n```input\nabcdefghijk\n```\n```input\nq\n```\n```input\nzzzzzzzzzzz\n```\n```input\nmixed\n```\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "`cin >> s` skips whitespace and only succeeds if it reads at least one character. On failure (empty input) the program returns at line 6. So whenever line 7 runs, s is non-empty and `!s.empty()` is always true. The FALSE branch is unreachable with any input, and the constraints (min_len 1) rule out empty input anyway. Valid boundary inputs:\n\n```input\nb\n```\n```input\n   x   \n```\n```input\nabcdefghij\n```",
+ "tokens": 334,
+ "tokens_estimated": true,
+ "source": "import"
+}
