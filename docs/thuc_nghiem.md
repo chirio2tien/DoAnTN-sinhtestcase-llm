@@ -24,6 +24,9 @@ Kết quả chính, trên 24 bài có lỗi cài sẵn:
   dòng có cùng phổ thực thi. Với lỗi TLE, dòng chạy nhiều nhất do profile báo trùng dòng lỗi ở p019 và p021; ở p020 nó
   chỉ vào vòng lặp bên trong hàm được gọi.
 - Một lỗi (p022) không cấu hình nào phát hiện được.
+- Hai phép đo bổ sung cho kịch bản không có đáp án và cho máy chấm (mục 4.8, 4.9): lời giải brute force do LLM viết khớp
+  `reference.cpp` ở 596/606 test nhỏ; gói đề do hệ thống sinh, chấm bằng DMOJ, bắt 19/24 lỗi khi chỉ có suite thuật toán
+  và 23/24 khi thêm test do vòng LLM sinh trên lời giải tham chiếu.
 
 ## 1. Nguồn câu trả lời LLM
 
@@ -54,6 +57,9 @@ Hệ quả cần ghi rõ khi trích số liệu:
   lượt thử 3 nối tiếp các câu vừa hỏi lại, và 5 prompt `perf` có mức thời gian đo khác lần trước. Cache hiện không còn
   câu trả lời rỗng. So với lần chạy còn câu rỗng, tỷ lệ phát hiện, số mục tiêu đạt và số lời gọi không đổi; token tăng,
   và `perf` có input lộ lỗi ở thêm hai bài (p009, p024).
+- Hai phép đo bổ sung (mục 4.8, 4.9) dùng cùng quy trình và cùng cache, sau đợt chính: 24 lời giải brute force (mỗi tác
+  tử một prompt) và 83 câu trả lời sinh test cho gói đề (lô 4 đến 7 prompt). Cache hiện có 261 câu trả lời; 154 câu của
+  đợt chính không đổi.
 - Tác tử trả lời là một mô hình mạnh, có thể đã biết 18 bài Codeforces trong benchmark. Kết quả vì vậy cho biết pipeline
   làm được gì với một LLM đa dụng tốt, chưa phải số đo cho mô hình mà đề cương dự kiến. Muốn có số đó thì chạy lại ở
   chế độ `live` (mục 8).
@@ -376,9 +382,41 @@ gian chạy test.
 
 ![Thời gian dựng CFG](../experiments/report/charts/cfg_scaling.png)
 
-Độ chính xác oracle `auto`: chưa đo trong đợt này. Mọi lượt dùng `reference.cpp` làm oracle để cô lập ảnh hưởng của bộ
-sinh test. Đo oracle `auto` cần LLM viết lời giải brute force, một mục đích gọi LLM khác với `llm_branch` mà worker thực
-nghiệm chặn. [`scripts/oracle_accuracy.py`](../scripts/oracle_accuracy.py) đã sẵn sàng; số liệu cần một đợt chạy riêng.
+Độ chính xác oracle `auto`. [`scripts/oracle_accuracy.py`](../scripts/oracle_accuracy.py) cho LLM viết lời giải brute
+force từ đề (prompt `brute` của `src/solver/brute.py`), kiểm trên sample, rồi so output với `reference.cpp` trên nhóm test
+nhỏ của suite thuật toán (seed cố định). Trường `notes` trong `constraints.yaml` bị bỏ khỏi prompt: đó là ghi chú của
+người ra benchmark, có bài ghi gần như công thức đáp án (p002 "Answer is ceil(x/5)"), và người dùng web không có nó.
+Kết quả ở [`oracle_accuracy.csv`](../experiments/report/oracle_accuracy.csv): 24/24 lời giải qua sample ở lần thử đầu;
+596/606 test khớp (98,3%); 23/24 bài khớp toàn bộ. Mười test lệch đều ở p017 và đều là input sai đề: bộ sinh tạo 21/34
+input vi phạm `a + b ≤ n` (ràng buộc giữa hai biến, `constraints.yaml` không biểu diễn được). Trên 13 input hợp lệ của
+p017, hai bên khớp 13/13. Lời giải brute force của p017 tương đương `reference.cpp` (chỉ khác `w <= 0` với `w == 0`, mà
+đề bảo đảm `w ≥ 0`).
+
+### 4.9. Bổ sung: gói đề do hệ thống sinh, chấm bằng DMOJ
+
+Câu hỏi: nếu dùng bộ test hệ thống sinh làm bộ chấm cố định (như bộ test của một bài trên online judge), nó bắt được bao
+nhiêu lỗi? [`scripts/make_package.py`](../scripts/make_package.py) đóng gói mỗi bài theo định dạng DMOJ: sample, suite
+thuật toán (`n_random = 20`), đáp án từ `reference.cpp`, input sai đề bị lọc bằng `validator.py` của bài (p005: `a ≤ b`;
+p017: `a + b ≤ n`). Tùy chọn `--llm` chạy vòng bù khoảng trống trên chính lời giải tham chiếu, vì người ra đề chỉ có lời
+giải đúng, rồi thêm các input đó vào gói. Bản lỗi `buggy.cpp` của từng bài được chấm bằng DMOJ judge (`dmoj-cli` 4.1.0,
+C++17, TL 2 giây, 256 MB). Số liệu từng bài: [`dmoj_packages.csv`](../experiments/report/dmoj_packages.csv).
+
+| Gói đề | Số test (24 bài) | Bắt được lỗi | Còn lọt |
+|---|---|---|---|
+| Sample + suite thuật toán | 1002 | 19/24 | p010, p011, p012, p021, p022 |
+| Thêm input của vòng LLM | 1185 (199 input LLM) | 23/24 | p022 |
+
+Validator loại 50 input sai đề ở gói thứ nhất và 51 ở gói thứ hai; không input nào bị lời giải tham chiếu từ chối. Bốn lỗi
+thêm (p010, p011, p012 là WA, p021 là TLE) đều nằm trong nhóm chỉ TL phát hiện ở mục 4.2, và p022 vẫn lọt như ở mọi cấu
+hình. Kết quả 23/24 giữ nguyên qua bốn vòng trả lời (lượt thử 1 đến 3 của từng mục tiêu); một prompt cuối chưa được trả
+lời.
+
+Khác với cấu hình T: gói thứ nhất bắt được p017 còn T thì không. Gói dùng `n_random = 20`, pipeline dùng 12; với 20, nhóm
+ngẫu nhiên sinh ra `30 30 0` và `100 100 0` (a + b = n, số chia bằng 0), với 12 thì không. Đây là may rủi của nhóm ngẫu
+nhiên, không phải khác biệt về phương pháp.
+
+Với người học, gói đề cho một kết luận chấm cố định như trên VNOJ (DMOJ là máy chấm của VNOJ); phần phân tích (phản ví
+dụ, dòng nghi ngờ, giải thích) vẫn do pipeline làm trên lượt nộp đó.
 
 ## 5. Phân tích tình huống
 
@@ -553,6 +591,10 @@ Nội tại.
   test ngẫu nhiên có cấu trúc thì phụ thuộc seed.
 - Phát hiện TLE và các số giây phụ thuộc tốc độ và tải máy (`--jobs 2` trên 4 nhân). Cùng cấu hình máy ảo, lần chạy thứ
   hai chậm hơn lần đầu khoảng 30%; số giây chỉ nên so giữa các cấu hình trong cùng một lần chạy.
+- `constraints.yaml` không biểu diễn được ràng buộc giữa các biến. Rà 24 đề, chỉ p005 (`a ≤ b`) và p017 (`a + b ≤ n`) có
+  ràng buộc kiểu này mà bộ kiểm input không áp; bộ sinh vì vậy tạo được input sai đề ở hai bài này. Trên mọi input vi
+  phạm (45 cặp của p005, 3365 bộ của p017), `buggy.cpp` và `reference.cpp` cho cùng output và không có hành vi bất định,
+  nên không phát hiện nào trong 432 lượt đến từ input sai đề. Gói đề DMOJ lọc chúng bằng `validator.py`.
 - Các ngưỡng thời gian cố định trong pipeline (0,5 giây khi thu nhỏ input TLE, 6 giây cho bản sanitizer) được chọn trên
   một máy; lỗi profile ở mục 4.7 cho thấy chúng có thể hỏng khi máy chậm hơn.
 

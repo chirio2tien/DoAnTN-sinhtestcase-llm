@@ -559,8 +559,7 @@ Không được đề cương yêu cầu; liệt kê để phân biệt rõ vớ
 1. ~~Hoàn tất lưới, mutation, tổng hợp, viết [`thuc_nghiem.md`](thuc_nghiem.md)~~: xong (432 lượt).
 2. ~~Đo `cfg_ms` theo `|V| + |E|` (ND5)~~: xong (`scripts/cfg_scaling.py`).
 3. ~~Tách độ trễ theo `deep_branch` (PP5)~~: xong ([`thuc_nghiem.md`](thuc_nghiem.md) §4.6).
-4. Chạy `scripts/oracle_accuracy.py` cho các bài (độ chính xác oracle `auto`) nếu quyển trình bày oracle `auto` như
-   một đóng góp.
+4. ~~Đo độ chính xác oracle `auto`~~: xong, 596/606 test khớp ([`thuc_nghiem.md`](thuc_nghiem.md) §4.8).
 5. ~~Kiểm sandbox Docker trên daemon thật (MT2.2, CN4)~~: xong, xem MT2.2.
 6. Nếu có thể: một lượt live với model mã nguồn mở qua Ollama (CN3), báo cáo thành bảng riêng.
 7. ~~Bổ sung `traditional_catches` cho p013–p018~~: không làm. Trường này là nhận định ghi lúc tạo benchmark; gán sau
