@@ -20,8 +20,8 @@ from pathlib import Path
 
 import yaml
 
-LANGS = {"cpp": "CPP17", "python": "PY3"}
-EXT = {"cpp": ".cpp", "python": ".py"}
+LANGS = {"cpp": "CPP17", "python": "PY3", "pypy": "PYPY3"}  # PYPY3: cần pypy3 trên PATH (dmoj-autoconf)
+EXT = {"cpp": ".cpp", "python": ".py", "pypy": ".py"}
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _TEST = re.compile(r"Test case\s+(\d+)\s+([A-Z]+)\s+\[([\d.]+)s \(([\d.]+)s wall\) \| (\d+)kb")
 _RUNTIME: dict | None = None  # kết quả dmoj-autoconf (đường dẫn trình biên dịch), tính một lần

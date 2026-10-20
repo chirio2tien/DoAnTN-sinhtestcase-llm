@@ -1,7 +1,7 @@
 # Docker sandbox (`doantn-sandbox`)
 
-Môi trường cô lập để biên dịch và chạy mã không tin cậy của đồ án: bài nộp, brute/checker do LLM viết (C++), chương
-trình sinh input của mục tiêu `perf`. Lý do thiết kế: [`docs/kien_truc.md` mục 6 và 8](../docs/kien_truc.md#8-sandbox-docker-cô-lập-và-giới-hạn-tài-nguyên).
+Môi trường cô lập để biên dịch và chạy mã không tin cậy của đồ án: bài nộp (C++, Python, PyPy), brute/checker do LLM
+viết, chương trình sinh input của mục tiêu `perf`. Lý do thiết kế: [`docs/kien_truc.md` mục 6 và 8](../docs/kien_truc.md#8-sandbox-docker-cô-lập-và-giới-hạn-tài-nguyên).
 
 ## Nội dung image
 
@@ -10,7 +10,12 @@ trình sinh input của mục tiêu `perf`. Lý do thiết kế: [`docs/kien_tru
 - `g++` — bản **contest** `g++ -O2 -std=gnu++17` (như Codeforces): quyết định CE, output, TLE;
 - `clang-14`, `llvm-14` — bản **sanitizer/coverage** (ASan + UBSan + `-fprofile-instr-generate -fcoverage-mapping`),
   `llvm-profdata`, `llvm-cov`, `llvm-symbolizer` (liên kết tên không kèm số phiên bản trong `/usr/local/bin`);
-- `python3` — chạy chương trình sinh input do LLM viết (`run-py`).
+- `python3` (3.10) kèm `numpy==2.2.6` và `sortedcontainers==2.4.0` (pip) — chạy bài nộp Python (`run-python python3`)
+  và chương trình sinh input do LLM viết (`run-py`);
+- `pypy3` (gói apt của Ubuntu 22.04: PyPy 7.3.9, tương thích Python 3.8) — bài nộp ngôn ngữ `pypy` (`run-python pypy3`).
+  PyPy chỉ có thư viện chuẩn và `sortedcontainers` (thuần Python, chép từ bản cài của CPython); **không có numpy**.
+  Codeforces dùng PyPy 3.10, nên cú pháp/hàm mới hơn Python 3.8 (vd `match`, `math.lcm`) chạy được trên Codeforces
+  nhưng lỗi trong image này.
 
 Biến môi trường sẵn trong image: `ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0`,
 `UBSAN_OPTIONS=print_stacktrace=1`, `ASAN_SYMBOLIZER_PATH=/usr/local/bin/llvm-symbolizer`.
@@ -27,8 +32,9 @@ docker compose -f docker/docker-compose.yml build      # tương đương
 ```
 
 Kiểm tra: `docker run --rm doantn-sandbox version` hoặc `python scripts/docker_status.py` (tự build nếu thiếu image).
-**Build lại sau mỗi lần `entrypoint.sh` thay đổi** — image cũ thiếu các lệnh mới (`run-py`, `run-prof`, `lcov`,
-`coverage-json`).
+**Build lại sau mỗi lần `entrypoint.sh` hoặc `Dockerfile` thay đổi** — image cũ thiếu các lệnh mới (`run-python`,
+`run-py`, `run-prof`, `lcov`, `coverage-json`); lệnh lạ rơi vào nhánh `help` (mã 0), nên bài Python chấm trên image cũ
+nhận output là trang trợ giúp. Thêm thư viện và PyPy làm image tăng từ 967 MB lên 1,22 GB (`docker images`).
 
 ## Pipeline dùng container thế nào
 
@@ -71,12 +77,13 @@ Các biến khác: `DOANTN_USE_DOCKER` (`1`; `0` = chạy local, không cô lậ
 | `compile <src.cpp> <out> [--asan\|--cov]` | Không cờ: `g++ -O2 -std=gnu++17 -pipe`. `--asan`: `clang++ -O1 -g -std=c++17 -pipe -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping`. `--cov`: `clang++ -O1 -g -std=c++17 -pipe` + hai cờ coverage |
 | `run <binary> [timeout_s=2]` | Chạy với stdin; quá TL: `timeout -k 1` gửi TERM, sau 1 s KILL, mã thoát **124** = TLE. Profile ghi vào `/work/default_%p.profraw` |
 | `batch-run <binary> <tests.txt> <results.txt> [timeout_s=2]` | Nhiều test trong một lần `exec`, TL áp cho **từng** test. Profile: `/work/batch_%p_%m.profraw` |
+| `run-python <python3\|pypy3> <script.py> [timeout_s=2]` | Bài nộp Python: chạy bằng trình thông dịch đã chọn (trình khác → mã 2), stdin là input; quá TL như `run` (mã **124**) |
 | `run-py <script.py> [timeout_s=5] [max_bytes]` | Chạy `python3 -I` (cô lập khỏi biến môi trường Python), quá giờ → 124, stdout cắt ở `max_bytes` (mặc định 4194305) |
 | `run-prof <binary> <profraw> [timeout_s=2]` | Chạy một test với file profile riêng (coverage từng test cho SBFL); quá giờ → KILL |
 | `lcov <binary> <profraw>` | Coverage dòng (định dạng lcov) của đúng một profile; profile rỗng (tiến trình bị kill) → `EMPTY_PROFRAW`, mã 2 |
 | `coverage <binary>` | Gộp mọi `/work/*.profraw` → `llvm-cov report` (pipeline lấy % nhánh ở dòng TOTAL); không có profile → `NO_PROFRAW`, mã 2 |
 | `coverage-json <binary>` | Như trên nhưng `llvm-cov export` JSON (số lần chạy từng phía nhánh, từng dòng) cho vòng LLM và tô CFG |
-| `version` | In phiên bản clang++, llvm-cov, python3 |
+| `version` | In phiên bản clang++, llvm-cov, python3, pypy3 |
 
 TL được thực thi **bên trong** container: nếu chỉ kill tiến trình `docker` phía host thì chương trình trong container
 vẫn chạy và chiếm CPU của container dùng chung.
@@ -108,5 +115,7 @@ docker run --rm -v "$PWD":/work doantn-sandbox batch-run /work/a.bin /work/tests
 ## Khi không có Docker
 
 `DOANTN_USE_DOCKER=0`, hoặc daemon/image không sẵn sàng → pipeline biên dịch và chạy bằng `g++`/`clang++`/`llvm-cov`
-trên máy chủ, **không cô lập**. Chỉ dùng cho mã tin cậy (vd benchmark của đồ án; harness thực nghiệm mặc định chạy
+trên máy chủ, **không cô lập**. Bài nộp Python chạy bằng lệnh `python` của máy (cần `pip install numpy sortedcontainers`
+nếu bài dùng hai thư viện này), bài `pypy` chạy bằng `pypy3` trên PATH (`apt install pypy3`; thiếu thì lượt chạy bị từ
+chối với thông báo cài pypy3 hoặc bật Docker). Chỉ dùng cho mã tin cậy (vd benchmark của đồ án; harness thực nghiệm mặc định chạy
 local). Không có cả Docker lẫn trình biên dịch → pipeline từ chối chấm (CE `no-compiler`), không đoán kết quả.

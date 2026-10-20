@@ -234,6 +234,11 @@ class Handler(SimpleHTTPRequestHandler):
         package: id bài trong bộ đề (đề + ràng buộc + lời giải chuẩn lấy từ gói, chấm DMOJ trước);
         llm_tests: bật vòng LLM sinh thêm test khó cho lượt này (mặc định tắt)."""
         package = data.get("package") or None
+        language = str(data.get("language") or "cpp").lower()
+        if language not in api_run.LANGUAGES:
+            self._json(400, {"ok": False, "error": f"Ngôn ngữ không hỗ trợ: {language} "
+                                                   f"(chỉ nhận {', '.join(api_run.LANGUAGES)})"})
+            return
         if package is not None and api_run.load_package(package) is None:
             self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
             return
@@ -248,7 +253,7 @@ class Handler(SimpleHTTPRequestHandler):
                 samples=prob.get("samples") or [],
                 constraints_yaml=prob.get("constraints_yaml") or "",
                 code=data.get("code") or "",
-                language=(data.get("language") or "cpp").lower(),
+                language=language,
                 reference=data.get("reference") or None,
                 package=package,
                 llm_tests=data.get("llm_tests") is True,

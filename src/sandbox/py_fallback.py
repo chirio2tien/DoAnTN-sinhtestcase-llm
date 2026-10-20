@@ -1,10 +1,24 @@
 # -*- coding: utf-8 -*-
-"""Oracle / user runners bằng Python khi không có C++ compiler (dev fallback)."""
+"""Chạy chương trình Python: bài nộp Python/PyPy, oracle / checker Python khi không có C++ compiler."""
 
 from __future__ import annotations
 
-import subprocess
+import contextlib
+import contextvars
 from pathlib import Path
+
+# Trình thông dịch mặc định của run_python ("python" | "pypy") trong lượt chạy hiện tại: api_run đặt "pypy"
+# quanh run_pipeline (orchestrator coi bài nộp PyPy là Python, gọi run_python không kèm interpreter)
+_INTERPRETER: contextvars.ContextVar[str] = contextvars.ContextVar("doantn_py_interpreter", default="python")
+
+
+@contextlib.contextmanager
+def interpreter_scope(interpreter: str):
+    token = _INTERPRETER.set(interpreter)
+    try:
+        yield
+    finally:
+        _INTERPRETER.reset(token)
 
 
 def write_python_oracle(work: Path, code: str, filename: str = "brute.py") -> str:
@@ -13,27 +27,9 @@ def write_python_oracle(work: Path, code: str, filename: str = "brute.py") -> st
     return str(path)
 
 
-def run_python(path: str, stdin: str, timeout_s: float = 2.0) -> dict:
-    try:
-        r = subprocess.run(
-            ["python", path],
-            input=stdin if stdin.endswith("\n") else stdin + "\n",
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-        )
-        return {
-            "stdout": (r.stdout or "").strip(),
-            "stderr": r.stderr or "",
-            "exit_code": r.returncode,
-            "timed_out": False,
-            "asan_report": None,
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "stdout": "",
-            "stderr": "TIMEOUT",
-            "exit_code": -1,
-            "timed_out": True,
-            "asan_report": None,
-        }
+def run_python(path: str, stdin: str, timeout_s: float = 2.0, interpreter: str | None = None) -> dict:
+    """interpreter: "python" (CPython) | "pypy"; None → theo interpreter_scope (mặc định CPython).
+    Docker sẵn sàng → chạy trong sandbox (lệnh run-python), không thì trình thông dịch của máy chủ."""
+    from src.sandbox import runner
+
+    return runner.run_with_input(path, stdin, timeout_s=timeout_s, language=interpreter or _INTERPRETER.get())

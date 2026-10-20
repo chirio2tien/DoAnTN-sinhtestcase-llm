@@ -32,6 +32,8 @@ SANITIZE_FLAGS = [
     "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer",
 ]
 COVERAGE_FLAGS = ["-fprofile-instr-generate", "-fcoverage-mapping"]
+# Bài nộp Python: ngôn ngữ → lệnh trình thông dịch trong image (lệnh run-python). "pypy" chạy như PyPy 3 của Codeforces
+PY_INTERPRETERS = {"python": "python3", "pypy": "pypy3"}
 
 _SESSION: dict | None = None
 _DOCKER_CACHE: dict = {"ok": None, "ts": 0.0}
@@ -340,6 +342,9 @@ def run_with_input(
     inp = test_input if test_input.endswith("\n") else test_input + "\n"
     t0 = time.time()
 
+    if language in PY_INTERPRETERS:
+        return _run_python(bin_path, inp, timeout_s, language, t0)
+
     if _docker_available() and language == "cpp":
         cid = _start_session(bin_path.parent)
         try:
@@ -356,10 +361,7 @@ def run_with_input(
             return _timeout_result(t0, "docker")
         return _ok_result(r, t0, "docker", _source_name(bin_path))
 
-    if language == "python":
-        cmd = ["python", str(bin_path)]
-    else:
-        cmd = [str(bin_path)]
+    cmd = [str(bin_path)]
     env = _sanitizer_env()
     if bin_path.suffix in (".cov", ".asan"):
         # Mỗi lần chạy một file profraw riêng (giống Docker) để gộp coverage tích lũy
@@ -378,6 +380,47 @@ def run_with_input(
         return _ok_result(r, t0, "local", _source_name(bin_path))
     except subprocess.TimeoutExpired:
         return _timeout_result(t0, "local")
+
+
+def python_command(language: str = "python") -> list[str]:
+    """Lệnh chạy bài nộp Python trên máy chủ (không Docker): CPython = `python` trên PATH, PyPy = `pypy3`."""
+    if language == "pypy":
+        exe = shutil.which("pypy3")
+        if not exe:
+            raise RuntimeError("Không tìm thấy pypy3 trên máy — cài PyPy 3 (vd `apt install pypy3`) "
+                               "hoặc bật Docker sandbox (image doantn-sandbox có sẵn pypy3)")
+        return [exe]
+    return ["python"]
+
+
+def _run_python(path: Path, inp: str, timeout_s: float, language: str, t0: float) -> dict:
+    """Bài nộp Python/PyPy. Docker → lệnh run-python trong container dùng chung (TL thực thi trong container,
+    mã 124 = quá TL); local → trình thông dịch của máy chủ, không cô lập."""
+    if _docker_available():
+        cid = _start_session(path.parent)
+        try:
+            r = _exec(cid, ["run-python", PY_INTERPRETERS[language], f"/work/{path.name}", str(timeout_s)],
+                      input_text=inp, timeout=max(timeout_s + 1.0, timeout_s * 1.2))
+        except subprocess.TimeoutExpired:
+            return _timeout_result(t0, "docker")
+        if r.returncode == 124:
+            return _timeout_result(t0, "docker")
+        via = "docker"
+    else:
+        try:
+            raw = subprocess.run(python_command(language) + [str(path)], input=inp.encode("utf-8"),
+                                 capture_output=True, timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            return _timeout_result(t0, "local")
+        r = subprocess.CompletedProcess(raw.args, raw.returncode,
+                                        stdout=raw.stdout.decode("utf-8", errors="replace"),
+                                        stderr=raw.stderr.decode("utf-8", errors="replace"))
+        via = "local"
+    return {
+        "stdout": (r.stdout or "").strip(), "stderr": r.stderr or "", "exit_code": r.returncode,
+        "timed_out": False, "asan_report": None, "sanitizer": None,
+        "elapsed_s": time.time() - t0, "via": via,
+    }
 
 
 def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> list[dict]:

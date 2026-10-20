@@ -33,6 +33,8 @@ TRUNC_KEYS = ("bugs", "tests", "icpc", "stress_tests", "explanation", "judge", "
 TRY_TIMEOUT_S = 2.0  # TL của /api/try (như TL hệ thống dùng khi chấm)
 ORACLE_TIMEOUT_S = 10.0  # brute force được chậm hơn
 TRY_OUTPUT_CAP = 65536
+# Ngôn ngữ nộp bài: "pypy" = Python chạy bằng PyPy 3 (như Codeforces); oracle/phân tích coi như Python
+LANGUAGES = ("cpp", "python", "pypy")
 
 
 def remember_run(
@@ -209,7 +211,7 @@ def _user_program(entry: dict) -> str:
     from src.sandbox import runner as sandbox
 
     work = _work(entry)
-    if entry.get("language") == "python":
+    if entry.get("language") in ("python", "pypy"):
         path = work / "user.py"
         path.write_text(entry["source"], encoding="utf-8")
         entry["user_bin"] = str(path)
@@ -248,10 +250,10 @@ def _oracle_program(entry: dict) -> tuple[str, str] | None:
 
 
 def _execute(path: str, runtime: str, text: str, timeout_s: float) -> dict:
-    if runtime == "python":
+    if runtime in ("python", "pypy"):
         from src.sandbox import py_fallback
 
-        return py_fallback.run_python(path, text, timeout_s=timeout_s)
+        return py_fallback.run_python(path, text, timeout_s=timeout_s, interpreter=runtime)
     from src.sandbox import runner as sandbox
 
     return sandbox.run_with_input(path, text, timeout_s=timeout_s)
@@ -286,7 +288,7 @@ def try_input(entry: dict, text: str, predicted: str | None) -> dict:
     Gọi khi đang giữ khóa sandbox của server (không chạy song song với pipeline)."""
     from src.oracle.differential import compare_outputs
 
-    runtime = "python" if entry.get("language") == "python" else "cpp"
+    runtime = entry.get("language") if entry.get("language") in ("python", "pypy") else "cpp"
     run = _execute(_user_program(entry), runtime, text, TRY_TIMEOUT_S)
     stdout = run.get("stdout") or ""
     user = {
@@ -521,10 +523,16 @@ def run_pipeline_live(
     không đổi biến môi trường vì server chạy nhiều luồng)."""
     from src.generator import llm_branch
     from src.problem_ingest.ingest import SampleTest
+    from src.sandbox import py_fallback
+    from src.sandbox import runner as sandbox
 
     if not (code or "").strip():
         raise ValueError("Code trống")
-    lang = language if language in ("cpp", "python") else "cpp"
+    if language not in LANGUAGES:
+        raise ValueError(f"Ngôn ngữ không hỗ trợ: {language!r} (chỉ nhận {', '.join(LANGUAGES)})")
+    lang = language
+    if lang == "pypy" and not sandbox.docker_status()["active"]:
+        sandbox.python_command("pypy")  # chạy local mà thiếu pypy3 → RuntimeError, báo trước khi chạy pipeline
     dmoj_result = None
     if package:
         prob = load_package(package)
@@ -559,21 +567,28 @@ def run_pipeline_live(
             constraints_yaml.strip() + "\n" if constraints_yaml else "input_format: []\n",
             encoding="utf-8",
         )
-        if lang == "python":
+        if lang in ("python", "pypy"):
             (root / "buggy.py").write_text(code, encoding="utf-8")
         else:
             (root / "buggy.cpp").write_text(code, encoding="utf-8")
 
-        result = run_pipeline(
-            str(root),
-            user_requested_hint=user_requested_hint,
-            language=lang,
-            samples_override=sample_objs,
-            constraints_yaml_override=constraints_yaml,
-            reference_source=reference,
-            llm_loop=bool(llm_tests),
-            test_paths=True,  # UI nối các test cùng đường đi trên đồ thị kiểm thử
-        )
+        # PyPy: pipeline chạy như Python, chỉ trình thông dịch của run_python đổi sang pypy3
+        with py_fallback.interpreter_scope("pypy" if lang == "pypy" else "python"):
+            result = run_pipeline(
+                str(root),
+                user_requested_hint=user_requested_hint,
+                language="python" if lang == "pypy" else lang,
+                samples_override=sample_objs,
+                constraints_yaml_override=constraints_yaml,
+                reference_source=reference,
+                llm_loop=bool(llm_tests),
+                test_paths=True,  # UI nối các test cùng đường đi trên đồ thị kiểm thử
+            )
+        if lang == "pypy":
+            if result.get("submission"):
+                result["submission"]["runtime"] = "pypy"
+            if result.get("icpc"):
+                result["icpc"]["language"] = "PyPy 3"
         result["run_id"] = uuid.uuid4().hex[:12]
         oracle = result.get("oracle") or {}
         if package:

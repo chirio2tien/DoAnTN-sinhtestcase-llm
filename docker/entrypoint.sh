@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sandbox entrypoint: compile | run | batch-run | run-prof | lcov | coverage | version
+# Sandbox entrypoint: compile | run | run-python | run-py | batch-run | run-prof | lcov | coverage | version
 set -euo pipefail
 
 cmd="${1:-help}"
@@ -35,6 +35,17 @@ case "$cmd" in
     # Quá TL ($2 giây): TERM (timeout trả 124 = TLE), còn chạy sau 1 s thì KILL — không để tiến
     # trình treo chiếm CPU của container dùng chung (kill docker CLI không dừng được nó)
     exec timeout -k 1 "${2:-2}" "$bin"
+    ;;
+
+  run-python)
+    # Bài nộp Python: $1 = python3 | pypy3 (như Codeforces), stdin là input; quá TL $3 giây → 124
+    interp="${1:?interpreter required}"
+    script="${2:?script required}"
+    if [[ "$interp" != python3 && "$interp" != pypy3 ]]; then
+      echo "interpreter không hỗ trợ: $interp" >&2
+      exit 2
+    fi
+    exec timeout -k 1 "${3:-2}" "$interp" "$script"
     ;;
 
   run-py)
@@ -137,6 +148,7 @@ case "$cmd" in
     clang++ --version | head -n1
     llvm-cov --version | head -n1
     python3 --version
+    pypy3 --version
     ;;
 
   help|*)
@@ -144,6 +156,7 @@ case "$cmd" in
 DoAnTN sandbox:
   compile <src.cpp> <out> [--asan|--cov]
   run <binary> [timeout_s]
+  run-python <python3|pypy3> <script.py> [timeout_s]
   run-py <script.py> [timeout_s] [max_bytes]
   batch-run <binary> <tests.txt> <results.txt> [timeout_s]
   run-prof <binary> <profraw> [timeout_s]
