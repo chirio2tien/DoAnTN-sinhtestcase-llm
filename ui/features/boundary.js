@@ -66,10 +66,6 @@
   function render(ctx) {
     const slot = Tram.slot('boundary');
     if (!slot) return;
-    if (!Tram.supports('boundary')) {
-      slot.innerHTML = '<p class="muted small">Chỉ có cho C++</p>';
-      return;
-    }
     const B = (ctx.result || {}).boundary;
     if (!B || typeof B !== 'object') { slot.innerHTML = ''; return; }   // lỗi biên dịch… → thẻ tự ẩn
 

@@ -166,6 +166,8 @@
     return !!(f && typeof f.onResult === 'function');
   }
 
+  const LANG_NAMES = { cpp: 'C++', python: 'Python', pypy: 'PyPy' };
+
   const Tram = {
     version: 1,
     state: { problem: null, language: 'cpp', revealed: true, lastRun: null },
@@ -212,11 +214,7 @@
     },
     ask(question) { sendQuestion(question); },
     reveal,
-    supports(feature) {
-      const lr = Tram.state.lastRun;
-      if (lr && lr.language === 'python' && ['heatmap', 'boundary', 'complexity'].includes(feature)) return false;
-      return true;
-    }
+    langName(l) { return LANG_NAMES[l] || 'C++'; }
   };
   window.Tram = Tram;
 
@@ -724,7 +722,8 @@
 
   /* ================================================================ editor */
 
-  const buffers = { cpp: '', python: '' };
+  const buffers = { cpp: '', python: '' };   // PyPy dùng chung code với Python
+  const bufKey = (l) => (l === 'cpp' ? 'cpp' : 'python');
   let lang = 'cpp';
   let gutterHl = 0;
 
@@ -752,7 +751,7 @@
   }, 300);
 
   function onEditorInput() {
-    buffers[lang] = $('code-buggy').value;
+    buffers[bufKey(lang)] = $('code-buggy').value;
     gutterHl = 0;
     renderGutter();
     updateChangedBadge();
@@ -761,13 +760,13 @@
 
   function setLanguage(next) {
     if (next === lang) return;
-    buffers[lang] = $('code-buggy').value;
+    buffers[bufKey(lang)] = $('code-buggy').value;
     lang = next;
     Tram.state.language = next;
     $(`lang-${next}`).checked = true;
     const ta = $('code-buggy');
-    ta.value = buffers[next] || '';
-    const name = next === 'python' ? 'Python' : 'C++';
+    ta.value = buffers[bufKey(next)] || '';
+    const name = Tram.langName(next);
     $('code-label').textContent = `Code ${name}`;
     ta.placeholder = `Dán code ${name} vào đây…`;
     gutterHl = 0;
@@ -863,7 +862,7 @@
     const code = fromLast && lr ? lr.source : $('code-buggy').value;
     const language = fromLast && lr ? lr.language : lang;
     if (isBlank(code)) {
-      showRunError(`Ô code ${language === 'python' ? 'Python' : 'C++'} đang trống.`);
+      showRunError(`Ô code ${Tram.langName(language)} đang trống.`);
       $('code-buggy').focus();
       return;
     }

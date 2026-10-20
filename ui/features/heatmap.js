@@ -310,10 +310,6 @@
     bind();
     lastCtx = ctx;
     const result = ctx.result || {};
-    if (!Tram.supports('heatmap')) {
-      slot.innerHTML = '<p class="muted small">Chỉ có cho C++</p>';
-      return;
-    }
     const source = String(ctx.source ?? (Tram.state.lastRun && Tram.state.lastRun.source) ?? '').replace(/\r\n?/g, '\n');
     const lines = source.split('\n');
     if (lines.length && lines[lines.length - 1] === '') lines.pop();

@@ -4,7 +4,7 @@
       huy hiệu trung thực (không phân biệt được bậc / ước lượng thô / có lần đo chạm giới hạn).
    3) Bảng ngân sách: với n lớn nhất của đề, bậc nào vừa 10^8 phép tính/giây × TL.
    TLE: khối "Vì sao chậm / hướng nhanh hơn" — chỉ nêu tên kỹ thuật và bậc cần đạt, không có code.
-   Dữ liệu: result.complexity (chỉ C++), result.tle_profile, result.bugs[0].kind. */
+   Dữ liệu: result.complexity, result.tle_profile, result.bugs[0].kind. */
 (function () {
   'use strict';
 
@@ -398,10 +398,6 @@
       const slot = Tram.slot('complexity');
       if (!slot) return;
       const result = ctx.result || {};
-      if (!Tram.supports('complexity')) {
-        slot.innerHTML = '<p class="muted small">Chỉ có cho C++</p>';
-        return;
-      }
       const c = result.complexity;
       if (!c || typeof c !== 'object') return;
       const a = analyse(c, result);

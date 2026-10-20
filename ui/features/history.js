@@ -234,7 +234,7 @@
       <dt>Dòng nghi ngờ</dt><dd>${sus}</dd>
       <dt>Dự đoán output</dt><dd>${pred}</dd>
       <dt>Gợi ý đã mở</dt><dd>${hints}</dd>
-      <dt>Ngôn ngữ</dt><dd>${a.language === 'python' ? 'Python' : 'C++'}</dd>
+      <dt>Ngôn ngữ</dt><dd>${Tram.langName(a.language)}</dd>
     </dl>`;
   }
 
