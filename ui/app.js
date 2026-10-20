@@ -167,6 +167,8 @@
   }
 
   const LANG_NAMES = { cpp: 'C++', python: 'Python', pypy: 'PyPy' };
+  // Python: "<module>" = phần code ngoài mọi hàm, không thêm ()
+  const fnLabel = (name) => (name === '<module>' ? 'ngoài hàm' : `${name}()`);
 
   const Tram = {
     version: 1,
@@ -1584,15 +1586,11 @@
     const lr = Tram.state.lastRun;
     const pct = r.coverage_estimate;
     const src = r.coverage_source || '';
-    const label = src === 'llvm-cov' ? 'Độ phủ nhánh (đo bằng llvm-cov)' : 'Tỉ lệ test đúng (không đo được độ phủ)';
+    const label = src === 'llvm-cov' ? 'Độ phủ nhánh (đo bằng llvm-cov)'
+      : src === 'pytrace' ? 'Độ phủ nhánh (đo bằng sys.settrace)' : 'Tỉ lệ test đúng (không đo được độ phủ)';
     let html = typeof pct === 'number'
       ? `<p class="small muted">${escapeHtml(label)}</p><div class="gauge"><span class="gauge-num">${escapeHtml(pct)}%</span><div class="gauge-bar" role="img" aria-label="${escapeAttr(`${label}: ${pct}%`)}"><span style="width:${Math.max(0, Math.min(100, Number(pct)))}%"></span></div></div>`
       : '<p class="muted">Lượt chấm này không có số liệu độ phủ.</p>';
-    if (lr.language === 'python') {
-      html += '<p class="hint">Python: chưa đo độ phủ từng dòng.</p>';
-      $('adv-coverage-body').innerHTML = html;
-      return;
-    }
     const cov = lineCoverage(r);
     const branches = new Map(((r.coverage_llvm && r.coverage_llvm.branches) || []).map((b) => [b.line, b]));
     const sus = r.localization && r.localization.line;
@@ -1631,7 +1629,7 @@
       ['Đã chạm biên (cuối)', bd.percent_after != null ? `${bd.percent_after}% (${bd.eq_hit_after}/${bd.evaluated})` : null],
       ['Lệch 1 đơn vị', bd.near_percent != null ? `${bd.near_percent}%` : null],
       ['Ghi chú', bd.note]
-    ]) : '<p class="muted small">Không đo (Python hoặc code không có phép so sánh).</p>';
+    ]) : '<p class="muted small">Không đo được (lỗi biên dịch/cú pháp).</p>';
     html += '<h3 class="sub-title">Độ phức tạp thực nghiệm</h3>';
     const hideTime = !Tram.state.revealed && ((r.bugs || [])[0] || {}).kind === 'tle';
     html += hideTime ? maskHtml() : cx ? dl([
@@ -2024,7 +2022,7 @@
       const pass = o.tests.filter((t) => t.status === 'pass');
       const je = o.tests.filter((t) => t.status === 'je');
       const ref = lineRef(o);
-      let html = `<h3>${escapeHtml(ref.charAt(0).toUpperCase() + ref.slice(1))} · ${escapeHtml(KIND_VI[n.kind] || n.kind)} <span class="small muted">trong ${escapeHtml(o.fn.name)}()</span></h3>`;
+      let html = `<h3>${escapeHtml(ref.charAt(0).toUpperCase() + ref.slice(1))} · ${escapeHtml(KIND_VI[n.kind] || n.kind)} <span class="small muted">trong ${escapeHtml(fnLabel(o.fn.name))}</span></h3>`;
       if (M.susNode === o) {
         const loc = Tram.state.lastRun.result.localization || {};
         const why = M.sus.why === 'sanitizer' ? 'sanitizer báo lỗi ở đây'
@@ -2127,10 +2125,9 @@
       tgRenderLists();
       const M = TG.model;
       const note = $('cfg-note');
-      if (lr.language === 'python') {
-        note.textContent = 'Python: gom test theo kết quả';
-      } else if (!M.fns.length) {
-        note.textContent = M.mode === 'lines' ? 'Không có đồ thị luồng (thiếu libclang): gom theo dòng đã chạy' : 'Không có đồ thị luồng: gom theo kết quả';
+      if (!M.fns.length) {
+        const why = lr.language === 'cpp' ? ' (thiếu libclang)' : '';
+        note.textContent = M.mode === 'lines' ? `Không có đồ thị luồng${why}: gom theo dòng đã chạy` : 'Không có đồ thị luồng: gom theo kết quả';
       } else if (M.mode === 'verdict') {
         note.textContent = 'Không đo được đường đi: gom theo kết quả';
       } else {
@@ -2313,7 +2310,7 @@
         f.layers.forEach((layer, li) => layer.forEach((n, i) => {
           pos.set(`${f.fi}:${n.id}`, new T.Vector3(mid + (i - (layer.length - 1) / 2) * 1.3, f.y - 0.7 - li * 1.05, 0));
         }));
-        const lab = textSprite(T, `${f.fn.name}()`, { size: 0.34, weight: 700 });
+        const lab = textSprite(T, fnLabel(f.fn.name), { size: 0.34, weight: 700 });
         lab.position.set(mid, f.y, 0);
         root.add(lab);
       });

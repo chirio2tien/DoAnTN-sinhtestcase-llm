@@ -268,7 +268,7 @@
   }
 
   function toolName(t) {
-    return t === 'ubsan' ? 'UBSan' : t === 'asan' ? 'ASan' : 'Sanitizer';
+    return t === 'ubsan' ? 'UBSan' : t === 'asan' ? 'ASan' : t === 'python' ? 'Python' : 'Sanitizer';
   }
 
   function legendHtml(model) {

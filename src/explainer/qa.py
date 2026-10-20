@@ -39,7 +39,8 @@ _KIND_VI = {
     "tle": "TLE — quá thời gian",
 }
 _SIDE_VI = {"T": "phía đúng (true)", "F": "phía sai (false)"}
-_TOOL_VI = {"asan": "AddressSanitizer (ASan)", "ubsan": "UndefinedBehaviorSanitizer (UBSan)"}
+_TOOL_VI = {"asan": "AddressSanitizer (ASan)", "ubsan": "UndefinedBehaviorSanitizer (UBSan)",
+            "python": "Traceback của Python"}
 _LINE_REF = re.compile(r"(?<!\w)(?:dòng|dong|line|ln)\s*(?:số\s*)?(\d+)"
                        r"(?:\s*(?:-|–|đến|den|tới|toi|to)\s*(\d+))?")
 _FUNC_DEF = re.compile(r"^[ \t]*(?:[\w:<>,\[\]]+[ \t*&]+)+(\w+)[ \t]*\([^;{}]*\)\s*(?:const\s*)?\{", re.M)

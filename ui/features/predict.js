@@ -24,13 +24,15 @@
     'out-of-bounds-index': 'oob', 'dynamic-stack-buffer-overflow': 'oob', 'stack-buffer-underflow': 'oob',
     'signed-integer-overflow': 'overflow',
     'division-by-zero': 'div0', 'integer-divide-by-zero': 'div0',
-    'stack-overflow': 'recursion'
+    'stack-overflow': 'recursion',
+    IndexError: 'oob', ZeroDivisionError: 'div0', RecursionError: 'recursion'
   };
   const KIND_VI = {
     'stack-buffer-overflow': 'đọc/ghi ngoài mảng cục bộ', 'heap-buffer-overflow': 'đọc/ghi ngoài mảng cấp phát động',
     'global-buffer-overflow': 'đọc/ghi ngoài mảng toàn cục', 'out-of-bounds-index': 'chỉ số ngoài mảng',
     'signed-integer-overflow': 'tràn số nguyên có dấu', 'division-by-zero': 'chia cho 0',
-    'integer-divide-by-zero': 'chia cho 0', 'stack-overflow': 'tràn stack (thường do đệ quy quá sâu)'
+    'integer-divide-by-zero': 'chia cho 0', 'stack-overflow': 'tràn stack (thường do đệ quy quá sâu)',
+    IndexError: 'chỉ số ngoài list', ZeroDivisionError: 'chia cho 0', RecursionError: 'đệ quy quá sâu'
   };
 
   /* Thời gian chạy ở n lớn nhất: 4 mức trên thang log10 (lg = log10 giây đại diện). Gần đúng khi cùng bậc độ lớn
