@@ -27,7 +27,7 @@ Mục lục
 
 ## 1. Bài toán và ánh xạ đề cương → mã nguồn
 
-**Đầu vào:** mã nguồn bài nộp (C++; Python được hỗ trợ ở chế độ rút gọn — mục 14) và đề bài Codeforces
+**Đầu vào:** mã nguồn bài nộp (C++; Python và PyPy 3 được phân tích như C++ trừ vòng LLM, mục 4.4) và đề bài Codeforces
 (URL, dán tay, thư mục benchmark, hoặc gói đề DMOJ của Bộ đề CLB trên web). **Không** yêu cầu đáp án. **Đầu ra:** verdict kiểu ICPC
 (AC/WA/RE/TLE/CE…), danh sách lỗi kèm **dòng lệnh nghi lỗi** và **testcase tái hiện** (phản ví dụ sai kết quả được thu nhỏ), độ phủ
 nhánh, độ phủ biên, giải thích bằng tiếng Việt, báo cáo JSON + Markdown.
@@ -78,9 +78,9 @@ flowchart LR
 ```
 
 Ranh giới tin cậy: **mã bài nộp** và **mã do LLM viết** (brute, checker, chương trình sinh input của mục tiêu `perf`)
-là mã không tin cậy, được biên dịch/chạy trong container Docker (mục 8) khi Docker sẵn sàng; ngoại lệ là các đường
-dự phòng chạy Python trên máy chủ (mục 14). Mọi lời gọi LLM đi qua một client duy nhất có cache đĩa (mục 10), nên
-một lượt chạy có thể tái lập mà không cần mạng.
+là mã không tin cậy, được biên dịch/chạy trong container Docker (mục 8) khi Docker sẵn sàng, kể cả bài nộp Python/PyPy
+và oracle Python; không có Docker thì mọi thứ chạy trên máy chủ (mục 8.6). Mọi lời gọi LLM đi qua một client duy nhất
+có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà không cần mạng.
 
 ---
 
@@ -93,6 +93,8 @@ một lượt chạy có thể tái lập mà không cần mạng.
 | `src/static_analysis/clang_ast.py` | AST bằng libclang, CFG tự dựng, McCabe, độ sâu vòng lặp, nhánh (cùng vị trí với branch region của llvm-cov), hằng số biên, gợi ý BVA, đồ thị gọi hàm, dòng đọc input, lát cắt ngược | mã C++ → dict phân tích |
 | `src/static_analysis/analyzer.py` | Cổng vào phân tích tĩnh: libclang nếu có, lỗi/thiếu → regex | file → `{constants, cfg, clang, static_backend}` |
 | `src/static_analysis/boundary.py` | Cài đo độ phủ biên: viết lại mọi so sánh số học và phép chia nguyên thành lời gọi ghi sự kiện `eval/eq/near/zero`; `Tracker` tích lũy | mã C++ → bản đo `user_bv.bin` + danh sách điểm biên |
+| `src/static_analysis/py_cfg.py` | CFG cho bài Python từ module `ast`, cùng lược đồ với CFG libclang (`nodes`, `edges`, `V`, `E`, `cyclomatic`, `cfg_ms`); code ngoài mọi hàm là hàm `<module>` | mã Python → dict phân tích (`static.backend = "python-ast"`); `SyntaxError` → `None` |
+| `src/static_analysis/py_boundary.py` | Cài đo độ phủ biên cho Python: viết lại cây `ast`, mọi so sánh số và phép `/`, `//`, `%` thành lời gọi ghi cùng sự kiện `eval/eq/near/zero`; dùng chung `boundary.Tracker` | mã Python → mã đo + danh sách điểm biên |
 | `src/static_analysis/complexity.py` | Độ phức tạp thực nghiệm: đo thời gian theo kích thước, hồi quy log-log, gán nhãn O(·), ngoại suy tới kích thước tối đa | hàm chạy + bộ sinh input theo kích thước → `{slope, label, r2, predicted_seconds, verdict}` |
 | `src/generator/generator.py` | Sinh test thuật toán: `boundary_cases` (BVA), `special_cases`, `adversarial_cases`, `random_case`; `next_params` (điều chỉnh tham số theo phản hồi độ phủ) | `constraints` + hằng số → danh sách stdin |
 | `src/generator/validation.py` | Parse/validate input theo schema (không thực thi biểu thức, không LLM), `shrink_candidates` cho thu nhỏ | stdin + schema → hợp lệ / ứng viên nhỏ hơn |
@@ -103,8 +105,9 @@ một lượt chạy có thể tái lập mà không cần mạng.
 | `src/oracle/icpc_verdict.py`, `src/judge/`, `src/scorer/` | Ánh xạ loại lỗi → verdict ICPC, bảng protocol từng test, chống chấm sai nguồn (`integrity.py`: sha256 + so khớp file), scorecard 0–100 | tests + bugs → `icpc`, `scorecard` |
 | `src/judge/dmoj.py` | Máy chấm DMOJ cho Bộ đề CLB: `build_package` ghi gói đề (`init.yml` + `N.in`/`N.out`), `judge` gọi `dmoj-cli submit` (seccomp + ptrace, chỉ Linux), `parse_output` đọc verdict từng test; `available()` = có `dmoj-cli` (hoặc `DOANTN_DMOJ_CLI`) | input + đáp án → gói đề; gói + bài nộp → `{verdict, tests[], passed, total, first_fail, compile_error}` |
 | `src/sandbox/runner.py` | Session container Docker, biên dịch, chạy test (đơn lẻ / lô), coverage gộp & từng test, chạy bản đo biên, chạy chương trình sinh input | lệnh → `{stdout, exit_code, timed_out, asan_report, sanitizer, elapsed_s}` |
-| `src/sandbox/py_fallback.py` | Chạy Python trên máy chủ (oracle Python dự phòng, bài nộp Python) | — |
-| `src/localize/sanitizer.py` | Parse báo cáo ASan/UBSan → `{tool, kind, file, line, col, message, frames}` (chỉ khung thuộc file người dùng) | stderr → vị trí lỗi |
+| `src/sandbox/py_fallback.py` | Chạy chương trình Python (bài nộp Python/PyPy, oracle và checker Python dự phòng) qua `runner.run_with_input`: Docker → lệnh `run-python`, không Docker → `python`/`pypy3` của máy chủ; `interpreter_scope` chọn trình thông dịch cho cả lượt | script + stdin → kết quả như `runner` |
+| `src/sandbox/pytrace.py` | Độ phủ dòng và cung (arc) từng test cho bài Python: harness chạy bài với `sys.settrace` trong sandbox Python (Docker `run-py`, local `python -I`); suy nhánh `if/elif/while/for` từ cung | mã + input → `{lines, arcs}`, % nhánh (`coverage_source = "pytrace"`) |
+| `src/localize/sanitizer.py` | Parse báo cáo ASan/UBSan → `{tool, kind, file, line, col, message, frames}` (chỉ khung thuộc file người dùng); `parse_python_traceback` đọc traceback Python cuối cùng vào cùng dạng (`tool: "python"`, `kind` là tên ngoại lệ) | stderr → vị trí lỗi |
 | `src/localize/sbfl.py` | SBFL: Ochiai / Tarantula / DStar, phá hòa ưu tiên dòng vị từ, EXAM/top-k | coverage từng test + pass/fail → xếp hạng dòng |
 | `src/explainer/explainer.py` | Giải thích lỗi đầu tiên bằng tiếng Việt (LLM, dự phòng offline) | bằng chứng → văn bản |
 | `src/explainer/qa.py` | Chatbot hỏi đáp bám bằng chứng (`answer`): phân loại ý định, trích vùng code, gom bằng chứng, LLM hoặc trả lời tất định | câu hỏi + `result` + source → câu trả lời |
@@ -292,6 +295,37 @@ sequenceDiagram
 
 Expected của một test lấy theo ưu tiên: **output sample chính thức** (khi stdin trùng sample) → output oracle. Không
 có Expected thì **không bao giờ** coi là AC (tránh "mọi đề đều đúng").
+
+### 4.4. Bài nộp Python và PyPy
+
+`/api/run` nhận `language` là `cpp`, `python` hoặc `pypy`, không phân biệt hoa thường (`scripts/serve_web.py`); giá trị
+khác nhận HTTP 400 "Ngôn ngữ không hỗ trợ…". PyPy dùng chung đường phân tích với Python: `api_run.run_pipeline_live`
+gọi `run_pipeline(language="python")` bên trong `py_fallback.interpreter_scope("pypy")`, nên chỉ trình thông dịch chấm
+bài đổi sang `pypy3`. Kết quả ghi `submission.language = "python"`, `submission.runtime = "pypy"`,
+`icpc.language = "PyPy 3"`.
+
+Bài nộp chạy qua `runner.run_with_input(language="python" | "pypy")`. Khi Docker sẵn sàng, lệnh `run-python python3` hoặc
+`run-python pypy3` chạy trong container dùng chung, TL áp trong container (mã 124 = TLE). Không có Docker thì dùng
+`python` hoặc `pypy3` của máy chủ (`runner.python_command`); thiếu `pypy3` thì `/api/run` từ chối trước khi chạy
+pipeline. Ngoại lệ không bắt được đi qua `sanitizer.parse_python_traceback` thành `{tool: "python", kind, line,
+frames}`, ví dụ `kind = "IndexError"`; test vẫn xếp `runtime_error` (RE) nhưng có dòng crash và stack như báo cáo ASan.
+
+Các lớp phân tích của C++ được thay bằng bản dựa trên module `ast` và `sys.settrace`, giữ nguyên lược đồ dữ liệu để
+orchestrator, SBFL và giao diện dùng chung:
+
+| Lớp | C++ | Python |
+|---|---|---|
+| CFG, McCabe | libclang (`clang_ast.py`) | `py_cfg.analyze`; `static.backend = "python-ast"` |
+| Độ phủ dòng, nhánh từng test | bản build coverage + llvm-cov | `pytrace.Tracer`, `coverage_source = "pytrace"` |
+| Độ phủ biên | `boundary.py` viết lại mã nguồn | `py_boundary.instrument` viết lại cây `ast`, cùng `boundary.Tracker` |
+| Dòng crash | báo cáo ASan/UBSan | traceback |
+| Dòng nóng khi TLE | bản contest thu nhỏ input, bản coverage đo | CPython không trace thu nhỏ input, `pytrace` đo |
+
+SBFL Ochiai, `test_paths` cho đồ thị kiểm thử và độ phức tạp thực nghiệm chạy như với C++. Vòng LLM bù khoảng trống
+vẫn chỉ dành cho C++ (`llm_on = llm_on and user_runtime == "cpp"`, `src/orchestrator.py`) vì prompt và ngữ cảnh rút
+gọn dựng từ libclang; bài Python đo được coverage thì chạy vòng guided không gọi LLM. JSON kết quả C++ của p001, p006,
+p013, p019 không đổi sau khi thêm phần này. Kiểm thử: `tests/test_python_runtime.py` (15 test),
+`tests/test_python_analysis.py` (16 test). Giới hạn riêng của Python: mục 14.
 
 ---
 
@@ -514,7 +548,10 @@ Base64 tránh mọi vấn đề ký tự phân cách/xuống dòng; parse lỗi 
 ### 8.5. Image `doantn-sandbox`
 
 Ubuntu 22.04 + `g++` (chấm như Codeforces) + `clang-14`, `llvm-14` (ASan/UBSan, `llvm-profdata`, `llvm-cov`,
-`llvm-symbolizer`) + `python3` (chạy chương trình sinh input). Chi tiết lệnh entrypoint: [`docker/README.md`](../docker/README.md).
+`llvm-symbolizer`) + `python3` 3.10 kèm `numpy==2.2.6`, `sortedcontainers==2.4.0` (chương trình sinh input, đo
+`pytrace`, bài nộp Python) + `pypy3` của apt (PyPy 7.3.9, tương đương Python 3.8; có sortedcontainers, không có numpy).
+Hai trình thông dịch và thư viện làm image tăng từ 967 MB lên 1,22 GB. Chi tiết lệnh entrypoint:
+[`docker/README.md`](../docker/README.md).
 
 ### 8.6. Khi không có Docker
 
@@ -522,7 +559,8 @@ Ubuntu 22.04 + `g++` (chấm như Codeforces) + `clang-14`, `llvm-14` (ASan/UBSa
 g++/clang++/llvm-cov local, **không có cô lập** (không giới hạn mạng/RAM/PID). Chế độ này chỉ dành cho mã tin cậy (ví
 dụ benchmark của chính đồ án; harness thực nghiệm mặc định chạy local để nhanh). Chương trình sinh input của LLM khi
 không có Docker chạy bằng chính trình thông dịch của pipeline (`sys.executable -I`) với biến môi trường tối thiểu,
-trong thư mục tạm, giới hạn kích thước file ghi (`RLIMIT_FSIZE`, chỉ trên POSIX).
+trong thư mục tạm, giới hạn kích thước file ghi (`RLIMIT_FSIZE`, chỉ trên POSIX). Bài nộp Python chạy bằng `python`
+trên `PATH`, bài PyPy bằng `pypy3` (mục 4.4), nên chỉ import được thư viện có trên máy chủ.
 
 ---
 
@@ -602,16 +640,16 @@ File `<DOANTN_REPORT_DIR>/<benchmark>_last.json` (lượt CE: `ce_last.json`) l�
 | `problem`, `benchmark` | Tiêu đề đề bài, đường dẫn thư mục benchmark |
 | `stages` | Nhật ký `[{stage, msg}]` theo thứ tự (cũng in ra console) |
 | `config` | Cấu hình **thực tế** đã chạy: `gen_mode`, `llm_branch`, `k_max`, `llm_objectives`, `oracle_mode`, `asan`, `seed` (vd `asan=false` nếu clang từ chối build) |
-| `static` | `backend` (`libclang`/`regex`), `parse_ms`, `functions[]` (`name`, `V`, `E`, `cyclomatic`, `loop_depth`, `cfg_ms`), `branches` |
+| `static` | `backend` (`libclang`/`regex`; bài Python: `python-ast`), `parse_ms`, `functions[]` (`name`, `V`, `E`, `cyclomatic`, `loop_depth`, `cfg_ms`), `branches` |
 | `submission` | `sha256`, `bytes`, `lines`, `language`, `runtime`, `executed_exact`, `policy: exact-source-only` |
 | `generation` | `small`, `large`, `rejected` (số test theo nhóm, số bị validator loại) |
 | `oracle` | `verified`, `degraded`, `attempts`, `note` (mã oracle **không** ghi vào file) |
 | `tests[]` | Mỗi test đã chấm: `id`, `input`, `ok`, `kind`, `user` (output bài nộp), `brute` (Expected) |
 | `stress_tests[]` | Test lớn: `input`, `kind`, `user`, `brute`, `correctness_checked` |
 | `bugs[]` | ≤ 5 lỗi khác input, lỗi thật xếp trước `no_expected`: `input` (testcase tái hiện; lỗi sai kết quả đã thu nhỏ), `kind`, `user`, `brute`, `sanitizer`, `line`, `line_source` |
-| `pass_rate`, `coverage_estimate`, `coverage_source` | % test đúng trên số test đã chấm (không tính test lớn chỉ được kiểm crash/TLE); độ phủ nhánh (`llvm-cov`) hoặc dùng tạm `pass_rate` khi không đo được |
+| `pass_rate`, `coverage_estimate`, `coverage_source` | % test đúng trên số test đã chấm (không tính test lớn chỉ được kiểm crash/TLE); độ phủ nhánh (`llvm-cov`, bài Python `pytrace`) hoặc dùng tạm `pass_rate` khi không đo được |
 | `coverage_after_suite` | % phía nhánh đã chạy ngay sau suite thuật toán (trước LLM/guided) |
-| `coverage_llvm` | `branch_percent` cuối, `report` (văn bản `llvm-cov report`, chỉ ở chế độ Docker), `branches[]` (`line`, `col`, `true_count`, `false_count`) |
+| `coverage_llvm` | `branch_percent` cuối, `report` (văn bản `llvm-cov report`, chỉ ở chế độ Docker), `branches[]` (`line`, `col`, `true_count`, `false_count`); bài Python dùng cùng khóa, số đếm lấy từ `pytrace` |
 | `boundary` | `points`, `evaluated_before_llm`, `evaluated`, `percent_before`, `percent_after`, `near_percent`, `eq_hit_before_llm`, `eq_hit_after`, `skipped_points`, `note` |
 | `llm_branch` | `targets`, `covered`, `added_inputs`, `rounds[]`, `llm_calls`, `tokens`, `context_reduction`, `percent_before/after`, `error`, `skipped_input_guards`, `objectives.{branch,boundary,perf,spec}` (`targets`, `achieved`, `calls`, `tokens`, `added_inputs`, `found_bug`, `dropped_targets`, `context_reduction`, `note`, `error`) |
 | `localization` | `method` (`sanitizer`/`sbfl-ochiai`/`none`), `line`, `code`, `ranking` (top 10), `ranking_full`, `tie_size`, `tied_lines`, `sanitizer` |
@@ -647,7 +685,7 @@ vụ tĩnh thư mục `ui/` và các endpoint JSON. Mọi phản hồi, kể c�
 | `POST /api/translate/vi` | `{text}` | `{ok, translated, via}`; `via`: `llm` hoặc `mymemory` |
 | `GET /api/problems` | — | `{ok, dmoj, problems: [{id, title, tests, samples}]}`: các gói trong kho `DOANTN_PACKAGES` (mặc định `<repo>/packages`), bỏ gói thiếu `init.yml` hoặc `problem.md`; `dmoj` = có `dmoj-cli` |
 | `GET /api/problem?id=<id>` | `id` khớp `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` | `{ok, problem: {id, title, statement, samples, constraints_yaml}}`; `constraints_yaml` đã bỏ khóa `notes`; không bao giờ kèm `reference.cpp` hay file `.out`; 404 nếu không có gói |
-| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python", reference?, package?, llm_tests?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ hoặc code trống; 409 khi server đang bận |
+| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python"\|"pypy", reference?, package?, llm_tests?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ, code trống hoặc ngôn ngữ lạ (`language` không phân biệt hoa thường); 409 khi server đang bận |
 | `GET /api/full?run_id=…&path=…` | `path` dạng chấm, vd `bugs.0.input`, bắt đầu bằng một khóa có thể bị cắt | `text/plain` tải về (`Content-Disposition: attachment`): chuỗi đầy đủ; 404 cho `oracle.*`, `answer_gate.*`, đường dẫn không trỏ tới chuỗi |
 | `POST /api/hint` | `{run_id, level: 1..4}` hoặc `{run_id, want_solution: true}` | `{ok, level, max_level: 4, hints: [{level, title, text}], solution_available}`; với `want_solution` thêm `{unlocked: true, solution, solution_source, reason}` và mở khóa hỏi đáp cho lượt đó. Level ngoài 1..4 → 400 |
 | `POST /api/try` | `{run_id, input, predicted?}` | `{ok, verdict: "AC"\|"WA"\|"RE"\|"TLE"\|"RUN", user: {stdout, exit_code, timed_out, stderr_tail}, expected, expected_available, predicted_match, user_match_expected, tries_left, note}`. Chạy code đã nộp của lượt đó, TL 2 s; `expected` chỉ có khi `predicted` khác rỗng và oracle đã kiểm chứng. Input ≤ 64 KB và phải qua validator theo `constraints_yaml` của lượt (400 nếu không); 20 lần mỗi bài trong một tiến trình server (`TRY_LIMIT`), hết lượt → 429; 409 khi bận |
@@ -708,7 +746,9 @@ chatbot không được bịa test/số liệu và không được lộ đáp á
 | Thiếu libclang hoặc parse lỗi fatal (thiếu header) | Phân tích tĩnh bằng regex; không đo biên; ngữ cảnh LLM = hàm chứa mục tiêu + `main` | `static.backend="regex"`, `boundary.note` |
 | Bản đo biên không biên dịch được | Bỏ điểm biên trên các dòng lỗi, thử lại ≤ 3 lần; vẫn lỗi → tắt độ phủ biên | `boundary.skipped_points`, `boundary.note` |
 | Không đo được độ phủ nhánh (chế độ local thiếu `llvm-profdata`/`llvm-cov`, không có profile) | `branch_percent` rỗng, `coverage_estimate` dùng `pass_rate`; loại `branch` không có mục tiêu, các loại khác vẫn chạy | `coverage_source="pass_rate"` |
-| Không có bản build coverage (`DOANTN_ASAN=0` và `DOANTN_COV=0`, bài Python) hoặc lệnh đo coverage lỗi | Bỏ vòng LLM và vòng guided | log `sandbox`; `config.llm_branch=false` (khi không có bản build coverage) |
+| Không có bản build coverage (`DOANTN_ASAN=0` và `DOANTN_COV=0`; với bài Python hai biến này cũng tắt `pytrace`) hoặc lệnh đo coverage lỗi | Bỏ vòng LLM và vòng guided | log `sandbox`; `config.llm_branch=false` (khi không có bản build coverage) |
+| Bài nộp Python/PyPy | Không chạy vòng LLM (prompt dựng từ libclang); có coverage `pytrace` thì chạy vòng guided | `config.llm_branch=false`; web: `llm_tests.note` |
+| Bài PyPy, không có Docker, máy chủ thiếu `pypy3` | Từ chối trước khi chạy pipeline | HTTP 400 "Không tìm thấy pypy3 trên máy…" |
 | Không có LLM (không provider, `off`, mục đích bị tắt) | Oracle: registry demo hoặc degraded; không vòng LLM (chạy guided); giải thích, hỏi đáp, nhận xét: bản offline | `llm_stats`, `oracle.note` |
 | LLM lỗi giữa vòng bù khoảng trống (mất mạng, hết quota, 429) | Dừng loại hiện tại và các loại sau; input đã chấm vẫn được đưa vào suite và `bugs` (khối `finally`) | `llm_branch.error` |
 | Replay thiếu câu trả lời | Mục tiêu đó dừng (prompt lượt sau phụ thuộc lượt này); prompt vào `pending.jsonl` | `llm_stats.*.missing`, `rounds[].missing` |
@@ -728,10 +768,15 @@ AC, không chạy đúng mã nộp thì không chấm (`executed_exact=false` �
 
 ## 14. Giới hạn đã biết
 
-- **Bài nộp Python** chạy bằng `python` trên máy chủ (`py_fallback.run_python`), **không** qua Docker, không
-  sanitizer, không coverage, không đo biên, không vòng LLM, không đo độ phức tạp. Chỉ nên dùng với mã tin cậy. Oracle
-  và checker **dạng Python** (dự phòng khi brute C++ không verify được hoặc không có trình biên dịch C++) cũng chạy
-  trên máy chủ theo cách này.
+- **Bài nộp Python** (mục 4.4) có các giới hạn sau. Đo bằng `sys.settrace` chậm khoảng 10–15 lần so với chạy thường,
+  nên mỗi lần đo một test có TL 8 s (`pytrace.TRACE_TIMEOUT_S`); test vượt mức này không được đo, như profile rỗng của
+  C++. Số nhánh chỉ tính cho `if`/`elif`/`while`/`for` ở mức câu lệnh: biểu thức `a if c else b`, `and`/`or`,
+  `while True` và `if x: y` viết trên một dòng không tách được hai phía. CFG chỉ có cạnh ngoại lệ đi từ nút `try`
+  tới từng `except`, không từ từng câu lệnh trong thân. Vòng LLM bù khoảng trống chưa có cho Python. Đo coverage, đo
+  biên và thu nhỏ input TLE luôn chạy bằng CPython, kể cả bài chấm bằng PyPy, nên số đo là của mã nguồn chứ không phải
+  của trình thông dịch chấm. PyPy trong image là 7.3.9 (≈ Python 3.8) trong khi Codeforces dùng PyPy 3.10, nên code
+  dùng `match` hay `math.lcm` chạy được trên Codeforces nhưng lỗi ở đây. Không có Docker thì bài nộp và oracle Python
+  chạy trên máy chủ, không cô lập.
 - **TL cố định 2 s** cho mọi bài (không đọc từ đề). **MLE không được phân biệt riêng**: chỉ có giới hạn RAM chung của
   container (`DOANTN_MEMORY`); tiến trình bị kill vì hết bộ nhớ thường hiện thành lỗi runtime. Trường
   `icpc.memory_limit_mb` (256) chỉ là nhãn hiển thị.

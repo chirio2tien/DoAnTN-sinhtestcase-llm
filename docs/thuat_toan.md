@@ -756,7 +756,8 @@ từ macro không thấy được bằng regex trên mã nguồn.
 `analyzer.analyze_file` luôn có kết quả: hằng số bằng regex và số đếm thô `if`/vòng lặp/`else`
 (`rough_cfg_nodes`). Khi đó không có CFG, lát cắt hay nhận diện nhánh đọc input; ngữ cảnh LLM quay về
 "hàm chứa mục tiêu + `main`" (theo phạm vi hàm của llvm-cov) hoặc cửa sổ $\pm 15$ dòng
-(`llm_branch._function_context`). Bài nộp Python luôn dùng chế độ này.
+(`llm_branch._function_context`). Bài nộp Python không qua libclang: CFG dựng từ module `ast`
+(`py_cfg.py`, [`kien_truc.md`](kien_truc.md) mục 4.4) và không có vòng LLM nên không cần ngữ cảnh rút gọn.
 
 ---
 

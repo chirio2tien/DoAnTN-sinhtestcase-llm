@@ -72,8 +72,12 @@ Lưu ý:
 - `llvm-cov` / `llvm-profdata` phải có tên **không kèm số phiên bản** trong `PATH` (gói `llvm` của Ubuntu tạo sẵn).
   Nếu chỉ có `llvm-cov-14`… thì tạo liên kết như `docker/Dockerfile` đã làm
   (`sudo ln -s /usr/bin/llvm-cov-14 /usr/local/bin/llvm-cov`, tương tự cho `llvm-profdata`).
-- Hãy luôn kích hoạt virtualenv: đường dự phòng chạy Python (bài nộp Python, oracle Python) gọi lệnh `python`, lệnh
-  này có trong venv nhưng có thể không có trên Ubuntu gốc (khi đó cài `python-is-python3`).
+- Hãy luôn kích hoạt virtualenv: khi không có Docker (`DOANTN_USE_DOCKER=0`), bài nộp Python và oracle Python chạy
+  bằng lệnh `python` của máy chủ, lệnh này có trong venv nhưng có thể không có trên Ubuntu gốc (khi đó cài
+  `python-is-python3`). Bài nộp chỉ import được thư viện có trong venv; muốn chạy bài dùng numpy hay sortedcontainers
+  ở chế độ này thì `pip install numpy sortedcontainers` (image Docker đã có sẵn, mục 4).
+- Bài nộp PyPy ở chế độ local cần `pypy3` trên `PATH` (`sudo apt install pypy3`); thiếu thì lượt chấm bị từ chối với
+  thông báo "Không tìm thấy pypy3 trên máy".
 
 ---
 
@@ -111,13 +115,13 @@ docker build -t doantn-sandbox docker/
 # hoặc: docker compose -f docker/docker-compose.yml build
 # Windows: .\scripts\build_sandbox.ps1   (build + smoke test biên dịch/chạy một chương trình mẫu)
 
-docker run --rm doantn-sandbox version     # in phiên bản clang++, llvm-cov, python3
+docker run --rm doantn-sandbox version     # in phiên bản clang++, llvm-cov, python3, pypy3
 python scripts/docker_status.py            # daemon_up, image_present, active
 ```
 
 `scripts/docker_status.py` tự build image nếu daemon đang chạy mà chưa có image. Tên image đổi được bằng
 `DOANTN_SANDBOX_IMAGE`. **Sau khi `docker/entrypoint.sh` thay đổi (vd khi cập nhật repo), phải build lại image** — image
-cũ thiếu các lệnh mới (`run-py`, `coverage-json`, `run-prof`, `lcov`). Chi tiết lệnh của container:
+cũ thiếu các lệnh mới (`run-py`, `run-python`, `coverage-json`, `run-prof`, `lcov`). Chi tiết lệnh của container:
 [`docker/README.md`](../docker/README.md).
 
 ---
@@ -276,9 +280,9 @@ in verdict, số test đã qua, mã lần nộp, thời điểm. Máy chủ ph�
 
 ### 7.3. [02] Bài làm
 
-Chọn C++ hoặc Python rồi dán code (mỗi ngôn ngữ giữ ô code riêng). Mục **Lời giải tham chiếu (tùy chọn)** nhận một lời
-giải C++ đúng: oracle dùng bản này cho lượt chạy (phải khớp mọi ví dụ của đề, không khớp thì quay về oracle `auto`). Đề
-trong Bộ đề CLB đã có lời giải tham chiếu nên mục này ẩn đi.
+Chọn C++, Python hoặc PyPy rồi dán code (C++ và Python giữ ô code riêng, PyPy dùng chung ô code với Python). Mục **Lời
+giải tham chiếu (tùy chọn)** nhận một lời giải C++ đúng: oracle dùng bản này cho lượt chạy (phải khớp mọi ví dụ của
+đề, không khớp thì quay về oracle `auto`). Đề trong Bộ đề CLB đã có lời giải tham chiếu nên mục này ẩn đi.
 
 Bấm **Kiểm tra**. Lượt chấm mặc định không chạy vòng LLM bù khoảng trống (`llm_tests` tắt); LLM, nếu có, chỉ được dùng
 để viết brute cho oracle `auto`, dịch đề, giải thích và hỏi đáp. Sau lượt chấm, sửa code trong editor sẽ hiện nhãn "Đã sửa sau
@@ -288,18 +292,27 @@ Một lượt chạy C++ đầy đủ cần Docker đang chạy với image `doa
 `DOANTN_USE_DOCKER=0`). Server chỉ chấm một lượt `/api/run` hoặc `/api/try` tại một thời điểm; lượt thứ hai nhận HTTP
 409 và trang báo "Đang chấm bài khác — đợi rồi nộp lại".
 
+Khi có Docker, bài Python chạy trong cùng container: Python là CPython 3.10 của image, có numpy 2.2.6 và
+sortedcontainers 2.4.0; PyPy là gói `pypy3` của Ubuntu 22.04 (PyPy 7.3.9, tương đương Python 3.8), có sortedcontainers
+nhưng không có numpy. Codeforces chấm bằng PyPy 3.10, nên code dùng `match` hay `math.lcm` qua được trên Codeforces
+nhưng báo lỗi ở đây khi chọn PyPy; chọn Python để chạy những bài này. Kết quả bài Python có cùng các thẻ như C++: dòng
+nghi ngờ, độ phủ nhánh (nhãn "đo bằng sys.settrace"), độ phủ biên, độ phức tạp, đồ thị kiểm thử. Ngoại lệ không bắt
+hiện như báo cáo sanitizer, ví dụ "Python: IndexError ở dòng 5" kèm stack. Nút "Sinh test khó (LLM)" không bật được vòng
+LLM cho bài Python; lượt chấm ghi chú "Vòng LLM cần đo độ phủ nhánh (chỉ C++ biên dịch được bản coverage)". Giới hạn
+của phần phân tích Python: [`kien_truc.md` mục 4.4](kien_truc.md).
+
 ### 7.4. [03] Đồ thị kiểm thử
 
-Bảng này vẽ CFG của chương trình (từ `result.cfg_graph`, libclang) thành đồ thị 3D: khối lệnh, điều kiện (hình thoi),
-vòng lặp (vòng tròn); khung rỗng là chỗ chưa test nào chạy tới. Mỗi test là một chấm (đúng: chấm tròn, sai: dấu ✗, chưa
-có kết quả đúng: khối vuông), các test đi cùng một đường qua code nằm chung một cụm. Đường đi của từng test lấy từ
-`result.test_paths`: tập dòng đã chạy, đo bằng coverage cho tối đa 60 test, test sai xếp trước (`SBFL_MAX_TESTS`,
-`src/orchestrator.py`); test TLE bị dừng giữa chừng nên không có đường đi.
+Bảng này vẽ CFG của chương trình (từ `result.cfg_graph`: libclang cho C++, module `ast` cho Python) thành đồ thị 3D:
+khối lệnh, điều kiện (hình thoi), vòng lặp (vòng tròn); khung rỗng là chỗ chưa test nào chạy tới. Mỗi test là một chấm
+(đúng: chấm tròn, sai: dấu ✗, chưa có kết quả đúng: khối vuông), các test đi cùng một đường qua code nằm chung một
+cụm. Đường đi của từng test lấy từ `result.test_paths`: tập dòng đã chạy, đo bằng coverage cho tối đa 60 test, test
+sai xếp trước (`SBFL_MAX_TESTS`, `src/orchestrator.py`); test TLE bị dừng giữa chừng nên không có đường đi.
 
 Kéo để xoay, Ctrl/⌘ + cuộn để phóng to, nút "+", "−", "Đặt lại"; bấm một chấm hoặc một node để xem chi tiết và
 nút "Mở dòng N" (chọn dòng đó trong editor). Danh sách "Các đường đi" và "Danh sách node" bên cạnh cho phép chọn bằng
-bàn phím. Trường hợp không vẽ được: bài Python gom test theo kết quả; thiếu libclang gom theo dòng đã chạy; trình duyệt
-không bật được WebGL thì chỉ dùng danh sách. Lượt CE không có bảng này.
+bàn phím. Với Python, phần code ngoài mọi hàm là một đồ thị riêng tên "ngoài hàm". Trường hợp không vẽ được: thiếu
+libclang gom theo dòng đã chạy; trình duyệt không bật được WebGL thì chỉ dùng danh sách. Lượt CE không có bảng này.
 
 ### 7.5. [04] Kết quả
 
@@ -333,14 +346,14 @@ Tám tính năng nằm trong `ui/features/*.js`, mỗi tệp tự gắn vào m�
 
 | Tính năng | Tệp | Cách dùng |
 |---|---|---|
-| Đoán trước rồi xem | `predict.js` | Trong thẻ Phản ví dụ, trước khi xem kết quả đúng: lỗi sai kết quả thì gõ output đúng cho phản ví dụ; lỗi khi chạy có sanitizer thì chọn loại lỗi (chỉ số ngoài mảng, tràn số, chia 0, đệ quy sâu, khác); TLE thì đoán thời gian chạy ở n lớn nhất. Bấm "Kiểm tra" để so, hoặc "Bỏ qua". Tới lúc đó trang che kết quả đúng ở mọi thẻ, chỗ sanitizer dừng và dòng nóng TLE; câu hỏi gửi trợ giảng được giữ lại và trả lời sau khi mở |
+| Đoán trước rồi xem | `predict.js` | Trong thẻ Phản ví dụ, trước khi xem kết quả đúng: lỗi sai kết quả thì gõ output đúng cho phản ví dụ; lỗi khi chạy có sanitizer (với Python: traceback `IndexError`, `ZeroDivisionError`, `RecursionError`) thì chọn loại lỗi (chỉ số ngoài mảng, tràn số, chia 0, đệ quy sâu, khác); TLE thì đoán thời gian chạy ở n lớn nhất. Bấm "Kiểm tra" để so, hoặc "Bỏ qua". Tới lúc đó trang che kết quả đúng ở mọi thẻ, chỗ sanitizer dừng và dòng nóng TLE; câu hỏi gửi trợ giảng được giữ lại và trả lời sau khi mở |
 | Gợi ý theo bậc | `hints.js` | Bấm "Gợi ý 1/4" … "Gợi ý 4/4"; bốn bậc là Hiểu kết luận, Vùng nghi ngờ, Cơ chế, Câu hỏi gợi mở (lượt AC: Hiểu kết luận, Phạm vi đã kiểm tra, Giới hạn của kiểm thử, So sánh với lời giải tham chiếu). Từ bậc 2 phải viết giả thuyết "Mình nghĩ lỗi là…" dài ít nhất 15 ký tự. Sau bậc 4 có nút "Xem lời giải…", mở qua hộp xác nhận; chưa có lời giải đã kiểm chứng thì nút thành "Mở khóa hỏi đáp…" |
 | Dòng nghi ngờ | `heatmap.js` | Tô code theo điểm Ochiai, hiện cả nhóm dòng đồng hạng thay vì chọn một dòng, kèm dòng sanitizer, dòng nóng TLE và số lần mỗi điều kiện đúng/sai; nút "Hỏi" gửi câu hỏi về một dòng cho trợ giảng |
 | Biên trong code | `boundary.js` | Liệt kê các phép so sánh và phép chia đã đo biên (`result.boundary.details`), xếp mỗi điểm vào một trong bốn nhóm: đã chạm, chỉ lệch 1, chưa chạm, chưa chạy tới; mỗi điểm kèm gợi ý thiết kế test (vd "Thử thêm lệch 1 về mỗi phía"), không kết luận dòng đó có lỗi |
 | Độ phức tạp | `complexity.js` | Chọn bậc bạn nghĩ code đạt (O(1) … O(2^n)) rồi bấm "Xem số đo": đồ thị log-log, hệ số k, R², bảng ngân sách phép tính ở n lớn nhất. TLE có thêm khối "Vì sao chậm" và hướng nhanh hơn, chỉ nêu tên kỹ thuật và bậc cần đạt; chip "Có cách nhanh hơn không?" hỏi trợ giảng |
 | Thử input | `try.js` | Nhập input (≤ 64 KB, phải đúng ràng buộc), có thể bấm "Dùng phản ví dụ", ghi dự đoán output rồi bấm "Chạy". Kết quả đúng chỉ hiện khi đã ghi dự đoán và oracle đã kiểm chứng. Mỗi bài 20 lần thử trong một tiến trình server (`TRY_LIMIT`, `scripts/serve_web.py`) |
 | Lịch sử nộp | `history.js` | Lưu trong `localStorage` của trình duyệt, tối đa 30 lần mỗi bài: dòng thời gian, so với lần trước (diff theo dòng, ghi chỗ sửa có chạm vùng nghi ngờ lần trước không), sổ lỗi đếm theo loại, nút "Xóa lịch sử" |
-| Thuật ngữ | `glossary.js` | Nhãn verdict, loại lỗi sanitizer… thành nút mở định nghĩa tại chỗ; nút "Thuật ngữ" ở header mở toàn bộ danh sách |
+| Thuật ngữ | `glossary.js` | Nhãn verdict, loại lỗi sanitizer, ngoại lệ Python (`IndexError`, `ZeroDivisionError`, `RecursionError`)… thành nút mở định nghĩa tại chỗ; nút "Thuật ngữ" ở header mở toàn bộ danh sách |
 
 Luồng gợi ý cho một lượt sai: đọc phản ví dụ → đoán kết quả đúng → xem Dòng nghi ngờ → hỏi trợ giảng hoặc mở gợi ý
 từng bậc → sửa code → "Kiểm tra" lại → so lần nộp trong Lịch sử nộp.
@@ -381,6 +394,7 @@ Chấm một bài nộp bằng dòng lệnh:
 ```bash
 python scripts/judge_dmoj.py packages p001_example benchmarks/p001_example/buggy.cpp
 python scripts/judge_dmoj.py packages p001_example sol.py --tl 1          # Python, TL 1 s (mặc định 2 s, 262144 KB)
+python scripts/judge_dmoj.py packages p001_example sol.py --lang pypy     # PyPy 3 (DMOJ PYPY3, cần pypy3 trên PATH)
 ```
 
 Lệnh in JSON `{verdict, compile_error, tests[], passed, total, first_fail, …}` và thoát mã 0 khi AC. Trên web, chọn
@@ -542,7 +556,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | `"image_present": false` | Chưa build image | `docker build -t doantn-sandbox docker/` (hoặc chạy lại `docker_status.py`) |
 | Verdict CE với `via=no-compiler` | Không có Docker và không có g++/clang++ local | Bật Docker hoặc cài trình biên dịch |
 | `Cannot start sandbox` | `docker run` bị từ chối (giới hạn tài nguyên không hỗ trợ, image hỏng…) | Đọc stderr kèm theo; thử `docker run --rm doantn-sandbox version`; chỉnh `DOANTN_MEMORY`/`DOANTN_CPUS`/`DOANTN_PIDS` |
-| Lỗi lạ sau khi cập nhật repo (thiếu `run-py`, `coverage-json`…) | Image cũ | Build lại image |
+| Lỗi lạ sau khi cập nhật repo (thiếu `run-py`, `run-python`, `coverage-json`…) | Image cũ | Build lại image |
 | Log `[static] [regex]`, `boundary.note` "bỏ qua…" | Thiếu libclang hoặc libclang không tìm thấy header (parse lỗi fatal) | `pip install libclang`; cài `clang` (dùng để lấy `-print-resource-dir`); trên Windows dùng WSL |
 | `coverage_source = "pass_rate"`, không có `branch_percent` | Chế độ local thiếu `llvm-profdata`/`llvm-cov` (tên không kèm số phiên bản) | Cài `llvm` hoặc tạo liên kết (mục 2), hoặc dùng Docker |
 | Mọi test (kể cả chương trình đúng) báo `AddressSanitizer:DEADLYSIGNAL` ngay khi chạy | Kinh nghiệm chung: ASan của clang đời cũ (như clang-14) xung đột với ASLR entropy cao trên kernel Linux mới; container dùng chung kernel của máy chủ | Thử `sudo sysctl vm.mmap_rnd_bits=28` trên máy chủ; hoặc tạm `DOANTN_ASAN=0` (mất lớp sanitizer) |
@@ -561,7 +575,10 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Bộ đề CLB trống" | Kho `packages/` (hoặc `DOANTN_PACKAGES`) chưa có gói hợp lệ (thiếu `init.yml` hoặc `problem.md`) | `python scripts/make_package.py benchmarks/<bài>` |
 | Không tải được đề từ URL ("Codeforces chặn tải tự động — hãy dán đề") | Codeforces chặn bot / đổi HTML | "Dán đề" rồi "Dùng đề này" (mục 7.2) |
 | `OSError: [Errno 98] Address already in use` | Cổng 8765 đang bận | `python scripts/serve_web.py 8800` |
-| Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |
+| Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Chế độ local, Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |
+| Bài PyPy: "Không tìm thấy pypy3 trên máy" | Chế độ local (`DOANTN_USE_DOCKER=0` hoặc Docker không sẵn sàng), không có `pypy3` trên `PATH` | `sudo apt install pypy3`, hoặc bật Docker |
+| Bài Python/PyPy: `ModuleNotFoundError: No module named 'numpy'` | Chế độ local mà venv chưa có numpy; hoặc chọn PyPy (image không có numpy cho PyPy) | `pip install numpy sortedcontainers` trong venv, hoặc chọn Python thay cho PyPy |
+| Bài Python/PyPy báo lỗi cú pháp hoặc thiếu hàm dù Codeforces chấm AC | Image dùng CPython 3.10 và PyPy 7.3.9 (≈ Python 3.8); Codeforces dùng PyPy 3.10 | Chọn Python thay cho PyPy, hoặc tránh cú pháp/hàm mới hơn 3.8 (`match`, `math.lcm`) |
 | Windows: `Activate.ps1 cannot be loaded` | Execution policy | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Windows: ký tự tiếng Việt lỗi trong console | Code page của console | `chcp 65001` và/hoặc `$env:PYTHONIOENCODING="utf-8"` |
 

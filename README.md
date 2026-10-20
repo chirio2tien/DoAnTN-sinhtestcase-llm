@@ -9,7 +9,7 @@
 
 ## Tóm tắt
 
-Người dùng chỉ đưa **mã nguồn bài nộp** (C++) và **đề bài Codeforces**. Hệ thống phân tích tĩnh mã nguồn (libclang:
+Người dùng chỉ đưa **mã nguồn bài nộp** (C++, Python hoặc PyPy 3) và **đề bài Codeforces**. Hệ thống phân tích tĩnh mã nguồn (libclang:
 AST, CFG, lát cắt chương trình), sinh testcase bằng **thuật toán** (phân tích giá trị biên, ca đặc biệt, ca đối kháng,
 ngẫu nhiên có ràng buộc — qua validator), rồi chỉ hỏi **LLM** cho những **khoảng trống đo được** mà thuật toán để lại:
 phía nhánh chưa phủ → điểm biên chưa chạm → input xấu nhất (TLE) → ca hiểm theo đề. Mỗi mục tiêu tối đa K_max lượt;
@@ -60,10 +60,10 @@ Chi tiết từng giai đoạn, sơ đồ tuần tự và lý do thiết kế: [
 | Thư mục | Vai trò |
 |---|---|
 | `src/orchestrator.py` | Điều phối pipeline đầu-cuối |
-| `src/static_analysis/` | libclang AST/CFG, McCabe, lát cắt ngược (`clang_ast.py`), độ phủ biên (`boundary.py`), độ phức tạp thực nghiệm (`complexity.py`) |
+| `src/static_analysis/` | libclang AST/CFG, McCabe, lát cắt ngược (`clang_ast.py`), độ phủ biên (`boundary.py`), độ phức tạp thực nghiệm (`complexity.py`); CFG và độ phủ biên cho bài Python từ `ast` (`py_cfg.py`, `py_boundary.py`) |
 | `src/generator/` | Sinh test thuật toán, validator, chia small/large; LLM bù khoảng trống (`llm_branch.py`) |
 | `src/solver/`, `src/oracle/` | Oracle brute (auto), so sánh output, phân loại lỗi, thu nhỏ phản ví dụ |
-| `src/sandbox/` | Session Docker, biên dịch, chạy theo lô, coverage |
+| `src/sandbox/` | Session Docker, biên dịch, chạy theo lô, coverage (C++: llvm-cov; Python: `sys.settrace` trong `pytrace.py`) |
 | `src/localize/` | Parse báo cáo sanitizer, SBFL |
 | `src/llm/` | Client LLM chung: provider, cache, live/replay/off |
 | `src/explainer/` | Giải thích lỗi, hỏi đáp (`qa.py`) |
@@ -71,7 +71,7 @@ Chi tiết từng giai đoạn, sơ đồ tuần tự và lý do thiết kế: [
 | `src/problem_ingest/`, `src/report/` | Tải/parse/dịch đề; báo cáo JSON + Markdown |
 | `ui/` | Giao diện web: `index.html`, `app.js`, `css/`, `features/` (8 tính năng học), `vendor/` (font, three.js), `assets/` (logo CLB) |
 | `scripts/serve_web.py`, `src/api_run.py` | HTTP API: chạy pipeline, gợi ý, thử input, Bộ đề CLB, verdict Codeforces ([`docs/kien_truc.md` §12](docs/kien_truc.md#12-web-api)) |
-| `docker/` | Image sandbox (g++, clang-14/llvm-14, python3) |
+| `docker/` | Image sandbox (g++, clang-14/llvm-14, python3 kèm numpy và sortedcontainers, pypy3) |
 | `benchmarks/p001..p024` | 24 bài có lỗi cài sẵn (18 đề Codeforces + 6 đề tự soạn kiểu CF p013–p018; danh mục: [`benchmarks/CATALOG.md`](benchmarks/CATALOG.md)), `reference.cpp`, `bug.yaml` |
 | `scripts/` | Chạy một bài, thực nghiệm, mutation, tổng hợp, replay LLM, xem CFG, đóng gói và chấm đề DMOJ |
 | `packages/` | Kho gói đề của Bộ đề CLB do `make_package.py` tạo (không commit; đổi bằng `DOANTN_PACKAGES`) |

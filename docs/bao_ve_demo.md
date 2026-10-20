@@ -406,8 +406,8 @@ không khẳng định điều chưa đo.
 - `--network=none`, RAM 512 MB, 1 CPU, 128 tiến trình, bỏ mọi capability, `no-new-privileges`, `/tmp` không thực thi
   được, chỉ gắn thư mục làm việc của lượt chạy, TL áp trong container. Không cấu hình thêm hồ sơ seccomp/AppArmor
   riêng ngoài mặc định của Docker.
-- Ngoài Docker: bài nộp Python và oracle Python dự phòng chạy trên máy chủ (không cô lập); không có Docker thì mọi thứ
-  chạy local — chỉ dành cho mã tin cậy.
+- Bài nộp Python/PyPy và oracle Python dự phòng cũng chạy trong container (lệnh `run-python`, `run-py`). Không có
+  Docker thì mọi thứ chạy local, không cô lập, chỉ dành cho mã tin cậy.
 
 **D2. Đường Docker đã được kiểm thử chưa?**
 - Có, trên daemon thật ngày 08/10/2026 (Docker 29.6.2): `DockerIsolationTests` khẳng định cờ cô lập và giới hạn mạng,
@@ -420,7 +420,12 @@ không khẳng định điều chưa đo.
   Hướng mở rộng: driver chuyển lời gọi API/hàm backend về stdin/stdout (sai khác D5).
 
 **D4. Có hỗ trợ Python không?**
-- Chế độ rút gọn: chạy trên máy chủ, không sanitizer, không coverage, không vòng LLM, không đo độ phức tạp.
+- Có, cả Python (CPython 3.10, có numpy và sortedcontainers) và PyPy 3 (7.3.9, ≈ Python 3.8), chạy trong Docker.
+  Bài Python nhận gần đủ phân tích của C++: CFG từ module `ast`, độ phủ nhánh bằng `sys.settrace`, độ phủ biên, dòng
+  crash từ traceback (ví dụ "Python: IndexError ở dòng 5"), SBFL, dòng nóng TLE, độ phức tạp.
+- Chưa có: vòng LLM bù khoảng trống (prompt dựng từ libclang), nhánh trong `a if c else b` và `and`/`or`. Đo bằng
+  settrace chậm khoảng 10–15 lần, test cần quá 8 s để đo thì bỏ không đo. PyPy trong image cũ hơn PyPy 3.10 của
+  Codeforces nên `match`, `math.lcm` không chạy. Chi tiết: [`kien_truc.md`](kien_truc.md) mục 4.4 và 14.
 
 ### E. Thực nghiệm
 

@@ -195,8 +195,8 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
   `docker run -d --rm --network=none --memory=512m --cpus=1 --pids-limit=128 --cap-drop ALL
   --security-opt no-new-privileges:true --tmpfs /tmp:rw,noexec,nosuid,size=64m -v <thư mục làm việc>:/work …`, mọi lệnh
   gửi qua `docker exec … entrypoint.sh`; TL áp **trong** container (`timeout -k 1`). Image: `docker/Dockerfile`
-  (Ubuntu 22.04, g++, clang-14/llvm-14, python3). Chương trình sinh input do LLM viết (`perf`) chạy bằng `run-py` trong
-  cùng container.
+  (Ubuntu 22.04, g++, clang-14/llvm-14, python3 kèm numpy và sortedcontainers, pypy3). Chương trình sinh input do LLM
+  viết (`perf`) chạy bằng `run-py`, bài nộp Python/PyPy bằng `run-python` trong cùng container.
 - **Kiểm chứng (test).** `tests.test_localize.DockerEntrypointPathTests.test_compile_batch_run_and_per_test_coverage`,
   `test_hung_test_is_stopped_inside_container` — chạy **entrypoint.sh trên máy chủ** thay cho `docker exec` (giả lập
   `_docker_available`, `_start_session`, `_exec`); `tests.test_localize.BatchRunFallbackTests.test_exec_timeout_falls_back_to_single_runs`.
@@ -551,6 +551,12 @@ Không được đề cương yêu cầu; liệt kê để phân biệt rõ vớ
 - **Tái lập LLM**: cache đĩa, `replay`, `scripts/llm_pending.py export/import`, công tắc mục đích
   `DOANTN_LLM_PURPOSES`.
 - **Phát hiện khác biệt giữa hai trình biên dịch** (`compiler_dependent`) như dấu hiệu UB không bị sanitizer bắt.
+- **Bài nộp Python và PyPy 3** (`src/sandbox/pytrace.py`, `src/static_analysis/py_cfg.py`, `py_boundary.py`,
+  `sanitizer.parse_python_traceback`): đề cương chỉ nhắc C++. `/api/run` nhận `cpp`, `python`, `pypy`; bài Python chạy
+  trong Docker bằng CPython 3.10 (có numpy, sortedcontainers) hoặc PyPy 7.3.9. Phần phân tích giống C++: CFG từ module
+  `ast`, độ phủ dòng và nhánh bằng `sys.settrace`, độ phủ biên, dòng crash từ traceback, SBFL Ochiai, dòng nóng khi
+  TLE, độ phức tạp thực nghiệm. Vòng LLM bù khoảng trống chỉ chạy cho C++. Kiểm chứng: `tests.test_python_runtime`
+  (15 test), `tests.test_python_analysis` (16 test). Giới hạn: [`kien_truc.md`](kien_truc.md) mục 4.4 và 14.
 
 ---
 

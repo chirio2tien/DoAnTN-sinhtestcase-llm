@@ -61,8 +61,8 @@ Docker sandbox.
 
 ### B.1. Đầu vào và đầu ra của sản phẩm
 
-**Đầu vào:** (1) mã nguồn bài nộp — C++ (đầy đủ chức năng) hoặc Python (chế độ rút gọn, xem
-[`kien_truc.md` mục 14](kien_truc.md#14-giới-hạn-đã-biết)); (2) đề bài Codeforces — URL, dán tay, hoặc thư mục
+**Đầu vào:** (1) mã nguồn bài nộp — C++ (đầy đủ chức năng) hoặc Python/PyPy 3 (đủ phân tích trừ vòng LLM, xem
+[`kien_truc.md` mục 4.4](kien_truc.md#44-bài-nộp-python-và-pypy)); (2) đề bài Codeforces — URL, dán tay, hoặc thư mục
 benchmark.
 
 **Không** yêu cầu người dùng cung cấp đáp án: nếu đã có đáp án chuẩn thì bài toán kiểm thử gần như đã được giải.
