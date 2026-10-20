@@ -152,6 +152,7 @@ def localize(
     coverages: list[dict[int, int]],
     failed: list[bool],
     sanitizer: dict | None = None,
+    roles: tuple | None = None,
 ) -> dict:
     """Gói kết quả định vị cho báo cáo.
 
@@ -163,13 +164,14 @@ def localize(
     spectrum = [[dòng, ef, ep]] cùng thứ tự ranking_full; failed_total/passed_total = số test
     fail/pass có coverage (mẫu số của ef/ep, test coverage rỗng bị bỏ như rank_lines).
     method: "sanitizer" | "sbfl-ochiai" | "none".
+    roles = (dòng vị từ, dòng mở hàm) cho phá hòa khi caller đã có (Python: py_cfg); None → line_roles(source).
     """
     src_lines = source.splitlines()
 
     def code_at(ln: int | None) -> str:
         return src_lines[ln - 1].strip() if ln and 0 < ln <= len(src_lines) else ""
 
-    preds, heads = line_roles(source)
+    preds, heads = roles if roles is not None else line_roles(source)
     full = rank_lines(coverages, failed, "ochiai", predicate_lines=preds, header_lines=heads)
     ranking = [
         {"line": r["line"], "score": round(r["score"], 4), "code": code_at(r["line"])}

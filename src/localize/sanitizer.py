@@ -124,3 +124,38 @@ def _report(tool: str, kind: str, message: str, loc: tuple | None,
         "message": message,
         "frames": frames,
     }
+
+
+# Traceback CPython/PyPy của bài nộp Python: '  File "/work/user.py", line 7, in main' (SyntaxError không có ", in …")
+_PY_FRAME = re.compile(r'^\s*File "(?P<file>.+)", line (?P<line>\d+)(?:, in (?P<func>.+))?\s*$')
+# Dòng cuối: 'IndexError: list index out of range' / 'KeyboardInterrupt' / 'numpy.core._exceptions._ArrayMemoryError: …'
+_PY_EXC = re.compile(r"^(?P<type>[A-Za-z_][\w.]*)(?::\s?(?P<msg>.*))?$")
+
+
+def parse_python_traceback(stderr: str, source_name: str = "user.py") -> dict | None:
+    """Ngoại lệ không bắt của bài nộp Python (stderr) → cùng dạng parse_sanitizer_report:
+    {tool: 'python', kind: tên lớp ngoại lệ (IndexError, ZeroDivisionError, RecursionError…), file, line,
+    col: None, message, frames}. Chỉ xét traceback CUỐI (ngoại lệ nối "During handling…" → ngoại lệ sau
+    cùng); frames = khung thuộc source_name, trong cùng trước (như stack ASan, #0 là chỗ dừng), tối đa
+    MAX_FRAMES; line = khung trong cùng của file user. Không có traceback / khung user → None."""
+    lines = (stderr or "").splitlines()
+    starts = [i for i, t in enumerate(lines) if t.startswith("Traceback (most recent call last)")]
+    rest = lines[starts[-1] + 1:] if starts else lines
+    frames, exc = [], None
+    for text in rest:
+        m = _PY_FRAME.match(text)
+        if m:
+            if _basename(m.group("file")) == source_name:
+                frames.append({"func": m.group("func") or "<module>", "file": source_name,
+                               "line": int(m.group("line")), "col": None})
+            continue
+        e = _PY_EXC.match(text)
+        if e and not text[:1].isspace() and frames:
+            exc = e
+    if exc is None or not frames:
+        return None
+    frames = frames[::-1][:MAX_FRAMES]
+    kind = exc.group("type").rsplit(".", 1)[-1]
+    msg = (exc.group("msg") or "").strip()
+    return {"tool": "python", "kind": kind, "file": source_name, "line": frames[0]["line"], "col": None,
+            "message": f"{kind}: {msg}" if msg else kind, "frames": frames}

@@ -20,15 +20,17 @@ from src.generator.suites import generate_partitioned_suite, is_small_input, _bo
 from src.generator.validation import fields, shrink_candidates, validate_input
 from src.llm import client as llm_client
 from src.localize import sbfl
+from src.localize.sanitizer import parse_python_traceback
 from src.oracle.differential import checker_verdict, classify_failure, compare_outputs, minimize_input
 from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
 from src.report.reporter import write_markdown, write_report
+from src.sandbox import pytrace
 from src.sandbox import runner as sandbox
 from src.judge.contest import build_icpc_submission
 from src.judge.integrity import assert_file_matches_source, submission_record
 from src.scorer.icpc_expert import score_compilation_error, score_submission
 from src.solver.brute import BruteForceResult, _attach_checker, _verify_samples, generate_brute_pair
-from src.static_analysis import boundary, complexity
+from src.static_analysis import boundary, complexity, py_boundary, py_cfg
 from src.static_analysis.analyzer import analyze_file
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +43,8 @@ SAN_TIMEOUT_S = 6.0
 TLE_PROBE_S = 0.5  # input TLE thu nhỏ tới khi bản contest chạy xong trong ngần này rồi mới đo profile
 TLE_INPUT_KEEP = 64 * 1024  # tle_profile.input giữ tối đa ngần này ký tự (UI tải/hiện lại input đã đo)
 CONTEST_TL_S = 2.0  # TL bản contest (sandbox.run_with_input mặc định)
+# Python: đo dòng nóng của test TLE bằng settrace (chậm ~10–15×) trên input đã thu nhỏ còn ≤ TLE_PROBE_S
+PY_PROFILE_TIMEOUT_S = 20.0
 
 
 def _report_dir() -> Path:
@@ -168,19 +172,23 @@ def _cfg_with_coverage(cfg: dict, hit_lines: set[int] | None, branches: list[dic
     return graph
 
 
-def _profile_tle(inp: str, constraints: dict, fast_bin: str, cov_bin: str, work: Path,
-                 max_steps: int = 20) -> dict | None:
+def _profile_tle(inp: str, constraints: dict, fast_bin: str | None, cov_bin: str | None, work: Path,
+                 max_steps: int = 20, *, probe=None, measure=None) -> dict | None:
     """Dòng nóng nhất của một test TLE. Tiến trình bị kill khi quá TL không ghi profile, nên thu nhỏ
     input trước: mỗi bước lấy ứng viên của shrink_candidates gần NỬA độ dài nhất (bỏ nửa số test
     case / nửa mảng — giữ nguyên các giá trị làm chậm) tới khi bản contest chạy xong trong
     TLE_PROBE_S (input cỡ giới hạn, ~10^6 ký tự, cần 11–12 lần chia đôi — 10 bước chỉ đủ trên máy nhanh);
     rồi đếm số lần chạy từng dòng trên bản coverage và lấy dòng nhiều nhất.
+    Python truyền probe(input) → True nếu quá TLE_PROBE_S (CPython không trace) và measure(input) →
+    {dòng: số lần} ({} = không đo được; pytrace) thay cho bản contest fast_bin / bản coverage cov_bin.
     Heuristic: dòng nóng là nơi tốn thời gian (vòng lặp trong), có thể khác lời gọi gây ra nó.
     input = input thu nhỏ đã đo hot_lines (cắt ở TLE_INPUT_KEEP ký tự; input_chars là độ dài thật).
     Không thu nhỏ được / không đo được → None."""
+    probe = probe or (lambda t: sandbox.run_with_input(fast_bin, t, timeout_s=TLE_PROBE_S)["timed_out"])
+    measure = measure or (lambda t: sandbox.line_coverage_per_test(cov_bin, [t], str(work), timeout_s=SAN_TIMEOUT_S)[0])
     current = inp
     for _ in range(max_steps):
-        if not sandbox.run_with_input(fast_bin, current, timeout_s=TLE_PROBE_S)["timed_out"]:
+        if not probe(current):
             break
         try:
             cands = [c for c in itertools.islice(shrink_candidates(current, constraints), 6)
@@ -192,7 +200,7 @@ def _profile_tle(inp: str, constraints: dict, fast_bin: str, cov_bin: str, work:
         current = min(cands, key=lambda c: abs(len(c) - len(current) / 2))
     else:
         return None
-    hits = sandbox.line_coverage_per_test(cov_bin, [current], str(work), timeout_s=SAN_TIMEOUT_S)[0]
+    hits = measure(current)
     if not hits:
         return None
     top = sorted(hits.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
@@ -474,6 +482,15 @@ def _run(
         # Số điểm rẽ nhánh: Clang (if/vòng lặp/&&/||/?:/case) hoặc regex (if + vòng lặp)
         "branches": len(clang["branches"]) if clang else rough.get("ifs", 0) + rough.get("loops", 0),
     }
+    # Python: CFG + số điểm rẽ nhánh từ `ast` (py_cfg, cùng lược đồ CFG libclang); SyntaxError → None
+    pycfg = py_cfg.analyze(source_text) if language == "python" else None
+    if pycfg:
+        backend = "python-ast"
+        result["static"].update(
+            backend=backend, parse_ms=pycfg["parse_ms"], branches=pycfg["branches"],
+            functions=[{"name": g["name"], "V": g["V"], "E": g["E"], "cyclomatic": g["cyclomatic"],
+                        "loop_depth": pycfg["loop_depth"].get(g["name"], 0), "cfg_ms": g.get("cfg_ms")}
+                       for g in pycfg["cfg"]["functions"]])
     log("static", f"[{backend}] constants={constants[:12]} cfg≈{analysis['cfg']}")
     result["submission"] = submission_record(
         source_text, language=language, executed_exact=False, runtime="pending"
@@ -531,12 +548,15 @@ def _run(
         )
     lap("oracle")
 
+    py_tracer = None
     if language == "python":
         user_bin = str(work / "user.py")
         Path(user_bin).write_text(source_text, encoding="utf-8")
         assert_file_matches_source(user_bin, source_text)
         user_runtime = "python"
-        use_cov = False
+        # Coverage dòng/nhánh Python: settrace trên CPython (pytrace) thay cho bản build llvm-cov của C++
+        py_tracer = pytrace.Tracer(source_text, str(work)) if use_cov and pycfg else None
+        use_cov = py_tracer is not None
         fast_bin = user_bin
         result["submission"] = submission_record(
             source_text,
@@ -607,8 +627,10 @@ def _run(
             binary_or_script=user_bin,
         )
         log("sandbox", f"execute exact binary from user.cpp sha={result['submission']['sha256'][:12]}")
-    # Cấu hình THỰC TẾ cho thực nghiệm: Python / clang từ chối build → không chạy ASan, không có
-    # coverage nên cũng không có vòng LLM bù nhánh
+    # Cấu hình THỰC TẾ cho thực nghiệm: Python / clang từ chối build → không chạy ASan; clang từ chối build →
+    # không có coverage nên cũng không có vòng LLM bù nhánh. Vòng LLM (prompt/ngữ cảnh libclang) chỉ cho C++:
+    # Python có coverage pytrace thì chạy vòng guided như C++ khi tắt LLM
+    llm_on = llm_on and user_runtime == "cpp"
     result["config"].update(asan=compile_mode == "asan" and user_bin != fast_bin, llm_branch=llm_on and use_cov)
     lap("compile")
 
@@ -636,11 +658,22 @@ def _run(
                 compiler_diffs.append({"input": inp, "contest": fast.get("stdout"), "clang": san.get("stdout")})
         return out
 
+    def _run_py(inp: str) -> dict:
+        """Bài nộp Python: chạy để chấm (run_python: CPython/PyPy, TL contest) + thời gian chạy (đo độ phức
+        tạp) + ngoại lệ không bắt từ traceback → "sanitizer" tool python (dòng crash, stack) như ASan của
+        C++. asan_report giữ None: classify_failure vẫn phân loại runtime_error như trước."""
+        from src.sandbox import py_fallback
+
+        t = time.time()
+        r = py_fallback.run_python(user_bin, inp)
+        r.setdefault("elapsed_s", time.time() - t)
+        if r.get("exit_code") and not r.get("timed_out") and not r.get("sanitizer"):
+            r["sanitizer"] = parse_python_traceback(r.get("stderr") or "", "user.py")
+        return r
+
     def _run_user(inp: str) -> dict:
         if user_runtime == "python":
-            from src.sandbox import py_fallback
-
-            return py_fallback.run_python(user_bin, inp)
+            return _run_py(inp)
         # TLE do bản contest quyết định (quá TL → không chạy bản ASan); bản ASan/coverage chạy với
         # TL nới chỉ để lấy báo cáo sanitizer + profile (chậm vì instrument không phải TLE)
         fast = sandbox.run_with_input(fast_bin, inp)
@@ -661,9 +694,7 @@ def _run(
     def _run_fast(inp: str) -> dict:
         """Bản contest (g++ -O2): test lớn (phán TLE) + đo độ phức tạp."""
         if user_runtime == "python":
-            from src.sandbox import py_fallback
-
-            return py_fallback.run_python(user_bin, inp)
+            return _run_py(inp)
         return sandbox.run_with_input(fast_bin, inp)
 
     def _run_brute(inp: str) -> dict:
@@ -982,26 +1013,40 @@ def _run(
     lap("large")
 
     # Độ phủ biên (mọi cấu hình, kể cả không LLM): bản đo biên = mã gốc cài lời gọi đo ở mọi so sánh/phép
-    # chia (boundary.py), biên dịch như bản contest; chỉ để đo, không dùng chấm. Test đã TLE ở bản
-    # contest chạy với TL contest (sự kiện của vòng lặp nóng đã ghi ngay), test khác TL nới.
+    # chia (boundary.py, biên dịch như bản contest; Python: py_boundary); chỉ để đo, không dùng chấm. Test
+    # đã TLE ở bản contest chạy với TL contest (sự kiện của vòng lặp nóng đã ghi ngay), test khác TL nới.
     bv_tracker = None
+    built, _run_bv = None, None
+
+    def _tle_input(t: str) -> bool:
+        return t.strip() in stress_tle or (outcomes.get(t.strip()) or {}).get("kind") == "tle"
+
     if user_runtime == "cpp":
         try:
             built = boundary.build(source_text, str(work))
         except Exception as exc:  # thiếu libclang / parse lỗi → không đo biên, pipeline chạy tiếp
             built = {"binary": None, "points": [], "skipped_points": 0, "note": f"bỏ qua: {exc}"[:200]}
+        if built["binary"]:
+            def _run_bv(inputs: list[str], _bin=built["binary"]) -> list[str]:
+                slow = [t for t in inputs if _tle_input(t)]
+                rest = [t for t in inputs if t not in slow]
+                return (sandbox.boundary_events(_bin, rest, timeout_s=SAN_TIMEOUT_S)
+                        + sandbox.boundary_events(_bin, slow, timeout_s=CONTEST_TL_S))
+    elif pycfg:
+        # Python: bản đo = cây ast đã cài lời gọi đo (py_boundary), chạy trong sandbox Python của pytrace
+        built = py_boundary.build(source_text)
+        if built["code"]:
+            def _run_bv(inputs: list[str], _code=built["code"]) -> list[str]:
+                slow = [t for t in inputs if _tle_input(t)]
+                rest = [t for t in inputs if t not in slow]
+                return (py_boundary.events(_code, rest, str(work))
+                        + py_boundary.events(_code, slow, str(work), timeout_s=CONTEST_TL_S))
+    if built is not None:
         result["boundary"] = {"points": len(built["points"]), "evaluated": None, "evaluated_before_llm": None,
                               "eq_hit_before_llm": None, "eq_hit_after": None, "percent_before": None,
                               "percent_after": None, "near_percent": None,
                               "skipped_points": built["skipped_points"], "note": built["note"]}
-        if built["binary"]:
-            def _run_bv(inputs: list[str], _bin=built["binary"]) -> list[str]:
-                slow = [t for t in inputs if t.strip() in stress_tle
-                        or (outcomes.get(t.strip()) or {}).get("kind") == "tle"]
-                rest = [t for t in inputs if t not in slow]
-                return (sandbox.boundary_events(_bin, rest, timeout_s=SAN_TIMEOUT_S)
-                        + sandbox.boundary_events(_bin, slow, timeout_s=CONTEST_TL_S))
-
+        if _run_bv is not None:
             try:
                 bv_tracker = boundary.Tracker(built["points"], _run_bv)
                 bv_tracker.add([*tests_to_run, *large_suite])
@@ -1018,10 +1063,36 @@ def _run(
             log("boundary", result["boundary"]["note"])
     lap("boundary")
 
+    def _cov_inputs() -> list[str]:
+        """Python: các input đã chạy bài nộp (thay cho *.profraw tích lũy của bản build C++); test TLE bị
+        kill nên không có profile, như C++."""
+        ran = [*tests_to_run, *large_suite, *(b["input"] for b in bugs)]
+        return [t for t in dict.fromkeys(ran) if not _tle_input(t)]
+
+    def _measure_cov() -> dict:
+        """Độ phủ nhánh gộp (dạng sandbox.measure_coverage): C++ llvm-cov, Python pytrace."""
+        if user_runtime == "cpp":
+            return sandbox.measure_coverage(str(work), user_bin)
+        cum = py_tracer.coverage(_cov_inputs())
+        return {"branch_percent": cum["percent"], "traced_tests": cum["traced"], "via": cum["via"],
+                **({"note": "không có nhánh"} if cum["percent"] is None else {})}
+
+    def _branch_cov() -> dict:
+        """Coverage gộp dòng + từng nhánh (dạng sandbox.branch_coverage)."""
+        if user_runtime == "cpp":
+            return sandbox.branch_coverage(str(work), user_bin)
+        return py_tracer.coverage(_cov_inputs())
+
+    def _line_cov(inputs: list[str]) -> list[dict[int, int]]:
+        """Coverage dòng TỪNG test (dạng sandbox.line_coverage_per_test, {} = không đo được)."""
+        if user_runtime == "cpp":
+            return sandbox.line_coverage_per_test(user_bin, inputs, str(work), timeout_s=SAN_TIMEOUT_S)
+        return py_tracer.line_coverage(inputs)
+
     cov_ok = False
-    if use_cov and user_runtime == "cpp":
+    if use_cov:
         try:
-            cov_info = sandbox.measure_coverage(str(work), user_bin)
+            cov_info = _measure_cov()
             branch_cov = cov_info.get("branch_percent")
             result["coverage_llvm"] = cov_info
             cov_ok = True
@@ -1153,7 +1224,7 @@ def _run(
                     bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp,
                                  "sanitizer": ur.get("sanitizer")})
                     all_pass = False
-                cov_info = sandbox.measure_coverage(str(work), user_bin)
+                cov_info = _measure_cov()
                 prev_cov = branch_cov
                 branch_cov = cov_info.get("branch_percent")
                 result["coverage_llvm"] = cov_info
@@ -1183,7 +1254,7 @@ def _run(
     cum_cov = None
     if cov_ok:
         try:
-            cum_cov = sandbox.branch_coverage(str(work), user_bin)
+            cum_cov = _branch_cov()
             if cum_cov.get("via") == "none":
                 cum_cov = None
             elif result.get("coverage_llvm") is not None:
@@ -1201,14 +1272,14 @@ def _run(
 
     pass_rate = round(100.0 * covered_like / max(total_runs, 1), 1)
     result["pass_rate"] = pass_rate
-    result["coverage_source"] = "llvm-cov" if branch_cov is not None else "pass_rate"
+    result["coverage_source"] = ("llvm-cov" if user_runtime == "cpp" else "pytrace") if branch_cov is not None else "pass_rate"
     # Không có llvm-cov: không gọi nhầm là branch coverage — dùng tỷ lệ test pass
     cov_pct = round(branch_cov if branch_cov is not None else pass_rate, 1)
     result["coverage_estimate"] = cov_pct
     log(
         "sandbox",
         f"runs={total_runs} "
-        f"{'branch~' + str(cov_pct) + '% (llvm-cov)' if branch_cov is not None else 'pass~' + str(pass_rate) + '%'} "
+        f"{'branch~' + str(cov_pct) + '% (' + result['coverage_source'] + ')' if branch_cov is not None else 'pass~' + str(pass_rate) + '%'} "
         f"bugs={len(bugs)}",
     )
 
@@ -1263,7 +1334,7 @@ def _run(
     # lấy test fail (WA/crash).
     first_san = next((b["sanitizer"] for b in bugs if b.get("sanitizer")), None)
     sbfl_cov: dict[str, dict] = {}  # input (strip) → coverage dòng đã đo cho SBFL, dùng lại cho test_paths
-    if use_cov and user_runtime == "cpp":
+    if use_cov:
         try:
             runs = [outcomes[k] for k in dict.fromkeys(t.strip() for t in tests_to_run) if k in outcomes]
             runs += [s for s in stress_results if s["kind"] not in _NOT_FAIL]
@@ -1271,19 +1342,21 @@ def _run(
             failing = [r for r in runs if r["kind"] not in _NOT_FAIL]
             if failing or first_san:
                 picked = (failing + [r for r in runs if r["kind"] in _NOT_FAIL])[:SBFL_MAX_TESTS]
-                covs = sandbox.line_coverage_per_test(user_bin, [r["input"] for r in picked], str(work),
-                                                      timeout_s=SAN_TIMEOUT_S)
+                covs = _line_cov([r["input"] for r in picked])
                 sbfl_cov = {r["input"].strip(): cov for r, cov in zip(picked, covs)}
                 # Test thiếu Expected không biết đúng/sai → không đưa vào phổ SBFL
                 rows = [(cov, r["kind"] not in _NOT_FAIL) for r, cov in zip(picked, covs) if r["kind"] != "no_expected"]
-                loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san)
+                # Python: phá hòa theo dòng vị từ / dòng def của py_cfg (line_roles chỉ hiểu C++)
+                roles = {"roles": (pycfg["predicates"], pycfg["headers"])} if pycfg else {}
+                loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san,
+                                    **roles)
                 result["localization"] = loc
                 top = ", ".join(f"L{r['line']}={r['score']}" for r in loc["ranking"][:5] if r["score"] > 0) or "—"
                 log("localize", f"{loc['method']} → dòng {loc['line']} (nhóm hòa {loc['tie_size']} dòng) | "
                                 f"{len(rows)} test | top: {top}")
         except Exception as exc:
             log("localize", f"skip: {exc}")
-    if use_cov and user_runtime == "cpp" and (sbfl_cov or test_paths):
+    if use_cov and (sbfl_cov or test_paths):
         try:
             llm_set = {t.strip() for t in (result.get("llm_branch") or {}).get("added_inputs") or []}
             large_set = {t.strip() for t in large_suite}
@@ -1293,8 +1366,7 @@ def _run(
                 return ("sample" if k in sample_expected else "llm" if k in llm_set
                         else "large" if k in large_set else "small")
 
-            measure = (lambda inputs: sandbox.line_coverage_per_test(
-                user_bin, inputs, str(work), timeout_s=SAN_TIMEOUT_S)) if test_paths else None
+            measure = _line_cov if test_paths else None
             result["test_paths"] = _test_paths(tests_out, sbfl_cov, measure, src_of)
             log("localize", f"đường đi {len(result['test_paths'])} test "
                             f"({sum(p['lines'] is not None for p in result['test_paths'])} đo được)")
@@ -1311,9 +1383,17 @@ def _run(
             b["line"], b["line_source"] = top_sbfl, "sbfl"
     # TLE: không có phổ SBFL (bị kill) → dòng nóng nhất trên input TLE thu nhỏ (line_source "profile")
     tle_bugs = [b for b in uniq if b["kind"] == "tle" and not b.get("line")]
-    if tle_bugs and use_cov and user_runtime == "cpp" and user_bin != fast_bin:
+    if tle_bugs and use_cov and (user_runtime == "python" or user_bin != fast_bin):
         try:
-            prof = _profile_tle(tle_bugs[0]["input"], constraints, fast_bin, user_bin, work)
+            if user_runtime == "cpp":
+                prof = _profile_tle(tle_bugs[0]["input"], constraints, fast_bin, user_bin, work)
+            else:
+                # Python: thu nhỏ theo CPython không trace (cùng trình thông dịch với lần đo, kể cả bài chấm PyPy)
+                prof = _profile_tle(
+                    tle_bugs[0]["input"], constraints, None, None, work,
+                    probe=lambda t: (pytrace.run_harness(source_text, t, str(work), trace=False,
+                                                         timeout_s=TLE_PROBE_S + 0.5) or {"timed_out": True})["timed_out"],
+                    measure=lambda t: py_tracer.line_coverage([t], timeout_s=PY_PROFILE_TIMEOUT_S)[0])
         except Exception as exc:
             prof = None
             log("localize", f"TLE profile skip: {exc}")
@@ -1328,9 +1408,12 @@ def _run(
     if clang and user_runtime == "cpp":
         hit_lines = {ln for ln, h in cum_cov["lines"].items() if h > 0} if cum_cov else None
         result["cfg_graph"] = _cfg_with_coverage(clang["cfg"], hit_lines, (cum_cov or {}).get("branches"))
+    elif pycfg:
+        hit_lines = {ln for ln, h in cum_cov["lines"].items() if h > 0} if cum_cov else None
+        result["cfg_graph"] = _cfg_with_coverage(pycfg["cfg"], hit_lines, (cum_cov or {}).get("branches"))
     lap("localization")
 
-    if user_runtime == "cpp" and os.environ.get("DOANTN_COMPLEXITY", "1") not in ("0", "false", "False"):
+    if os.environ.get("DOANTN_COMPLEXITY", "1") not in ("0", "false", "False"):
         try:
             result["complexity"] = _estimate_complexity(constraints, _run_fast, seed, log)
         except Exception as exc:

@@ -81,7 +81,8 @@ def write_markdown(result: dict, path: str | Path) -> None:
                          f"{gen.get('large')} test lớn · "
                          f"{gen.get('rejected')} input bị validator loại")
         # Không có llvm-cov → coverage_estimate chỉ là pass_rate: không in dưới nhãn "độ phủ"
-        cov = (f"độ phủ nhánh {r.get('coverage_estimate')}% (llvm-cov)" if r.get("coverage_source") == "llvm-cov"
+        cov = (f"độ phủ nhánh {r.get('coverage_estimate')}% ({r['coverage_source']})"
+               if r.get("coverage_source") in ("llvm-cov", "pytrace")
                else f"độ phủ nhánh — ({(r.get('coverage_llvm') or {}).get('note') or 'không đo được'})")
         large = r.get("stress_tests") or []
         lines.append(f"- Đã chấm {r.get('tests_count', 0)} test"
