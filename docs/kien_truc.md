@@ -237,7 +237,7 @@ sequenceDiagram
     participant DJ as dmoj-cli
     U->>UI: Chọn hoặc tải đề, dán code, bấm Kiểm tra
     UI->>S: POST /api/run (problem, code, language, reference?, package?, llm_tests)
-    S->>A: run_pipeline_live(...) trong khóa _BUSY (lượt thứ hai → 409)
+    S->>A: compute_live(...) qua hàng đợi JobPool (worker tiến trình; đầy → 503)
     opt package (Bộ đề CLB)
         A->>DJ: judge_package: dmoj-cli submit trên gói đề
         DJ-->>A: verdict từng test → result.dmoj
@@ -685,7 +685,7 @@ vụ tĩnh thư mục `ui/` và các endpoint JSON. Mọi phản hồi, kể c�
 | `POST /api/translate/vi` | `{text}` | `{ok, translated, via}`; `via`: `llm` hoặc `mymemory` |
 | `GET /api/problems` | — | `{ok, dmoj, problems: [{id, title, tests, samples}]}`: các gói trong kho `DOANTN_PACKAGES` (mặc định `<repo>/packages`), bỏ gói thiếu `init.yml` hoặc `problem.md`; `dmoj` = có `dmoj-cli` |
 | `GET /api/problem?id=<id>` | `id` khớp `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` | `{ok, problem: {id, title, statement, samples, constraints_yaml}}`; `constraints_yaml` đã bỏ khóa `notes`; không bao giờ kèm `reference.cpp` hay file `.out`; 404 nếu không có gói |
-| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python"\|"pypy", reference?, package?, llm_tests?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ, code trống hoặc ngôn ngữ lạ (`language` không phân biệt hoa thường); 409 khi server đang bận |
+| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python"\|"pypy", reference?, package?, llm_tests?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ, code trống hoặc ngôn ngữ lạ (`language` không phân biệt hoa thường); 503 khi hàng đợi chấm đầy |
 | `GET /api/full?run_id=…&path=…` | `path` dạng chấm, vd `bugs.0.input`, bắt đầu bằng một khóa có thể bị cắt | `text/plain` tải về (`Content-Disposition: attachment`): chuỗi đầy đủ; 404 cho `oracle.*`, `answer_gate.*`, đường dẫn không trỏ tới chuỗi |
 | `POST /api/hint` | `{run_id, level: 1..4}` hoặc `{run_id, want_solution: true}` | `{ok, level, max_level: 4, hints: [{level, title, text}], solution_available}`; với `want_solution` thêm `{unlocked: true, solution, solution_source, reason}` và mở khóa hỏi đáp cho lượt đó. Level ngoài 1..4 → 400 |
 | `POST /api/try` | `{run_id, input, predicted?}` | `{ok, verdict: "AC"\|"WA"\|"RE"\|"TLE"\|"RUN", user: {stdout, exit_code, timed_out, stderr_tail}, expected, expected_available, predicted_match, user_match_expected, tries_left, note}`. Chạy code đã nộp của lượt đó, TL 2 s; `expected` chỉ có khi `predicted` khác rỗng và oracle đã kiểm chứng. Input ≤ 64 KB và phải qua validator theo `constraints_yaml` của lượt (400 nếu không); 20 lần mỗi bài trong một tiến trình server (`TRY_LIMIT`), hết lượt → 429; 409 khi bận |
@@ -706,8 +706,11 @@ lỗi). Lượt AC mà `confidence.checked_tests = 0` (không test sinh nào đ�
 (`tests.test_web.RunP001Tests.test_samples_only_run_is_not_ac_unlocked`).
 
 Lỗi xử lý POST → HTTP 400 `{ok: false, error, hint, detail}`; lỗi GET → 500; endpoint lạ → 404; body không phải JSON →
-400. Khóa `_BUSY` cho phép một `/api/run` hoặc `/api/try` tại một thời điểm, vì sandbox Docker là một phiên container
-dùng chung; lượt thứ hai nhận 409 `{busy: true}`. Server giữ 20 lượt chạy gần nhất trong RAM (`MAX_RUNS`) cho
+400. `/api/run` đi qua hàng đợi `src/jobs.py`: `DOANTN_WORKERS` worker tiến trình (spawn), mỗi worker một container
+sandbox riêng vì runner giữ một phiên container cho mỗi tiến trình; worker chạy `api_run.compute_live`, tiến trình server
+giữ kết quả (`remember_run`). Tối đa `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chạy hoặc chờ; quá số đó → 503
+`{busy: true, jobs: {running, waiting, …}}`. `/api/try` dùng sandbox của tiến trình server, khóa `jobs.SANDBOX_LOCK`
+(lượt thứ hai cùng lúc → 409). Server giữ 20 lượt chạy gần nhất trong RAM (`MAX_RUNS`) cho
 `/api/ask`, `/api/hint`, `/api/try`, `/api/full`; quá hạn → 404 "Hết phiên — hãy nộp lại bài" (`/api/ask` giữ thông báo
 "Không tìm thấy run_id"); khởi động lại server là mất.
 
@@ -782,9 +785,10 @@ AC, không chạy đúng mã nộp thì không chấm (`executed_exact=false` �
 - **TL cố định 2 s** cho mọi bài (không đọc từ đề). **MLE không được phân biệt riêng**: chỉ có giới hạn RAM chung của
   container (`DOANTN_MEMORY`); tiến trình bị kill vì hết bộ nhớ thường hiện thành lỗi runtime. Trường
   `icpc.memory_limit_mb` (256) chỉ là nhãn hiển thị.
-- **Web server phục vụ một người dùng**: runner giữ **một** container session cho một thư mục làm việc tại một thời
-  điểm, nên server chỉ chấm một `/api/run` hoặc `/api/try` tại một thời điểm (khóa `_BUSY`, lượt thứ hai nhận 409).
-  Không có xác thực (chỉ nghe `127.0.0.1`). Lượt chạy, số lần thử input và trạng thái gợi ý nằm trong RAM; lịch sử nộp
+- **Web server một máy**: số lượt chấm song song bằng `DOANTN_WORKERS` (một tiến trình + một container mỗi worker),
+  không phân tán sang nhiều máy. Đo trên máy 4 CPU (`scripts/bench_perf.py server`, bài 4A): 8 người nộp cùng lúc đều
+  được chấm, 85 bài/phút, so với 1 thành công + 7 lần 409 khi còn khóa một lượt. Không có xác thực (mặc định nghe
+  `127.0.0.1`, `DOANTN_HOST` để đổi). Lượt chạy, số lần thử input và trạng thái gợi ý nằm trong RAM; lịch sử nộp
   nằm trong `localStorage` của trình duyệt.
 - **Máy chấm DMOJ** chỉ chạy trên Linux (cần `dmoj` và libseccomp) và chạy trên máy chủ, ngoài container Docker; DMOJ
   tự cô lập bài nộp bằng seccomp + ptrace. TL của gói cố định 2 s, bộ nhớ 262144 KB (`judge_package`).

@@ -9,6 +9,7 @@ Chạy:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -27,7 +28,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run  # noqa: E402
+from src import api_run, jobs  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.problem_ingest.ingest import (  # noqa: E402
@@ -37,9 +38,12 @@ from src.problem_ingest.ingest import (  # noqa: E402
 )
 from src.problem_ingest.translate import translate_statement_vi  # noqa: E402
 
-# Một pipeline / một lượt thử input tại một thời điểm: sandbox Docker là một phiên container dùng chung
-_BUSY = threading.Lock()
-BUSY_MSG = "Đang chấm một bài khác — đợi xong rồi nộp lại."
+# Lượt chấm đi qua hàng đợi (src/jobs.py): main() thay POOL bằng JobPool.from_env() (nhiều worker tiến trình);
+# import để test thì một luồng trong tiến trình (mock được run_pipeline). /api/try dùng sandbox của tiến trình
+# server → jobs.SANDBOX_LOCK.
+POOL = jobs.JobPool()
+BUSY_MSG = "Đang chạy thử một input khác — đợi xong rồi thử lại."
+FULL_MSG = "Máy chủ đang đầy ({running} bài đang chấm, {waiting} bài chờ) — thử lại sau ít phút."
 
 HEALTH_TTL_S = 30.0  # docker info / image inspect chậm (tới vài giây) → cache
 _HEALTH = {"ts": 0.0, "sandbox": None}
@@ -93,7 +97,8 @@ def health() -> dict:
         "ok": True,
         "service": "doantn-web",
         "api_version": 2,
-        "busy": _BUSY.locked(),
+        "busy": POOL.status()["full"],
+        "jobs": POOL.status(),
         "sandbox": _sandbox_status(),
         "tools": {
             "gpp": shutil.which("g++") is not None,
@@ -242,24 +247,26 @@ class Handler(SimpleHTTPRequestHandler):
         if package is not None and api_run.load_package(package) is None:
             self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
             return
-        if not _BUSY.acquire(blocking=False):
-            self._json(409, {"ok": False, "error": BUSY_MSG, "busy": True})
-            return
+        prob = data.get("problem") or {}
+        code = data.get("code") or ""
         try:
-            prob = data.get("problem") or {}
-            result = api_run.run_pipeline_live(
+            result, memo = POOL.run(
+                api_run.compute_live,
                 title=prob.get("title") or "Live",
                 statement=prob.get("statement") or "",
                 samples=prob.get("samples") or [],
                 constraints_yaml=prob.get("constraints_yaml") or "",
-                code=data.get("code") or "",
+                code=code,
                 language=language,
                 reference=data.get("reference") or None,
                 package=package,
                 llm_tests=data.get("llm_tests") is True,
             )
-        finally:
-            _BUSY.release()
+        except jobs.QueueFull as full:
+            status = full.args[0]
+            self._json(503, {"ok": False, "error": FULL_MSG.format(**status), "busy": True, "jobs": status})
+            return
+        api_run.remember_run(result["run_id"], result, code, **memo)
         self._json(200, {"ok": True, "run_id": result["run_id"], "result": api_run.web_view(result)})
 
     def _handle_full(self, query: dict) -> None:
@@ -337,7 +344,7 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(400, {"ok": False, "error": f"Input không đúng ràng buộc: {reason}"})
             return
         key = (entry.get("title") or entry["result"].get("problem") or "").strip().lower()
-        if not _BUSY.acquire(blocking=False):
+        if not jobs.SANDBOX_LOCK.acquire(blocking=False):
             self._json(409, {"ok": False, "error": BUSY_MSG, "busy": True})
             return
         try:
@@ -358,7 +365,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self._json(exc.status, {"ok": False, "error": str(exc)})
                 return
         finally:
-            _BUSY.release()
+            jobs.SANDBOX_LOCK.release()
         with _TRIES_LOCK:
             left = TRY_LIMIT - _TRIES.get(key, 0)
         self._json(200, {"ok": True, **out, "tries_left": left})
@@ -377,16 +384,23 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main() -> None:
-    host = "127.0.0.1"
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    global POOL
+    host = os.environ.get("DOANTN_HOST") or "127.0.0.1"  # 0.0.0.0 khi chạy sau reverse proxy / trong container
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("DOANTN_PORT") or 8765)
+    POOL = jobs.JobPool.from_env()
+    POOL.warm()
     httpd = ThreadingHTTPServer((host, port), Handler)
-    print(f"DoAnTN web+pipeline: http://{host}:{port}/")
+    st = POOL.status()
+    print(f"DoAnTN web+pipeline: http://{host}:{port}/ · {st['workers']} worker ({st['mode']}), "
+          f"hàng đợi {st['queue']}")
     print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | "
           "GET /api/full | /api/problems | /api/problem | /api/cf_status | health")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nbye")
+    finally:
+        POOL.shutdown()
 
 
 if __name__ == "__main__":

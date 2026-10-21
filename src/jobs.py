@@ -1,0 +1,95 @@
+# -*- coding: utf-8 -*-
+"""Hàng đợi chấm bài của server web: nhiều lượt chấm chạy song song thay vì một khóa toàn cục.
+
+Mỗi lượt chấm cần một sandbox Docker riêng (src/sandbox/runner.py giữ MỘT container cho mỗi tiến trình), nên
+song song phải là nhiều TIẾN TRÌNH: chế độ "process" = ProcessPoolExecutor (spawn), mỗi worker một container.
+Chế độ "thread" = một luồng chạy trong chính tiến trình server (dev, test mock được run_pipeline); khi đó lượt
+chấm dùng chung sandbox với /api/try nên giữ SANDBOX_LOCK.
+
+Nhận việc: tối đa workers + queue lượt cùng lúc (đang chạy + đang chờ); quá số đó → QueueFull (server trả 503),
+không còn 409 cho người nộp sau khi máy còn chỗ chờ.
+
+    DOANTN_WORKERS      số worker (mặc định: số CPU, tối đa 4)
+    DOANTN_QUEUE        số lượt được chờ thêm (mặc định 2 × workers)
+    DOANTN_WORKER_MODE  process | thread (mặc định process)
+"""
+
+from __future__ import annotations
+
+import concurrent.futures as cf
+import multiprocessing as mp
+import os
+import threading
+
+# Sandbox của tiến trình server (dùng bởi /api/try, và bởi lượt chấm ở chế độ thread)
+SANDBOX_LOCK = threading.Lock()
+
+
+class QueueFull(Exception):
+    """Đủ workers + queue lượt đang chạy/chờ."""
+
+
+def _warm() -> bool:
+    """Nạp trước module nặng trong worker (lượt chấm đầu không trả giá import)."""
+    import src.api_run  # noqa: F401
+    import src.orchestrator  # noqa: F401
+    return True
+
+
+def _locked(fn, kwargs):
+    with SANDBOX_LOCK:
+        return fn(**kwargs)
+
+
+class JobPool:
+    def __init__(self, workers: int = 1, queue: int = 2, mode: str = "thread") -> None:
+        if mode not in ("process", "thread"):
+            raise ValueError(f"mode phải là process hoặc thread, không phải {mode!r}")
+        self.mode = mode
+        self.workers = 1 if mode == "thread" else max(1, int(workers))
+        self.queue = max(0, int(queue))
+        self._slots = threading.BoundedSemaphore(self.workers + self.queue)
+        self._lock = threading.Lock()
+        self._active = 0  # đang chạy + đang chờ; executor chạy tối đa `workers` việc, phần còn lại xếp hàng
+        if mode == "process":
+            self._executor = cf.ProcessPoolExecutor(max_workers=self.workers, mp_context=mp.get_context("spawn"))
+        else:
+            self._executor = cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="doantn-job")
+
+    @classmethod
+    def from_env(cls) -> "JobPool":
+        default = max(1, min(4, os.cpu_count() or 1))
+        workers = int(os.environ.get("DOANTN_WORKERS") or default)
+        queue = int(os.environ.get("DOANTN_QUEUE") or 2 * workers)
+        return cls(workers, queue, (os.environ.get("DOANTN_WORKER_MODE") or "process").strip().lower())
+
+    def warm(self) -> None:
+        """Khởi động sẵn mọi worker (process): spawn + import mất vài giây, không để người nộp đầu tiên chờ."""
+        if self.mode == "process":
+            for f in [self._executor.submit(_warm) for _ in range(self.workers)]:
+                f.result()
+
+    def status(self) -> dict:
+        with self._lock:
+            active = self._active
+        return {"mode": self.mode, "workers": self.workers, "queue": self.queue,
+                "running": min(active, self.workers), "waiting": max(0, active - self.workers),
+                "full": active >= self.workers + self.queue}
+
+    def run(self, fn, /, **kwargs):
+        """Chạy fn(**kwargs) trên một worker, chờ kết quả. fn phải là hàm cấp module (pickle được)."""
+        if not self._slots.acquire(blocking=False):
+            raise QueueFull(self.status())
+        with self._lock:
+            self._active += 1
+        try:
+            future = self._executor.submit(_locked, fn, kwargs) if self.mode == "thread" \
+                else self._executor.submit(fn, **kwargs)
+            return future.result()
+        finally:
+            with self._lock:
+                self._active -= 1
+            self._slots.release()
+
+    def shutdown(self) -> None:
+        self._executor.shutdown(wait=False, cancel_futures=True)

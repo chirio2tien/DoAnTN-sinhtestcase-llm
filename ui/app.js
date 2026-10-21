@@ -892,8 +892,8 @@
       const data = await api('/api/run', payload);
       onRunDone(data, payload);
     } catch (e) {
-      if (e.status === 409) {
-        showRunError('Đang chấm bài khác — đợi rồi nộp lại.', '',
+      if (e.status === 503 || e.status === 409) {
+        showRunError(e.message || 'Máy chủ đang đầy — đợi rồi nộp lại.', '',
           [{ label: 'Nộp lại', run: () => runCheck({ llmTests, fromLast }) }]);
       } else {
         showRunError(`Chấm thất bại: ${e.message}`, e.hint || '', [], e.data && e.data.detail ? String(e.data.detail) : '');

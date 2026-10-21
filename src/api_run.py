@@ -501,7 +501,7 @@ def cf_status(handle: str, problem: str) -> dict:
 # ---------------------------------------------------------------- nộp bài
 
 
-def run_pipeline_live(
+def compute_live(
     *,
     title: str = "",
     statement: str = "",
@@ -513,8 +513,10 @@ def run_pipeline_live(
     reference: str | None = None,
     package: str | None = None,
     llm_tests: bool = False,
-) -> dict:
-    """Materialize temp benchmark → gọi run_pipeline.
+) -> tuple[dict, dict]:
+    """Materialize temp benchmark → gọi run_pipeline → (result, memo); memo = tham số remember_run (oracle, ràng
+    buộc…). Không đụng _RUNS nên chạy được trong tiến trình worker (src/jobs.py); run_pipeline_live = compute_live
+    + remember_run trong cùng tiến trình.
 
     reference: code C++ tham chiếu (tuỳ chọn) → oracle = bản tham chiếu cho lượt chạy này.
     package: id gói trong bộ đề → đề/ràng buộc lấy từ gói, chấm DMOJ trước (result.dmoj, chính thức) rồi
@@ -620,8 +622,7 @@ def run_pipeline_live(
                 note = f"LLM đọc đề rồi đọc code, chưa tìm ra test sai ({cost})." if stage == 2 else \
                     f"LLM chưa tìm ra test sai ({cost})."
         result["llm_tests"] = {"requested": bool(llm_tests), "active": active, "note": note, "stage": stage}
-        remember_run(
-            result["run_id"], result, code,
+        memo = dict(
             language=lang,
             oracle_code=oracle.get("code"),
             oracle_runtime=oracle.get("runtime") or ("python" if "python" in (oracle.get("note") or "").lower()
@@ -630,6 +631,13 @@ def run_pipeline_live(
             constraints_yaml=constraints_yaml or "",
             title=title or result.get("problem") or "",
         )
-        return result
+        return result, memo
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def run_pipeline_live(*, code: str, **kwargs) -> dict:
+    """compute_live rồi nhớ lượt chạy (cho /api/ask, /api/hint, /api/try) trong tiến trình hiện tại."""
+    result, memo = compute_live(code=code, **kwargs)
+    remember_run(result["run_id"], result, code, **memo)
+    return result

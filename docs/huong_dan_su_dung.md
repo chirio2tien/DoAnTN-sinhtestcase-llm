@@ -162,6 +162,16 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_DOCKER_COMPILE_TIMEOUT` | `90` | Giây tối đa cho một lần biên dịch trong Docker |
 | `DOANTN_BV_OUT` | — | Nội bộ: sandbox tự đặt cho bản đo biên. **Không** tự đặt |
 
+**Server web** (`scripts/serve_web.py`, `src/jobs.py`)
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `DOANTN_HOST` | `127.0.0.1` | Địa chỉ lắng nghe; `0.0.0.0` khi đặt sau reverse proxy hoặc trong container |
+| `DOANTN_PORT` | `8765` | Cổng (tham số dòng lệnh đầu tiên được ưu tiên) |
+| `DOANTN_WORKERS` | số CPU, tối đa 4 | Số lượt chấm chạy song song; mỗi worker là một tiến trình với container sandbox riêng (RAM tối đa `DOANTN_MEMORY` mỗi container) |
+| `DOANTN_QUEUE` | `2 × DOANTN_WORKERS` | Số lượt được chờ thêm khi mọi worker bận; quá số này `/api/run` trả 503 kèm số bài đang chấm/chờ |
+| `DOANTN_WORKER_MODE` | `process` | `thread` = một luồng trong tiến trình server (dev; một lượt chấm tại một thời điểm) |
+
 **LLM** (`src/llm/client.py`)
 
 | Biến | Mặc định | Ý nghĩa |
@@ -295,8 +305,9 @@ Bấm **Kiểm tra**. Lượt chấm mặc định không chạy vòng LLM bù k
 lượt chấm" để nhắc nộp lại.
 
 Một lượt chạy C++ đầy đủ cần Docker đang chạy với image `doantn-sandbox` (hoặc trình biên dịch local khi
-`DOANTN_USE_DOCKER=0`). Server chỉ chấm một lượt `/api/run` hoặc `/api/try` tại một thời điểm; lượt thứ hai nhận HTTP
-409 và trang báo "Đang chấm bài khác — đợi rồi nộp lại".
+`DOANTN_USE_DOCKER=0`). Server chấm song song `DOANTN_WORKERS` lượt (mặc định bằng số CPU, tối đa 4); khi mọi worker
+bận, lượt mới chờ trong hàng đợi. Hàng đợi đầy thì nhận HTTP 503 và trang báo "Máy chủ đang đầy (… bài đang chấm, …
+bài chờ)". `/api/try` chạy riêng từng lượt (lượt thứ hai cùng lúc nhận 409).
 
 Khi có Docker, bài Python chạy trong cùng container: Python là CPython 3.10 của image, có numpy 2.2.6 và
 sortedcontainers 2.4.0; PyPy là gói `pypy3` của Ubuntu 22.04 (PyPy 7.3.9, tương đương Python 3.8), có sortedcontainers
@@ -585,7 +596,8 @@ bỏ qua (`skipUnless`) khi máy không có.
 | TLE chập chờn giữa các lần chạy | Máy đang tải nặng (jobs song song, Ollama, việc khác) | Giảm `--jobs`, dừng tác vụ nặng, dùng `--docker` (`--cpus=1` cho mỗi container) |
 | Web: "Hết phiên — hãy nộp lại bài" (gợi ý, thử input) / "Không tìm thấy run_id" (hỏi đáp) | Server đã khởi động lại, hoặc lượt đó đã bị đẩy khỏi 20 lượt gần nhất giữ trong RAM (`MAX_RUNS`) | Bấm "Kiểm tra" lại |
 | Web: chip trạng thái "Mất kết nối máy chủ" | Mở `ui/index.html` trực tiếp thay vì qua server, hoặc server đã tắt | Chạy `python scripts/serve_web.py` và mở `http://127.0.0.1:8765/` |
-| Web: "Đang chấm bài khác — đợi rồi nộp lại" (HTTP 409) | Server đang chạy một lượt `/api/run` hoặc `/api/try` khác | Đợi lượt kia xong rồi bấm lại |
+| Web: "Máy chủ đang đầy" (HTTP 503) | Đủ `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chấm hoặc chờ | Đợi rồi nộp lại; trên máy nhiều CPU/RAM hơn tăng `DOANTN_WORKERS` |
+| Web: "Đang chạy thử một input khác" (HTTP 409) | Một lượt `/api/try` khác đang chạy | Đợi lượt kia xong rồi bấm lại |
 | Web: nút "Sinh test khó (LLM)" mờ, tooltip "Máy chủ chưa cấu hình LLM" | `/api/health` báo `llm.available = false` | Cấu hình provider LLM (mục 5) rồi khởi động lại server |
 | Web: "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)" | Máy chủ không ra được Internet | Bỏ qua verdict Codeforces, hoặc chạy server trên máy có mạng |
 | Web: "DMOJ chưa chạy: không có verdict chính thức" | Không tìm thấy `dmoj-cli` | Mục 7.7: `pip install dmoj` trên Linux có `libseccomp-dev`, hoặc đặt `DOANTN_DMOJ_CLI` |

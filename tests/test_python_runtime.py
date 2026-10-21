@@ -238,10 +238,10 @@ class LanguageValidationTests(unittest.TestCase):
             seen.update(kw)
             raise ValueError("đã nhận")
 
-        with mock.patch.object(web.api_run, "run_pipeline_live", side_effect=fake):
+        with mock.patch.object(web.api_run, "compute_live", side_effect=fake):
             status, data = post({"code": "print(1)", "language": "PyPy"})
         self.assertEqual((status, data["error"], seen.get("language")), (400, "đã nhận", "pypy"))
-        self.assertFalse(web._BUSY.locked())
+        self.assertEqual(web.POOL.status()["running"], 0)
 
 
 @unittest.skipUnless(dmoj.available() and PYPY, "cần dmoj-cli + pypy3 trên PATH")

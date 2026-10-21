@@ -404,10 +404,11 @@ class RunParamTests(unittest.TestCase):
 
     def test_busy_released_when_pipeline_raises(self):
         body = {"problem": {"title": "x", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}
-        with mock.patch.object(api_run, "run_pipeline_live", side_effect=RuntimeError("hỏng")):
+        with mock.patch.object(api_run, "compute_live", side_effect=RuntimeError("hỏng")):
             status, data = call("/api/run", body)
         self.assertEqual((status, data["ok"], data["error"]), (400, False, "hỏng"))
-        self.assertFalse(web._BUSY.locked())
+        self.assertEqual(web.POOL.status()["running"], 0)
+        self.assertFalse(web.jobs.SANDBOX_LOCK.locked())
 
 
 PKG_ID = "demo4a"
@@ -465,7 +466,7 @@ class PackageTests(unittest.TestCase):
     def test_unknown_package_run_is_404(self):
         status, data = call("/api/run", {"package": "../etc", "code": "int main(){}"})
         self.assertEqual((status, data["error"]), (404, "Không có bài này trong bộ đề"))
-        self.assertFalse(web._BUSY.locked())
+        self.assertEqual(web.POOL.status()["running"], 0)
 
     def test_judge_error_does_not_break_run(self):
         from src.judge import dmoj
@@ -586,28 +587,70 @@ class CfStatusTests(unittest.TestCase):
 
 
 class BusyTests(unittest.TestCase):
-    def test_second_job_gets_409(self):
-        remember("busy-1", title="Busy")
-        self.assertTrue(web._BUSY.acquire(blocking=False))
-        try:
-            status, data = call("/api/run", {"problem": {"title": "x", "samples": [{"input": "1", "output": "1"}]},
-                                             "code": "int main(){}", "language": "cpp"})
-            self.assertEqual(status, 409)
-            self.assertEqual(data, {"ok": False, "error": "Đang chấm một bài khác — đợi xong rồi nộp lại.",
-                                    "busy": True})
+    """Hàng đợi chấm (src/jobs.py): bài sau chờ khi còn chỗ, 503 khi đầy; /api/try giữ sandbox của server."""
+
+    BODY = {"problem": {"title": "x", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}",
+            "language": "cpp"}
+
+    @staticmethod
+    def fake_compute(delay=0.0, gate=None, started=None):
+        def run(**kw):
+            if started:
+                started.set()
+            if gate:
+                gate.wait(10)
+            time.sleep(delay)
+            return ({"problem": "x", "bugs": [], "oracle": {"verified": False}, "answer_gate": {"unlocked": False},
+                     "config": {"llm_branch": False}, "run_id": f"q{time.monotonic_ns()}"},
+                    {"language": "cpp", "constraints_yaml": "", "title": "x"})
+        return run
+
+    def with_pool(self, **kw):
+        old, web.POOL = web.POOL, web.jobs.JobPool(**kw)
+        self.addCleanup(setattr, web, "POOL", old)
+
+    def test_full_queue_gets_503(self):
+        self.with_pool(queue=0)  # 1 worker, không chỗ chờ
+        gate, started = threading.Event(), threading.Event()
+        with mock.patch.object(api_run, "compute_live", side_effect=self.fake_compute(gate=gate, started=started)):
+            first = threading.Thread(target=call, args=("/api/run", self.BODY))
+            first.start()
+            self.assertTrue(started.wait(10))
+            status, data = call("/api/run", self.BODY)
+            self.assertEqual((status, data["busy"], data["jobs"]["running"]), (503, True, 1))
+            self.assertIn("Máy chủ đang đầy (1 bài đang chấm, 0 bài chờ)", data["error"])
             self.assertTrue(call("/api/health")[1]["busy"])
+            gate.set()
+            first.join(10)
+        self.assertFalse(call("/api/health")[1]["busy"])
+
+    def test_second_job_waits_in_queue(self):
+        self.with_pool(queue=1)
+        results = []
+        with mock.patch.object(api_run, "compute_live", side_effect=self.fake_compute(delay=0.3)):
+            threads = [threading.Thread(target=lambda: results.append(call("/api/run", self.BODY)[0]))
+                       for _ in range(2)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(10)
+        self.assertEqual(results, [200, 200])
+
+    def test_try_waits_for_server_sandbox(self):
+        remember("busy-1", title="Busy")
+        self.assertTrue(web.jobs.SANDBOX_LOCK.acquire(blocking=False))
+        try:
             status, data = call("/api/try", {"run_id": "busy-1", "input": "2"})
             self.assertEqual((status, data["busy"]), (409, True))
             self.assertNotIn("busy", web._TRIES)  # lượt bị từ chối không trừ quỹ thử
         finally:
-            web._BUSY.release()
-        self.assertFalse(call("/api/health")[1]["busy"])
+            web.jobs.SANDBOX_LOCK.release()
 
     def test_missing_samples_message(self):
         status, data = call("/api/run", {"problem": {"title": "x", "samples": []}, "code": "int main(){}"})
         self.assertEqual(status, 400)
         self.assertEqual(data["error"], "Chưa có ví dụ — hãy tải hoặc dán đề trước")
-        self.assertFalse(web._BUSY.locked())
+        self.assertEqual(web.POOL.status()["running"], 0)
 
 
 @unittest.skipUnless(CXX, "cần g++ hoặc clang++")
