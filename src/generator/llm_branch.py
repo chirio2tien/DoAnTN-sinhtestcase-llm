@@ -31,6 +31,16 @@ from src.generator.validation import validate_input
 from src.llm import client as llm
 
 OBJECTIVES = ("branch", "boundary", "perf", "spec")
+# Web, theo bậc (fill_gaps stop_on_bug): loại 0 = gen (LLM viết bộ sinh test từ đề — prompt không chứa code nên
+# cache dùng lại cho mọi bài nộp cùng đề, tốn token một lần mỗi đề); loại 1 = spec (đọc đề, đề xuất input hiểm);
+# loại 2 = hunt (đọc code + đề tìm input làm code sai) rồi branch/boundary/perf — mỗi bậc chỉ chạy khi các bậc
+# trước chưa tìm ra test sai. gen, hunt không nằm trong OBJECTIVES nên "all" của thực nghiệm giữ nguyên bốn loại.
+STAGED = ("gen", "spec", "hunt", "branch", "boundary", "perf")
+# Các lần chạy bộ sinh của loại gen (KIND, SEED), như vòng stress test của VNOI Wiki "Kỹ thuật sinh test": nhiều
+# test nhỏ trước (dễ debug, oracle chạy kịp), rồi biên, cấu trúc đặc biệt, ngẫu nhiên, cỡ tối đa; dừng ở test sai
+# đầu tiên. Chạy bộ sinh không tốn token, chỉ tốn thời gian sandbox.
+GEN_PLAN = (*(("small", i) for i in range(1, 9)), *(("edge", i) for i in range(1, 4)),
+            *(("special", i) for i in range(1, 5)), *(("random", i) for i in range(1, 4)), ("max", 1), ("max", 2))
 _NOT_FAIL = ("ok", "no_expected", "runtime_ok_unchecked")  # như orchestrator._NOT_FAIL
 
 
@@ -44,15 +54,16 @@ def call_llm(prompt: str) -> dict:
 
 
 def objectives_from_env() -> list[str]:
-    """DOANTN_LLM_OBJECTIVES (vd "branch,boundary"; "all"; mặc định cả bốn) → danh sách theo thứ tự chạy."""
+    """DOANTN_LLM_OBJECTIVES (vd "branch,boundary"; "all" = bốn loại OBJECTIVES, mặc định; "hunt" phải ghi tên)
+    → danh sách theo thứ tự chạy."""
     raw = (os.environ.get("DOANTN_LLM_OBJECTIVES") or "all").strip().lower()
     wanted = {x.strip() for x in raw.replace("+", ",").split(",") if x.strip()}
     if "all" in wanted:
         return list(OBJECTIVES)
-    unknown = wanted - set(OBJECTIVES)
+    unknown = wanted - set(STAGED)
     if unknown:
-        raise ValueError(f"DOANTN_LLM_OBJECTIVES: không biết {sorted(unknown)} (chọn trong {OBJECTIVES} hoặc all)")
-    return [o for o in OBJECTIVES if o in wanted]
+        raise ValueError(f"DOANTN_LLM_OBJECTIVES: không biết {sorted(unknown)} (chọn trong {STAGED} hoặc all)")
+    return [o for o in (*OBJECTIVES, "hunt", "gen") if o in wanted]
 
 
 def uncovered_targets(cov: dict) -> list[dict]:
@@ -301,6 +312,52 @@ def build_spec_prompt(statement, constraints, samples, tried, attempt=1) -> str:
     )
 
 
+def build_gen_prompt(statement, constraints, samples, attempt=1) -> str:
+    text = (statement or "").strip()
+    if len(text) > 4000:
+        text = text[:4000] + "\n…"
+    return (
+        "You write a test generator for a competitive programming problem (like a testlib generator).\n"
+        f"Problem statement:\n{text}\n\n"
+        + _format_and_samples(constraints, samples)
+        + "Write a Python 3 program (standard library only, no input) that prints ONE complete valid test input. "
+        "Two variables are defined before your code: SEED (int) and KIND (str); use random.Random(SEED) for "
+        "all randomness so the output is reproducible. KIND is one of:\n"
+        "- small: tiny sizes (n about 1..10), easy to check by hand;\n"
+        "- edge: minimum and maximum values, all values equal, every constraint at its boundary;\n"
+        "- special: structures that often break solutions. Arrays: many duplicates / few distinct values, all "
+        "distinct, sorted, reverse-sorted, values at the limits. Strings: one repeated letter, alternating, "
+        "periodic with one change, Fibonacci or Thue-Morse words. Trees: a line (i-(i+1)), a star, a complete "
+        "binary tree (parent of i is i//2), a Y shape, random trees from a Pruefer code, with shuffled labels. "
+        "Graphs: disconnected, multiple components, dense. Geometry: parallel or coincident lines, collinear "
+        "points, points on the axes, round numbers. Several test cases: an order where state left over from a "
+        "previous test case changes the answer;\n"
+        "- random: random values within the constraints, medium sizes (for trees: parent of i is random in "
+        "[1, i-1], then shuffle labels);\n"
+        "- max: the largest sizes the constraints allow (worst case for running time).\n"
+        "Every printed test must satisfy all constraints of the statement. "
+        f"Attempt {attempt}. Output only the program in one ```gen fenced block."
+    )
+
+
+def build_hunt_prompt(statement, source, constraints, samples, tried, attempt=1) -> str:
+    text = (statement or "").strip()
+    if len(text) > 3000:
+        text = text[:3000] + "\n…"
+    lines = (source or "").splitlines()[:300]
+    code = "\n".join(f"{i:>3}| {line}" for i, line in enumerate(lines, 1))
+    return (
+        "You review a solution of a competitive programming problem to find an input on which it is WRONG.\n"
+        f"Problem statement:\n{text}\n\nSolution code (line-numbered):\n{code}\n\n"
+        + _format_and_samples(constraints, samples)
+        + f"Attempt {attempt}. Already tried, the code answered correctly:\n{_tried_text(tried)}\n\n"
+        "Compare the code with the statement. Name up to 3 concrete suspected mistakes (wrong logic, a missed "
+        "case, off-by-one, integer overflow, wrong output format, state left over between test cases), each "
+        "with its line number. For each one give a small valid input that makes this code print a wrong answer "
+        "or crash, in its own ```input fenced block. Do not write a corrected solution."
+    )
+
+
 def _blocks(text: str, tag: str) -> list[str]:
     out = []
     for b in re.findall(rf"```{tag}\s*\n(.*?)```", text or "", re.S):
@@ -320,7 +377,7 @@ def _failed(result) -> bool:
 
 
 def _loop(name, targets, constraints, *, prompt, propose, achieved, try_input, ask, k_max, seen,
-          max_inputs, already=None, already_note="đạt nhờ input của mục tiêu trước") -> dict:
+          max_inputs, already=None, already_note="đạt nhờ input của mục tiêu trước", stop_on_fail=False) -> dict:
     """Vòng khép kín chung cho một loại mục tiêu.
 
     prompt(target, tried, k) → (prompt, sizes) — sizes = {context_chars_full, context_chars_sent} hoặc {};
@@ -330,7 +387,8 @@ def _loop(name, targets, constraints, *, prompt, propose, achieved, try_input, a
     input trùng không chạy lại, không tính valid/added_inputs, chỉ vào "đã thử" của prompt sau.
     Replay thiếu câu trả lời (missing) → dừng mục tiêu đó (prompt lượt sau phụ thuộc lượt này).
     ask() lỗi (mất mạng, quota, 429…) → dừng cả vòng, trả kết quả từng phần kèm "error"; input đã chạy
-    vẫn nằm trong added_inputs. Bản ghi mỗi vòng có "objective"; "covered" = mục tiêu đạt."""
+    vẫn nằm trong added_inputs. Bản ghi mỗi vòng có "objective"; "covered" = mục tiêu đạt.
+    stop_on_fail: ngừng chạy các input còn lại của lượt ngay khi một input lộ lỗi (vòng stress của loại gen)."""
     rounds, added, tokens, hits, found, error = [], [], 0, 0, False, None
     for target in targets:
         if error:
@@ -359,6 +417,8 @@ def _loop(name, targets, constraints, *, prompt, propose, achieved, try_input, a
                 results.append((c, try_input(c)))
                 seen.add(c.strip())
                 added.append(c)
+                if stop_on_fail and _failed(results[-1][1]):
+                    break
             found = found or any(_failed(r) for _, r in results)
             tried += fresh
             hit = achieved(target, results)
@@ -529,6 +589,49 @@ def fill_spec(statement, constraints, samples, try_input, ask=None, k: int = 1, 
                  try_input=try_input, ask=ask, k_max=k, seen=set() if seen is None else seen, max_inputs=5)
 
 
+def fill_gen(statement, constraints, samples, run_gen, try_input, ask=None, k: int = 1,
+             seen: set | None = None) -> dict:
+    """Mục tiêu gen (loại 0, một mục tiêu / bài): LLM viết MỘT bộ sinh Python tham số KIND/SEED từ đề (không
+    đọc code); chạy theo GEN_PLAN trong sandbox (run_gen) → input qua validator → chấm. Đạt = lộ lỗi bất kỳ.
+    Prompt chỉ phụ thuộc đề nên lời gọi LLM trúng cache với mọi bài nộp sau của cùng đề."""
+    ask = ask or call_llm
+    programs: list[str] = []
+
+    def prompt(target, tried, attempt):
+        return build_gen_prompt(statement, constraints, samples, attempt), {}
+
+    def propose(text):
+        out = []
+        for code in _blocks(text, "gen")[:1]:
+            programs.append(code)
+            for kind, seed in GEN_PLAN:
+                r = run_gen(f"SEED = {seed}\nKIND = {kind!r}\n{code}")
+                if r.get("stdout"):
+                    out.append(r["stdout"] if r["stdout"].endswith("\n") else r["stdout"] + "\n")
+        return out
+
+    out = _loop("gen", [{}], constraints, prompt=prompt, propose=propose,
+                achieved=lambda target, results: any(_failed(r) for _, r in results),
+                try_input=try_input, ask=ask, k_max=k, seen=set() if seen is None else seen,
+                max_inputs=len(GEN_PLAN), stop_on_fail=True)
+    out["program"] = programs[-1] if programs else None
+    return out
+
+
+def fill_hunt(statement, source, constraints, samples, try_input, ask=None, k: int = 1,
+              seen: set | None = None) -> dict:
+    """Mục tiêu hunt (hộp trắng, một mục tiêu / bài): LLM đọc code + đề, nêu chỗ nghi sai kèm ≤ 3 input;
+    đạt = lộ lỗi bất kỳ. Đáp án đúng vẫn do oracle quyết, LLM chỉ đề xuất input."""
+    ask = ask or call_llm
+
+    def prompt(target, tried, attempt):
+        return build_hunt_prompt(statement, source, constraints, samples, tried, attempt), {}
+
+    return _loop("hunt", [{}], constraints, prompt=prompt, propose=parse_inputs,
+                 achieved=lambda target, results: any(_failed(r) for _, r in results),
+                 try_input=try_input, ask=ask, k_max=k, seen=set() if seen is None else seen, max_inputs=3)
+
+
 def _skipped(note: str) -> dict:
     return {"targets": 0, "covered": 0, "added_inputs": [], "rounds": [], "llm_calls": 0, "tokens": 0,
             "context_reduction": None, "error": None, "found_bug": False, "note": note}
@@ -536,9 +639,11 @@ def _skipped(note: str) -> dict:
 
 def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OBJECTIVES, tracker=None,
               hot=None, run_gen=None, statement="", skip=None, ask=None, k_max: int = 3, spec_k: int = 1,
-              max_targets: int = 8, existing=()) -> dict:
+              max_targets: int = 8, existing=(), stop_on_bug: bool = False) -> dict:
     """Chạy các loại mục tiêu theo thứ tự OBJECTIVES (chỉ loại có trong `objectives`), mỗi loại trên
     khoảng trống còn lại sau các loại trước.
+    stop_on_bug (web, theo bậc): chạy đúng thứ tự `objectives` (vd STAGED) và bỏ các loại sau khi một loại
+    đã tìm ra test sai — loại đọc code tốn token chỉ chạy khi các loại rẻ hơn chưa bắt được gì.
 
     try_input(stdin, objective) chạy & chấm 1 test → dict có "kind" (+ timed_out, elapsed_s).
     tracker: boundary.Tracker (None → bỏ boundary); hot: {"line", "via"} dòng nóng nhất (None → bỏ perf);
@@ -554,11 +659,10 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
     percent_before = measure().get("percent")
     parts: dict[str, dict] = {}
     added: list[str] = []
-    state = {"tle": False, "error": None}
+    state = {"tle": False, "error": None, "bug": False}
+    order = list(objectives) if stop_on_bug else [o for o in (*OBJECTIVES, "hunt", "gen") if o in objectives]
 
-    for name in OBJECTIVES:
-        if name not in objectives:
-            continue
+    for name in order:
 
         def run(c, name=name):
             r = try_input(c, name)
@@ -568,10 +672,14 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
         note = skip.get(name)
         if state["error"]:
             note = "không chạy: lời gọi LLM lỗi ở loại trước"
+        elif stop_on_bug and state["bug"]:
+            note = "không chạy: loại trước đã tìm ra test sai (tiết kiệm token)"
         elif name == "boundary" and tracker is None:
             note = note or "không có bản đo biên"
         elif name == "perf" and (hot is None or run_gen is None):
             note = note or "không xác định được dòng nóng"
+        elif name == "gen" and run_gen is None:
+            note = note or "không có sandbox chạy bộ sinh"
         elif name == "perf" and state["tle"]:
             note = "đã có TLE từ input LLM của loại trước"
         if note:
@@ -586,11 +694,16 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
                                 max_targets=max_targets, seen=seen)
         elif name == "perf":
             out = fill_perf(source, constraints, samples, hot, run_gen, run, ask=ask, k_max=k_max, seen=seen)
+        elif name == "gen":
+            out = fill_gen(statement, constraints, samples, run_gen, run, ask=ask, k=spec_k, seen=seen)
+        elif name == "hunt":
+            out = fill_hunt(statement, source, constraints, samples, run, ask=ask, k=k_max, seen=seen)
         else:
             out = fill_spec(statement, constraints, samples, run, ask=ask, k=spec_k, seen=seen)
         parts[name] = out
         added += out["added_inputs"]
         state["error"] = state["error"] or out.get("error")
+        state["bug"] = state["bug"] or out["found_bug"]
 
     rounds = [r for p in parts.values() for r in p["rounds"]]
     asked = [r for r in rounds if r["round"] > 0]

@@ -698,7 +698,9 @@ dựng sẵn cho đề mẫu", "lời giải chuẩn của bộ đề"); chuỗi
 `icpc`, `stress_tests`, `explanation`, `judge`, `tle_profile`, `scorecard`, `dmoj` bị cắt và ghi vào `truncated`
 (`[{path, chars}]`), bản đầy đủ lấy qua `/api/full`. Các khóa web cần thêm: `test_paths` (đường đi từng test cho đồ thị
 kiểm thử, `run_pipeline(test_paths=True)`), `confidence: {checked_tests, enough}`, `llm_tests: {requested, active,
-note}`, và ở chế độ gói `package`, `dmoj` (`{available: false}` khi không có `dmoj-cli`; IE kèm `error` khi máy chấm
+note, stage}` (web chạy vòng LLM theo bậc `llm_branch.STAGED` = gen → spec → hunt → branch → boundary → perf với
+`fill_gaps(stop_on_bug=True)`: suite đã ra test sai thì không gọi LLM, mỗi loại sau chỉ chạy khi loại trước chưa ra
+test sai; `stage` = 0 không gọi LLM, 1 chỉ loại đọc đề, 2 có loại đọc code), và ở chế độ gói `package`, `dmoj` (`{available: false}` khi không có `dmoj-cli`; IE kèm `error` khi máy chấm
 lỗi). Lượt AC mà `confidence.checked_tests = 0` (không test sinh nào được so với oracle đã kiểm chứng) có
 `scorecard.label` "Chỉ chấm được N ví dụ — chưa đủ để kết luận" và khóa đáp án vẫn đóng
 (`tests.test_web.RunP001Tests.test_samples_only_run_is_not_ac_unlocked`).

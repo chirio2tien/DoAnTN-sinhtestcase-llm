@@ -342,6 +342,17 @@ LLM". Cần cấu hình một provider ở mục 5 (`DEEPSEEK_API_KEY`, `OPENAI_
 `DOANTN_LLM_MODE` khác `off`, hoặc dùng `replay` với cache đã có. Vòng LLM chỉ chạy với C++ có bản build coverage; không
 chạy được thì dòng ghi chú dưới nút nêu lý do (`result.llm_tests.note`).
 
+Trên web, vòng LLM chạy theo bậc để tiết kiệm token, dừng ngay khi một bậc tìm ra test sai:
+
+| Bậc | Việc LLM làm | Đọc code? | Chi phí |
+|---|---|---|---|
+| 0 | Không gọi LLM: bộ test thường (biên, ngẫu nhiên, đặc biệt, test lớn) | — | 0 token |
+| 1 | `gen`: viết một bộ sinh test Python theo đề (tham số `KIND`, `SEED`, theo cách của bài "Kỹ thuật sinh test" trên VNOI Wiki), chạy 20 lần: test nhỏ trước, rồi biên, cấu trúc đặc biệt (cây đường thẳng/ngôi sao/Prüfer…), ngẫu nhiên, cỡ tối đa. Sau đó `spec`: ≤ 5 input hiểm đọc từ đề | Không | Một lời gọi mỗi loại; prompt chỉ chứa đề nên các lần nộp sau của cùng đề trúng cache |
+| 2 | `hunt`: đọc code có đánh số dòng cùng đề, nêu chỗ nghi sai kèm input; rồi `branch`, `boundary`, `perf` | Có | Nhiều lời gọi, chỉ chạy khi bậc 0 và 1 đều AC |
+
+Ghi chú dưới nút cho biết bậc đã chạy, loại nào tìm ra test sai, số lời gọi và token (`result.llm_tests.stage`, `note`).
+Mọi input LLM đề xuất vẫn qua validator và được chấm bằng oracle; LLM không quyết định đáp án.
+
 Server không gửi lời giải xuống trình duyệt trong `/api/run`: mã oracle và `answer_gate.solution` bị bỏ khỏi kết quả
 (`src/api_run.py`, `web_view`). Lời giải chỉ tới trình duyệt qua `/api/hint` với `want_solution`, sau hộp xác nhận.
 

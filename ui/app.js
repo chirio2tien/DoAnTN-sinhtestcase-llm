@@ -929,7 +929,7 @@
       btn.title = 'Máy chủ chưa cấu hình LLM';
       note.textContent = 'LLM chưa cấu hình';
     } else {
-      btn.title = 'Chấm lại cùng code, thêm vòng LLM tìm input khó (chậm hơn)';
+      btn.title = 'Chấm lại cùng code với LLM: đọc đề trước, chỉ đọc code khi chưa tìm ra test sai (tiết kiệm token)';
       const lt = lr && lr.result && lr.result.llm_tests;
       note.textContent = lr && lr.llm_tests ? (lt && lt.note ? lt.note : 'Đã bật vòng LLM') : '';
     }

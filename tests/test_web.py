@@ -391,11 +391,12 @@ class RunParamTests(unittest.TestCase):
         with mock.patch.object(api_run, "run_pipeline", side_effect=self.fake_pipeline(seen)):
             status, data = call("/api/run", body)
             self.assertEqual(status, 200, data)
-            self.assertEqual(data["result"]["llm_tests"], {"requested": False, "active": False, "note": ""})
+            self.assertEqual(data["result"]["llm_tests"], {"requested": False, "active": False, "note": "", "stage": None})
             for flag in ("yes", 1):  # chỉ true (JSON boolean) mới bật
                 call("/api/run", {**body, "llm_tests": flag})
             status, data = call("/api/run", {**body, "llm_tests": True})
         self.assertEqual([k["llm_loop"] for k in seen], [False, False, False, True])
+        self.assertTrue(all(k["llm_staged"] for k in seen))
         self.assertEqual(data["result"]["llm_tests"]["requested"], True)
         self.assertFalse(data["result"]["llm_tests"]["active"])
         self.assertIn("Chưa cấu hình LLM", data["result"]["llm_tests"]["note"])
@@ -683,8 +684,40 @@ class RunP001Tests(unittest.TestCase):
         self.assertNotIn("solution", data)
         self.assertIn("chưa đủ để kết luận", data["hints"][0]["text"])
 
+    def test_staged_llm_reads_code_only_after_statement_tests_pass(self):
+        """LLM theo bậc trên pipeline thật (LLM giả lập): code sai sẵn → bộ test thường bắt, không gọi LLM;
+        code đúng → loại 1 (spec, đọc đề) rồi loại 2 (hunt… đọc code), không ra test sai."""
+        bench = ROOT / "benchmarks" / "p001_example"
+        prompts = []
+
+        def ask(prompt):
+            prompts.append(prompt)
+            return {"text": "```input\n100\n```\n```input\n4\n```", "tokens": 7}
+
+        def run(code):
+            return api_run.run_pipeline_live(
+                title="4A", statement=(bench / "problem.md").read_text(),
+                samples=[{"input": "8", "output": "YES"}],
+                constraints_yaml=(bench / "constraints.yaml").read_text(), code=code,
+                reference=(bench / "reference.cpp").read_text(), llm_tests=True)
+
+        with mock.patch("src.generator.llm_branch.have_llm", return_value=True), \
+                mock.patch("src.generator.llm_branch.call_llm", side_effect=ask):
+            wa = run((bench / "buggy.cpp").read_text())
+            self.assertEqual((wa["llm_tests"]["stage"], prompts), (0, []))
+            self.assertIn("không gọi LLM", wa["llm_tests"]["note"])
+            ok = run((bench / "reference.cpp").read_text())
+        self.assertEqual(ok["llm_tests"]["stage"], 2)
+        objs = ok["llm_branch"]["objectives"]
+        self.assertEqual(list(objs)[:3], ["gen", "spec", "hunt"])
+        self.assertTrue(objs["gen"]["calls"] and objs["spec"]["calls"] and objs["hunt"]["calls"])
+        self.assertIn("You write a test generator", prompts[0])
+        self.assertIn("WITHOUT seeing its code", prompts[1])
+        self.assertIn("find an input on which it is WRONG", prompts[2])
+        self.assertIn("chưa tìm ra test sai", ok["llm_tests"]["note"])
+
     def test_web_runs_default_to_no_llm_loop(self):
-        self.assertEqual(self.wa["result"]["llm_tests"], {"requested": False, "active": False, "note": ""})
+        self.assertEqual(self.wa["result"]["llm_tests"], {"requested": False, "active": False, "note": "", "stage": None})
         self.assertFalse(self.wa["result"]["config"]["llm_branch"])
         self.assertNotIn("dmoj", self.wa["result"])
 

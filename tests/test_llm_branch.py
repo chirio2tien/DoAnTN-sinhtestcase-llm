@@ -361,6 +361,64 @@ class ObjectiveTests(unittest.TestCase):
             self.assertEqual(out["objectives"][name]["note"], "không chạy: lời gọi LLM lỗi ở loại trước")
         self.assertEqual((out["added_inputs"], ran), (["7\n"], [("branch", "7\n")]))
 
+    def staged_answer(self, prompt):
+        if "find an input on which it is WRONG" in prompt:
+            return {"text": "```input\n21\n```", "tokens": 5}
+        return self.answer(prompt)
+
+    def test_staged_stops_after_spec_finds_bug(self):
+        out, ran, prompts = self.setup(kinds={"14": "logic_mismatch"}, ask=self.staged_answer,
+                                       objectives=list(llm_branch.STAGED), stop_on_bug=True,
+                                       run_gen=lambda code: {"stdout": "13", "error": None})
+        self.assertEqual(list(out["objectives"]), ["gen", "spec", "hunt", "branch", "boundary", "perf"])
+        self.assertTrue(out["objectives"]["spec"]["found_bug"])
+        for name in ("hunt", "branch", "boundary", "perf"):  # loại đọc code không tốn lời gọi nào
+            self.assertEqual(out["objectives"][name]["calls"], 0)
+            self.assertIn("loại trước đã tìm ra test sai", out["objectives"][name]["note"])
+        self.assertEqual((out["llm_calls"], len(prompts)), (2, 2))  # gen (không ra input) + spec
+        self.assertEqual({o for o, _ in ran}, {"spec"})
+
+    def test_staged_runs_hunt_with_code_when_spec_finds_nothing(self):
+        out, ran, prompts = self.setup(kinds={"21": "logic_mismatch"}, ask=self.staged_answer,
+                                       objectives=list(llm_branch.STAGED), stop_on_bug=True,
+                                       run_gen=lambda code: {"stdout": "13", "error": None})
+        self.assertFalse(out["objectives"]["spec"]["found_bug"])
+        self.assertTrue(out["objectives"]["hunt"]["found_bug"])
+        self.assertIn(("hunt", "21\n"), ran)
+        hunt_prompt = prompts[2]
+        self.assertIn("  4| ", hunt_prompt)  # mã có đánh số dòng
+        self.assertIn("Print 1 if n is 7.", hunt_prompt)
+        self.assertIn("Do not write a corrected solution", hunt_prompt)
+        self.assertEqual([n for n, o in out["objectives"].items() if o["calls"]], ["gen", "spec", "hunt"])
+
+    def test_gen_runs_program_per_plan_and_stops_at_first_failure(self):
+        import contextlib
+        import io
+
+        def run_gen(code):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                exec(code, {})
+            return {"stdout": buf.getvalue(), "error": None}
+
+        program = "import random\nr = random.Random(SEED)\nprint({'small': 3}.get(KIND, 50) + SEED)\n"
+
+        def ask(prompt):
+            if "You write a test generator" in prompt:
+                return {"text": f"```gen\n{program}```", "tokens": 9}
+            return {"text": "", "tokens": 0}
+
+        out, ran, prompts = self.setup(kinds={"9": "logic_mismatch"}, ask=ask, objectives=list(llm_branch.STAGED),
+                                       stop_on_bug=True, run_gen=run_gen)
+        gen = out["objectives"]["gen"]
+        # small SEED 1..8 → 4..11; dừng ngay ở 9 (SEED 6), không chạy các test còn lại của GEN_PLAN
+        self.assertEqual(ran, [("gen", f"{v}\n") for v in (4, 5, 6, 7, 8, 9)])
+        self.assertEqual((gen["calls"], gen["found_bug"], gen["added_inputs"]), (1, True, 6))
+        self.assertEqual(out["llm_calls"], 1)  # loại 1, 2 không chạy
+        self.assertIn("SEED (int) and KIND (str)", prompts[0])
+        self.assertIn("Pruefer", prompts[0])
+        self.assertNotIn("cin >> n", prompts[0])  # chỉ đọc đề: prompt giống nhau với mọi bài nộp → trúng cache
+
     def test_objectives_from_env(self):
         for raw, want in ((None, list(llm_branch.OBJECTIVES)), ("all", list(llm_branch.OBJECTIVES)),
                           ("spec, branch", ["branch", "spec"]), ("boundary+perf", ["boundary", "perf"])):

@@ -582,6 +582,7 @@ def run_pipeline_live(
                 constraints_yaml_override=constraints_yaml,
                 reference_source=reference,
                 llm_loop=bool(llm_tests),
+                llm_staged=True,  # loại đọc code chỉ chạy khi bộ test thường và loại đọc đề chưa ra test sai
                 test_paths=True,  # UI nối các test cùng đường đi trên đồ thị kiểm thử
             )
         if lang == "pypy":
@@ -601,7 +602,24 @@ def run_pipeline_live(
         if llm_tests and not active:
             note = ("Chưa cấu hình LLM — chỉ chạy bộ sinh test thuật toán." if not llm_branch.have_llm() else
                     "Vòng LLM cần đo độ phủ nhánh (chỉ C++ biên dịch được bản coverage) — không chạy ở lượt này.")
-        result["llm_tests"] = {"requested": bool(llm_tests), "active": active, "note": note}
+        stage = None
+        objs = (result.get("llm_branch") or {}).get("objectives") or {} if active else {}
+        if objs:
+            fill = result["llm_branch"]
+            ran = [n for n, o in objs.items() if o["calls"]]
+            hit = next((n for n, o in objs.items() if o["found_bug"]), None)
+            # bậc 1 = chỉ đọc đề (gen: bộ sinh test, spec: input hiểm); bậc 2 = đọc code (hunt, branch…)
+            stage = 0 if not ran else 1 if set(ran) <= {"gen", "spec"} else 2
+            cost = f"{fill.get('llm_calls') or 0} lời gọi, ~{fill.get('tokens') or 0} token"
+            if not ran:
+                note = "Bộ test thường đã tìm ra test sai — không gọi LLM."
+            elif hit:
+                how = {"gen": "viết bộ sinh test", "spec": "đọc đề"}.get(hit, "đọc code")
+                note = f"LLM {how} tìm ra test sai ({cost})."
+            else:
+                note = f"LLM đọc đề rồi đọc code, chưa tìm ra test sai ({cost})." if stage == 2 else \
+                    f"LLM chưa tìm ra test sai ({cost})."
+        result["llm_tests"] = {"requested": bool(llm_tests), "active": active, "note": note, "stage": stage}
         remember_run(
             result["run_id"], result, code,
             language=lang,

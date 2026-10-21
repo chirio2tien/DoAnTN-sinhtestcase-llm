@@ -365,6 +365,7 @@ def run_pipeline(
     reference_source: str | None = None,
     llm_loop: bool | None = None,
     test_paths: bool = False,
+    llm_staged: bool = False,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
     Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
@@ -372,7 +373,10 @@ def run_pipeline(
     llm_loop: bật/tắt vòng LLM sinh thêm test cho riêng lượt chạy này (server web nhiều luồng, không
     đổi biến môi trường); None → theo DOANTN_LLM_BRANCH như thực nghiệm.
     test_paths: đo coverage dòng từng test cả khi không có test fail (UI nối các test cùng đường đi);
-    False (thực nghiệm) → result["test_paths"] chỉ dùng lại số đo SBFL sẵn có, không chạy thêm."""
+    False (thực nghiệm) → result["test_paths"] chỉ dùng lại số đo SBFL sẵn có, không chạy thêm.
+    llm_staged (web): vòng LLM chạy theo bậc llm_branch.STAGED — bộ test thường đã ra test sai thì không gọi LLM;
+    gen, spec (chỉ đọc đề) trước, loại đọc code (hunt, branch, boundary, perf) chỉ khi chưa loại nào ra test sai.
+    False (thực nghiệm) → các loại theo DOANTN_LLM_OBJECTIVES, chạy hết."""
     t0 = time.time()
     llm_client.reset_stats()  # đếm lời gọi/token LLM của riêng lượt chạy này
     root = Path(benchmark_dir).resolve()
@@ -420,7 +424,7 @@ def run_pipeline(
         return _run(
             root, problem, constraints, buggy, work, result, log,
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
-            test_paths=test_paths,
+            test_paths=test_paths, llm_staged=llm_staged,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -430,7 +434,7 @@ def _run(
     root, problem, constraints, buggy, work, result, log,
     user_requested_hint: bool, language: str = "cpp",
     reference_source: str | None = None, t0: float | None = None, llm_loop: bool | None = None,
-    test_paths: bool = False,
+    test_paths: bool = False, llm_staged: bool = False,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -454,7 +458,7 @@ def _run(
     llm_on = llm_branch.have_llm() and llm_loop
     k_max = int(os.environ.get("DOANTN_KMAX", "3"))
     spec_k = int(os.environ.get("DOANTN_SPEC_K", "1"))  # mục tiêu spec không có tín hiệu độ phủ → 1 lượt
-    objectives = llm_branch.objectives_from_env()
+    objectives = list(llm_branch.STAGED) if llm_staged else llm_branch.objectives_from_env()
     result["config"] = {"gen_mode": gen_mode, "llm_branch": llm_on, "k_max": k_max,
                         "llm_objectives": objectives if llm_on else [],
                         "oracle_mode": oracle_mode, "asan": use_asan, "seed": seed}
@@ -1123,7 +1127,10 @@ def _run(
             return {"kind": kind, "timed_out": ur["timed_out"], "elapsed_s": ur.get("elapsed_s")}
 
         skip, hot = {}, None
-        if "perf" in objectives:
+        if llm_staged and bugs:
+            # Bậc 0 (suite thuật toán, không tốn token) đã ra test sai → không gọi LLM
+            skip = {o: "bộ test thường đã tìm ra test sai — không gọi LLM" for o in objectives}
+        elif "perf" in objectives:
             try:
                 size_var = complexity._size_field(fields(constraints)[1])
             except ValueError:
@@ -1154,6 +1161,7 @@ def _run(
                 k_max=k_max,
                 spec_k=spec_k,
                 existing=[*outcomes, *(b["input"] for b in bugs)],
+                stop_on_bug=llm_staged,
             )
         except Exception as exc:
             fill = {"targets": None, "covered": None, "rounds": [], "llm_calls": None, "tokens": None,
