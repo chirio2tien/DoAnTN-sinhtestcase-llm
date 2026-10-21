@@ -267,9 +267,15 @@ Chọn nguồn đề bằng công tắc trên cùng:
   chặn tải tự động thì trang báo "Codeforces chặn tải tự động — hãy dán đề" kèm hai nút "Mở ô dán đề" và "Ví dụ mẫu". Mở **Dán
   đề**, chép cả đề (tiêu đề, Input, Output, các ví dụ) rồi bấm **Dùng đề này**. Nút **Ví dụ mẫu** nạp đề 4A Watermelon nhúng sẵn trong
   `ui/app.js` kèm code C++ có lỗi (giống `benchmarks/p001_example/buggy.cpp`), không cần mạng.
+- **Đề tự ra** (không có link): dán vào ô **Dán đề** như trên. Ví dụ được nhận ở các dạng `Input:` / `Output:`;
+  `Examples` rồi `Input` / `Output` không dấu hai chấm (chép từ trang Codeforces, kể cả `InputCopy`); `Sample Input 1` /
+  `Sample Output 1`; `Ví dụ` rồi `Đầu vào` / `Đầu ra`. Dạng không dấu hai chấm chỉ được đọc sau tiêu đề ví dụ, nên mục
+  mô tả Input/Output của đề không bị lấy nhầm. Không có ví dụ nào thì không chạy được. Đề tự ra chưa có lời giải trên
+  mạng, nên nên dán thêm **Lời giải tham chiếu**: khi tắt LLM, chỉ có cách này mới so được test sinh ra với đáp án đúng.
 
 Sau khi có đề, cột phải hiện bảng ví dụ và mục **Ràng buộc đầu vào (YAML)**. Đây là schema mà bộ sinh test và validator
-dùng; trích tự động từ đề có thể thiếu, cần kiểm tra và sửa tay. Để trống thì trang cảnh báo "Chưa có ràng buộc: chỉ chấm
+dùng; trích tự động từ đề có thể thiếu, cần kiểm tra và sửa tay. Cận trên giữ đúng như đề ghi (vd `1 ≤ |s| ≤ 10^6` cho
+`max_len: 1000000`); bộ sinh tự giới hạn kích thước khi sinh (test nhỏ ≤ 30, test lớn: n, m ≤ 300, xâu ≤ 10⁵ ký tự). Để trống thì trang cảnh báo "Chưa có ràng buộc: chỉ chấm
 ví dụ trong đề" và hệ thống không sinh được test. Tab **Tiếng Việt** dịch đề (LLM nếu có, không thì dịch vụ MyMemory;
 bản dịch gắn nhãn "Bản dịch máy").
 

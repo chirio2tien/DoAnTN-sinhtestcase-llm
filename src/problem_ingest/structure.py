@@ -407,8 +407,9 @@ def _array_elem_bounds(by_name: dict) -> tuple[int, int]:
 
 
 def _gen_cap(real_max: int, hard: int) -> int:
-    real_max = max(1, int(real_max or hard))
-    return min(real_max, hard)
+    """Cận trên ghi trong đề (hard = mặc định khi đề không ghi). Không chặn nhỏ lại ở đây: constraints dùng cả để
+    kiểm input hợp lệ, còn kích thước test lúc sinh do suites._bounded_constraints giới hạn."""
+    return max(1, int(real_max or hard))
 
 
 def _charset_from_text(text: str, fallback: str = "lower") -> str:
@@ -458,7 +459,7 @@ def merge_constraints_with_structure(
         return {"name": name, "type": "int", "min": int(lo), "max": int(hi)}
 
     def _t_var() -> dict:
-        t_hi = min(int(by_name.get("t", {}).get("max", 20) or 20), 10)
+        t_hi = int(by_name.get("t", {}).get("max", 20) or 20)
         t = _var("t", 1, max(1, t_hi))
         t["role"] = "test_count"
         return t

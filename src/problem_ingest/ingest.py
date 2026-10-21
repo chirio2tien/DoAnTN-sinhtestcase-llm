@@ -306,6 +306,47 @@ def parse_codeforces_html(html: str, source_url: str | None = None) -> Problem:
     return problem
 
 
+_EXAMPLE_HEAD = re.compile(r"(?im)^[ \t]*(?:#+[ \t]*)?(?:examples?|samples?(?:[ \t]+tests?)?|ví[ \t]*dụ)(?:[ \t]*\d+)?[ \t]*:?[ \t]*$")
+_SAMPLE_IO_HEAD = re.compile(r"(?im)^[ \t]*(?:#+[ \t]*)?sample[ \t]+input")
+_NOTE_HEAD = re.compile(r"(?im)^[ \t]*(?:#+[ \t]*)?(?:notes?|ghi[ \t]*chú|giải[ \t]*thích)[ \t]*:?[ \t]*$")
+_IO_LINE = re.compile(r"(?i)^[ \t]*(?:#+[ \t]*)?(?:sample[ \t]+)?(input|output|đầu[ \t]*vào|đầu[ \t]*ra)"
+                      r"(?:[ \t]*copy)?(?:[ \t]*\d+)?[ \t]*:?[ \t]*$")
+
+
+def _heading_samples(text: str) -> list[SampleTest]:
+    """Ví dụ có tiêu đề Input/Output không kèm dấu ':' — chép từ trang Codeforces (Examples / InputCopy /
+    OutputCopy), Sample Input 1 / Sample Output 1, Ví dụ / Đầu vào / Đầu ra. Chỉ đọc từ tiêu đề ví dụ trở đi để
+    không nhầm với mục mô tả Input/Output của đề; dừng ở Note / Ghi chú."""
+    m = _EXAMPLE_HEAD.search(text)
+    start = m.end() if m else None
+    if start is None:
+        m = _SAMPLE_IO_HEAD.search(text)
+        start = m.start() if m else None
+    if start is None:
+        return []
+    body = text[start:]
+    note = _NOTE_HEAD.search(body)
+    if note:
+        body = body[: note.start()]
+    pairs: list[dict] = []
+    block: dict[str, list[str]] = {}
+    cur = None
+    for line in body.splitlines():
+        io = _IO_LINE.match(line)
+        if io:
+            cur = "output" if re.match(r"(?i)output|đầu[ \t]*ra", io.group(1)) else "input"
+            if cur == "input" and "output" in block:
+                pairs.append(block)
+                block = {}
+            block[cur] = []
+        elif cur and not _EXAMPLE_HEAD.match(line) and not line.strip().startswith("```"):
+            block[cur].append(line)
+    if "output" in block:
+        pairs.append(block)
+    return [SampleTest("\n".join(b["input"]).strip(), "\n".join(b["output"]).strip())
+            for b in pairs if "input" in b]
+
+
 def parse_pasted(text: str) -> Problem:
     """Parse đề dán tay: tách sample theo Input/Output markers."""
     text = (text or "").strip()
@@ -339,6 +380,8 @@ def parse_pasted(text: str) -> Problem:
             out = strip_fence(out_raw)
             if inp or out:
                 samples.append(SampleTest(inp, out))
+    if not samples:
+        samples = _heading_samples(text)
 
     problem = Problem(title=title, statement=_clean_tex(text), samples=samples)
     problem.constraints_yaml = extract_constraints_from_text(
