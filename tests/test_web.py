@@ -22,6 +22,8 @@ from unittest import mock
 from src import api_run
 
 ROOT = Path(__file__).resolve().parents[1]
+# Kho test theo đề (src/testbank.py) của lượt chạy web trong test: thư mục tạm, không đụng .cache/ của repo
+os.environ.setdefault("DOANTN_TESTBANK_DIR", tempfile.mkdtemp(prefix="doantn_testbank_"))
 CXX = shutil.which("g++") or shutil.which("clang++")
 
 # Oracle dựng tay: đúng cho đề Watermelon (w chẵn và > 2)
@@ -774,7 +776,7 @@ class RunP001Tests(unittest.TestCase):
             self.assertTrue(paths)
             self.assertTrue({p["id"] for p in paths} <= {p["id"] for p in result["icpc"]["protocol"]})
             self.assertTrue(all(p["lines"] for p in paths if p["kind"] != "tle"))
-            self.assertTrue({p["src"] for p in paths} <= {"sample", "small", "large", "llm"})
+            self.assertTrue({p["src"] for p in paths} <= {"sample", "bank", "small", "large", "llm"})
         self.assertFalse(self.wa["result"]["test_paths"][0]["ok"])
         self.assertTrue(all(p["ok"] for p in self.ac["result"]["test_paths"]))
 

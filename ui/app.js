@@ -1618,9 +1618,12 @@
     return `<dl class="kv">${items.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl>`;
   }
 
+  const SKIP_NOTE = 'Bỏ qua: test nhỏ đã tìm ra lỗi (tiết kiệm thời gian chấm).';
+
   function renderAdvMetrics(r) {
     const bd = r.boundary;
     const cx = r.complexity;
+    const skipped = (r.fail_fast && r.fail_fast.skipped) || [];
     const fill = r.llm_branch;
     let html = '<h3 class="sub-title">Độ phủ biên</h3>';
     html += bd ? dl([
@@ -1629,7 +1632,7 @@
       ['Đã chạm biên (cuối)', bd.percent_after != null ? `${bd.percent_after}% (${bd.eq_hit_after}/${bd.evaluated})` : null],
       ['Lệch 1 đơn vị', bd.near_percent != null ? `${bd.near_percent}%` : null],
       ['Ghi chú', bd.note]
-    ]) : '<p class="muted small">Không đo được (lỗi biên dịch/cú pháp).</p>';
+    ]) : `<p class="muted small">${skipped.includes('boundary') ? SKIP_NOTE : 'Không đo được (lỗi biên dịch/cú pháp).'}</p>`;
     html += '<h3 class="sub-title">Độ phức tạp thực nghiệm</h3>';
     const hideTime = !Tram.state.revealed && ((r.bugs || [])[0] || {}).kind === 'tle';
     html += hideTime ? maskHtml() : cx ? dl([
@@ -1642,7 +1645,7 @@
       ['Ước lượng ở n lớn nhất', cx.predicted_seconds != null ? fmtSeconds(cx.predicted_seconds) : null],
       ['Giới hạn thời gian', cx.time_limit_s != null ? fmtSeconds(cx.time_limit_s) : null],
       ['Ghi chú', cx.note]
-    ]) : '<p class="muted small">Không đo.</p>';
+    ]) : `<p class="muted small">${skipped.includes('complexity') ? SKIP_NOTE : 'Không đo.'}</p>`;
     html += '<h3 class="sub-title">Vòng LLM</h3>';
     if (fill) {
       html += dl([
@@ -1722,7 +1725,7 @@
     nodeMesh: new Map(), testMesh: new Map(), edges: [], clusterArt: new Map(), links: [], pickables: [], marker: null
   };
   const KIND_VI = { entry: 'vào hàm', exit: 'ra khỏi hàm', block: 'khối lệnh', cond: 'điều kiện', loop: 'vòng lặp' };
-  const SRC_VI = { sample: 'ví dụ trong đề', small: 'bộ test nhỏ tự sinh', large: 'bộ test lớn', llm: 'vòng LLM' };
+  const SRC_VI = { sample: 'ví dụ trong đề', bank: 'test từng bắt lỗi bài nộp trước', small: 'bộ test nhỏ tự sinh', large: 'bộ test lớn', llm: 'vòng LLM' };
   const SIDE_VI = { T: 'đúng', F: 'sai', TF: 'cả hai phía' };
   const LOOP_SIDE_VI = { T: 'vào vòng lặp', F: 'không vào vòng lặp', TF: 'lặp rồi thoát' };
 

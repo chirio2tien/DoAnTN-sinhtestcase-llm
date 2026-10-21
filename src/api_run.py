@@ -586,6 +586,8 @@ def compute_live(
                 llm_loop=bool(llm_tests),
                 llm_staged=True,  # loại đọc code chỉ chạy khi bộ test thường và loại đọc đề chưa ra test sai
                 test_paths=True,  # UI nối các test cùng đường đi trên đồ thị kiểm thử
+                fail_fast=True,  # ví dụ / test nhỏ đã ra test sai → bỏ test lớn, đo biên, guided, độ phức tạp
+                test_bank=True,  # dùng lại test từng bắt lỗi, đáp án oracle, output bộ sinh LLM của cùng đề
             )
         if lang == "pypy":
             if result.get("submission"):

@@ -18,6 +18,7 @@ from src.judge import dmoj
 from src.sandbox import py_fallback, runner
 
 ROOT = Path(__file__).resolve().parents[1]
+os.environ.setdefault("DOANTN_TESTBANK_DIR", tempfile.mkdtemp(prefix="doantn_testbank_"))  # không đụng .cache/
 BENCH = ROOT / "benchmarks" / "p001_example"
 CXX = shutil.which("g++") or shutil.which("clang++")
 PYPY = shutil.which("pypy3")

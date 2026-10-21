@@ -35,7 +35,7 @@ def _meta(name: str) -> dict:
 @unittest.skipUnless(HAVE_TOOLCHAIN, f"cần {', '.join(TOOLS)}")
 class EndToEndTests(unittest.TestCase):
     def run_bench(self, name: str, *, oracle: str = "auto", fake_trigger: str | None = None,
-                  path: Path | None = None, answer=None, objectives: str = "all"):
+                  path: Path | None = None, answer=None, objectives: str = "all", fail_fast: bool = False):
         """Chạy run_pipeline thật; fake_trigger (trả cho mọi prompt) hoặc answer(prompt) → text → bật LLM với ask
         giả, các loại mục tiêu = objectives. Không có cả hai → LLM tắt (cấu hình T). Trả (result, prompts, thư
         mục báo cáo)."""
@@ -60,8 +60,23 @@ class EndToEndTests(unittest.TestCase):
                 stack.enter_context(patch.object(llm_branch, "have_llm", return_value=True))
                 stack.enter_context(patch.object(llm_branch, "call_llm", side_effect=ask))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
-            result = pipeline.run_pipeline(str(path or BENCH / name))
+            result = pipeline.run_pipeline(str(path or BENCH / name), fail_fast=fail_fast)
         return result, prompts, out / "experiments" / "results"
+
+    def test_fail_fast_keeps_counterexample_and_line(self):
+        """Web (fail_fast): test nhỏ đã bắt lỗi → bỏ bước đắt nhưng phản ví dụ, verdict, dòng nghi ngờ không đổi;
+        bài AC không bỏ gì."""
+        full, _, _ = self.run_bench("p001_example", oracle="reference")
+        fast, _, _ = self.run_bench("p001_example", oracle="reference", fail_fast=True)
+        self.assertNotIn("fail_fast", full)
+        self.assertEqual(fast["fail_fast"]["skipped"], ["large", "boundary", "guided", "complexity"])
+        for key in (lambda r: r["icpc"]["verdict"], lambda r: r["bugs"][0]["input"],
+                    lambda r: r["localization"]["line"]):
+            self.assertEqual(key(fast), key(full))
+        self.assertTrue(full["stress_tests"] and full.get("boundary") and full.get("complexity"))
+        self.assertFalse(fast["stress_tests"] or fast.get("boundary") or fast.get("complexity"))
+        ac, _, _ = self.run_bench("p010_distracted", oracle="reference", fail_fast=True)
+        self.assertEqual((ac["icpc"]["verdict"], ac["fail_fast"]["skipped"]), ("AC", []))
 
     def assert_common(self, result: dict, reports: Path, name: str, oracle_mode: str) -> None:
         self.assertEqual(result["config"]["oracle_mode"], oracle_mode)

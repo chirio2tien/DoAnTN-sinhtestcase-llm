@@ -171,6 +171,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_WORKERS` | số CPU, tối đa 4 | Số lượt chấm chạy song song; mỗi worker là một tiến trình với container sandbox riêng (RAM tối đa `DOANTN_MEMORY` mỗi container) |
 | `DOANTN_QUEUE` | `2 × DOANTN_WORKERS` | Số lượt được chờ thêm khi mọi worker bận; quá số này `/api/run` trả 503 kèm số bài đang chấm/chờ |
 | `DOANTN_WORKER_MODE` | `process` | `thread` = một luồng trong tiến trình server (dev; một lượt chấm tại một thời điểm) |
+| `DOANTN_TESTBANK_DIR` | `<repo>/.cache/testbank` | Kho test theo đề (mỗi đề một file JSON); khi triển khai đặt ở ổ được giữ lại giữa các lần khởi động |
 
 **LLM** (`src/llm/client.py`)
 
@@ -360,6 +361,15 @@ Trên web, vòng LLM chạy theo bậc để tiết kiệm token, dừng ngay kh
 | 0 | Không gọi LLM: bộ test thường (biên, ngẫu nhiên, đặc biệt, test lớn) | — | 0 token |
 | 1 | `gen`: viết một bộ sinh test Python theo đề (tham số `KIND`, `SEED`, theo cách của bài "Kỹ thuật sinh test" trên VNOI Wiki), chạy 20 lần: test nhỏ trước, rồi biên, cấu trúc đặc biệt (cây đường thẳng/ngôi sao/Prüfer…), ngẫu nhiên, cỡ tối đa. Sau đó `spec`: ≤ 5 input hiểm đọc từ đề | Không | Một lời gọi mỗi loại; prompt chỉ chứa đề nên các lần nộp sau của cùng đề trúng cache |
 | 2 | `hunt`: đọc code có đánh số dòng cùng đề, nêu chỗ nghi sai kèm input; rồi `branch`, `boundary`, `perf` | Có | Nhiều lời gọi, chỉ chạy khi bậc 0 và 1 đều AC |
+
+Lượt chấm trên web còn tiết kiệm theo hai cách, cả hai không đổi verdict, phản ví dụ hay dòng nghi ngờ:
+
+- **Dừng sớm** (`fail_fast`): ví dụ hoặc test nhỏ đã ra test sai thì bỏ test lớn, đo biên, vòng guided và đo độ phức
+  tạp (giữ đo độ phức tạp khi lỗi là TLE); test lớn dừng ở test sai đầu tiên. Đo trên máy 4 CPU: p001 5,8 → 2,5 s,
+  p006 5,7 → 3,2 s, p019 (TLE) 53 → 21,5 s; bài AC không bỏ bước nào. Các bước đã bỏ ghi ở `result.fail_fast.skipped`.
+- **Kho test theo đề** (`src/testbank.py`, khóa = đề + ví dụ + ràng buộc, không phụ thuộc code): test từng làm một
+  bài nộp trước sai chạy ngay sau ví dụ (đồ thị kiểm thử ghi nguồn "test từng bắt lỗi bài nộp trước"); đáp án oracle
+  đã tính (theo từng oracle) và output bộ sinh LLM được dùng lại, không chạy lại. Số liệu ở `result.test_bank`.
 
 Ghi chú dưới nút cho biết bậc đã chạy, loại nào tìm ra test sai, số lời gọi và token (`result.llm_tests.stage`, `note`).
 Mọi input LLM đề xuất vẫn qua validator và được chấm bằng oracle; LLM không quyết định đáp án.

@@ -24,6 +24,7 @@ from src.localize.sanitizer import parse_python_traceback
 from src.oracle.differential import checker_verdict, classify_failure, compare_outputs, minimize_input
 from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
 from src.report.reporter import write_markdown, write_report
+from src import testbank
 from src.sandbox import pytrace
 from src.sandbox import runner as sandbox
 from src.judge.contest import build_icpc_submission
@@ -366,6 +367,8 @@ def run_pipeline(
     llm_loop: bool | None = None,
     test_paths: bool = False,
     llm_staged: bool = False,
+    fail_fast: bool = False,
+    test_bank: bool = False,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
     Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
@@ -376,7 +379,12 @@ def run_pipeline(
     False (thực nghiệm) → result["test_paths"] chỉ dùng lại số đo SBFL sẵn có, không chạy thêm.
     llm_staged (web): vòng LLM chạy theo bậc llm_branch.STAGED — bộ test thường đã ra test sai thì không gọi LLM;
     gen, spec (chỉ đọc đề) trước, loại đọc code (hunt, branch, boundary, perf) chỉ khi chưa loại nào ra test sai.
-    False (thực nghiệm) → các loại theo DOANTN_LLM_OBJECTIVES, chạy hết."""
+    False (thực nghiệm) → các loại theo DOANTN_LLM_OBJECTIVES, chạy hết.
+    fail_fast (web): ví dụ / test nhỏ đã ra test sai (đã xác nhận, không tính JE) → bỏ các bước đắt chỉ để phân
+    tích thêm: test lớn, đo biên, vòng guided, đo độ phức tạp (trừ khi lỗi là TLE). Vẫn giữ phản ví dụ, định vị
+    dòng (SBFL), đường đi test và giải thích. False (thực nghiệm) → chạy đủ mọi bước.
+    test_bank (web): dùng kho test theo đề (src/testbank.py) — test từng bắt lỗi chạy ngay sau ví dụ, đáp án oracle
+    và output bộ sinh LLM đã có thì không tính lại; cuối lượt lưu test mới bắt được lỗi."""
     t0 = time.time()
     llm_client.reset_stats()  # đếm lời gọi/token LLM của riêng lượt chạy này
     root = Path(benchmark_dir).resolve()
@@ -424,7 +432,7 @@ def run_pipeline(
         return _run(
             root, problem, constraints, buggy, work, result, log,
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
-            test_paths=test_paths, llm_staged=llm_staged,
+            test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -434,7 +442,7 @@ def _run(
     root, problem, constraints, buggy, work, result, log,
     user_requested_hint: bool, language: str = "cpp",
     reference_source: str | None = None, t0: float | None = None, llm_loop: bool | None = None,
-    test_paths: bool = False, llm_staged: bool = False,
+    test_paths: bool = False, llm_staged: bool = False, fail_fast: bool = False, test_bank: bool = False,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -525,6 +533,17 @@ def _run(
     # Samples retain official expected output, independent of inferred schema.
     small_suite = list(dict.fromkeys(sample_tests + partition["small"]))
     large_suite = [t for t in partition["large"] if t.strip() not in sample_expected]
+    bank, bank_set = None, set()
+    if test_bank:
+        bank = testbank.Bank(testbank.problem_key(getattr(problem, "statement", ""), problem.samples,
+                                                  problem.constraints_yaml))
+        killers = [k for k in bank.killers() if validate_input(k, constraints)]
+        # Test từng làm bài nộp trước sai: chạy ngay sau ví dụ (rẻ, hay bắt lại lỗi phổ biến); test sinh lại trùng
+        # test từng bắt lỗi (kể cả test lớn, chỉ lưu hash) cũng lên đầu nhóm của nó
+        small_suite = list(dict.fromkeys(sample_tests + killers + bank.first_killers(small_suite)))
+        large_suite = bank.first_killers(large_suite)
+        bank_set = {t.strip() for t in small_suite + large_suite if bank.is_killer(t)}
+        log("generator", f"kho test {bank.key[:8]}: {len(bank_set)} test từng bắt lỗi chạy trước")
     oracle = _reference_oracle(reference_source, problem, work, log) if reference_source else None
     if oracle is None:
         oracle_mode = result["config"]["oracle_mode"] = "auto"
@@ -776,11 +795,18 @@ def _run(
         small_enough = oracle_mode == "reference" or is_small_input(inp, constraints)
         if not small_enough or not (oracle.verified and oracle.binary_path):
             return None
+        oid = testbank.oracle_id(oracle.code, oracle.runtime) if bank else None
+        cached = bank.answer(oid, inp) if bank else None
+        if cached is not None:
+            return cached
         try:
             br = _run_brute(inp)
             if br.get("timed_out") or br.get("exit_code", 1) != 0:
                 return sample_expected.get(inp.strip())
-            return _resolve_expected(inp, br.get("stdout"))
+            exp = _resolve_expected(inp, br.get("stdout"))
+            if bank and exp is not None:
+                bank.put_answer(oid, inp, exp)
+            return exp
         except Exception:
             return sample_expected.get(inp.strip())
 
@@ -977,10 +1003,23 @@ def _run(
             all_pass = False
     lap("small")
 
+    def _confirmed() -> bool:
+        """Đã có test sai được xác nhận (WA/RE/TLE…, không tính JE thiếu Expected)."""
+        return any(b["kind"] not in _NOT_FAIL for b in bugs)
+
+    skipped_fast: list[str] = []
+    if fail_fast and _confirmed():
+        # Bắt được lỗi bằng ví dụ / test nhỏ (rẻ) → không chạy test lớn (mỗi test có thể tới TL)
+        skipped_fast.append("large")
+        large_suite = []
+
     # Suite thuật toán đầy đủ = test nhỏ + test lớn: chạy test lớn TRƯỚC khi đo độ phủ để LLM chỉ
     # nhận các nhánh mà cả suite thuật toán (BVA/random/special, nhỏ lẫn lớn) chưa phủ
     stress_results = []
-    for inp in large_suite:
+    for i, inp in enumerate(large_suite):
+        if fail_fast and _confirmed():
+            skipped_fast.append(f"large ({len(large_suite) - i} test còn lại)")  # mỗi test TLE tốn đủ TL
+            break
         ur = _run_fast(inp)
         if not ur["timed_out"] and user_bin != fast_bin:
             # Bản contest không TLE → chạy lại bản ASan/UBSan (nới thời gian ×3) chỉ để bắt lỗi bộ nhớ/UB
@@ -1025,7 +1064,9 @@ def _run(
     def _tle_input(t: str) -> bool:
         return t.strip() in stress_tle or (outcomes.get(t.strip()) or {}).get("kind") == "tle"
 
-    if user_runtime == "cpp":
+    if fail_fast and _confirmed():
+        skipped_fast.append("boundary")  # đo biên chỉ để phân tích, đã có phản ví dụ
+    elif user_runtime == "cpp":
         try:
             built = boundary.build(source_text, str(work))
         except Exception as exc:  # thiếu libclang / parse lỗi → không đo biên, pipeline chạy tiếp
@@ -1114,6 +1155,16 @@ def _run(
         judged = []
         phase = "llm_branch"
 
+        def _run_gen(code: str) -> dict:
+            """Bộ sinh do LLM viết (gen/perf): output đã có trong kho test thì không chạy lại sandbox."""
+            got = bank.gen_output(code) if bank else None
+            if got is not None:
+                return {"stdout": got, "error": None, "elapsed_s": 0.0}
+            r = sandbox.run_generator(code, str(work))
+            if bank and r.get("stdout") is not None:
+                bank.put_gen(code, r["stdout"])
+            return r
+
         def _try_llm_input(extra: str, objective: str = "branch") -> dict:
             nonlocal phase
             phase = f"llm_{objective}"  # giai đoạn của first_bug: llm_branch / llm_boundary / llm_perf / llm_spec
@@ -1127,7 +1178,7 @@ def _run(
             return {"kind": kind, "timed_out": ur["timed_out"], "elapsed_s": ur.get("elapsed_s")}
 
         skip, hot = {}, None
-        if llm_staged and bugs:
+        if llm_staged and _confirmed():
             # Bậc 0 (suite thuật toán, không tốn token) đã ra test sai → không gọi LLM
             skip = {o: "bộ test thường đã tìm ra test sai — không gọi LLM" for o in objectives}
         elif "perf" in objectives:
@@ -1155,7 +1206,7 @@ def _run(
                 objectives=objectives,
                 tracker=bv_tracker,
                 hot=hot,
-                run_gen=lambda code: sandbox.run_generator(code, str(work)),
+                run_gen=_run_gen,
                 statement=getattr(problem, "statement", ""),
                 skip=skip,
                 k_max=k_max,
@@ -1202,6 +1253,8 @@ def _run(
             result["coverage_llvm"] = cov_info
         except Exception as exc:
             log("sandbox", f"llvm-cov skip: {exc}")
+    elif cov_ok and fail_fast and _confirmed():
+        skipped_fast.append("guided")
     elif cov_ok:
         # Không có LLM: vòng guided cũ (đổi seed/size_bias) với feedback llvm-cov thật,
         # dừng khi coverage đủ cao hoặc hết ngân sách vòng lặp.
@@ -1371,7 +1424,7 @@ def _run(
 
             def src_of(inp: str) -> str:
                 k = inp.strip()
-                return ("sample" if k in sample_expected else "llm" if k in llm_set
+                return ("sample" if k in sample_expected else "bank" if k in bank_set else "llm" if k in llm_set
                         else "large" if k in large_set else "small")
 
             measure = _line_cov if test_paths else None
@@ -1421,7 +1474,9 @@ def _run(
         result["cfg_graph"] = _cfg_with_coverage(pycfg["cfg"], hit_lines, (cum_cov or {}).get("branches"))
     lap("localization")
 
-    if os.environ.get("DOANTN_COMPLEXITY", "1") not in ("0", "false", "False"):
+    if fail_fast and _confirmed() and not any(b["kind"] == "tle" for b in bugs):
+        skipped_fast.append("complexity")  # độ phức tạp chỉ cần để giải thích TLE
+    elif os.environ.get("DOANTN_COMPLEXITY", "1") not in ("0", "false", "False"):
         try:
             result["complexity"] = _estimate_complexity(constraints, _run_fast, seed, log)
         except Exception as exc:
@@ -1536,6 +1591,21 @@ def _run(
     log("report", f"{out_json.name} + {out_md.name}")
     lap("judge")
     timing["total"] = round(time.time() - t0, 3)
+    if bank:
+        caught = [b["input"] for b in bugs if b["kind"] not in _NOT_FAIL]
+        for text in caught:
+            bank.add_killer(text)
+        try:
+            bank.save()
+        except OSError as exc:
+            log("generator", f"kho test: không ghi được ({exc})")
+        result["test_bank"] = {"key": bank.key, **bank.stats,
+                               "killers_hit": sum(t.strip() in bank_set for t in caught),
+                               "killers_saved": len(caught)}
+    if fail_fast:
+        result["fail_fast"] = {"skipped": skipped_fast}
+        if skipped_fast:
+            log("judge", f"fail_fast: đã có test sai từ ví dụ/test nhỏ → bỏ {', '.join(skipped_fast)}")
     result["timing"] = timing
     result["llm_stats"] = llm_client.stats()
     write_report(result, out_json)

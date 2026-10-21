@@ -1,0 +1,145 @@
+# -*- coding: utf-8 -*-
+"""Kho test theo đề cho server web: dùng lại thứ đã tốn công tạo ở các lượt nộp trước của cùng đề.
+
+Khóa = sha256(đề + ví dụ + ràng buộc), không phụ thuộc code nộp. Mỗi đề một file JSON:
+  killers  input từng làm một bài nộp sai (WA/RE/TLE… đã xác nhận), mới nhất trước — chạy ngay sau ví dụ
+           (cùng fail_fast: lỗi hay gặp bị bắt ở vài test đầu); chỉ lưu input ≤ 64 KB;
+  killer_keys  sha1 của MỌI input từng bắt lỗi (cả test lớn): test lớn do bộ sinh có seed tạo lại y hệt, chỉ cần
+           biết để đưa lên đầu, không cần lưu nguyên văn;
+  answers  {oracle_id: {sha1(input): output}} — output của oracle đã kiểm chứng; oracle_id = sha256(code oracle),
+           oracle đổi thì không dùng đáp án cũ;
+  gen      {sha1(chương trình): stdout} — output bộ sinh do LLM viết (loại gen), không chạy lại trong sandbox.
+
+Nhiều worker cùng ghi: khóa fcntl trên file .lock, đọc lại rồi gộp trước khi ghi (ghi file tạm + os.replace).
+Thư mục: DOANTN_TESTBANK_DIR (mặc định <repo>/.cache/testbank).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from contextlib import contextmanager
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MAX_KILLERS = 20
+MAX_INPUT_BYTES = 64 * 1024  # test lớn hơn không lưu (tốn đĩa, chạy lại đắt)
+MAX_ANSWERS = 5000
+MAX_GEN = 300
+
+
+def bank_dir() -> Path:
+    return Path(os.environ.get("DOANTN_TESTBANK_DIR") or ROOT / ".cache" / "testbank")
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+
+def problem_key(statement: str, samples: list, constraints_yaml: str) -> str:
+    pairs = [(getattr(s, "input_text", None) or (s.get("input") if isinstance(s, dict) else "") or "",
+              getattr(s, "output_text", None) or (s.get("output") if isinstance(s, dict) else "") or "")
+             for s in samples or []]
+    raw = json.dumps([(statement or "").strip(), [(a.strip(), b.strip()) for a, b in pairs],
+                      (constraints_yaml or "").strip()], ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def oracle_id(code: str | None, runtime: str | None) -> str | None:
+    return hashlib.sha256(f"{runtime}\n{code}".encode("utf-8")).hexdigest()[:16] if code else None
+
+
+class Bank:
+    def __init__(self, key: str, folder: Path | None = None) -> None:
+        self.key = key
+        self.folder = Path(folder or bank_dir())
+        self.path = self.folder / f"{key}.json"
+        self.data = self._read()
+        self.new_killers: list[str] = []
+        self.new_answers: dict[str, dict[str, str]] = {}
+        self.new_gen: dict[str, str] = {}
+        self.stats = {"killers_loaded": 0, "answers_reused": 0, "gen_reused": 0}
+
+    def _read(self) -> dict:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        return {"killers": list(data.get("killers") or []), "killer_keys": list(data.get("killer_keys") or []),
+                "answers": dict(data.get("answers") or {}), "gen": dict(data.get("gen") or {})}
+
+    def killers(self) -> list[str]:
+        out = list(self.data["killers"])
+        self.stats["killers_loaded"] = len(out)
+        return out
+
+    def is_killer(self, text: str) -> bool:
+        return _sha(text.strip()) in self._keys
+
+    @property
+    def _keys(self) -> set[str]:
+        return set(self.data["killer_keys"]) | {_sha(k.strip()) for k in self.data["killers"]}
+
+    def first_killers(self, tests: list[str]) -> list[str]:
+        """Đưa các test từng bắt lỗi lên đầu, giữ thứ tự còn lại."""
+        keys = self._keys
+        hit = [t for t in tests if _sha(t.strip()) in keys]
+        return hit + [t for t in tests if _sha(t.strip()) not in keys]
+
+    def add_killer(self, text: str) -> None:
+        if text not in self.new_killers:
+            self.new_killers.append(text)
+
+    def answer(self, oid: str | None, text: str) -> str | None:
+        if not oid:
+            return None
+        got = (self.data["answers"].get(oid) or {}).get(_sha(text))
+        if got is not None:
+            self.stats["answers_reused"] += 1
+        return got
+
+    def put_answer(self, oid: str | None, text: str, output: str) -> None:
+        if oid and output is not None and len(text.encode("utf-8")) <= MAX_INPUT_BYTES:
+            self.new_answers.setdefault(oid, {})[_sha(text)] = output
+
+    def gen_output(self, code: str) -> str | None:
+        got = self.data["gen"].get(_sha(code))
+        if got is not None:
+            self.stats["gen_reused"] += 1
+        return got
+
+    def put_gen(self, code: str, stdout: str) -> None:
+        if len(stdout.encode("utf-8")) <= MAX_INPUT_BYTES:
+            self.new_gen[_sha(code)] = stdout
+
+    @contextmanager
+    def _locked(self):
+        self.folder.mkdir(parents=True, exist_ok=True)
+        with open(self.folder / f"{self.key}.lock", "w") as lock:
+            try:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            except ImportError:  # Windows: không khóa (dev một tiến trình)
+                pass
+            yield
+
+    def save(self) -> None:
+        if not (self.new_killers or self.new_answers or self.new_gen):
+            return
+        with self._locked():
+            data = self._read()  # worker khác có thể vừa ghi: gộp, không ghi đè
+            small = [k for k in self.new_killers if len(k.encode("utf-8")) <= MAX_INPUT_BYTES]
+            killers = small[::-1] + [k for k in data["killers"] if k not in small]
+            data["killers"] = killers[:MAX_KILLERS]
+            keys = [_sha(k.strip()) for k in self.new_killers[::-1]]
+            data["killer_keys"] = list(dict.fromkeys(keys + data["killer_keys"]))[:5 * MAX_KILLERS]
+            for oid, items in self.new_answers.items():
+                merged = {**data["answers"].get(oid, {}), **items}
+                data["answers"][oid] = dict(list(merged.items())[-MAX_ANSWERS:])
+            data["gen"] = dict(list({**data["gen"], **self.new_gen}.items())[-MAX_GEN:])
+            tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.path)
+        self.data = data
+        self.new_killers, self.new_answers, self.new_gen = [], {}, {}
