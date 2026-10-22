@@ -50,7 +50,7 @@ _PY_DEF = re.compile(r"^([ \t]*)def[ \t]+(\w+)[ \t]*\(", re.M)
 _NOT_FUNC = {"if", "for", "while", "switch", "return", "catch", "else", "do", "sizeof"}
 _CONTROL = re.compile(r"\b(else if|if|for|while|switch|return)\b")
 _LOOP_KINDS = ("for", "while", "do")
-_CODE_BLOCK = re.compile(r"```[^\n]*\n.*?(?:```|\Z)", re.S)
+_CODE_BLOCK = re.compile(r"(```|~~~)[^\n]*\n.*?(?:\1|\Z)", re.S)  # khối rào ``` hoặc ~~~ (Markdown)
 _HAS_MAIN = re.compile(r"\bmain\s*\(|__name__\s*==")
 _HIDDEN = "[đã ẩn: chương trình hoàn chỉnh — đáp án đang khóa, bấm Xin gợi ý để mở]"
 _FIX_HIDDEN = "[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]"
@@ -62,6 +62,11 @@ _ASSIGN = r"[A-Za-z_][\w\[\].]*\s*(?:[-+*/%|&^]|<<|>>)?=(?!=)"
 _BARE_CODE = re.compile(rf"[;{{}}]\s*$|^\s*(?:{_KEYWORD}|{_ASSIGN})")  # dáng câu lệnh (dòng code trần)
 _STATEMENT = re.compile(rf";|^\s*(?:{_KEYWORD}|{_ASSIGN})")  # dáng câu lệnh (code nội dòng)
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
+_HTML_TAG = re.compile(r"</?[A-Za-z][^>]*>")
+_HTML_CODE = re.compile(r"<(pre|code|tt|kbd|samp)\b[^>]*>(.*?)</\1\s*>", re.S | re.I)  # code bọc thẻ HTML
+_BLOCK_COMMENT = re.compile(r"/\*.*?\*/")
+_BLOB = re.compile(r"[A-Za-z0-9+/]{120,}={0,2}")  # chuỗi dài kiểu base64 (LLM bị dụ mã hóa lời giải)
+_BLOB_HIDDEN = "[đã ẩn: chuỗi mã hóa dài — đáp án đang khóa]"
 MAX_QUESTION = 1000  # ký tự; câu hỏi dài hơn bị cắt trước khi vào prompt
 _OPS_PER_SECOND = 1e8  # quy ước thường dùng khi ước lượng TLE cho bài CF
 
@@ -660,16 +665,25 @@ def redact_fixes(text: str, source: str, python: bool = False) -> str:
 
     def sub(m: re.Match) -> str:
         body = m.group(0).split("\n")[1:]
-        return _FIX_HIDDEN if any(is_fix(ln) for ln in body if not ln.lstrip().startswith("```")) else m.group(0)
+        return _FIX_HIDDEN if any(is_fix(ln) for ln in body if not ln.lstrip().startswith(("```", "~~~"))) \
+            else m.group(0)
 
     return _CODE_BLOCK.sub(sub, text)
 
 
-def _is_bare_code(line: str) -> bool:
+def _is_bare_code(line: str, python: bool = False) -> bool:
     """Dòng code viết trần ngoài ```: có ký tự code, có dáng câu lệnh và không có chữ có dấu (văn xuôi
-    tiếng Việt gần như luôn có dấu)."""
+    tiếng Việt gần như luôn có dấu). Xét sau khi bỏ chú thích và thẻ HTML: chú thích tiếng Việt cuối dòng
+    hay <pre>…</pre> không che được dòng code."""
+    line = _HTML_TAG.sub("", _TAIL_COMMENT[python].sub("", _BLOCK_COMMENT.sub("", line))).rstrip()
     return (bool(_BARE_CODE.search(line) and _CODE_CHAR.search(line))
             and all(ord(c) < 128 or not c.isalpha() for c in line))
+
+
+def _blob(m: re.Match) -> str:
+    b = m.group(0)
+    mixed = re.search(r"[a-z]", b) and re.search(r"[A-Z]", b) and re.search(r"\d", b)
+    return _BLOB_HIDDEN if mixed else b  # chuỗi test toàn chữ thường/chữ số (vd "abab…") giữ nguyên
 
 
 def redact_bare_code(text: str, source: str, python: bool = False) -> str:
@@ -687,8 +701,14 @@ def redact_bare_code(text: str, source: str, python: bool = False) -> str:
                 out.append(_HIDDEN if _HAS_MAIN.search(body) else _FIX_HIDDEN if any(map(is_fix, run)) else body)
                 run.clear()
 
+        def html(m: re.Match) -> str:
+            body = m.group(2).split("\n")
+            leak = any(is_fix(ln) and (_STATEMENT.search(ln) or _is_bare_code(ln, python)) for ln in body)
+            return _HIDDEN if _HAS_MAIN.search(m.group(2)) else _FIX_HIDDEN if leak else m.group(0)
+
+        seg = _HTML_CODE.sub(html, _BLOB.sub(_blob, seg))
         for ln in seg.split("\n"):
-            if _is_bare_code(ln):
+            if _is_bare_code(ln, python):
                 run.append(ln)
             else:
                 flush()

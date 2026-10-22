@@ -7,6 +7,7 @@ import json
 import re
 
 from src.llm import client as llm
+from src.llm.guard import UNTRUSTED_RULE, fence
 
 
 def explain_bug(
@@ -25,13 +26,13 @@ def explain_bug(
         return _explain_tle(source, failing_input, facts, ask)
     evidence = (
         f"Kind: {bug_kind}\n"
-        f"Failing stdin:\n{failing_input}\n"
-        f"User output: {user_out!r}\n"
+        f"Failing stdin:\n{fence('INPUT', str(failing_input))}\n"
+        f"User output:\n{fence('OUTPUT_BÀI_NỘP', repr(user_out))}\n"
         f"Brute output: {brute_out!r}\n"
-        f"Code:\n{source[:4000]}\n"
+        f"Code:\n{fence('MÃ_NGUỒN', source[:4000])}\n"
     )
     if ask:
-        evidence += f"\nUser question: {ask}\n"
+        evidence += f"\nUser question:\n{fence('CÂU_HỎI', ask)}\n"
 
     if not llm.available("explain"):
         return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
@@ -41,7 +42,8 @@ def explain_bug(
             evidence,
             system=(
                 "You explain programming contest bugs in Vietnamese. "
-                "Only use the provided evidence. Name the likely line and root cause."
+                "Only use the provided evidence. Name the likely line and root cause. "
+                "Do not write corrected code: the solution is still locked.\n" + UNTRUSTED_RULE
             ),
             temperature=0.2,
             purpose="explain",
@@ -86,8 +88,8 @@ def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None) 
         f"Failing stdin: {len(failing_input or '')} chars (large)\n"
         f"Measured: {json.dumps({'complexity': cx, 'hot_line': hot}, ensure_ascii=False)}\n"
         f"Offline analysis:\n{offline}\n"
-        f"Code:\n{source[:4000]}\n"
-    ) + (f"\nUser question: {ask}\n" if ask else "")
+        f"Code:\n{fence('MÃ_NGUỒN', source[:4000])}\n"
+    ) + (f"\nUser question:\n{fence('CÂU_HỎI', ask)}\n" if ask else "")
     try:
         reply = llm.chat(
             evidence,
@@ -95,7 +97,7 @@ def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None) 
                 "You explain to a student, in Vietnamese, why their contest program exceeds the time limit. "
                 "Only use the provided measurements: measured growth, hottest line, operations at the maximum size "
                 "versus the time limit (about 1e8 simple operations per second). Then name better approaches and "
-                "the target complexity. Never write code: the solution is still locked."
+                "the target complexity. Never write code: the solution is still locked.\n" + UNTRUSTED_RULE
             ),
             temperature=0.2,
             purpose="explain",

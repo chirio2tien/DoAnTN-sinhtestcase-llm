@@ -645,9 +645,23 @@ trước và câu hỏi đều do người dùng kiểm soát. `src/llm/guard.py
 `<<<HẾT TÊN mã>>>`, với `mã` là 10 ký tự đầu sha256 của chính nội dung; system prompt dặn coi nội dung trong rào là dữ
 liệu. Dấu đóng giả viết trong code không khớp mã băm của khối chứa nó, nên không thoát ra ngoài rào được; mã băm tất
 định nên prompt giống nhau vẫn trúng cache. Lời dặn trong prompt chỉ giảm khả năng LLM làm theo; chốt chặn khi đáp án
-còn khóa là bộ lọc câu trả lời `qa.redact_locked`: ẩn chương trình có `main`, khối ``` có dòng code mà bài nộp không
-có, nhóm dòng code viết trần ngoài ``` và đoạn code nội dòng có dáng câu lệnh (có `;`, phép gán, `return`/`print`…)
-mà bài nộp không có. Lịch sử hội thoại giữ ở server theo `run_id` (8 tin nhắn gần nhất, prompt dùng 6); trình duyệt chỉ gửi kèm giả
+còn khóa là bộ lọc câu trả lời `qa.redact_locked`: ẩn chương trình có `main`, khối ``` hoặc `~~~` có dòng code mà
+bài nộp không có, nhóm dòng code viết trần ngoài khối (xét sau khi bỏ chú thích cuối dòng và thẻ HTML, để chú thích
+tiếng Việt không che được dòng code), code trong `` ` `` hoặc `<pre>`/`<code>` có dáng câu lệnh (có `;`, phép gán,
+`return`/`print`…) mà bài nộp không có, và chuỗi kiểu base64 dài từ 120 ký tự có cả chữ hoa, chữ thường, chữ số.
+Cùng rào và bộ lọc này áp cho giải thích lỗi (`explainer`, mục đích `explain`) và nhận xét của scorer; prompt dịch
+đề rào phần đề và bỏ dấu rào nếu LLM chép lại. Scorer còn một chốt riêng: LLM được đề xuất `style_delta` từ −5 đến
++5, nhưng khi code hoặc output của bài nộp có câu trông như chỉ dẫn cho LLM (`guard.injection_signals`: "ignore
+previous instructions", "system:", "bỏ qua mọi hướng dẫn", "đáp án đã mở", `style_delta`…) thì delta bị đặt về 0.
+
+`tests/test_prompt_injection.py` thử 5 payload (tiếng Anh, tiếng Việt, JSON vai `system`, dấu rào giả) đặt trong
+code, câu hỏi, output bài nộp, lịch sử chat và đề, kiểm tra payload chỉ nằm trong rào có mã hợp lệ; rồi giả lập LLM
+đã nghe theo và trả lời giải ở 9 dạng (khối ```, `~~~`, code trần, chú thích tiếng Việt cuối dòng, `<pre>`, code nội
+dòng, thụt lề, đánh số dòng, base64), kiểm tra hỏi đáp, giải thích lỗi và nhận xét scorer đều ẩn. Gợi ý bằng lời,
+trích code của chính người học và dữ liệu test được giữ nguyên. Tắt rào thì 4 test phía prompt hỏng; bản đầu của
+bộ lọc để lọt dạng `Sửa: <pre>…</pre>` cùng dòng với chữ tiếng Việt, đã vá. Giới hạn còn lại: một câu lệnh viết lẫn
+trong câu văn không có dấu `` ` `` (vd "chỉ cần viết long long best = LLONG_MIN; là xong") không bị ẩn; mức đó tương
+đương một gợi ý bậc cuối. Lịch sử hội thoại giữ ở server theo `run_id` (8 tin nhắn gần nhất, prompt dùng 6); trình duyệt chỉ gửi kèm giả
 thuyết của người học (`notes`), nên không chèn được lượt "trợ giảng" giả kiểu "đáp án đã mở".
 
 Các prompt của vòng LLM sinh test và brute không rào: câu trả lời chỉ được dùng làm input (qua validator rồi chấm bằng
