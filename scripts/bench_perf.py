@@ -104,7 +104,7 @@ def bench_server(clients: list[int], port: int) -> list[dict]:
                         "constraints_yaml": (bench / "constraints.yaml").read_text()},
             "code": (bench / "buggy.cpp").read_text(), "reference": (bench / "reference.cpp").read_text(),
             "language": "cpp"}
-    env = {**os.environ, "DOANTN_LLM_MODE": "off"}
+    env = {**os.environ, "DOANTN_LLM_MODE": "off", "DOANTN_RATE_LIMIT": "0"}  # mọi client cùng IP 127.0.0.1
     log = open(REPORT / "perf_server.log", "w")
     srv = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "serve_web.py"), str(port)], cwd=ROOT, env=env,
                            stdout=log, stderr=subprocess.STDOUT)

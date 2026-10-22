@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from html import unescape
 from pathlib import Path
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 import yaml
@@ -210,11 +211,14 @@ def normalize_cf_url(url: str) -> str:
         url,
         re.I,
     )
+    host = (urlparse(url).hostname or "").lower()
+    # Kiểm tra theo TÊN MÁY: chuỗi "codeforces.com" nằm ở path/query (http://10.0.0.1/?codeforces.com) không
+    # được phép làm máy chủ tải trang nội bộ (SSRF)
+    if host != "codeforces.com" and not host.endswith(".codeforces.com"):
+        raise ValueError("Chỉ hỗ trợ URL codeforces.com")
     if m:
         cid, idx = m.group(1), m.group(2).upper()
         return f"https://codeforces.com/problemset/problem/{cid}/{idx}"
-    if "codeforces.com" not in url.lower():
-        raise ValueError("Chỉ hỗ trợ URL codeforces.com")
     return url.split("?")[0].rstrip("/")
 
 

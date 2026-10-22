@@ -562,6 +562,12 @@ không có Docker chạy bằng chính trình thông dịch của pipeline (`sys
 trong thư mục tạm, giới hạn kích thước file ghi (`RLIMIT_FSIZE`, chỉ trên POSIX). Bài nộp Python chạy bằng `python`
 trên `PATH`, bài PyPy bằng `pypy3` (mục 4.4), nên chỉ import được thư viện có trên máy chủ.
 
+Chương trình chạy ngoài Docker (bài nộp C++/Python, oracle và bộ sinh do LLM viết, `dmoj-cli`) nhận môi trường của
+server sau khi bỏ mọi biến có tên chứa `KEY`, `TOKEN`, `SECRET`, `PASSW`, `CREDENTIAL`, `AUTH` (`runner.safe_env`).
+Trước thay đổi này, bài nộp chỉ cần `getenv("OPENAI_API_KEY")` rồi in ra là khóa API hiện trên trang kết quả
+(`tests/test_security.py` tái hiện với cả C++ và Python). `scripts/serve_web.py` từ chối lắng nghe trên địa chỉ khác
+loopback khi sandbox Docker không chạy, trừ khi đặt `DOANTN_ALLOW_LOCAL_SANDBOX=1`.
+
 ---
 
 ## 9. Định vị lỗi
@@ -626,6 +632,28 @@ cách), `qa` (hỏi đáp), `translate` (dịch đề). Mục đích bị tắt 
 hai cấu hình khác nhau ở nhiều chỗ. (Harness thực nghiệm đạt cùng mục đích bằng cách bọc `chat` trong
 `scripts/exp_worker.py`.)
 
+**Ngân sách token** `DOANTN_LLM_DAILY_TOKENS` (trống = không giới hạn). Mỗi lần gọi API thật, số token được cộng vào
+`<cache>/usage/<ngày>.json` (khóa `flock`, cộng dồn qua mọi worker). Khi tổng của ngày đạt trần, `chat` báo
+`RuntimeError("LLM_BUDGET")` trước khi gọi mạng; module gọi đi nhánh offline như khi mất mạng (hỏi đáp trả lời tất
+định, dịch đề chuyển sang MyMemory, vòng LLM dừng và giữ phần đã chạy). Câu trả lời đã có trong cache vẫn được dùng
+vì không tốn token. Các lời gọi đang chạy song song lúc chạm trần vẫn được tính, nên tổng có thể vượt trần vài lời
+gọi. Không đặt biến thì không ghi file usage, thực nghiệm không đổi. `/api/health` trả `llm.daily_tokens` và
+`llm.used_today`.
+
+**Chống chèn chỉ dẫn (prompt injection) ở hỏi đáp.** Mã nguồn, output của bài nộp (nằm trong bằng chứng), hội thoại
+trước và câu hỏi đều do người dùng kiểm soát. `src/llm/guard.py` bọc từng phần giữa `<<<TÊN mã>>>` và
+`<<<HẾT TÊN mã>>>`, với `mã` là 10 ký tự đầu sha256 của chính nội dung; system prompt dặn coi nội dung trong rào là dữ
+liệu. Dấu đóng giả viết trong code không khớp mã băm của khối chứa nó, nên không thoát ra ngoài rào được; mã băm tất
+định nên prompt giống nhau vẫn trúng cache. Lời dặn trong prompt chỉ giảm khả năng LLM làm theo; chốt chặn khi đáp án
+còn khóa là bộ lọc câu trả lời `qa.redact_locked`: ẩn chương trình có `main`, khối ``` có dòng code mà bài nộp không
+có, nhóm dòng code viết trần ngoài ``` và đoạn code nội dòng có dáng câu lệnh (có `;`, phép gán, `return`/`print`…)
+mà bài nộp không có. Lịch sử hội thoại giữ ở server theo `run_id` (8 tin nhắn gần nhất, prompt dùng 6); trình duyệt chỉ gửi kèm giả
+thuyết của người học (`notes`), nên không chèn được lượt "trợ giảng" giả kiểu "đáp án đã mở".
+
+Các prompt của vòng LLM sinh test và brute không rào: câu trả lời chỉ được dùng làm input (qua validator rồi chấm bằng
+oracle) hoặc làm code chạy trong sandbox, không hiện cho người dùng. Chèn chỉ dẫn vào đó chỉ làm hỏng lượt chấm của
+chính người chèn. Các prompt này cũng nằm trong cache thực nghiệm, đổi chữ sẽ làm replay trượt.
+
 **Thống kê** `stats()` theo `contextvars`: mỗi lượt chạy (kể cả trong các thread của web server) đếm riêng
 `{calls, cached, missing, tokens}` theo mục đích → `result["llm_stats"]`.
 
@@ -689,7 +717,7 @@ vụ tĩnh thư mục `ui/` và các endpoint JSON. Mọi phản hồi, kể c�
 | `GET /api/full?run_id=…&path=…` | `path` dạng chấm, vd `bugs.0.input`, bắt đầu bằng một khóa có thể bị cắt | `text/plain` tải về (`Content-Disposition: attachment`): chuỗi đầy đủ; 404 cho `oracle.*`, `answer_gate.*`, đường dẫn không trỏ tới chuỗi |
 | `POST /api/hint` | `{run_id, level: 1..4}` hoặc `{run_id, want_solution: true}` | `{ok, level, max_level: 4, hints: [{level, title, text}], solution_available}`; với `want_solution` thêm `{unlocked: true, solution, solution_source, reason}` và mở khóa hỏi đáp cho lượt đó. Level ngoài 1..4 → 400 |
 | `POST /api/try` | `{run_id, input, predicted?}` | `{ok, verdict: "AC"\|"WA"\|"RE"\|"TLE"\|"RUN", user: {stdout, exit_code, timed_out, stderr_tail}, expected, expected_available, predicted_match, user_match_expected, tries_left, note}`. Chạy code đã nộp của lượt đó, TL 2 s; `expected` chỉ có khi `predicted` khác rỗng và oracle đã kiểm chứng. Input ≤ 64 KB và phải qua validator theo `constraints_yaml` của lượt (400 nếu không); 20 lần mỗi bài trong một tiến trình server (`TRY_LIMIT`), hết lượt → 429; 409 khi bận |
-| `POST /api/ask` | `{run_id, question, history?}` | `{ok, intent, answer, evidence, llm, focus_lines}`; 400 nếu câu hỏi trống, 404 nếu `run_id` không còn |
+| `POST /api/ask` | `{run_id, question, notes?}` | `{ok, intent, answer, evidence, llm, focus_lines}`. Lịch sử hỏi đáp lấy ở server; `notes` (tối đa 3 chuỗi, mỗi chuỗi 600 ký tự) là giả thuyết của người học thêm vào như lượt người học; trường `history` cũ bị bỏ qua. 400 nếu câu hỏi trống hoặc dài hơn 1000 ký tự, 404 nếu `run_id` không còn, 429 khi quá giới hạn lượt |
 | `GET /api/cf_status?handle=<h>&problem=<4A>` | handle Codeforces, mã bài dạng số cuộc thi + chỉ số | `{ok, verdict, cf_verdict, passed_tests, submission_id, when, problem_name}`: lần nộp mới nhất cho bài đó trong 50 lần nộp gần nhất (API `user.status`, timeout 6 s). 400 tham số sai hoặc Codeforces từ chối; 404 không thấy lần nộp; 502 khi máy chủ không ra được `codeforces.com` |
 
 **`result` gửi trình duyệt** là `web_view(result)` (`src/api_run.py`), khác file `*_last.json` ở mục 11 ba điểm: không
@@ -707,8 +735,17 @@ lỗi). Lượt AC mà `confidence.checked_tests = 0` (không test sinh nào đ�
 `scorecard.label` "Chỉ chấm được N ví dụ — chưa đủ để kết luận" và khóa đáp án vẫn đóng
 (`tests.test_web.RunP001Tests.test_samples_only_run_is_not_ac_unlocked`).
 
-Lỗi xử lý POST → HTTP 400 `{ok: false, error, hint, detail}`; lỗi GET → 500; endpoint lạ → 404; body không phải JSON →
-400. `/api/run` đi qua hàng đợi `src/jobs.py`: `DOANTN_WORKERS` worker tiến trình (spawn), mỗi worker một container
+Lỗi xử lý POST → HTTP 400 `{ok: false, error, hint}`; lỗi GET → 500; traceback (`detail`) chỉ gửi kèm khi
+`DOANTN_DEBUG=1`, ngược lại in ra log server. Endpoint lạ → 404; body không phải JSON object → 400; `Content-Length`
+lớn hơn 2 MB hoặc âm → 413 mà không đọc phần thân. `/api/run` từ chối (400) code lớn hơn 64 KB và đề dài hơn 30 000 ký tự.
+
+Giới hạn lượt theo IP (cửa sổ trượt 10 phút, `RateLimit` trong `scripts/serve_web.py`): `/api/run` 20 lượt;
+`/api/run` có `llm_tests` và `/api/translate/vi` cùng chung 6 lượt; `/api/ask` 30 lượt. Quá giới hạn → 429
+`{error, retry_after}` kèm header `Retry-After`. Lượt bị 503 (máy đầy) không bị tính. IP lấy từ kết nối TCP; sau reverse
+proxy đặt `DOANTN_TRUST_PROXY=1` để lấy mục cuối của `X-Forwarded-For` (mục do proxy thêm, các mục trước máy khách tự
+ghi được). `DOANTN_RATE_LIMIT=0` tắt giới hạn (đo hiệu năng). URL đề chỉ được tải khi tên máy là `codeforces.com` hoặc
+tên miền con của nó: bản cũ chỉ kiểm tra chuỗi `codeforces.com` có trong URL, nên
+`http://169.254.169.254/?codeforces.com` khiến server tải trang mạng nội bộ (SSRF). `/api/run` đi qua hàng đợi `src/jobs.py`: `DOANTN_WORKERS` worker tiến trình (spawn), mỗi worker một container
 sandbox riêng vì runner giữ một phiên container cho mỗi tiến trình; worker chạy `api_run.compute_live`, tiến trình server
 giữ kết quả (`remember_run`). Tối đa `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chạy hoặc chờ; quá số đó → 503
 `{busy: true, jobs: {running, waiting, …}}`. `/api/try` dùng sandbox của tiến trình server, khóa `jobs.SANDBOX_LOCK`

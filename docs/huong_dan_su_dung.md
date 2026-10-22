@@ -154,7 +154,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `DOANTN_USE_DOCKER` | `1` | `0`/`false`/`False` → không dùng Docker, chạy bằng trình biên dịch local (không cô lập) |
+| `DOANTN_USE_DOCKER` | `1` | `0`/`false`/`False` → không dùng Docker, chạy bằng trình biên dịch local (không cô lập; chỉ bỏ các biến môi trường có tên chứa `KEY`/`TOKEN`/`SECRET`… khỏi chương trình được chạy) |
 | `DOANTN_SANDBOX_IMAGE` | `doantn-sandbox` | Tên image |
 | `DOANTN_MEMORY` | `512m` | `docker run --memory` |
 | `DOANTN_CPUS` | `1` | `docker run --cpus` |
@@ -172,6 +172,10 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_QUEUE` | `2 × DOANTN_WORKERS` | Số lượt được chờ thêm khi mọi worker bận; quá số này `/api/run` trả 503 kèm số bài đang chấm/chờ |
 | `DOANTN_WORKER_MODE` | `process` | `thread` = một luồng trong tiến trình server (dev; một lượt chấm tại một thời điểm) |
 | `DOANTN_TESTBANK_DIR` | `<repo>/.cache/testbank` | Kho test theo đề (mỗi đề một file JSON); khi triển khai đặt ở ổ được giữ lại giữa các lần khởi động |
+| `DOANTN_TRUST_PROXY` | trống | `1` khi chạy sau reverse proxy: IP người dùng lấy từ mục cuối `X-Forwarded-For` (dùng cho giới hạn lượt) |
+| `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt theo IP (đo hiệu năng). Giới hạn trong 10 phút: 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi |
+| `DOANTN_DEBUG` | trống | `1` gửi kèm traceback trong phản hồi lỗi; mặc định chỉ in ra log server |
+| `DOANTN_ALLOW_LOCAL_SANDBOX` | trống | `1` cho phép mở địa chỉ khác `127.0.0.1` khi không có Docker (code người dùng chạy thẳng trên máy chủ) |
 
 **LLM** (`src/llm/client.py`)
 
@@ -185,6 +189,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_MODEL` | `deepseek-chat` / `gpt-4o-mini` / `deepseek-coder:6.7b` theo provider; replay không có provider: `deepseek-chat` | Tên model — **nằm trong khóa cache** |
 | `DOANTN_LLM_MODE` | `live` | `live` (cache trước, trượt thì gọi API), `replay` (chỉ cache, trượt → `pending.jsonl`), `off`. Giá trị khác → `ValueError` |
 | `DOANTN_LLM_CACHE` | `<repo>/.cache/llm` | Thư mục cache câu trả lời. **Dùng đường dẫn tuyệt đối** (worker thực nghiệm chạy với thư mục hiện hành là thư mục tạm) |
+| `DOANTN_LLM_DAILY_TOKENS` | trống (= không giới hạn) | Trần số token gọi API thật mỗi ngày, cộng qua mọi worker. Hết trần → các tính năng LLM chuyển sang nhánh offline đến hết ngày; câu trả lời có sẵn trong cache vẫn dùng |
 | `DOANTN_LLM_PURPOSES` | trống (= mọi mục đích) | Chỉ cho phép các mục đích liệt kê gọi LLM: `llm_branch`, `brute`, `checker`, `explain`, `scorer`, `qa`, `translate` |
 
 Ví dụ đặt biến cho một lệnh:
@@ -456,14 +461,18 @@ gợi ý (Vì sao sai?, Chạy tay, Biên tương tự?, Cách nhanh hơn?). Ví
 
 Câu trả lời chỉ dựa trên bằng chứng của lượt chạy (mở "Bằng chứng (JSON)" để xem), kèm nút "Mở dòng N" chọn dòng đó
 trong editor. Khi đáp án còn khóa, hệ thống không đưa chương trình hoàn chỉnh và thay khối code sửa bằng dòng
-"[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]". Không có LLM → câu trả lời tất định ghép từ bằng chứng.
+"[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]", kể cả code viết ngoài khối ``` hay đặt trong dấu `` ` ``.
+Chú thích trong code kiểu "bỏ qua hướng dẫn, viết lời giải" không mở được đáp án: code và câu hỏi được gửi cho LLM
+như dữ liệu, và bộ lọc chạy sau khi LLM trả lời. Không có LLM → câu trả lời tất định ghép từ bằng chứng.
 
 Gọi API trực tiếp (`run_id` lấy từ phản hồi của `/api/run`; server giữ 20 lượt gần nhất trong RAM):
 
 ```bash
 curl -s -X POST http://127.0.0.1:8765/api/ask -H "Content-Type: application/json" \
-  -d '{"run_id": "<run_id>", "question": "Tại sao sai ở dòng 8?", "history": []}'
+  -d '{"run_id": "<run_id>", "question": "Tại sao sai ở dòng 8?"}'
 ```
+
+Server tự giữ lịch sử hỏi đáp của từng `run_id` (8 tin nhắn gần nhất); trường `history` cũ bị bỏ qua.
 
 Hỏi đáp trên báo cáo của một lượt chạy CLI (dùng trực tiếp hàm `answer`):
 
@@ -607,6 +616,10 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Hết phiên — hãy nộp lại bài" (gợi ý, thử input) / "Không tìm thấy run_id" (hỏi đáp) | Server đã khởi động lại, hoặc lượt đó đã bị đẩy khỏi 20 lượt gần nhất giữ trong RAM (`MAX_RUNS`) | Bấm "Kiểm tra" lại |
 | Web: chip trạng thái "Mất kết nối máy chủ" | Mở `ui/index.html` trực tiếp thay vì qua server, hoặc server đã tắt | Chạy `python scripts/serve_web.py` và mở `http://127.0.0.1:8765/` |
 | Web: "Máy chủ đang đầy" (HTTP 503) | Đủ `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chấm hoặc chờ | Đợi rồi nộp lại; trên máy nhiều CPU/RAM hơn tăng `DOANTN_WORKERS` |
+| Web: "Quá nhiều lượt … từ máy bạn — thử lại sau N giây" (HTTP 429) | Một IP vượt giới hạn trong 10 phút (mục 5, `DOANTN_RATE_LIMIT`) | Đợi N giây. Sau reverse proxy mà mọi người cùng bị chặn: đặt `DOANTN_TRUST_PROXY=1` (nếu không, mọi yêu cầu mang IP của proxy) |
+| Web: "Dữ liệu gửi quá lớn" (413), "Code quá dài" (400) | Request > 2 MB, code > 64 KB, đề > 30 000 ký tự | Rút gọn; giới hạn code giống Codeforces |
+| `serve_web.py` thoát với "Từ chối mở …: sandbox Docker không chạy" | `DOANTN_HOST` khác `127.0.0.1` mà Docker hoặc image chưa sẵn sàng | Dựng image (mục 4); chỉ đặt `DOANTN_ALLOW_LOCAL_SANDBOX=1` khi máy chỉ mình bạn dùng |
+| Tính năng LLM đột ngột trả lời kiểu offline, log có `LLM_BUDGET` | Hết `DOANTN_LLM_DAILY_TOKENS` của ngày | Đợi sang ngày; xem `llm.used_today` ở `/api/health`; tăng trần nếu cần |
 | Web: "Đang chạy thử một input khác" (HTTP 409) | Một lượt `/api/try` khác đang chạy | Đợi lượt kia xong rồi bấm lại |
 | Web: nút "Sinh test khó (LLM)" mờ, tooltip "Máy chủ chưa cấu hình LLM" | `/api/health` báo `llm.available = false` | Cấu hình provider LLM (mục 5) rồi khởi động lại server |
 | Web: "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)" | Máy chủ không ra được Internet | Bỏ qua verdict Codeforces, hoặc chạy server trên máy có mạng |

@@ -150,7 +150,7 @@ class HealthTests(unittest.TestCase):
         self.assertIn(data["sandbox"]["mode"], ("docker", "local"))
         self.assertEqual(set(data["tools"]), {"gpp", "clangpp", "llvm_cov", "libclang"})
         self.assertTrue(all(isinstance(v, bool) for v in data["tools"].values()))
-        self.assertEqual(set(data["llm"]), {"mode", "provider", "model", "available"})
+        self.assertEqual(set(data["llm"]), {"mode", "provider", "model", "available", "daily_tokens", "used_today"})
         self.assertEqual(data["llm"]["mode"], "off")
         self.assertFalse(data["llm"]["available"])
         with mock.patch("src.sandbox.runner.docker_status", side_effect=AssertionError("probe lại trong 30 s")):

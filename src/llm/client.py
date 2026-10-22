@@ -20,6 +20,12 @@ DOANTN_LLM_PURPOSES (tùy chọn, vd "llm_branch" hoặc "llm_branch,qa"): chỉ
 explain, scorer, qa, translate. Trống = mọi mục đích. Thực nghiệm T vs TL đặt "llm_branch" để
 oracle/checker/giải thích giống hệt nhau giữa hai cấu hình.
 
+DOANTN_LLM_DAILY_TOKENS (tùy chọn, server công khai): trần số token gọi API thật mỗi ngày, cộng dồn qua mọi
+tiến trình trong <cache>/usage/<ngày>.json (khóa flock). Chạm trần → RuntimeError("LLM_BUDGET"), các module
+dùng nhánh offline như khi mất mạng; câu trả lời có sẵn trong cache vẫn dùng (không tốn token). Lời gọi đang
+chạy song song lúc chạm trần vẫn được tính nên có thể vượt trần vài lời gọi. Trống/0 = không giới hạn và
+không ghi file usage (thực nghiệm không đổi).
+
 Cache: DOANTN_LLM_CACHE (mặc định <repo>/.cache/llm), mỗi câu trả lời một file <key>.json,
 key = sha256(model|system|prompt|temperature). Vòng thử lại cùng prompt truyền `sample` = 1, 2…
 để mỗi lần thử là một mẫu riêng như khi chưa có cache (sample 0 giữ đúng công thức key trên).
@@ -32,6 +38,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 try:
@@ -154,6 +161,33 @@ def _append_pending(entry: dict) -> None:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+def daily_budget() -> int:
+    return int(os.environ.get("DOANTN_LLM_DAILY_TOKENS") or 0)
+
+
+def _usage_path() -> Path:
+    return cache_dir() / "usage" / f"{time.strftime('%Y-%m-%d')}.json"
+
+
+def usage_today() -> int:
+    """Số token đã gọi API thật hôm nay (chỉ đếm khi có DOANTN_LLM_DAILY_TOKENS)."""
+    try:
+        return int(json.loads(_usage_path().read_text(encoding="utf-8"))["tokens"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
+def _spend(tokens: int) -> None:
+    path = _usage_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _LOCK, open(path.with_suffix(".lock"), "w") as lock:
+        if fcntl is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"tokens": usage_today() + int(tokens)}), encoding="utf-8")
+        os.replace(tmp, path)
+
+
 def _call_api(prov: dict, system: str | None, prompt: str, temperature: float) -> tuple[str, int]:
     from openai import OpenAI
 
@@ -189,6 +223,7 @@ def chat(
 
     tokens của câu trả lời lấy từ cache là số token lúc sinh ra nó (để số liệu live/replay khớp).
     Chưa cấu hình provider (live) → RuntimeError("NO_API_KEY"); mode off → RuntimeError("LLM_OFF");
+    hết ngân sách DOANTN_LLM_DAILY_TOKENS → RuntimeError("LLM_BUDGET");
     mục đích bị DOANTN_LLM_PURPOSES chặn → RuntimeError("LLM_PURPOSE_OFF") (không ghi pending/stats).
     """
     cur = mode()
@@ -210,7 +245,12 @@ def chat(
         prov = provider()
         if prov is None:
             raise RuntimeError("NO_API_KEY")
+        budget = daily_budget()
+        if budget and usage_today() >= budget:
+            raise RuntimeError(f"LLM_BUDGET: đã dùng hết {budget} token hôm nay")
         text, tokens = _call_api(prov, system, prompt, temperature)
+        if budget:
+            _spend(tokens)
         write_cache(key, {"purpose": purpose, "model": model, "system": system, "prompt": prompt,
                           "temperature": temperature, "sample": sample, "text": text, "tokens": tokens})
         out = {"text": text, "tokens": tokens, "cached": False, "model": model, "missing": False}

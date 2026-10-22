@@ -23,6 +23,8 @@ import json
 import re
 import unicodedata
 
+from src.llm.guard import UNTRUSTED_RULE, fence
+
 _INTENTS = (  # "*" = khớp tiền tố (optimize/optimise/optimization)
     ("optimize", ("tối ưu", "nhanh", "chậm", "tle", "time limit", "quá thời gian", "độ phức tạp",
                   "complexity", "optimi*", "big o", "hiệu năng", "performance", "faster", "slow")),
@@ -55,6 +57,12 @@ _FIX_HIDDEN = "[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nế
 _QUOTED_NO = re.compile(r"^\s*(?:>>)?\s*\d+\s*[|:│]")  # dòng trích kèm số dòng kiểu _numbered: ">>  12 | ..."
 _TAIL_COMMENT = {False: re.compile(r"//.*$"), True: re.compile(r"#.*$")}  # chú thích cuối dòng C++ / Python
 _CODE_CHAR = re.compile(r"[;{}()\[\]=<>+\-*/%:]")
+_KEYWORD = r"(?:for|while|if|else|elif|return|def|int|long|auto|vector|cout|cin|print|printf|scanf|sort)\b"
+_ASSIGN = r"[A-Za-z_][\w\[\].]*\s*(?:[-+*/%|&^]|<<|>>)?=(?!=)"
+_BARE_CODE = re.compile(rf"[;{{}}]\s*$|^\s*(?:{_KEYWORD}|{_ASSIGN})")  # dáng câu lệnh (dòng code trần)
+_STATEMENT = re.compile(rf";|^\s*(?:{_KEYWORD}|{_ASSIGN})")  # dáng câu lệnh (code nội dòng)
+_INLINE_CODE = re.compile(r"`([^`\n]+)`")
+MAX_QUESTION = 1000  # ký tự; câu hỏi dài hơn bị cắt trước khi vào prompt
 _OPS_PER_SECOND = 1e8  # quy ước thường dùng khi ước lượng TLE cho bài CF
 
 _SYSTEM = (
@@ -578,20 +586,22 @@ def offline_answer(intent: str, evidence: dict, focus: dict | None, source: str)
 
 def build_prompt(question: str, intent: str, evidence: dict, focus: dict | None,
                  source: str, history: list[dict] | None) -> tuple[str, str]:
-    """(system, prompt) cho LLM — đáp án khóa thì system cấm viết lại cả chương trình."""
-    system = _SYSTEM + (_UNLOCKED if evidence["gate"]["unlocked"] else _LOCKED)
+    """(system, prompt) cho LLM — đáp án khóa thì system cấm viết lại cả chương trình. Mọi phần người dùng
+    kiểm soát (bằng chứng có output của code nộp, mã nguồn, hội thoại, câu hỏi) nằm trong rào guard.fence."""
+    system = _SYSTEM + UNTRUSTED_RULE + (_UNLOCKED if evidence["gate"]["unlocked"] else _LOCKED)
     if intent == "optimize":
         system += _OPTIMIZE
     lines = source.splitlines()
-    parts = [f"LOẠI CÂU HỎI: {intent}",
-             "BẰNG CHỨNG (từ lần chạy thật, JSON):", json.dumps(evidence, ensure_ascii=False, indent=1)]
+    parts = [f"LOẠI CÂU HỎI: {intent}", "BẰNG CHỨNG (từ lần chạy thật, JSON):",
+             fence("BẰNG_CHỨNG", json.dumps(evidence, ensure_ascii=False, indent=1))]
     if focus:
-        parts += ["ĐOẠN CODE NGƯỜI DÙNG HỎI:", focus["code"]]
-    parts += ["MÃ NGUỒN (đánh số dòng):", _numbered(lines, 1, min(len(lines), 300))]
+        parts += ["ĐOẠN CODE NGƯỜI DÙNG HỎI:", fence("ĐOẠN_CODE", focus["code"])]
+    parts += ["MÃ NGUỒN (đánh số dòng):", fence("MÃ_NGUỒN", _numbered(lines, 1, min(len(lines), 300)))]
     if history:
-        parts.append("HỘI THOẠI TRƯỚC:")
-        parts += [f"{h.get('role', 'user')}: {_clip(h.get('content'), 600)}" for h in history[-6:]]
-    parts += ["CÂU HỎI:", question]
+        turns = [f"{'trợ giảng' if h.get('role') == 'assistant' else 'người học'}: {_clip(h.get('content'), 600)}"
+                 for h in history[-6:]]
+        parts += ["HỘI THOẠI TRƯỚC:", fence("HỘI_THOẠI", "\n".join(turns))]
+    parts += ["CÂU HỎI:", fence("CÂU_HỎI", _clip(question, MAX_QUESTION))]
     return system, "\n".join(parts)
 
 
@@ -629,10 +639,8 @@ def _code_key(line: str, python: bool = False) -> str:
     return "".join(_TAIL_COMMENT[python].sub("", _QUOTED_NO.sub("", line, count=1)).split())
 
 
-def redact_fixes(text: str, source: str, python: bool = False) -> str:
-    """Đáp án khóa: ẩn khối code (```) có dòng code không tầm thường mà mã người học không có — tức
-    code đã sửa. Giữ khối chỉ trích lại mã gốc (kể cả trích một đoạn của dòng, kèm số dòng hay khác
-    khoảng trắng) và khối dữ liệu (input/output: không có tên biến + toán tử)."""
+def _fix_test(source: str, python: bool):
+    """Hàm line → True nếu là dòng code không tầm thường mà mã người học không có (code đã sửa)."""
     known = [k for k in (_code_key(ln, python) for ln in source.splitlines()) if k]
 
     def is_fix(line: str) -> bool:
@@ -641,11 +649,64 @@ def redact_fixes(text: str, source: str, python: bool = False) -> str:
             return False  # dòng trống / chú thích / dấu ngoặc / dữ liệu thuần
         return not any(k in src for src in known)
 
+    return is_fix
+
+
+def redact_fixes(text: str, source: str, python: bool = False) -> str:
+    """Đáp án khóa: ẩn khối code (```) có dòng code không tầm thường mà mã người học không có — tức
+    code đã sửa. Giữ khối chỉ trích lại mã gốc (kể cả trích một đoạn của dòng, kèm số dòng hay khác
+    khoảng trắng) và khối dữ liệu (input/output: không có tên biến + toán tử)."""
+    is_fix = _fix_test(source, python)
+
     def sub(m: re.Match) -> str:
         body = m.group(0).split("\n")[1:]
         return _FIX_HIDDEN if any(is_fix(ln) for ln in body if not ln.lstrip().startswith("```")) else m.group(0)
 
     return _CODE_BLOCK.sub(sub, text)
+
+
+def _is_bare_code(line: str) -> bool:
+    """Dòng code viết trần ngoài ```: có ký tự code, có dáng câu lệnh và không có chữ có dấu (văn xuôi
+    tiếng Việt gần như luôn có dấu)."""
+    return (bool(_BARE_CODE.search(line) and _CODE_CHAR.search(line))
+            and all(ord(c) < 128 or not c.isalpha() for c in line))
+
+
+def redact_bare_code(text: str, source: str, python: bool = False) -> str:
+    """Đáp án khóa: code viết ngoài khối ``` (LLM bị dụ "đừng dùng khối code") cũng bị lọc. Nhóm các dòng
+    code trần liền nhau: nhóm có main() → ẩn như chương trình hoàn chỉnh, có dòng code mới → ẩn như đoạn
+    sửa. Code nội dòng `...` có dáng câu lệnh (có ;, phép gán, return/print…) mà là code mới cũng bị ẩn."""
+    is_fix = _fix_test(source, python)
+
+    def lines(seg: str) -> str:
+        out, run = [], []
+
+        def flush():
+            if run:
+                body = "\n".join(run)
+                out.append(_HIDDEN if _HAS_MAIN.search(body) else _FIX_HIDDEN if any(map(is_fix, run)) else body)
+                run.clear()
+
+        for ln in seg.split("\n"):
+            if _is_bare_code(ln):
+                run.append(ln)
+            else:
+                flush()
+                out.append(_INLINE_CODE.sub(lambda m: _FIX_HIDDEN if _STATEMENT.search(m.group(1))
+                                            and is_fix(m.group(1)) else m.group(0), ln))
+        flush()
+        return "\n".join(out)
+
+    parts, last = [], 0
+    for m in _CODE_BLOCK.finditer(text):
+        parts += [lines(text[last:m.start()]), m.group(0)]
+        last = m.end()
+    return "".join(parts + [lines(text[last:])])
+
+
+def redact_locked(text: str, source: str, python: bool = False) -> str:
+    """Mọi bộ lọc đáp án khóa cho câu trả lời LLM: chương trình hoàn chỉnh, khối code sửa, code viết trần."""
+    return redact_bare_code(redact_fixes(redact_full_program(text), source, python=python), source, python=python)
 
 
 # ---------------------------------------------------------------- API
@@ -677,6 +738,6 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     if not used_llm:
         text = offline_answer(intent, evidence, focus, source)
     elif not evidence["gate"]["unlocked"]:
-        text = redact_fixes(redact_full_program(text), source, python=python)
+        text = redact_locked(text, source, python=python)
     return {"intent": intent, "answer": text, "evidence": evidence, "llm": used_llm,
             "focus_lines": _focus_lines(intent, evidence, focus)}

@@ -55,9 +55,9 @@ def explain_bug(
 
 def _no_fix(text: str, source: str) -> str:
     """Đáp án khóa: ẩn chương trình hoàn chỉnh và khối code đã sửa trong câu trả lời của LLM."""
-    from src.explainer.qa import redact_fixes, redact_full_program
+    from src.explainer.qa import redact_locked
 
-    return redact_fixes(redact_full_program(text), source)
+    return redact_locked(text, source)
 
 
 def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None) -> str:

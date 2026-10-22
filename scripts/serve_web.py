@@ -31,6 +31,7 @@ load_dotenv(ROOT / ".env")
 from src import api_run, jobs  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
+from src.explainer.qa import MAX_QUESTION  # noqa: E402
 from src.problem_ingest.ingest import (  # noqa: E402
     fetch_from_url,
     parse_pasted,
@@ -50,9 +51,49 @@ _HEALTH = {"ts": 0.0, "sandbox": None}
 _HEALTH_LOCK = threading.Lock()
 
 TRY_MAX_BYTES = 64 * 1024
+MAX_BODY = 2 * 1024 * 1024  # byte; request lớn hơn → 413 (không đọc vào RAM)
+CODE_MAX_BYTES = 64 * 1024  # như giới hạn mã nguồn của Codeforces
+STATEMENT_MAX_CHARS = 30000  # đề dài hơn chỉ tốn token LLM (brute/gen/hunt đều gửi đề)
 TRY_LIMIT = 20  # số lần thử input mỗi bài (theo tiêu đề) trong một tiến trình server
 _TRIES: dict[str, int] = {}
 _TRIES_LOCK = threading.Lock()
+
+
+class RateLimit:
+    """Cửa sổ trượt theo IP: tối đa `limit` lượt trong `window` giây. Chặn một máy dùng hết token LLM / CPU
+    của mọi người (server không có đăng nhập). DOANTN_RATE_LIMIT=0 tắt (đo hiệu năng, test)."""
+
+    def __init__(self, limit: int, window: float, label: str) -> None:
+        self.limit, self.window, self.label = limit, window, label
+        self._hits: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def hit(self, ip: str) -> int:
+        """Ghi một lượt; 0 = được phép, ngược lại số giây phải chờ (lượt bị từ chối không được ghi)."""
+        if os.environ.get("DOANTN_RATE_LIMIT") == "0":
+            return 0
+        now = time.time()
+        with self._lock:
+            if len(self._hits) > 10000:  # dọn IP đã hết cửa sổ, RAM không tăng mãi
+                self._hits = {k: v for k, v in self._hits.items() if v and v[-1] > now - self.window}
+            hits = [t for t in self._hits.get(ip, []) if t > now - self.window]
+            if len(hits) >= self.limit:
+                self._hits[ip] = hits
+                return max(1, int(hits[0] + self.window - now) + 1)
+            self._hits[ip] = hits + [now]
+            return 0
+
+    def undo(self, ip: str) -> None:
+        with self._lock:
+            if self._hits.get(ip):
+                self._hits[ip].pop()
+
+
+LIMITS = {
+    "run": RateLimit(20, 600, "nộp bài"),
+    "llm": RateLimit(6, 600, "nộp bài có LLM sinh test / dịch đề"),
+    "ask": RateLimit(30, 600, "hỏi đáp"),
+}
 
 
 def _sandbox_status() -> dict:
@@ -89,7 +130,8 @@ def _llm_status() -> dict:
         available = llm.available()
     except ValueError:
         available = False
-    return {"mode": mode, "provider": prov.get("name"), "model": prov.get("model"), "available": available}
+    return {"mode": mode, "provider": prov.get("name"), "model": prov.get("model"), "available": available,
+            "daily_tokens": llm.daily_budget() or None, "used_today": llm.usage_today() if llm.daily_budget() else None}
 
 
 def health() -> dict:
@@ -110,6 +152,10 @@ def health() -> dict:
     }
 
 
+class BodyTooLarge(Exception):
+    pass
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(UI_DIR), **kwargs)
@@ -122,16 +168,46 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
-    def _json(self, code: int, payload: dict) -> None:
+    def _json(self, code: int, payload: dict, headers: dict | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
+    def _ip(self) -> str:
+        """IP người gửi; sau reverse proxy (DOANTN_TRUST_PROXY=1) lấy mục cuối X-Forwarded-For — mục proxy tự
+        thêm, các mục trước do máy khách gửi nên giả được."""
+        fwd = self.headers.get("X-Forwarded-For") or ""
+        if os.environ.get("DOANTN_TRUST_PROXY") == "1" and fwd.strip():
+            return fwd.split(",")[-1].strip()
+        return self.client_address[0]
+
+    def _limited(self, kind: str) -> bool:
+        """Ghi một lượt `kind` cho IP này; quá giới hạn → trả 429 và True."""
+        wait = LIMITS[kind].hit(self._ip())
+        if wait:
+            body = {"ok": False, "error": f"Quá nhiều lượt {LIMITS[kind].label} từ máy bạn — thử lại sau {wait} giây.",
+                    "retry_after": wait}
+            self._json(429, body, {"Retry-After": str(wait)})
+        return bool(wait)
+
+    def _error(self, code: int, exc: Exception, **extra) -> None:
+        """Lỗi không lường trước: traceback (đường dẫn, tên file trên máy chủ) chỉ gửi khi DOANTN_DEBUG=1."""
+        payload = {"ok": False, "error": str(exc), **extra}
+        if os.environ.get("DOANTN_DEBUG") == "1":
+            payload["detail"] = traceback.format_exc(limit=3)
+        else:
+            traceback.print_exc()
+        self._json(code, payload)
+
     def _read_json(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
+        if n < 0 or n > MAX_BODY:  # âm: rfile.read(-1) đọc tới khi máy khách đóng kết nối, không giới hạn
+            raise BodyTooLarge()
         raw = self.rfile.read(n) if n else b"{}"
         if not raw:
             return {}
@@ -151,7 +227,7 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 self._handle_get_api(path, parse_qs(url.query))
             except Exception as e:
-                self._json(500, {"ok": False, "error": str(e), "detail": traceback.format_exc(limit=3)})
+                self._error(500, e)
             return
         if path in ("/", ""):
             self.path = "/index.html"
@@ -190,8 +266,15 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
         try:
             data = self._read_json()
+        except BodyTooLarge:
+            self.close_connection = True  # phần thân chưa đọc: không dùng lại kết nối
+            self._json(413, {"ok": False, "error": f"Dữ liệu gửi quá lớn (tối đa {MAX_BODY // (1024 * 1024)} MB)"})
+            return
         except Exception:
             self._json(400, {"ok": False, "error": "JSON không hợp lệ"})
+            return
+        if not isinstance(data, dict):
+            self._json(400, {"ok": False, "error": "JSON phải là một object"})
             return
 
         try:
@@ -207,6 +290,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/translate/vi":
                 text = data.get("text") or ""
+                if self._limited("llm"):
+                    return
                 result = translate_statement_vi(text)
                 self._json(200, {"ok": True, "translated": result["text"], "via": result["via"]})
                 return
@@ -224,15 +309,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
         except Exception as e:
-            self._json(
-                400,
-                {
-                    "ok": False,
-                    "error": str(e),
-                    "hint": "Kiểm tra Docker (DOANTN_USE_DOCKER=1) hoặc dán đề + code hợp lệ.",
-                    "detail": traceback.format_exc(limit=3),
-                },
-            )
+            self._error(400, e, hint="Kiểm tra Docker (DOANTN_USE_DOCKER=1) hoặc dán đề + code hợp lệ.")
 
     def _handle_run(self, data: dict) -> None:
         """Nộp bài. Trường `hint` của request bị bỏ qua: gợi ý/lời giải chỉ qua /api/hint.
@@ -249,6 +326,18 @@ class Handler(SimpleHTTPRequestHandler):
             return
         prob = data.get("problem") or {}
         code = data.get("code") or ""
+        if len(code.encode("utf-8")) > CODE_MAX_BYTES:
+            self._json(400, {"ok": False, "error": f"Code quá dài (tối đa {CODE_MAX_BYTES // 1024} KB như Codeforces)"})
+            return
+        if len(prob.get("statement") or "") > STATEMENT_MAX_CHARS:
+            self._json(400, {"ok": False, "error": f"Đề quá dài (tối đa {STATEMENT_MAX_CHARS} ký tự)"})
+            return
+        llm_tests = data.get("llm_tests") is True
+        if self._limited("run"):
+            return
+        if llm_tests and self._limited("llm"):
+            LIMITS["run"].undo(self._ip())
+            return
         try:
             result, memo = POOL.run(
                 api_run.compute_live,
@@ -260,9 +349,12 @@ class Handler(SimpleHTTPRequestHandler):
                 language=language,
                 reference=data.get("reference") or None,
                 package=package,
-                llm_tests=data.get("llm_tests") is True,
+                llm_tests=llm_tests,
             )
         except jobs.QueueFull as full:
+            LIMITS["run"].undo(self._ip())  # máy đầy không phải lỗi của người nộp: không tính lượt
+            if llm_tests:
+                LIMITS["llm"].undo(self._ip())
             status = full.args[0]
             self._json(503, {"ok": False, "error": FULL_MSG.format(**status), "busy": True, "jobs": status})
             return
@@ -376,7 +468,13 @@ class Handler(SimpleHTTPRequestHandler):
         if not question:
             self._json(400, {"ok": False, "error": "Câu hỏi trống"})
             return
-        reply = api_run.ask(data.get("run_id") or "", question, data.get("history") or [])
+        if len(question) > MAX_QUESTION:
+            self._json(400, {"ok": False, "error": f"Câu hỏi quá dài (tối đa {MAX_QUESTION} ký tự)"})
+            return
+        if self._limited("ask"):
+            return
+        notes = data.get("notes") if isinstance(data.get("notes"), list) else []
+        reply = api_run.ask(data.get("run_id") or "", question, notes)
         if reply is None:
             self._json(404, {"ok": False, "error": "Không tìm thấy run_id — hãy chạy lại pipeline"})
             return
@@ -387,6 +485,12 @@ def main() -> None:
     global POOL
     host = os.environ.get("DOANTN_HOST") or "127.0.0.1"  # 0.0.0.0 khi chạy sau reverse proxy / trong container
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("DOANTN_PORT") or 8765)
+    if host not in ("127.0.0.1", "localhost", "::1") and not _sandbox_status()["docker_active"] \
+            and os.environ.get("DOANTN_ALLOW_LOCAL_SANDBOX") != "1":
+        # Không có Docker thì code nộp và code do LLM viết (brute, bộ sinh) chạy thẳng trên máy chủ
+        sys.exit(f"Từ chối mở {host}: sandbox Docker không chạy, code người lạ và code LLM viết sẽ chạy thẳng "
+                 "trên máy chủ. Dựng sandbox (docs/huong_dan_su_dung.md) hoặc đặt DOANTN_ALLOW_LOCAL_SANDBOX=1 "
+                 "nếu chấp nhận rủi ro.")
     POOL = jobs.JobPool.from_env()
     POOL.warm()
     httpd = ThreadingHTTPServer((host, port), Handler)

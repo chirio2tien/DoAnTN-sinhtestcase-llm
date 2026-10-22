@@ -1352,7 +1352,7 @@
 
   /* ---------- Hiểu lỗi + hỏi đáp ---------- */
 
-  let CHAT_HISTORY = [];
+  let CHAT_NOTES = []; // giả thuyết của người học chưa gửi; lịch sử hỏi đáp giữ ở máy chủ
   let pendingQuestions = [];
   let chatBusy = false;
   /* Nhãn ngắn trên chip; câu gửi đi (data-ask) giữ nguyên. */
@@ -1410,13 +1410,14 @@
     const pending = appendMsg('', 'Trợ giảng', '<span>Đang trả lời…</span>');
     chatBusy = true;
     $('chat-send').disabled = true;
+    const notes = CHAT_NOTES.splice(0);
     try {
-      const d = await api('/api/ask', { run_id: lr.run_id, question: q, history: CHAT_HISTORY.slice(-8) });
+      const d = await api('/api/ask', { run_id: lr.run_id, question: q, notes });
       const a = answerHtml(d);
       pending.innerHTML = `<div class="msg-who">${a.who}</div><div class="msg-text">${a.html}</div>`;
-      CHAT_HISTORY.push({ role: 'user', content: q }, { role: 'assistant', content: d.answer || '' });
     } catch (e) {
       pending.classList.add('err');
+      CHAT_NOTES.unshift(...notes); // gửi lại ở câu hỏi sau
       const msg = e.status === 404 ? 'Hết phiên — hãy nộp lại bài.' : e.message;
       pending.innerHTML = `<div class="msg-who">Trợ giảng</div><div class="msg-text">${escapeHtml(msg)}</div>`;
     } finally {
@@ -1457,7 +1458,7 @@
     Tram.on('hypothesis', (p) => {
       const text = p && p.text ? String(p.text) : '';
       if (!text) return;
-      CHAT_HISTORY.push({ role: 'user', content: `Giả thuyết của mình về lỗi: ${text}` });
+      CHAT_NOTES.push(`Giả thuyết của mình về lỗi: ${text}`);
       appendMsg('hyp', 'Giả thuyết của bạn', escapeHtml(text));
     });
   }
@@ -2763,7 +2764,7 @@
     };
     Tram.state.lastRun = lastRun;
     Tram.state.revealed = !(featureActive('predict') && hasPredictable(result));
-    CHAT_HISTORY = [];
+    CHAT_NOTES = [];
     pendingQuestions = [];
     $('chat-box').innerHTML = '';
     TG.builtFor = null;

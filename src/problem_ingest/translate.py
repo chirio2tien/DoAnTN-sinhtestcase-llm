@@ -22,7 +22,7 @@ def _via_llm(text: str) -> str | None:
     )
     try:
         reply = llm.chat(prompt, temperature=0.2, purpose="translate")
-    except ImportError:  # chưa cài openai
+    except (ImportError, RuntimeError):  # chưa cài openai / hết ngân sách token → MyMemory
         return None
     out = reply["text"].strip()
     return out or None

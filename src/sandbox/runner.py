@@ -36,6 +36,7 @@ COVERAGE_FLAGS = ["-fprofile-instr-generate", "-fcoverage-mapping"]
 PY_INTERPRETERS = {"python": "python3", "pypy": "pypy3"}
 
 _SESSION: dict | None = None
+_SECRET_VAR = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH", re.I)
 _DOCKER_CACHE: dict = {"ok": None, "ts": 0.0}
 
 
@@ -409,7 +410,7 @@ def _run_python(path: Path, inp: str, timeout_s: float, language: str, t0: float
     else:
         try:
             raw = subprocess.run(python_command(language) + [str(path)], input=inp.encode("utf-8"),
-                                 capture_output=True, timeout=timeout_s)
+                                 capture_output=True, timeout=timeout_s, env=safe_env())
         except subprocess.TimeoutExpired:
             return _timeout_result(t0, "local")
         r = subprocess.CompletedProcess(raw.args, raw.returncode,
@@ -509,7 +510,7 @@ def boundary_events(binary_path: str, inputs: list[str], timeout_s: float = 2.0)
         except subprocess.TimeoutExpired:
             pass
     else:
-        env = {**os.environ, "DOANTN_BV_OUT": str(out)}
+        env = safe_env(DOANTN_BV_OUT=str(out))
         for t in inputs:
             inp = t if t.endswith("\n") else t + "\n"
             try:
@@ -794,8 +795,15 @@ def _symbolizer() -> str | None:
     return None
 
 
+def safe_env(**extra: str) -> dict:
+    """Môi trường cho chương trình không tin cậy chạy NGOÀI Docker (code nộp, oracle/bộ sinh do LLM viết): bỏ
+    biến có dáng bí mật (DEEPSEEK_API_KEY, OPENAI_API_KEY…) — nếu không, code nộp chỉ cần getenv rồi in ra là
+    API key hiện trên trang kết quả."""
+    return {**{k: v for k, v in os.environ.items() if not _SECRET_VAR.search(k)}, **extra}
+
+
 def _sanitizer_env() -> dict:
-    env = os.environ.copy()
+    env = safe_env()
     env["ASAN_OPTIONS"] = ASAN_OPTIONS
     env["UBSAN_OPTIONS"] = UBSAN_OPTIONS
     if _symbolizer():

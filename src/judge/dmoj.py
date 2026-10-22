@@ -20,6 +20,8 @@ from pathlib import Path
 
 import yaml
 
+from src.sandbox.runner import safe_env
+
 LANGS = {"cpp": "CPP17", "python": "PY3", "pypy": "PYPY3"}  # PYPY3: cần pypy3 trên PATH (dmoj-autoconf)
 EXT = {"cpp": ".cpp", "python": ".py", "pypy": ".py"}
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -99,7 +101,7 @@ def judge(store: Path, problem_id: str, source: str, language: str = "cpp", *,
         cmd = [cli(), "-c", str(cfg), "--no-ansi", "--skip-self-test", "-e", lang, "--",
                "submit", "-tl", str(time_limit_s), "-ml", str(memory_limit_kb), problem_id, lang, str(src)]
         # mỗi test tối đa ~ TL (DMOJ dừng ở TL) + chi phí khởi động và biên dịch
-        proc = subprocess.run(cmd, capture_output=True, text=True,
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=safe_env(),
                               timeout=60 + n_tests * (time_limit_s + 1) * 2)
     out = parse_output(proc.stdout + proc.stderr)
     out.update(judge="dmoj", time_limit_s=time_limit_s, memory_limit_kb=memory_limit_kb)
