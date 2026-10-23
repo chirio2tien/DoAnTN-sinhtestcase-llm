@@ -1,5 +1,6 @@
 # Secrets
 .env
+prompts.local.yaml
 
 # Debug scrape dumps
 _cf_*.html

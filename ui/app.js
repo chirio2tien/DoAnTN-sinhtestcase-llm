@@ -1361,7 +1361,7 @@
     'Có cách nhanh hơn không?': 'Cách nhanh hơn?', 'Thông báo lỗi biên dịch này nghĩa là gì?': 'Lỗi này nghĩa là gì?',
     'Vì sao code chạy chậm?': 'Vì sao chậm?', 'Vì sao chương trình bị lỗi khi chạy?': 'Vì sao lỗi khi chạy?'
   };
-  const INTENT_VI = { why_wrong: 'Vì sao sai', explain_flow: 'Chạy tay', optimize: 'Tối ưu', general: 'Chung', boundary: 'Trường hợp biên' };
+  const INTENT_VI = { why_wrong: 'Vì sao sai', explain_flow: 'Chạy tay', optimize: 'Tối ưu', general: 'Chung', boundary: 'Trường hợp biên', off_topic: 'Ngoài phạm vi', prompt: 'Ngoài phạm vi' };
 
   function chipsFor(r, V) {
     const base = ['Vì sao input này sai?', 'Chạy tay với input này', 'Còn trường hợp biên nào tương tự?', 'Có cách nhanh hơn không?'];

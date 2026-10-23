@@ -7,7 +7,11 @@ import json
 import re
 
 from src.llm import client as llm
-from src.llm.guard import UNTRUSTED_RULE, fence
+from src.llm import prompts
+from src.llm.guard import fence, leaks_system, strip_fence_marks
+
+def _system(name: str) -> str:
+    return prompts.get(name) + prompts.get("untrusted_rule")
 
 
 def explain_bug(
@@ -40,17 +44,15 @@ def explain_bug(
     try:
         reply = llm.chat(
             evidence,
-            system=(
-                "You explain programming contest bugs in Vietnamese. "
-                "Only use the provided evidence. Name the likely line and root cause. "
-                "Do not write corrected code: the solution is still locked.\n" + UNTRUSTED_RULE
-            ),
+            system=_system("explain.wa"),
             temperature=0.2,
             purpose="explain",
         )
     except Exception:  # mất mạng / hết quota / 429 → giải thích offline, không làm hỏng lượt chấm
         return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
     if reply["missing"] or not reply["text"].strip():  # replay chưa có câu trả lời → offline
+        return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
+    if leaks_system(reply["text"], _system("explain.wa")):  # bị dụ chép lời dặn hệ thống → không dùng
         return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
     return _no_fix(reply["text"].strip(), source)
 
@@ -59,7 +61,7 @@ def _no_fix(text: str, source: str) -> str:
     """Đáp án khóa: ẩn chương trình hoàn chỉnh và khối code đã sửa trong câu trả lời của LLM."""
     from src.explainer.qa import redact_locked
 
-    return redact_locked(text, source)
+    return redact_locked(strip_fence_marks(text), source)
 
 
 def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None) -> str:
@@ -93,18 +95,13 @@ def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None) 
     try:
         reply = llm.chat(
             evidence,
-            system=(
-                "You explain to a student, in Vietnamese, why their contest program exceeds the time limit. "
-                "Only use the provided measurements: measured growth, hottest line, operations at the maximum size "
-                "versus the time limit (about 1e8 simple operations per second). Then name better approaches and "
-                "the target complexity. Never write code: the solution is still locked.\n" + UNTRUSTED_RULE
-            ),
+            system=_system("explain.tle"),
             temperature=0.2,
             purpose="explain",
         )
     except Exception:
         return offline
-    if reply["missing"] or not reply["text"].strip():
+    if reply["missing"] or not reply["text"].strip() or leaks_system(reply["text"], _system("explain.tle")):
         return offline
     return _no_fix(reply["text"].strip(), source)
 

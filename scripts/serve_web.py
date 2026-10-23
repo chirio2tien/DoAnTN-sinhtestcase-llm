@@ -119,7 +119,7 @@ def _libclang() -> bool:
 
 
 def _llm_status() -> dict:
-    from src.llm import client as llm
+    from src.llm import client as llm, prompts
 
     try:
         mode = llm.mode()
@@ -131,7 +131,7 @@ def _llm_status() -> dict:
     except ValueError:
         available = False
     return {"mode": mode, "provider": prov.get("name"), "model": prov.get("model"), "available": available,
-            "daily_tokens": llm.daily_budget() or None, "used_today": llm.usage_today() if llm.daily_budget() else None}
+            "prompts": prompts.source(), "daily_tokens": llm.daily_budget() or None, "used_today": llm.usage_today() if llm.daily_budget() else None}
 
 
 def health() -> dict:

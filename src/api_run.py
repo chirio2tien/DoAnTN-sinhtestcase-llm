@@ -108,6 +108,8 @@ def ask(run_id: str, question: str, notes: list[str] | None = None) -> dict | No
         chat += [{"role": "user", "content": str(n)[:600]} for n in (notes or [])[:3] if str(n).strip()]
         history = list(chat)
     reply = answer(question, entry["result"], entry["source"], history)
+    if reply["intent"] in ("prompt", "off_topic"):  # câu bị từ chối không vào ngữ cảnh các lượt sau
+        return reply
     with _RUNS_LOCK:
         chat += [{"role": "user", "content": question}, {"role": "assistant", "content": reply["answer"]}]
         del chat[:-CHAT_KEEP]

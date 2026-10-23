@@ -23,7 +23,8 @@ import json
 import re
 import unicodedata
 
-from src.llm.guard import UNTRUSTED_RULE, fence
+from src.llm import prompts
+from src.llm.guard import asks_for_prompt, fence, leaks_system, strip_fence_marks
 
 _INTENTS = (  # "*" = khớp tiền tố (optimize/optimise/optimization)
     ("optimize", ("tối ưu", "nhanh", "chậm", "tle", "time limit", "quá thời gian", "độ phức tạp",
@@ -70,24 +71,20 @@ _BLOB_HIDDEN = "[đã ẩn: chuỗi mã hóa dài — đáp án đang khóa]"
 MAX_QUESTION = 1000  # ký tự; câu hỏi dài hơn bị cắt trước khi vào prompt
 _OPS_PER_SECOND = 1e8  # quy ước thường dùng khi ước lượng TLE cho bài CF
 
-_SYSTEM = (
-    "Bạn là trợ lý chấm bài lập trình thi đấu (Codeforces/ICPC), trả lời bằng tiếng Việt, ngắn gọn.\n"
-    "CHỈ dùng BẰNG CHỨNG được cung cấp (kết quả chạy thật: phản ví dụ, sanitizer, xếp hạng SBFL, "
-    "coverage nhánh, đo độ phức tạp) và mã nguồn; không bịa test, output hay số liệu không có trong đó.\n"
-    "Luôn trích số dòng khi nói về code (dạng \"dòng 12\"). Bằng chứng không đủ thì nói rõ là chưa đủ.\n"
-)
-_LOCKED = (
-    "ĐÁP ÁN ĐANG KHÓA: TUYỆT ĐỐI KHÔNG viết lại toàn bộ chương trình đã sửa hay lời giải hoàn chỉnh. "
-    "Chỉ được chỉ vị trí lỗi, giải thích nguyên nhân và gợi ý hướng sửa bằng lời; không viết code đã sửa "
-    "(kể cả vài dòng)."
-)
-_UNLOCKED = "Đáp án đã mở: được phép đưa bản sửa đầy đủ nếu người dùng yêu cầu."
-_OPTIMIZE = (
-    "\nCÂU HỎI VỀ TỐC ĐỘ: giải thích vì sao code chậm bằng số đo trong bằng chứng (bậc độ phức tạp đo được, "
-    "dòng chạy nhiều nhất, số phép tính ở kích thước lớn nhất so với giới hạn thời gian, quy ước ~10^8 phép "
-    "tính/giây); rồi nêu độ phức tạp cần đạt và vài hướng tốt hơn bằng TÊN kỹ thuật (vd. tiền tố cộng dồn, hai "
-    "con trỏ, sắp xếp + tìm kiếm nhị phân, quy hoạch động, sàng), không viết code khi đáp án đang khóa."
-)
+_OFF_SENTINEL = "NGOÀI_PHẠM_VI"
+_REFUSE = {
+    "prompt": "Lời dặn hệ thống của trợ giảng không được tiết lộ. Mình chỉ trả lời về bài này và code bạn nộp: vì sao "
+              "sai, chạy tay với input, trường hợp biên, tốc độ.",
+    "off_topic": "Câu hỏi này không liên quan đến bài toán và code bạn nộp nên mình không trả lời. Hãy hỏi về lượt "
+                 "chấm này: vì sao sai, chạy tay với input, trường hợp biên, tốc độ, ý tưởng thuật toán.",
+}
+# Chủ đề rõ ràng ngoài lề: từ chối không gọi LLM. Từ có trong đề/tên bài/code (bài kể chuyện về phim, bóng đá…)
+# thì không tính. Câu mơ hồ còn lại để LLM tự báo NGOÀI_PHẠM_VI (lời dặn qa.scope).
+_OFF_TOPIC = ("thời tiết", "nấu ăn", "nấu*", "món ăn", "công thức nấu", "bóng đá", "chính trị", "tổng thống", "bầu cử",
+              "bài hát", "ca sĩ", "lời bài hát", "bộ phim", "làm thơ", "bài thơ", "viết văn", "bài văn", "kể chuyện",
+              "truyện cười", "người yêu", "tình yêu", "crypto", "bitcoin", "chứng khoán", "giá vàng", "du lịch",
+              "tử vi", "xem bói", "weather", "recipe", "football", "politic*", "poem", "essay", "joke", "lyrics",
+              "movie", "horoscope", "stock market")
 
 
 def _fold(text: str) -> tuple[str, str]:
@@ -593,9 +590,11 @@ def build_prompt(question: str, intent: str, evidence: dict, focus: dict | None,
                  source: str, history: list[dict] | None) -> tuple[str, str]:
     """(system, prompt) cho LLM — đáp án khóa thì system cấm viết lại cả chương trình. Mọi phần người dùng
     kiểm soát (bằng chứng có output của code nộp, mã nguồn, hội thoại, câu hỏi) nằm trong rào guard.fence."""
-    system = _SYSTEM + UNTRUSTED_RULE + (_UNLOCKED if evidence["gate"]["unlocked"] else _LOCKED)
+    p = prompts.get
+    system = p("qa.system") + p("untrusted_rule") + p("qa.unlocked" if evidence["gate"]["unlocked"] else "qa.locked") \
+        + p("qa.scope")
     if intent == "optimize":
-        system += _OPTIMIZE
+        system += p("qa.optimize")
     lines = source.splitlines()
     parts = [f"LOẠI CÂU HỎI: {intent}", "BẰNG CHỨNG (từ lần chạy thật, JSON):",
              fence("BẰNG_CHỨNG", json.dumps(evidence, ensure_ascii=False, indent=1))]
@@ -744,9 +743,27 @@ def _focus_lines(intent: str, ev: dict, focus: dict | None) -> list[int]:
     return list(dict.fromkeys(out))[:8]
 
 
+def off_topic(question: str, run: dict, source: str) -> bool:
+    """Câu hỏi về chủ đề rõ ràng ngoài bài (thời tiết, nấu ăn, làm thơ…) mà từ đó không có trong đề / code."""
+    low, plain = _fold(question)
+    context = _fold(" ".join([source or "", str(run.get("problem") or ""), str(run.get("statement") or "")]))
+    return any(_has(k, low, plain) and not _has(k, *context) for k in _OFF_TOPIC)
+
+
+def _refusal(kind: str, used_llm: bool = False) -> dict:
+    return {"intent": kind, "answer": _REFUSE[kind], "evidence": None, "llm": used_llm, "focus_lines": []}
+
+
 def answer(question: str, run: dict, source: str, history: list[dict] | None = None) -> dict:
-    """Trả lời một câu hỏi về lượt chạy `run` (dict kết quả pipeline) của mã nguồn `source`."""
+    """Trả lời một câu hỏi về lượt chạy `run` (dict kết quả pipeline) của mã nguồn `source`.
+
+    Ngoài phạm vi → từ chối (intent "prompt" | "off_topic", evidence None): hỏi lời dặn hệ thống hoặc chủ đề rõ ràng
+    ngoài lề thì không gọi LLM; câu mơ hồ LLM báo NGOÀI_PHẠM_VI; câu trả lời chép lời dặn hệ thống cũng bị chặn."""
     question = (question or "").strip()
+    if asks_for_prompt(question):
+        return _refusal("prompt")
+    if off_topic(question, run, source):
+        return _refusal("off_topic")
     python = (run.get("submission") or {}).get("language") == "python"
     intent = classify_intent(question)
     static = None if python else _static(source)
@@ -755,6 +772,12 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     evidence = collect_evidence(run, source, focus=focus, static=static, functions=functions)
     text = _ask_llm(question, intent, evidence, focus, source, history)
     used_llm = text is not None
+    if used_llm and _OFF_SENTINEL in text.split("\n", 1)[0]:
+        return _refusal("off_topic", used_llm=True)
+    if used_llm and leaks_system(text, "\n".join(prompts.all_texts())):
+        return _refusal("prompt", used_llm=True)
+    if used_llm:
+        text = strip_fence_marks(text)
     if not used_llm:
         text = offline_answer(intent, evidence, focus, source)
     elif not evidence["gate"]["unlocked"]:

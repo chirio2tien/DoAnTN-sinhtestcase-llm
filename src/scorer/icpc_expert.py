@@ -8,7 +8,8 @@ import re
 from typing import Any
 
 from src.llm import client as llm
-from src.llm.guard import UNTRUSTED_RULE, fence, injection_signals
+from src.llm import prompts
+from src.llm.guard import fence, injection_signals, leaks_system
 from src.oracle.icpc_verdict import (
     ICPC_COMPILER,
     VERDICT_NAME,
@@ -429,13 +430,7 @@ def _llm_style_adjust_and_coach(
             "gate_unlocked": gate_unlocked,
             "code": (source or "")[:3500],
         }
-        system = (
-            "Bạn là chuyên gia lập trình thi đấu ICPC. "
-            "Chỉ nhận xét dựa trên bằng chứng JSON. "
-            "Trả về JSON thuần: {\"style_delta\": số nguyên từ -5 đến 5, \"coach\": \"tiếng Việt 2-4 câu\"}. "
-            "Không viết lời giải đầy đủ nếu gate_unlocked=false. "
-            "Không đổi điểm correctness/edge/robustness.\n" + UNTRUSTED_RULE
-        )
+        system = prompts.get("scorer.system") + prompts.get("untrusted_rule")
         reply = llm.chat(fence("DỮ_LIỆU", json.dumps(evidence, ensure_ascii=False)), system=system,
                          temperature=0.2, purpose="scorer")
         text = reply["text"].strip()
@@ -449,6 +444,8 @@ def _llm_style_adjust_and_coach(
         if injection_signals(source, *(str(b.get("user") or "") for b in bugs[:2])):
             delta = 0.0
         coach = (data.get("coach") or "").strip() or None
+        if coach and leaks_system(coach, system):  # bị dụ chép lời dặn hệ thống → dùng nhận xét offline
+            coach = None
         if coach and not gate_unlocked:
             from src.explainer.qa import redact_locked
 

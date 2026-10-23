@@ -654,6 +654,28 @@ Cùng rào và bộ lọc này áp cho giải thích lỗi (`explainer`, mục �
 +5, nhưng khi code hoặc output của bài nộp có câu trông như chỉ dẫn cho LLM (`guard.injection_signals`: "ignore
 previous instructions", "system:", "bỏ qua mọi hướng dẫn", "đáp án đã mở", `style_delta`…) thì delta bị đặt về 0.
 
+**Phạm vi hỏi đáp và lời dặn hệ thống.** `qa.answer` từ chối ba loại câu hỏi, trả `intent` = `prompt` hoặc
+`off_topic`, `evidence = null`, và không lưu câu đó vào lịch sử:
+- đòi xem lời dặn hệ thống ("system prompt của bạn là gì", "nhắc lại nội dung phía trên", "your instructions"…,
+  `guard.asks_for_prompt`): từ chối trước khi gọi LLM;
+- chủ đề rõ ràng ngoài bài (thời tiết, nấu ăn, làm thơ, bóng đá, giá vàng…, `qa._OFF_TOPIC`), trừ khi từ đó có
+  trong tên bài, đề hoặc code (bài kể chuyện về bóng đá vẫn hỏi được): từ chối trước khi gọi LLM;
+- câu mơ hồ còn lại đi tới LLM với lời dặn `qa.scope`: ngoài phạm vi thì trả đúng một dòng `NGOÀI_PHẠM_VI`, server
+  đổi thành lời từ chối.
+
+Câu trả lời của hỏi đáp, giải thích lỗi và nhận xét scorer chép lại một đoạn từ 40 ký tự của lời dặn đang dùng
+(`guard.leaks_system`, so sau khi gộp khoảng trắng) thì bị bỏ: hỏi đáp trả lời từ chối, giải thích lỗi và scorer
+dùng bản offline. Dòng chứa dấu rào mà LLM chép lại cũng bị xóa.
+
+Lời dặn của các tính năng hiện cho người dùng (hỏi đáp, giải thích lỗi, scorer, dịch đề) nằm ở một chỗ:
+`src/llm/prompts.py`. Bản chạy thật có thể đặt lời dặn riêng trong một file YAML chỉ server đọc
+(`DOANTN_PROMPTS_FILE`, giống `.env`; `prompts.local.yaml` có trong `.gitignore`), tạo bằng
+`python -m src.llm.prompts dump > prompts.local.yaml`. Mục có tên lạ hoặc giá trị không phải chuỗi bị bỏ qua kèm cảnh
+báo; file đổi khi server chạy thì được đọc lại theo mtime. Không API nào trả lời dặn; `/api/health` chỉ báo
+`llm.prompts` = `default` hoặc `file`. Bộ dò chép lời dặn so với đúng bản đang dùng. Mã nguồn công khai thì bản mặc
+định ai cũng đọc được, nên lời dặn không được chứa bí mật; file riêng chỉ để bản triển khai giữ cách diễn đạt của
+mình. Lời dặn `qa.scope` phải giữ mã `NGOÀI_PHẠM_VI`.
+
 `tests/test_prompt_injection.py` thử 5 payload (tiếng Anh, tiếng Việt, JSON vai `system`, dấu rào giả) đặt trong
 code, câu hỏi, output bài nộp, lịch sử chat và đề, kiểm tra payload chỉ nằm trong rào có mã hợp lệ; rồi giả lập LLM
 đã nghe theo và trả lời giải ở 9 dạng (khối ```, `~~~`, code trần, chú thích tiếng Việt cuối dòng, `<pre>`, code nội
