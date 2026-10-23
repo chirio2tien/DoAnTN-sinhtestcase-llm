@@ -401,7 +401,7 @@ def _run_python(path: Path, inp: str, timeout_s: float, language: str, t0: float
         cid = _start_session(path.parent)
         try:
             r = _exec(cid, ["run-python", PY_INTERPRETERS[language], f"/work/{path.name}", str(timeout_s)],
-                      input_text=inp, timeout=max(timeout_s + 1.0, timeout_s * 1.2))
+                      input_text=inp, timeout=3 * timeout_s + 3.0)  # run-python chặn giờ thực ở 3×TL+1
         except subprocess.TimeoutExpired:
             return _timeout_result(t0, "docker")
         if r.returncode == 124:

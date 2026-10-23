@@ -38,14 +38,32 @@ case "$cmd" in
     ;;
 
   run-python)
-    # Bài nộp Python: $1 = python3 | pypy3 (như Codeforces), stdin là input; quá TL $3 giây → 124
+    # Bài nộp Python: $1 = python3 | pypy3 (như Codeforces), stdin là input; thời gian CPU (user+sys) quá TL $3
+    # giây → 124. Đo CPU chứ không đo giờ thực: máy bận / đĩa nguội làm `import numpy` chờ I/O vài giây mà
+    # chương trình không chậm. Vòng lặp vô hạn bị ulimit -t (SIGXCPU) cắt ở ⌈TL⌉+1 giây CPU; giờ thực vẫn chặn
+    # ở 3×TL+1 (chương trình ngủ / chờ stdin)
     interp="${1:?interpreter required}"
     script="${2:?script required}"
+    tl="${3:-2}"
     if [[ "$interp" != python3 && "$interp" != pypy3 ]]; then
       echo "interpreter không hỗ trợ: $interp" >&2
       exit 2
     fi
-    exec timeout -k 1 "${3:-2}" "$interp" "$script"
+    rc=0
+    (ulimit -t "$(awk -v t="$tl" 'BEGIN { print int(t) + (t > int(t)) + 1 }')"
+     exec timeout -k 1 "$(awk -v t="$tl" 'BEGIN { print 3 * t + 1 }')" "$interp" "$script") || rc=$?
+    # dòng 2 của `times` = thời gian user, sys của tiến trình con, dạng 0m1.234s 0m0.010s. Ghi ra file: `times`
+    # trong pipe / $(...) chạy ở subshell, không thấy tiến trình con của shell này
+    cpu_file="$(mktemp)"
+    times > "$cpu_file"
+    if [[ $rc -eq 124 ]] || awk -v t="$tl" 'NR == 2 {
+        split($1, u, /[ms]/); split($2, s, /[ms]/)
+        exit !(u[1] * 60 + u[2] + s[1] * 60 + s[2] > t) }' "$cpu_file"; then
+      rm -f "$cpu_file"
+      exit 124
+    fi
+    rm -f "$cpu_file"
+    exit "$rc"
     ;;
 
   run-py)

@@ -305,7 +305,7 @@ bài đổi sang `pypy3`. Kết quả ghi `submission.language = "python"`, `sub
 `icpc.language = "PyPy 3"`.
 
 Bài nộp chạy qua `runner.run_with_input(language="python" | "pypy")`. Khi Docker sẵn sàng, lệnh `run-python python3` hoặc
-`run-python pypy3` chạy trong container dùng chung, TL áp trong container (mã 124 = TLE). Không có Docker thì dùng
+`run-python pypy3` chạy trong container dùng chung, TL áp trong container theo thời gian CPU (mã 124 = TLE). Đo CPU vì giờ thực phụ thuộc tải máy: chạy toàn bộ test, `import numpy` có lúc mất 3,4 s giờ thực, vượt TL 2 s. Không có Docker thì dùng
 `python` hoặc `pypy3` của máy chủ (`runner.python_command`); thiếu `pypy3` thì `/api/run` từ chối trước khi chạy
 pipeline. Ngoại lệ không bắt được đi qua `sanitizer.parse_python_traceback` thành `{tool: "python", kind, line,
 frames}`, ví dụ `kind = "IndexError"`; test vẫn xếp `runtime_error` (RE) nhưng có dòng crash và stack như báo cáo ASan.

@@ -144,6 +144,17 @@ class DockerInterpreterTests(unittest.TestCase):
             r = py_fallback.run_python(str(path), "", timeout_s=1.0, interpreter="pypy")
         self.assertTrue(r["timed_out"])
 
+    def test_tl_is_cpu_time_not_wall_clock(self):
+        # chờ I/O (ở đây: ngủ) không tính vào TL; đốt CPU quá TL vẫn TLE. Bản đo giờ thực: test 1 TLE
+        wait = "import time\ntime.sleep(1.5)\nprint('ok')\n"
+        burn = "import time\ns = time.process_time()\nwhile time.process_time() - s < 1.5: pass\nprint('ok')\n"
+        for code, timed_out in ((wait, False), (burn, True)):
+            with tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "user.py"
+                path.write_text(code, encoding="utf-8")
+                r = py_fallback.run_python(str(path), "", timeout_s=1.0, interpreter="python")
+            self.assertEqual(r["timed_out"], timed_out, r)
+
 
 @unittest.skipUnless(CXX, "cần g++ hoặc clang++ (oracle reference.cpp)")
 class PipelineTests(unittest.TestCase):
