@@ -119,9 +119,10 @@ def get(name: str) -> str:
     return _overrides().get(name) or DEFAULTS[name]
 
 
-def all_texts() -> list[str]:
-    """Mọi lời dặn đang dùng (để dò câu trả lời chép lại lời dặn)."""
-    return [get(name) for name in DEFAULTS]
+def all_texts(exclude: tuple[str, ...] = ()) -> list[str]:
+    """Mọi lời dặn đang dùng (để dò câu trả lời chép lại lời dặn). exclude: lời dặn mà câu trả lời được phép nhắc lại
+    (qa.optimize liệt kê tên kỹ thuật để LLM gợi ý cho người học)."""
+    return [get(name) for name in DEFAULTS if name not in exclude]
 
 
 def source() -> str:

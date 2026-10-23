@@ -147,9 +147,50 @@ class PipelineTests(unittest.TestCase):
         custom = {"mode": "custom", "language": "python", "code": SUM_CHECKER}
         result, memo = self.run_live(SUM_OTHER, custom)
         api_run.remember_run("chk-try", result, SUM_OTHER, **memo)
-        out = api_run.try_input(api_run.get_run("chk-try"), "9\n", "1 8")
+        out = api_run.try_input(api_run.get_run("chk-try"), "9\n", "2 7")
         self.assertEqual((out["verdict"], out["user"]["stdout"]), ("AC", "8 1"))
+        self.assertTrue(out["predicted_match"])  # dự đoán "2 7" khác chữ đáp án "1 8" nhưng hợp lệ theo trình chấm
         self.assertIn("trình chấm tự viết", out["note"])
+        self.assertFalse(api_run.try_input(api_run.get_run("chk-try"), "9\n", "0 9")["predicted_match"])
+
+    def test_try_input_float_prediction(self):
+        args = dict(statement=DIV_STATEMENT, samples=DIV_SAMPLES, constraints=DIV_CONSTRAINTS, ref=DIV_REF)
+        result, memo = self.run_live(DIV_USER, {"mode": "float", "eps": 1e-6}, **args)
+        result["answer_gate"]["unlocked"] = True
+        api_run.remember_run("chk-float", result, DIV_USER, **dict(memo, oracle_verified=True))
+        out = api_run.try_input(api_run.get_run("chk-float"), "1 2\n", "0.5")
+        self.assertEqual((out["verdict"], out["predicted_match"]), ("AC", True))  # "0.5" vs "0.5000000000"
+
+    def test_user_checker_cannot_unlock_solution(self):
+        """Trình chấm luôn in AC: verdict theo trình chấm của người nộp, nhưng không tự mở lời giải tham chiếu."""
+        always = 'import sys\nsys.stdin.read()\nprint("AC")\n'
+        res, _ = self.run_live("#include <cstdio>\nint main(){puts(\"0 0\");}\n",
+                               {"mode": "custom", "language": "python", "code": always})
+        self.assertEqual(res["icpc"]["verdict"], "AC")
+        self.assertFalse(res["answer_gate"]["unlocked"])
+        self.assertIsNone(res["answer_gate"].get("solution"))
+        with self.assertRaises(ValueError):
+            checkers.normalize_spec({"mode": "float", "eps": 0.5})  # sai số lớn = mọi số đều đúng
+        args = dict(statement=DIV_STATEMENT, samples=DIV_SAMPLES, constraints=DIV_CONSTRAINTS, ref=DIV_REF)
+        ok, _ = self.run_live(DIV_USER, {"mode": "float", "eps": 1e-2}, **args)
+        self.assertEqual(ok["icpc"]["verdict"], "AC")
+        self.assertFalse(ok["answer_gate"]["unlocked"])  # số thực: AC không tự mở lời giải
+        exact_ac, _ = self.run_live(DIV_REF, **args)
+        self.assertTrue(exact_ac["answer_gate"]["unlocked"])  # so từng dòng: AC thật vẫn mở như cũ
+
+    def test_lenient_custom_checker_does_not_verify_llm_brute(self):
+        """Brute LLM sai + trình chấm dễ dãi: kiểm chứng brute trên ví dụ vẫn so từng dòng → brute bị loại."""
+        from src.solver import brute
+
+        lenient = 'import sys\nsys.stdin.read()\nprint("AC")\n'
+        wrong = "#include <cstdio>\nint main(){puts(\"0 0\");}\n"
+        with mock.patch.object(brute, "_have_api", return_value=True), \
+                mock.patch.object(brute.llm, "available", return_value=True), \
+                mock.patch.object(brute, "_call_llm_for_brute", return_value=wrong) as ask:
+            res, _ = self.run_live(SUM_OTHER, {"mode": "custom", "language": "python", "code": lenient}, ref=None)
+        self.assertTrue(ask.called)  # đã thật sự đi qua nhánh brute LLM
+        self.assertFalse(res["oracle"]["verified"])
+        self.assertNotIn("0 0", str(res["oracle"].get("code") or ""))
 
 
 if __name__ == "__main__":

@@ -173,7 +173,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_WORKER_MODE` | `process` | `thread` = một luồng trong tiến trình server (dev; một lượt chấm tại một thời điểm) |
 | `DOANTN_TESTBANK_DIR` | `<repo>/.cache/testbank` | Kho test theo đề (mỗi đề một file JSON); khi triển khai đặt ở ổ được giữ lại giữa các lần khởi động |
 | `DOANTN_TRUST_PROXY` | trống | `1` khi chạy sau reverse proxy: IP người dùng lấy từ mục cuối `X-Forwarded-For` (dùng cho giới hạn lượt) |
-| `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt theo IP (đo hiệu năng). Giới hạn trong 10 phút: 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi |
+| `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt theo IP (đo hiệu năng). Giới hạn trong 10 phút: 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi, 20 lần tải bộ tự kiểm tra |
 | `DOANTN_DEBUG` | trống | `1` gửi kèm traceback trong phản hồi lỗi; mặc định chỉ in ra log server |
 | `DOANTN_ALLOW_LOCAL_SANDBOX` | trống | `1` cho phép mở địa chỉ khác `127.0.0.1` khi không có Docker (code người dùng chạy thẳng trên máy chủ) |
 
@@ -329,7 +329,8 @@ giải đúng) rồi in `AC`, hoặc `WA` kèm lý do ở dòng sau. Nút "Chèn
 chấm không chấp nhận output mẫu thì lượt chấm dừng với lỗi "Trình chấm tự viết không chấp nhận chính output của ví dụ
 N". Khi không có lời giải đúng (không dán lời giải tham chiếu, không có LLM), phần `ANSWER` để trống: trình chấm chỉ
 dựa vào input vẫn chấm được, nên đề tự ra chỉ cần trình chấm. Lý do trình chấm báo sai hiện ở thẻ Phản ví dụ ("Chấm
-bằng: … — lý do sai: …") sau khi bạn đã đoán kết quả đúng, vì lý do thường nêu luôn đáp án.
+bằng: … — lý do sai: …") sau khi bạn đã đoán kết quả đúng, vì lý do thường nêu luôn đáp án. AC theo trình chấm tự
+viết hoặc kiểu số thực không tự mở lời giải tham chiếu (trình chấm do chính bạn viết); xin lời giải qua mục Gợi ý.
 
 Bấm **Kiểm tra**. Lượt chấm mặc định không chạy vòng LLM bù khoảng trống (`llm_tests` tắt); LLM, nếu có, chỉ được dùng
 để viết brute cho oracle `auto`, dịch đề, giải thích và hỏi đáp. Sau lượt chấm, sửa code trong editor sẽ hiện nhãn "Đã sửa sau
@@ -362,8 +363,8 @@ test nhỏ sinh tự động, dừng ở test sai đầu tiên. Chỉ cần Pyth
 | `chay_stress.py` | chạy test trong `tests/`, rồi lặp sinh test → chạy `sol` và `trau` → chấm; gặp test sai thì lưu `test_sai.in/.out/.ans` |
 | `tests/` | ví dụ và test của lượt chấm (tối đa 40, mỗi test ≤ 64 KB); đáp án `.ans` của test bài làm sai chỉ có khi đáp án đã mở |
 
-Chế độ `small` (mặc định) thu mọi khoảng giá trị về quanh 0 (`|x| ≤ 10`, độ dài ≤ 10) để code trâu chạy kịp và test
-sai đọc được bằng tay. Chưa có code trâu thì `chay_stress.py` chạy các test có sẵn rồi nhắc tự viết; đề có trình chấm
+Chế độ `small` (mặc định) thu mọi khoảng giá trị về một khoảng dài tối đa 20 gần 0 (`[-1e9, 1e9]` thành `[-10, 10]`,
+`[1, 1e5]` thành `[1, 10]`) để code trâu chạy kịp và test sai đọc được bằng tay. Chưa có code trâu thì `chay_stress.py` chạy các test có sẵn rồi nhắc tự viết; đề có trình chấm
 tự viết thì lặp sinh test được ngay, không cần code trâu. Lệnh thường dùng: `python chay_stress.py` (300 test nhỏ),
 `python chay_stress.py 2000 random`.
 

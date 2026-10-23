@@ -10,7 +10,7 @@ import urllib.request
 
 from src.llm import client as llm
 from src.llm import prompts
-from src.llm.guard import fence
+from src.llm.guard import fence, strip_fence_marks
 
 
 def _via_llm(text: str) -> str | None:
@@ -21,7 +21,7 @@ def _via_llm(text: str) -> str | None:
         reply = llm.chat(prompt, temperature=0.2, purpose="translate")
     except (ImportError, RuntimeError):  # chưa cài openai / hết ngân sách token → MyMemory
         return None
-    out = re.sub(r"^<<<(?:HẾT )?ĐỀ \w+>>>\n?", "", reply["text"], flags=re.M).strip()  # LLM chép lại dấu rào
+    out = strip_fence_marks(reply["text"]).strip()  # LLM chép lại dấu rào
     return out or None
 
 

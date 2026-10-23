@@ -82,11 +82,12 @@ def _random_partition(constraints: dict, seed: int, n_small: int = 12, n_large: 
     return {"small": small, "large": large, "rejected": rejected}
 
 
-def _setup_checker(spec: dict | None, problem, work: Path, log):
-    """Trình chấm của đề (src/oracle/checkers.py) → judge(input, output, answer) -> (đúng?, lý do) | None.
+def build_judge(spec: dict | None, work: Path):
+    """Trình chấm của đề (src/oracle/checkers.py) → judge(input, output, answer) -> (đúng? | None, lý do) | None.
 
-    exact / không truyền → None (giữ so chuỗi như cũ). custom: biên dịch (C++) hoặc dùng thẳng (Python), rồi phải
-    chấp nhận chính output mẫu của đề; không đạt → ValueError (người học sửa trình chấm trước khi chấm bài)."""
+    exact / không truyền → None (giữ so chuỗi như cũ). custom: biên dịch (C++, lỗi → ValueError) hoặc dùng thẳng
+    (Python), chạy trong sandbox như code nộp; đúng? = None khi trình chấm quá giờ / thoát lỗi. Dùng chung cho pipeline
+    và /api/try (src/api_run.py)."""
     spec = spec or {}
     mode = spec.get("mode") or "exact"
     if mode == "exact":
@@ -119,15 +120,24 @@ def _setup_checker(spec: dict | None, problem, work: Path, log):
             return None, "trình chấm tự viết lỗi khi chạy (quá giờ hoặc mã thoát khác 0)"
         return checkers.parse_custom_verdict(r.get("stdout", ""))
 
+    return judge
+
+
+def _setup_checker(spec: dict | None, problem, work: Path, log):
+    """build_judge + trình chấm tự viết phải chấp nhận chính output mẫu của đề; không đạt → ValueError (người học sửa
+    trình chấm trước khi chấm bài)."""
+    judge = build_judge(spec, work)
+    if judge is None or (spec or {}).get("mode") != "custom":
+        return judge
     for i, smp in enumerate(problem.samples, 1):
         ok, reason = judge(smp.input_text, smp.output_text, smp.output_text)
         if not ok:
             raise ValueError(f"Trình chấm tự viết không chấp nhận chính output của ví dụ {i}: {reason}")
-    log("solver", f"trình chấm tự viết ({lang}) chấp nhận {len(problem.samples)} ví dụ")
+    log("solver", f"trình chấm tự viết ({spec.get('language') or 'cpp'}) chấp nhận {len(problem.samples)} ví dụ")
     return judge
 
 
-def _reference_oracle(reference_source: str, problem, work: Path, log) -> BruteForceResult | None:
+def _reference_oracle(reference_source: str, problem, work: Path, log, match=None) -> BruteForceResult | None:
     """Oracle = bản cài đặt tham chiếu (DOANTN_ORACLE=reference hoặc code tham chiếu từ UI).
 
     Biên dịch như contest (g++ -O2) và phải khớp mọi sample đề; không đạt → None để pipeline
@@ -140,7 +150,7 @@ def _reference_oracle(reference_source: str, problem, work: Path, log) -> BruteF
     except Exception as exc:
         log("solver", f"reference: biên dịch lỗi — dùng oracle auto ({str(exc)[:160]})")
         return None
-    if not _verify_samples(binary, problem.samples, match=getattr(problem, "output_match", None)):
+    if not _verify_samples(binary, problem.samples, match=match or getattr(problem, "output_match", None)):
         log("solver", "reference: sai sample đề — dùng oracle auto")
         return None
     oracle = BruteForceResult(
@@ -593,14 +603,20 @@ def _run(
         large_suite = bank.first_killers(large_suite)
         bank_set = {t.strip() for t in small_suite + large_suite if bank.is_killer(t)}
         log("generator", f"kho test {bank.key[:8]}: {len(bank_set)} test từng bắt lỗi chạy trước")
-    # Trình chấm của đề (nhiều đáp án / số thực): dùng cả khi kiểm chứng lời giải đúng trên ví dụ
+    # Trình chấm của đề (nhiều đáp án / số thực) thay phép so chuỗi khi phân loại test
     judge = _setup_checker(checker, problem, work, log)
     custom_judge = (checker or {}).get("mode") == "custom"
     checker_reasons: dict[str, str] = {}
+    match = (lambda out, ans, inp: bool(judge(inp, out, ans)[0])) if judge is not None else None
+    if judge is not None and not custom_judge:
+        # Brute do LLM viết được kiểm chứng trên ví dụ bằng kiểu chấm DỰNG SẴN (tất định). Trình chấm tự viết thì không:
+        # trình chấm dễ dãi sẽ "kiểm chứng" một brute sai thành đáp án tham chiếu. Lời giải tham chiếu người dùng dán
+        # thì kiểm bằng trình chấm của chính người đó (đề nhiều đáp án: lời giải có thể in đáp án khác ví dụ).
+        problem.output_match = match
     if judge is not None:
-        problem.output_match = lambda out, ans, inp: bool(judge(inp, out, ans)[0])
+        problem.user_checker = True  # không sinh thêm checker bằng LLM
         result["checker"] = {"mode": checker.get("mode"), "eps": checker.get("eps"), "label": checkers.describe(checker)}
-    oracle = _reference_oracle(reference_source, problem, work, log) if reference_source else None
+    oracle = _reference_oracle(reference_source, problem, work, log, match=match) if reference_source else None
     if oracle is None:
         oracle_mode = result["config"]["oracle_mode"] = "auto"
         oracle_tests = [t for t in partition["small"] if is_small_input(t, constraints)]
@@ -1607,8 +1623,12 @@ def _run(
         log("judge", f"chỉ chấm được {len(sample_tests)} ví dụ — chưa đủ để kết luận "
                      "(không test sinh nào được so với oracle đã verify)")
 
+    # AC chỉ tự mở lời giải khi cách chấm không thể nhận một đáp án sai: trình chấm tự viết do chính người nộp đưa
+    # (in "AC" với mọi output là qua) và kiểu số thực (sai số tới 1% nhận 1009 thay cho 1000) thì không; người học vẫn
+    # xin được lời giải qua /api/hint như mọi lượt khác
+    strict_judge = (checker or {}).get("mode") in (None, "exact", "tokens", "nocase", "unordered")
     gate = evaluate_gate(
-        all_tests_passed=all_pass and not uniq and exact_ok and checked_tests > 0,
+        all_tests_passed=all_pass and not uniq and exact_ok and checked_tests > 0 and strict_judge,
         user_requested_hint=user_requested_hint,
         rating_hint=1600,
     )

@@ -51,7 +51,8 @@ C = json.loads(Path(__file__).with_name("constraints.json").read_text(encoding="
 
 
 def small(c):
-    """Thu hẹp mọi khoảng [min, max] về quanh 0 (vẫn nằm trong ràng buộc của đề)."""
+    """Thu hẹp mọi khoảng [min, max] về khoảng dài ≤ 20 gần 0 (vẫn nằm trong ràng buộc của đề):
+    [-1e9, 1e9] → [-10, 10]; [1, 1e5] → [1, 10]; [100, 1000] → [100, 109]."""
     c = copy.deepcopy(c)
 
     def walk(x):
@@ -59,8 +60,10 @@ def small(c):
             for lo_key, hi_key in (("min", "max"), ("min_len", "max_len")):
                 if isinstance(x.get(hi_key), (int, float)):
                     lo = x.get(lo_key, 0) if isinstance(x.get(lo_key), (int, float)) else 0
-                    new_lo = max(lo, -10)
-                    x[hi_key] = min(x[hi_key], max(new_lo, 10))
+                    new_lo = min(max(lo, -10), x[hi_key])
+                    if lo_key in x:
+                        x[lo_key] = type(x[lo_key])(new_lo)
+                    x[hi_key] = type(x[hi_key])(min(x[hi_key], max(new_lo + 9, 10)))
             for v in x.values():
                 walk(v)
         elif isinstance(x, list):
@@ -102,7 +105,8 @@ def judge(inp, out, ans):
         cmd = [sys.executable, str(HERE / "cham_rieng.py")]
     else:
         exe = HERE / ("cham_rieng.exe" if sys.platform == "win32" else "cham_rieng")
-        if not exe.exists():
+        src = HERE / "cham_rieng.cpp"
+        if not exe.exists() or exe.stat().st_mtime < src.stat().st_mtime:  # sửa trình chấm → biên dịch lại
             subprocess.run(["g++", "-O2", "-std=c++17", str(HERE / "cham_rieng.cpp"), "-o", str(exe)], check=True)
         cmd = [str(exe)]
     r = subprocess.run(cmd, input=tc.custom_stdin(inp, out, ans), capture_output=True, text=True, timeout=10)

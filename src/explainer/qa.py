@@ -774,7 +774,7 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     used_llm = text is not None
     if used_llm and _OFF_SENTINEL in text.split("\n", 1)[0]:
         return _refusal("off_topic", used_llm=True)
-    if used_llm and leaks_system(text, "\n".join(prompts.all_texts())):
+    if used_llm and leaks_system(text, "\n".join(prompts.all_texts(exclude=("qa.optimize",))), window=60):
         return _refusal("prompt", used_llm=True)
     if used_llm:
         text = strip_fence_marks(text)

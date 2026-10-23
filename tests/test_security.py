@@ -165,6 +165,19 @@ class ServerLimitTests(unittest.TestCase):
                                    headers={"X-Forwarded-For": "9.9.9.9, 5.6.7.8"})
         self.assertEqual(code, 404)  # IP = mục cuối do proxy thêm
 
+    def test_kit_download_rate_limited(self):
+        from src import api_run
+
+        api_run.remember_run("sec-kit", {"tests": [], "answer_gate": {"unlocked": False}}, "int main(){}",
+                             constraints_yaml="input_format: []\n", title="t")
+        url = f"{self.base}/api/kit?run_id=sec-kit"
+        for _ in range(self.web.LIMITS["kit"].limit):
+            with urllib.request.urlopen(url, timeout=30) as resp:
+                self.assertEqual(resp.headers.get("Content-Type"), "application/zip")
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(url, timeout=30)
+        self.assertEqual(ctx.exception.code, 429)
+
     def test_size_limits(self):
         # Content-Length khai lớn: server trả 413 ngay theo header, không đọc phần thân vào RAM
         for length in (self.web.MAX_BODY + 1, -1):

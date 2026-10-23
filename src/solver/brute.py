@@ -470,7 +470,7 @@ def _attach_checker(result: BruteForceResult, problem: Problem, work_dir: str | 
     Best-effort: không có API/không compile/không verify được thì bỏ qua, oracle vẫn
     dùng exact-compare như trước (không đổi hành vi mặc định).
     """
-    if not _have_api("checker") or getattr(problem, "output_match", None):  # đã có trình chấm do người dùng chọn
+    if not _have_api("checker") or getattr(problem, "user_checker", False):  # đã có trình chấm do người dùng chọn
         return
     try:
         _code, checker_bin, ok = generate_checker(problem, work_dir=work_dir)

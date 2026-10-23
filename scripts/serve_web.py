@@ -93,6 +93,7 @@ LIMITS = {
     "run": RateLimit(20, 600, "nộp bài"),
     "llm": RateLimit(6, 600, "nộp bài có LLM sinh test / dịch đề"),
     "ask": RateLimit(30, 600, "hỏi đáp"),
+    "kit": RateLimit(20, 600, "tải bộ tự kiểm tra"),
 }
 
 
@@ -398,6 +399,8 @@ class Handler(SimpleHTTPRequestHandler):
         entry = api_run.get_run((query.get("run_id") or [""])[0])
         if entry is None:
             self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
+            return
+        if self._limited("kit"):  # dựng zip đọc ~40 test và nén: không để một máy gọi liên tục
             return
         unlocked = bool((entry["result"].get("answer_gate") or {}).get("unlocked"))
         name, body = kit.build_kit(entry, unlocked)

@@ -109,13 +109,14 @@ def ask(run_id: str, question: str, notes: list[str] | None = None) -> dict | No
         if entry is None:
             return None
         chat = entry.setdefault("chat", [])
-        chat += [{"role": "user", "content": str(n)[:600]} for n in (notes or [])[:3] if str(n).strip()]
-        history = list(chat)
-    reply = answer(question, entry["result"], entry["source"], history)
-    if reply["intent"] in ("prompt", "off_topic"):  # câu bị từ chối không vào ngữ cảnh các lượt sau
-        return reply
+        noted = [{"role": "user", "content": str(n)[:600]} for n in (notes or [])[:3] if str(n).strip()]
+        history = chat + noted
+        run = {**entry["result"], "statement": entry.get("statement") or ""}  # lọc câu ngoài lề cần biết đề
+    reply = answer(question, run, entry["source"], history)  # lỗi → không ghi gì, trình duyệt gửi lại notes
     with _RUNS_LOCK:
-        chat += [{"role": "user", "content": question}, {"role": "assistant", "content": reply["answer"]}]
+        chat += noted  # giả thuyết của người học giữ lại kể cả khi câu hỏi bị từ chối
+        if reply["intent"] not in ("prompt", "off_topic"):  # câu bị từ chối không vào ngữ cảnh các lượt sau
+            chat += [{"role": "user", "content": question}, {"role": "assistant", "content": reply["answer"]}]
         del chat[:-CHAT_KEEP]
     return reply
 
@@ -283,28 +284,14 @@ def checker_label(entry: dict) -> str:
 
 def _judge(entry: dict, text: str, output: str, expected: str) -> tuple[bool | None, str]:
     """Trình chấm của lượt (entry["checker"]) trên một input của /api/try; None = trình chấm tự viết lỗi."""
-    from src.oracle import checkers
+    if entry.get("judge") is None:
+        from src.orchestrator import build_judge
 
-    spec = entry["checker"]
-    if spec["mode"] != "custom":
-        return checkers.builtin_check(spec["mode"], output, expected, float(spec.get("eps") or 1e-6))
-    if not entry.get("checker_bin"):
-        from src.sandbox import runner as sandbox
-
-        work = _work(entry)
-        if spec["language"] == "python":
-            path = work / "cham_rieng.py"
-            path.write_text(spec["code"], encoding="utf-8")
-            entry["checker_bin"] = str(path)
-        else:
-            src = work / "cham_rieng.cpp"
-            src.write_text(spec["code"], encoding="utf-8")
-            entry["checker_bin"] = sandbox.compile_program(str(src), work_dir=str(work))
-    runtime = "python" if spec["language"] == "python" else "cpp"
-    r = _execute(entry["checker_bin"], runtime, checkers.custom_stdin(text, output, expected), 5.0)
-    if r.get("timed_out") or r.get("exit_code") != 0:
-        return None, "trình chấm tự viết lỗi khi chạy"
-    return checkers.parse_custom_verdict(r.get("stdout", ""))
+        try:
+            entry["judge"] = build_judge(entry["checker"], _work(entry))  # một lần mỗi run_id
+        except ValueError as exc:  # trình chấm tự viết biên dịch lỗi
+            raise TryError(400, str(exc)) from exc
+    return entry["judge"](text, output, expected)
 
 
 def validate_try_input(text: str, constraints_yaml: str) -> str | None:
@@ -388,7 +375,9 @@ def try_input(entry: dict, text: str, predicted: str | None) -> dict:
         "user": user,
         "expected": expected,
         "expected_available": available,
-        "predicted_match": compare_outputs(guess, expected) if expected is not None else None,
+        "predicted_match": (None if expected is None else
+                            _judge(entry, text, guess, expected)[0] is True if entry.get("checker") else
+                            compare_outputs(guess, expected)),
         "user_match_expected": verdict == "AC" if expected is not None else None,
         "note": note.strip(),
     }

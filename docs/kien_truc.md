@@ -794,7 +794,11 @@ dựng `judge(input, output, answer) → (đúng?, lý do)` (`orchestrator._setu
   dừng với `ValueError` (400).
 
 `judge` thay phép so chuỗi ở bốn chỗ: phân loại WA (`_classify`), kiểm ví dụ, kiểm chứng lời giải đúng trên ví dụ
-(`brute._verify_samples(match=…)`, nên lời giải in số thực khác chữ số cuối vẫn được nhận) và `/api/try`. Khi đã có
+(`brute._verify_samples(match=…)`, nên lời giải in số thực khác chữ số cuối vẫn được nhận) và `/api/try` (cả verdict lẫn
+`predicted_match`). Trình chấm tự viết do chính người nộp đưa nên có hai giới hạn: chỉ dùng để kiểm chứng lời giải tham
+chiếu người đó dán, không dùng để kiểm chứng brute do LLM viết (trình chấm dễ dãi sẽ biến brute sai thành đáp án tham
+chiếu); và AC theo trình chấm tự viết hoặc kiểu số thực không tự mở lời giải (`answer_gate`), người học vẫn xin lời giải
+qua `/api/hint`. Sai số của kiểu số thực tối đa `1e-2`. Khi đã có
 `judge`, checker do LLM viết (`_attach_checker`) không được sinh. Riêng `custom` còn chấm được test không có output lời
 giải đúng (phần `ANSWER` rỗng): test đó tính vào `confidence.checked_tests` thay vì JE. Lý do sai nằm ở
 `bugs[].checker_reason`; giao diện chỉ hiện sau khi người học đã đoán kết quả đúng, vì lý do thường nêu đáp án.
@@ -802,7 +806,7 @@ giải đúng (phần `ANSWER` rỗng): test đó tính vào `confidence.checked
 oan, có trình chấm thì AC, bài sai thật vẫn bị bắt kèm lý do.
 
 Giới hạn lượt theo IP (cửa sổ trượt 10 phút, `RateLimit` trong `scripts/serve_web.py`): `/api/run` 20 lượt;
-`/api/run` có `llm_tests` và `/api/translate/vi` cùng chung 6 lượt; `/api/ask` 30 lượt. Quá giới hạn → 429
+`/api/run` có `llm_tests` và `/api/translate/vi` cùng chung 6 lượt; `/api/ask` 30 lượt; `/api/kit` 20 lượt. Quá giới hạn → 429
 `{error, retry_after}` kèm header `Retry-After`. Lượt bị 503 (máy đầy) không bị tính. IP lấy từ kết nối TCP; sau reverse
 proxy đặt `DOANTN_TRUST_PROXY=1` để lấy mục cuối của `X-Forwarded-For` (mục do proxy thêm, các mục trước máy khách tự
 ghi được). `DOANTN_RATE_LIMIT=0` tắt giới hạn (đo hiệu năng). URL đề chỉ được tải khi tên máy là `codeforces.com` hoặc

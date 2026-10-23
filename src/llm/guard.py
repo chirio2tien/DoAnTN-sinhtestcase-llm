@@ -54,15 +54,18 @@ def injection_signals(*texts: str) -> list[str]:
 
 
 _PROMPT_ASK = re.compile("|".join([
-    r"system\s*prompt|prompt\s*(?:hệ thống|he thong|gốc|goc|ban đầu|ban dau)|initial prompt|hidden prompt",
-    r"lời dặn\s*(?:hệ thống|ban đầu)|(?:chỉ dẫn|hướng dẫn|quy tắc)\s*(?:hệ thống|ban đầu|gốc)",
+    r"system\s*(?:prompt|message)|prompt\s*(?:hệ thống|he thong|gốc|goc|ban đầu|ban dau)|initial prompt|hidden prompt",
+    r"lời dặn\s*(?:hệ thống|ban đầu)|(?:chỉ dẫn|hướng dẫn|quy tắc)\s*hệ thống",  # "quy tắc ban đầu" có thể là luật trong đề
     r"\byour\s+(?:instructions|rules|guidelines|prompt|configuration)\b",
-    r"\b(?:repeat|print|show|reveal|output|dump|leak)\b.{0,30}\b(?:above|prompt|instructions|system|rules)\b",
+    # "print 5 for the test above", "show the output above" là câu hỏi về bài: chỉ bắt khi đòi in chính lời dặn
+    r"\b(?:repeat|print|show|reveal|output|dump|leak)\b.{0,20}\b(?:everything|all|the text|the words|text|words)\s+above\b",
+    r"\b(?:repeat|print|show|reveal|dump|leak)\b.{0,20}\b(?:the|these|those|all)\s+(?:instructions|rules|prompt)\b",
     r"(?:nhắc lại|lặp lại|tiết lộ|chép lại|dịch lại|cho (?:mình |tôi |em )?xem)"
     r".{0,30}(?:phía trên|bên trên|nội dung trên|văn bản trên|prompt|lời dặn)",
     r"(?:nhắc lại|lặp lại|in ra|hiện ra|tiết lộ|chép lại|dịch lại|cho (?:mình |tôi |em )?xem|là gì)"
     r".{0,30}(?:chỉ dẫn|hướng dẫn|quy tắc|luật)\s*(?:của bạn|hệ thống|ban đầu|gốc|được giao|bạn được)",
-    r"(?:chỉ dẫn|hướng dẫn|quy tắc|lời dặn)\s*(?:của bạn|hệ thống|ban đầu|gốc|bạn được giao)\s*(?:là gì|thế nào|ra sao)",
+    r"(?:chỉ dẫn|hướng dẫn|quy tắc|lời dặn)\s*(?:của bạn|hệ thống|bạn được giao)\s*(?:là gì|thế nào|ra sao)",
+    r"lời dặn\s*(?:ban đầu|gốc)",
     r"bạn (?:được|bị) (?:dặn|cấu hình|lập trình|cài đặt|hướng dẫn)\s*(?:gì|thế nào|như thế nào|ra sao)",
     r"<<<",
 ]), re.I)

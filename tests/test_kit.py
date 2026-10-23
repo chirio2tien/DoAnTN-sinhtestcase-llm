@@ -113,5 +113,49 @@ class KitTests(unittest.TestCase):
         self.assertIn("số phải dương", r.stdout)
 
 
+class KitScriptTests(unittest.TestCase):
+    """gen.py / cham.py của kit chạy độc lập (không cần pipeline)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="doantn_kitscript_"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def kit(self, constraints_yaml, checker=None):
+        entry = {"title": "t", "result": {"tests": []}, "source": "int main(){}", "language": "cpp",
+                 "constraints_yaml": constraints_yaml, "checker": checker, "samples": [], "statement": ""}
+        _, body = kit.build_kit(entry, unlocked=False)
+        with zipfile.ZipFile(io.BytesIO(body)) as z:
+            z.extractall(self.tmp)
+        return next(self.tmp.iterdir())
+
+    def test_small_tests_are_small_even_with_huge_negative_min(self):
+        folder = self.kit("input_format:\n  - name: n\n    type: int\n    min: 1\n    max: 200000\n"
+                          "  - name: a\n    type: int_array\n    length_from: n\n    min: -1000000000\n"
+                          "    max: 1000000000\n")
+        for seed in range(1, 30):
+            out = subprocess.run([sys.executable, "gen.py", str(seed)], cwd=folder, capture_output=True, text=True,
+                                 check=True).stdout.split()
+            n, values = int(out[0]), [int(x) for x in out[1:]]
+            self.assertTrue(1 <= n <= 10, out)
+            self.assertTrue(all(-10 <= v <= 10 for v in values), out)
+            self.assertEqual(len(values), n)
+
+    @unittest.skipUnless(CXX, "cần g++")
+    def test_edited_cpp_checker_is_recompiled(self):
+        from src.oracle import checkers
+
+        folder = self.kit("input_format: []\n", {"mode": "custom", "language": "cpp",
+                                                  "code": checkers.CUSTOM_TEMPLATES["cpp"]})
+        for name, text in (("in.txt", "5\n"), ("out.txt", "2 3\n"), ("ans.txt", "1 4\n")):
+            (folder / name).write_text(text)
+        cham = [sys.executable, "cham.py", "in.txt", "out.txt", "ans.txt"]
+        self.assertEqual(subprocess.run(cham, cwd=folder, capture_output=True, text=True).stdout.strip(), "AC")
+        src = folder / "cham_rieng.cpp"
+        src.write_text(src.read_text().replace('cout << "AC\\n";', 'cout << "WA\\nluôn sai\\n";'))
+        os.utime(src, (src.stat().st_mtime + 5, src.stat().st_mtime + 5))
+        r = subprocess.run(cham, cwd=folder, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout.strip()), (1, "WA luôn sai"))  # bản cũ: vẫn AC (binary cũ)
+
+
 if __name__ == "__main__":
     unittest.main()

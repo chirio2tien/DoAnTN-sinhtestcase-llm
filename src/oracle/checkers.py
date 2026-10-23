@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 
+MAX_EPS = 1e-2
 MODES = ("exact", "tokens", "nocase", "float", "unordered", "custom")
 MODE_VI = {
     "exact": "so từng dòng (mặc định)",
@@ -115,8 +116,8 @@ def normalize_spec(raw) -> dict | None:
             eps = float(raw.get("eps") or 1e-6)
         except (TypeError, ValueError):
             raise ValueError("Sai số cho phép phải là số, vd 1e-6") from None
-        if not 0 < eps < 1:
-            raise ValueError("Sai số cho phép phải nằm trong (0, 1), vd 1e-6")
+        if not 0 < eps <= MAX_EPS:  # sai số lớn (vd 0,9) biến mọi output số thành đúng
+            raise ValueError(f"Sai số cho phép phải nằm trong (0, {MAX_EPS:g}], vd 1e-6")
         spec["eps"] = eps
     if mode == "custom":
         code = str(raw.get("code") or "")
