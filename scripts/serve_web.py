@@ -255,6 +255,15 @@ class Handler(SimpleHTTPRequestHandler):
             else:
                 self._json(200, {"ok": True, "problem": prob})
             return
+        if path == "/api/checkers":
+            from src.oracle import checkers
+
+            modes = [{"id": m, "label": checkers.MODE_VI[m].format(eps=1e-6)} for m in checkers.MODES]
+            self._json(200, {"ok": True, "modes": modes, "templates": checkers.CUSTOM_TEMPLATES})
+            return
+        if path == "/api/kit":
+            self._handle_kit(query)
+            return
         if path == "/api/cf_status":
             try:
                 out = api_run.cf_status((query.get("handle") or [""])[0], (query.get("problem") or [""])[0])
@@ -353,6 +362,7 @@ class Handler(SimpleHTTPRequestHandler):
                 reference=data.get("reference") or None,
                 package=package,
                 llm_tests=llm_tests,
+                checker=data.get("checker") or None,
             )
         except jobs.QueueFull as full:
             LIMITS["run"].undo(self._ip())  # máy đầy không phải lỗi của người nộp: không tính lượt
@@ -377,6 +387,24 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Content-Disposition", f'attachment; filename="{path}.txt"')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _handle_kit(self, query: dict) -> None:
+        """GET /api/kit?run_id=… → zip bộ tự kiểm tra kiểu VNOI (src/kit.py). Code trâu = lời giải tham chiếu chỉ khi
+        đáp án lượt này đã mở; chưa mở → khung để người học tự viết."""
+        from src import kit
+
+        entry = api_run.get_run((query.get("run_id") or [""])[0])
+        if entry is None:
+            self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
+            return
+        unlocked = bool((entry["result"].get("answer_gate") or {}).get("unlocked"))
+        name, body = kit.build_kit(entry, unlocked)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Disposition", f'attachment; filename="{name}"')
         self.end_headers()
         self.wfile.write(body)
 
@@ -501,7 +529,7 @@ def main() -> None:
     print(f"DoAnTN web+pipeline: http://{host}:{port}/ · {st['workers']} worker ({st['mode']}), "
           f"hàng đợi {st['queue']}")
     print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | "
-          "GET /api/full | /api/problems | /api/problem | /api/cf_status | health")
+          "GET /api/full | /api/kit | /api/problems | /api/problem | /api/cf_status | health")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

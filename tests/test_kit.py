@@ -1,0 +1,117 @@
+# -*- coding: utf-8 -*-
+"""Bộ kit tự kiểm tra kiểu VNOI (src/kit.py): giải nén zip rồi chạy chay_stress.py thật (Python + g++)."""
+
+import contextlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from src import api_run, kit
+from src.sandbox import runner
+from tests.test_checkers import SUM_BUG, SUM_CHECKER, SUM_CONSTRAINTS, SUM_OTHER, SUM_REF, SUM_SAMPLES, SUM_STATEMENT
+
+ROOT = Path(__file__).resolve().parents[1]
+CXX = shutil.which("g++")
+P006 = next((ROOT / "benchmarks").glob("p006*"))
+
+
+@unittest.skipUnless(CXX, "cần g++")
+class KitTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="doantn_kit_"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        env = {"DOANTN_USE_DOCKER": "0", "DOANTN_LLM_MODE": "off", "DOANTN_TESTBANK_DIR": str(self.tmp / "bank"),
+               "DOANTN_REPORT_DIR": str(self.tmp)}
+        for cm in (mock.patch.dict(os.environ, env), mock.patch.object(runner, "USE_DOCKER", False)):
+            cm.start()
+            self.addCleanup(cm.stop)
+
+    def entry(self, code, *, statement, samples, constraints, ref, checker=None):
+        with contextlib.redirect_stdout(io.StringIO()):
+            result, memo = api_run.compute_live(title="Bài thử", statement=statement, samples=samples,
+                                                constraints_yaml=constraints, code=code, reference=ref,
+                                                checker=checker)
+        api_run.remember_run(result["run_id"], result, code, **memo)
+        return api_run.get_run(result["run_id"])
+
+    def p006(self):
+        from src.problem_ingest.ingest import parse_pasted
+
+        prob = parse_pasted((P006 / "problem.md").read_text(encoding="utf-8"))
+        return self.entry((P006 / "buggy.cpp").read_text(), statement=prob.statement,
+                          samples=[{"input": s.input_text, "output": s.output_text} for s in prob.samples],
+                          constraints=(P006 / "constraints.yaml").read_text(), ref=(P006 / "reference.cpp").read_text())
+
+    def unzip(self, entry, unlocked, name="kit"):
+        fname, body = kit.build_kit(entry, unlocked)
+        self.assertTrue(fname.startswith("kit-") and fname.endswith(".zip"))
+        out = self.tmp / name
+        with zipfile.ZipFile(io.BytesIO(body)) as z:
+            z.extractall(out)
+        return next(out.iterdir())
+
+    def stress(self, folder, *args):
+        return subprocess.run([sys.executable, "chay_stress.py", *args], cwd=folder, capture_output=True, text=True,
+                              timeout=600)
+
+    def test_unlocked_kit_finds_bug_like_vnoi_stress(self):
+        folder = self.unzip(self.p006(), unlocked=True)
+        names = {p.name for p in folder.iterdir()}
+        self.assertTrue({"README.md", "de_bai.md", "gen.py", "sinh_test_lib.py", "cham.py", "chay_stress.py",
+                         "sol.cpp", "trau.cpp", "constraints.json", "tests"} <= names)
+        self.assertIn("int main", (folder / "trau.cpp").read_text())  # đáp án đã mở → lời giải tham chiếu
+        gen = subprocess.run([sys.executable, "gen.py", "7"], cwd=folder, capture_output=True, text=True, check=True)
+        self.assertEqual(gen.stdout, subprocess.run([sys.executable, "gen.py", "7"], cwd=folder, capture_output=True,
+                                                    text=True).stdout)  # cùng seed → cùng test
+        r = self.stress(folder, "300")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("TÌM THẤY TEST SAI", r.stdout)
+        self.assertTrue((folder / "test_sai.in").read_text().strip())
+
+    def test_locked_kit_gives_template_not_solution(self):
+        entry = self.p006()
+        folder = self.unzip(entry, unlocked=False)
+        trau = (folder / "trau.cpp").read_text()
+        self.assertIn(kit.TODO_MARK, trau)
+        self.assertNotIn(entry["oracle_code"].strip()[:60], trau)
+        failing = {t["input"].strip() for t in entry["result"]["tests"] if not t["ok"]}
+        for f in (folder / "tests").glob("*.in"):  # test bài làm sai: không kèm đáp án khi còn khóa
+            if f.read_text().strip() in failing:
+                self.assertFalse(f.with_suffix(".ans").exists(), f.name)
+        r = self.stress(folder, "50")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Chưa có code trâu", r.stdout)
+        # người học tự viết code trâu (ở đây chép lời giải đúng) → stress tìm ra test sai
+        (folder / "trau.cpp").write_text((P006 / "reference.cpp").read_text())
+        self.assertEqual(self.stress(folder, "300").returncode, 1)
+
+    def test_custom_checker_kit(self):
+        checker = {"mode": "custom", "language": "python", "code": SUM_CHECKER}
+        args = dict(statement=SUM_STATEMENT, samples=SUM_SAMPLES, constraints=SUM_CONSTRAINTS, ref=SUM_REF,
+                    checker=checker)
+        ok = self.unzip(self.entry(SUM_OTHER, **args), unlocked=True, name="ok")
+        self.assertTrue((ok / "cham_rieng.py").exists())
+        r = self.stress(ok, "120")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)  # đáp án khác chữ nhưng hợp lệ → không báo sai
+        bad = self.unzip(self.entry(SUM_BUG, **args), unlocked=True, name="bad")
+        r = self.stress(bad, "120")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("số phải dương", r.stdout)
+        # không lời giải tham chiếu, đáp án còn khóa: kit chỉ có khung code trâu, trình chấm tự viết vẫn lặp được
+        args["ref"] = None
+        alone = self.unzip(self.entry(SUM_BUG, **args), unlocked=False, name="alone")
+        self.assertIn(kit.TODO_MARK, (alone / "trau.cpp").read_text())
+        r = self.stress(alone, "120")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("số phải dương", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

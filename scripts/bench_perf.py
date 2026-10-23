@@ -20,7 +20,6 @@ import csv
 import json
 import os
 import resource
-import statistics
 import subprocess
 import sys
 import threading

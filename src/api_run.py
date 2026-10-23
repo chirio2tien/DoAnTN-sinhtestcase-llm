@@ -49,6 +49,9 @@ def remember_run(
     oracle_verified: bool = False,
     constraints_yaml: str = "",
     title: str = "",
+    checker: dict | None = None,
+    statement: str = "",
+    samples: list[dict] | None = None,
 ) -> None:
     """Giữ kết quả đầy đủ + source đã nộp + oracle theo run_id; quá MAX_RUNS thì bỏ lượt cũ nhất
     (kèm thư mục build của /api/try)."""
@@ -56,6 +59,7 @@ def remember_run(
         "result": result, "source": source, "language": language,
         "oracle_code": oracle_code, "oracle_runtime": oracle_runtime, "oracle_verified": bool(oracle_verified),
         "constraints_yaml": constraints_yaml or "", "title": title or "", "work": None,
+        "checker": checker, "statement": statement or "", "samples": list(samples or []),
     }
     with _RUNS_LOCK:
         dropped = [_RUNS.pop(run_id)] if run_id in _RUNS else []
@@ -271,6 +275,38 @@ def _execute(path: str, runtime: str, text: str, timeout_s: float) -> dict:
     return sandbox.run_with_input(path, text, timeout_s=timeout_s)
 
 
+def checker_label(entry: dict) -> str:
+    from src.oracle import checkers
+
+    return checkers.describe(entry.get("checker"))
+
+
+def _judge(entry: dict, text: str, output: str, expected: str) -> tuple[bool | None, str]:
+    """Trình chấm của lượt (entry["checker"]) trên một input của /api/try; None = trình chấm tự viết lỗi."""
+    from src.oracle import checkers
+
+    spec = entry["checker"]
+    if spec["mode"] != "custom":
+        return checkers.builtin_check(spec["mode"], output, expected, float(spec.get("eps") or 1e-6))
+    if not entry.get("checker_bin"):
+        from src.sandbox import runner as sandbox
+
+        work = _work(entry)
+        if spec["language"] == "python":
+            path = work / "cham_rieng.py"
+            path.write_text(spec["code"], encoding="utf-8")
+            entry["checker_bin"] = str(path)
+        else:
+            src = work / "cham_rieng.cpp"
+            src.write_text(spec["code"], encoding="utf-8")
+            entry["checker_bin"] = sandbox.compile_program(str(src), work_dir=str(work))
+    runtime = "python" if spec["language"] == "python" else "cpp"
+    r = _execute(entry["checker_bin"], runtime, checkers.custom_stdin(text, output, expected), 5.0)
+    if r.get("timed_out") or r.get("exit_code") != 0:
+        return None, "trình chấm tự viết lỗi khi chạy"
+    return checkers.parse_custom_verdict(r.get("stdout", ""))
+
+
 def validate_try_input(text: str, constraints_yaml: str) -> str | None:
     """Lý do input không đúng ràng buộc (theo bộ validator của dự án); None nếu hợp lệ hoặc đề
     không có input_format mà validator hỗ trợ."""
@@ -333,9 +369,16 @@ def try_input(entry: dict, text: str, predicted: str | None) -> dict:
             note = f"Lời giải tham chiếu không chạy xong trong {ORACLE_TIMEOUT_S:.0f} giây với input này."
         else:
             expected = (ref.get("stdout") or "")[:TRY_OUTPUT_CAP]
-            if verdict == "RUN":
-                verdict = "AC" if compare_outputs(stdout, expected) else "WA"
-            note = "Đề có nhiều đáp án đúng thì khác chữ chưa chắc là sai."
+            if entry.get("checker"):
+                ok, reason = _judge(entry, text, stdout, expected)
+                if verdict == "RUN" and ok is not None:
+                    verdict = "AC" if ok else "WA"
+                note = f"Chấm bằng trình chấm của đề ({checker_label(entry)})." + (f" Lý do sai: {reason}" if
+                                                                                   verdict == "WA" and reason else "")
+            else:
+                if verdict == "RUN":
+                    verdict = "AC" if compare_outputs(stdout, expected) else "WA"
+                note = "Đề có nhiều đáp án đúng thì khác chữ chưa chắc là sai."
     if verdict == "TLE":
         note = f"Chương trình chạy quá {TRY_TIMEOUT_S:.0f} giây với input này. " + note
     elif verdict == "RE":
@@ -525,6 +568,7 @@ def compute_live(
     reference: str | None = None,
     package: str | None = None,
     llm_tests: bool = False,
+    checker: dict | None = None,
 ) -> tuple[dict, dict]:
     """Materialize temp benchmark → gọi run_pipeline → (result, memo); memo = tham số remember_run (oracle, ràng
     buộc…). Không đụng _RUNS nên chạy được trong tiến trình worker (src/jobs.py); run_pipeline_live = compute_live
@@ -540,8 +584,11 @@ def compute_live(
     from src.sandbox import py_fallback
     from src.sandbox import runner as sandbox
 
+    from src.oracle import checkers
+
     if not (code or "").strip():
         raise ValueError("Code trống")
+    checker = checkers.normalize_spec(checker)  # sai cấu hình → ValueError (400) trước khi chạy pipeline
     if language not in LANGUAGES:
         raise ValueError(f"Ngôn ngữ không hỗ trợ: {language!r} (chỉ nhận {', '.join(LANGUAGES)})")
     lang = language
@@ -600,6 +647,7 @@ def compute_live(
                 test_paths=True,  # UI nối các test cùng đường đi trên đồ thị kiểm thử
                 fail_fast=True,  # ví dụ / test nhỏ đã ra test sai → bỏ test lớn, đo biên, guided, độ phức tạp
                 test_bank=True,  # dùng lại test từng bắt lỗi, đáp án oracle, output bộ sinh LLM của cùng đề
+                checker=checker,  # đề nhiều đáp án / số thực: so output bằng trình chấm (src/oracle/checkers.py)
             )
         if lang == "pypy":
             if result.get("submission"):
@@ -644,6 +692,9 @@ def compute_live(
             oracle_verified=bool(oracle.get("verified")),
             constraints_yaml=constraints_yaml or "",
             title=title or result.get("problem") or "",
+            checker=checker,
+            statement=statement or "",
+            samples=[{"input": s.input_text, "output": s.output_text} for s in sample_objs],
         )
         return result, memo
     finally:

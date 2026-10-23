@@ -21,6 +21,7 @@ from src.generator.validation import fields, shrink_candidates, validate_input
 from src.llm import client as llm_client
 from src.localize import sbfl
 from src.localize.sanitizer import parse_python_traceback
+from src.oracle import checkers
 from src.oracle.differential import checker_verdict, classify_failure, compare_outputs, minimize_input
 from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
 from src.report.reporter import write_markdown, write_report
@@ -81,6 +82,51 @@ def _random_partition(constraints: dict, seed: int, n_small: int = 12, n_large: 
     return {"small": small, "large": large, "rejected": rejected}
 
 
+def _setup_checker(spec: dict | None, problem, work: Path, log):
+    """Trình chấm của đề (src/oracle/checkers.py) → judge(input, output, answer) -> (đúng?, lý do) | None.
+
+    exact / không truyền → None (giữ so chuỗi như cũ). custom: biên dịch (C++) hoặc dùng thẳng (Python), rồi phải
+    chấp nhận chính output mẫu của đề; không đạt → ValueError (người học sửa trình chấm trước khi chấm bài)."""
+    spec = spec or {}
+    mode = spec.get("mode") or "exact"
+    if mode == "exact":
+        return None
+    if mode != "custom":
+        eps = float(spec.get("eps") or 1e-6)
+        return lambda inp, out, ans: checkers.builtin_check(mode, out, ans, eps)
+    lang = spec.get("language") or "cpp"
+    if lang == "python":
+        from src.sandbox import py_fallback
+
+        path = py_fallback.write_python_oracle(work, spec.get("code") or "", filename="cham_rieng.py")
+
+        def run(stdin):
+            return py_fallback.run_python(path, stdin, timeout_s=5.0)
+    else:
+        src = work / "cham_rieng.cpp"
+        src.write_text(spec.get("code") or "", encoding="utf-8")
+        try:
+            binary = sandbox.compile_program(str(src), work_dir=str(work))
+        except Exception as exc:
+            raise ValueError(f"Trình chấm tự viết biên dịch lỗi: {str(exc)[:400]}") from exc
+
+        def run(stdin):
+            return sandbox.run_with_input(binary, stdin, timeout_s=5.0)
+
+    def judge(inp, out, ans):
+        r = run(checkers.custom_stdin(inp, out, ans))
+        if r.get("timed_out") or r.get("exit_code") != 0:
+            return None, "trình chấm tự viết lỗi khi chạy (quá giờ hoặc mã thoát khác 0)"
+        return checkers.parse_custom_verdict(r.get("stdout", ""))
+
+    for i, smp in enumerate(problem.samples, 1):
+        ok, reason = judge(smp.input_text, smp.output_text, smp.output_text)
+        if not ok:
+            raise ValueError(f"Trình chấm tự viết không chấp nhận chính output của ví dụ {i}: {reason}")
+    log("solver", f"trình chấm tự viết ({lang}) chấp nhận {len(problem.samples)} ví dụ")
+    return judge
+
+
 def _reference_oracle(reference_source: str, problem, work: Path, log) -> BruteForceResult | None:
     """Oracle = bản cài đặt tham chiếu (DOANTN_ORACLE=reference hoặc code tham chiếu từ UI).
 
@@ -94,7 +140,7 @@ def _reference_oracle(reference_source: str, problem, work: Path, log) -> BruteF
     except Exception as exc:
         log("solver", f"reference: biên dịch lỗi — dùng oracle auto ({str(exc)[:160]})")
         return None
-    if not _verify_samples(binary, problem.samples):
+    if not _verify_samples(binary, problem.samples, match=getattr(problem, "output_match", None)):
         log("solver", "reference: sai sample đề — dùng oracle auto")
         return None
     oracle = BruteForceResult(
@@ -369,6 +415,7 @@ def run_pipeline(
     llm_staged: bool = False,
     fail_fast: bool = False,
     test_bank: bool = False,
+    checker: dict | None = None,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
     Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
@@ -433,6 +480,7 @@ def run_pipeline(
             root, problem, constraints, buggy, work, result, log,
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
+            checker=checker,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -443,6 +491,7 @@ def _run(
     user_requested_hint: bool, language: str = "cpp",
     reference_source: str | None = None, t0: float | None = None, llm_loop: bool | None = None,
     test_paths: bool = False, llm_staged: bool = False, fail_fast: bool = False, test_bank: bool = False,
+    checker: dict | None = None,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -544,6 +593,13 @@ def _run(
         large_suite = bank.first_killers(large_suite)
         bank_set = {t.strip() for t in small_suite + large_suite if bank.is_killer(t)}
         log("generator", f"kho test {bank.key[:8]}: {len(bank_set)} test từng bắt lỗi chạy trước")
+    # Trình chấm của đề (nhiều đáp án / số thực): dùng cả khi kiểm chứng lời giải đúng trên ví dụ
+    judge = _setup_checker(checker, problem, work, log)
+    custom_judge = (checker or {}).get("mode") == "custom"
+    checker_reasons: dict[str, str] = {}
+    if judge is not None:
+        problem.output_match = lambda out, ans, inp: bool(judge(inp, out, ans)[0])
+        result["checker"] = {"mode": checker.get("mode"), "eps": checker.get("eps"), "label": checkers.describe(checker)}
     oracle = _reference_oracle(reference_source, problem, work, log) if reference_source else None
     if oracle is None:
         oracle_mode = result["config"]["oracle_mode"] = "auto"
@@ -744,6 +800,21 @@ def _run(
 
     def _classify(user_exit, user_out, brute_out, asan_log, timed_out=False, *, test_input=None):
         kind = classify_failure(user_exit, user_out, brute_out, asan_log, timed_out)
+        if kind == "no_expected" and judge is not None and custom_judge and test_input is not None:
+            # Không có lời giải đúng: trình chấm tự viết vẫn kiểm được output từ input (ANSWER rỗng)
+            ok, reason = judge(test_input, user_out, "")
+            if ok is not None:
+                if not ok:
+                    checker_reasons[test_input.strip()] = reason
+                return "ok" if ok else "logic_mismatch"
+            return kind
+        if kind == "logic_mismatch" and judge is not None and test_input is not None:
+            ok, reason = judge(test_input, user_out, brute_out or "")
+            if ok:
+                return "ok"
+            if ok is not None:  # None = trình chấm tự viết lỗi → giữ kết luận so chuỗi
+                checker_reasons[test_input.strip()] = reason
+            return kind
         # Đề có nhiều đáp án đúng: trước khi kết luận WA, hỏi checker (special judge)
         # thay vì chỉ so exact-string với brute — tránh báo WA oan cho đáp án hợp lệ khác.
         if kind == "logic_mismatch" and oracle.checker_verified and test_input is not None:
@@ -940,7 +1011,7 @@ def _run(
                 all_pass = False
                 continue
 
-            if exp is not None:
+            if exp is not None or custom_judge:  # trình chấm tự viết chấm được cả khi thiếu Expected
                 kind = _classify(
                     ur['exit_code'], ur['stdout'], exp, ur.get('asan_report'), ur['timed_out'],
                     test_input=inp,
@@ -999,7 +1070,8 @@ def _run(
     for s in problem.samples:
         inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
         ur = _run_user(inp)
-        if not compare_outputs(ur["stdout"], s.output_text):
+        same = judge(inp, ur["stdout"], s.output_text)[0] if judge else compare_outputs(ur["stdout"], s.output_text)
+        if not same:
             all_pass = False
     lap("small")
 
@@ -1356,6 +1428,9 @@ def _run(
             uniq.append(b)
         if len(uniq) >= 5:  # đủ bằng chứng cho report/demo
             break
+    for b in uniq:  # lý do trình chấm báo sai (đề nhiều đáp án / số thực)
+        if checker_reasons.get(b["input"].strip()):
+            b["checker_reason"] = checker_reasons[b["input"].strip()]
     result["bugs"] = uniq
 
     # Mỗi test đã sinh → 1 node CFG (dùng outcomes lúc chạy, không đoán từ bug minimize)
@@ -1520,10 +1595,12 @@ def _run(
 
     # Độ tin cậy: số test SINH (không phải ví dụ của đề) có output đã so với oracle đã verify. 0 (vd ràng
     # buộc rỗng/sai → bộ sinh không ra test nào) → chỉ chấm được các ví dụ: không mở đáp án như AC
+    # Trình chấm tự viết chấm được cả test không có output lời giải đúng → cũng tính là đã so
     checked_tests = 0
-    if oracle.verified:
+    if oracle.verified or custom_judge:
         checked_tests = sum(1 for k, o in outcomes.items() if k not in sample_expected
-                            and o.get("brute") is not None and o["kind"] in ("ok", "logic_mismatch"))
+                            and (o.get("brute") is not None or custom_judge) and o["kind"] in ("ok", "logic_mismatch"))
+    if oracle.verified:
         checked_tests += sum(1 for s in stress_results if s["correctness_checked"])
     result["confidence"] = {"checked_tests": checked_tests, "enough": checked_tests > 0}
     if not checked_tests:

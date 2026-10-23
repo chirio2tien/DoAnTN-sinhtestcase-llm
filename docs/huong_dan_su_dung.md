@@ -311,6 +311,26 @@ Chọn C++, Python hoặc PyPy rồi dán code (C++ và Python giữ ô code ri�
 giải tham chiếu (tùy chọn)** nhận một lời giải C++ đúng: oracle dùng bản này cho lượt chạy (phải khớp mọi ví dụ của
 đề, không khớp thì quay về oracle `auto`). Đề trong Bộ đề CLB đã có lời giải tham chiếu nên mục này ẩn đi.
 
+Mục **Cách chấm output** dùng cho đề có nhiều đáp án đúng hoặc output là số thực. Mặc định hệ thống so từng dòng
+(bỏ khoảng trắng cuối dòng), nên một đáp án hợp lệ khác chữ với lời giải đúng sẽ bị báo WA oan. Các kiểu chấm:
+
+| Kiểu | Đúng khi | Dùng cho |
+|---|---|---|
+| So từng dòng | từng dòng giống hệt | mặc định |
+| So từng từ | dãy từ giống nhau, bỏ qua khoảng trắng và xuống dòng | đề in nhiều số trên một hay nhiều dòng |
+| Không phân biệt hoa thường | như trên, `YES` = `yes` | đề in YES/NO |
+| Số thực | từ là số thì sai số tuyệt đối hoặc tương đối ≤ sai số cho phép (mặc định `1e-6`) | đề in số thực |
+| Thứ tự tùy ý | cùng tập dòng, thứ tự bất kỳ | "in ra theo thứ tự bất kỳ" |
+| Trình chấm tự viết | chương trình C++/Python của bạn in `AC` | đề "in một đáp án bất kỳ" |
+
+Trình chấm tự viết đọc stdin gồm ba phần `===INPUT===`, `===OUTPUT===` (output bài nộp), `===ANSWER===` (output lời
+giải đúng) rồi in `AC`, hoặc `WA` kèm lý do ở dòng sau. Nút "Chèn khung mẫu" chèn sẵn phần đọc ba phần này và một ví dụ
+(đề "in a, b có a + b = n"). Trước khi chấm bài, hệ thống chạy trình chấm trên các ví dụ của đề với output mẫu; trình
+chấm không chấp nhận output mẫu thì lượt chấm dừng với lỗi "Trình chấm tự viết không chấp nhận chính output của ví dụ
+N". Khi không có lời giải đúng (không dán lời giải tham chiếu, không có LLM), phần `ANSWER` để trống: trình chấm chỉ
+dựa vào input vẫn chấm được, nên đề tự ra chỉ cần trình chấm. Lý do trình chấm báo sai hiện ở thẻ Phản ví dụ ("Chấm
+bằng: … — lý do sai: …") sau khi bạn đã đoán kết quả đúng, vì lý do thường nêu luôn đáp án.
+
 Bấm **Kiểm tra**. Lượt chấm mặc định không chạy vòng LLM bù khoảng trống (`llm_tests` tắt); LLM, nếu có, chỉ được dùng
 để viết brute cho oracle `auto`, dịch đề, giải thích và hỏi đáp. Sau lượt chấm, sửa code trong editor sẽ hiện nhãn "Đã sửa sau
 lượt chấm" để nhắc nộp lại.
@@ -328,6 +348,24 @@ nghi ngờ, độ phủ nhánh (nhãn "đo bằng sys.settrace"), độ phủ bi
 hiện như báo cáo sanitizer, ví dụ "Python: IndexError ở dòng 5" kèm stack. Nút "Sinh test khó (LLM)" không bật được vòng
 LLM cho bài Python; lượt chấm ghi chú "Vòng LLM cần đo độ phủ nhánh (chỉ C++ biên dịch được bản coverage)". Giới hạn
 của phần phân tích Python: [`kien_truc.md` mục 4.4](kien_truc.md).
+
+**Tải bộ tự kiểm tra** (nút cạnh "Sinh test khó (LLM)" sau lượt chấm) tải một file zip để tự kiểm tra trên máy theo
+cách VNOI hướng dẫn trong bài "Kỹ thuật sinh test, tự kiểm tra code": so code của mình với code trâu trên thật nhiều
+test nhỏ sinh tự động, dừng ở test sai đầu tiên. Chỉ cần Python 3, và g++ nếu code là C++.
+
+| File | Nội dung |
+|---|---|
+| `sol.cpp` / `sol.py` | code đã nộp |
+| `trau.*` | lời giải tham chiếu nếu đáp án lượt này đã mở; chưa mở thì là khung trống để tự viết code trâu |
+| `gen.py`, `sinh_test_lib.py`, `constraints.json` | `python gen.py <seed> [small\|random\|edge\|special]` in một test hợp lệ; cùng seed ra cùng test |
+| `cham.py`, `trinh_cham_lib.py`, `cham_rieng.*` | so output theo cách chấm của đề (kể cả trình chấm tự viết) |
+| `chay_stress.py` | chạy test trong `tests/`, rồi lặp sinh test → chạy `sol` và `trau` → chấm; gặp test sai thì lưu `test_sai.in/.out/.ans` |
+| `tests/` | ví dụ và test của lượt chấm (tối đa 40, mỗi test ≤ 64 KB); đáp án `.ans` của test bài làm sai chỉ có khi đáp án đã mở |
+
+Chế độ `small` (mặc định) thu mọi khoảng giá trị về quanh 0 (`|x| ≤ 10`, độ dài ≤ 10) để code trâu chạy kịp và test
+sai đọc được bằng tay. Chưa có code trâu thì `chay_stress.py` chạy các test có sẵn rồi nhắc tự viết; đề có trình chấm
+tự viết thì lặp sinh test được ngay, không cần code trâu. Lệnh thường dùng: `python chay_stress.py` (300 test nhỏ),
+`python chay_stress.py 2000 random`.
 
 ### 7.4. [03] Đồ thị kiểm thử
 
@@ -357,7 +395,7 @@ Thứ tự các thẻ, từ trên xuống:
 | Biên trong code, Độ phức tạp | Danh sách kiểm tra biên và huấn luyện độ phức tạp (mục 7.6) |
 | Tất cả test | Bảng từng test, mặc định lọc "Chỉ test sai"; bấm một dòng để xem input, output, kết quả đúng |
 | Lịch sử nộp | Các lần nộp trước của cùng bài (mục 7.6) |
-| Phân tích nâng cao | Độ phủ code (số lần chạy mỗi phía nhánh, lọc chỉ dòng chưa chạy); Số liệu thô (biên, độ phức tạp, vòng LLM, bảng lời gọi LLM theo mục đích); Tiết kiệm & kho test (bước bị bỏ do dừng sớm, test từng bắt lỗi bài nộp trước, đáp án lấy lại, bậc sinh test LLM); Nhật ký chấm (biểu đồ thời gian từng bước rồi nhật ký); Thang điểm; Thông tin kỹ thuật (LLM của máy chủ, ngân sách token hôm nay, lời dặn mặc định hay bản riêng, nút tải kết quả JSON) |
+| Phân tích nâng cao | Tiết kiệm & kho test và Nhật ký chấm nằm đầu. Độ phủ code (số lần chạy mỗi phía nhánh, lọc chỉ dòng chưa chạy); Số liệu thô (biên, độ phức tạp, vòng LLM, bảng lời gọi LLM theo mục đích); Tiết kiệm & kho test (bước bị bỏ do dừng sớm, test từng bắt lỗi bài nộp trước, đáp án lấy lại, bậc sinh test LLM); Nhật ký chấm (biểu đồ thời gian từng bước rồi nhật ký); Thang điểm; Thông tin kỹ thuật (LLM của máy chủ, ngân sách token hôm nay, lời dặn mặc định hay bản riêng, nút tải kết quả JSON) |
 
 Nút "Sinh test khó (LLM)" bị vô hiệu khi `/api/health` báo `llm.available = false`, tooltip ghi "Máy chủ chưa cấu hình
 LLM". Cần cấu hình một provider ở mục 5 (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`… hoặc `DOANTN_LLM_BASE_URL`) và

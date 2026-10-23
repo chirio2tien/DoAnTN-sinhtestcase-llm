@@ -883,6 +883,8 @@
     if (prob.package_id) payload.package = prob.package_id;
     const ref = $('code-reference').value;
     if (!prob.package_id && !isBlank(ref)) payload.reference = ref;
+    const checker = checkerSpec();
+    if (checker) payload.checker = checker;
 
     running = true;
     $('btn-run-llm').dataset.busy = llmTests ? '1' : '';
@@ -907,8 +909,45 @@
     }
   }
 
+  /* Cách chấm output (src/oracle/checkers.py): exact mặc định; float kèm sai số; custom kèm code + ngôn ngữ. */
+  function checkerSpec() {
+    const mode = $('checker-mode').value;
+    if (mode === 'exact') return null;
+    if (mode === 'float') return { mode, eps: $('checker-eps').value.trim() || '1e-6' };
+    if (mode === 'custom') return { mode, language: $('checker-lang').value, code: $('checker-code').value };
+    return { mode };
+  }
+
+  let CHECKER_TEMPLATES = null;
+
+  function initChecker() {
+    const sync = () => {
+      const mode = $('checker-mode').value;
+      $('checker-eps-field').hidden = mode !== 'float';
+      $('checker-custom').hidden = mode !== 'custom';
+    };
+    $('checker-mode').addEventListener('change', sync);
+    sync();
+    $('checker-template').addEventListener('click', async () => {
+      try {
+        CHECKER_TEMPLATES = CHECKER_TEMPLATES || (await api('/api/checkers')).templates;
+      } catch (e) {
+        announce(`Không tải được khung mẫu: ${e.message}`);
+        return;
+      }
+      const ta = $('checker-code');
+      if (!isBlank(ta.value) && !window.confirm('Thay code trình chấm đang có bằng khung mẫu?')) return;
+      ta.value = CHECKER_TEMPLATES[$('checker-lang').value] || '';
+      ta.focus();
+    });
+  }
+
   function initRun() {
     $('btn-run').addEventListener('click', () => runCheck());
+    $('btn-kit').addEventListener('click', () => {
+      const lr = Tram.state.lastRun;
+      if (lr) window.location.href = `/api/kit?run_id=${encodeURIComponent(lr.run_id)}`;
+    });
     $('btn-run-llm').addEventListener('click', () => {
       if ($('btn-run-llm').getAttribute('aria-disabled') === 'true') return;
       runCheck({ llmTests: true, fromLast: true });
@@ -923,6 +962,7 @@
     const avail = !!(HEALTH && HEALTH.llm && HEALTH.llm.available);
     const ce = lr && classify(lr.result).code === 'CE';
     btn.hidden = !lr || ce;
+    $('btn-kit').hidden = !lr || ce;
     const disabled = !avail || running;
     btn.setAttribute('aria-disabled', String(disabled));
     if (!avail) {
@@ -1311,6 +1351,10 @@
       html += '<div class="io-grid">' + inCell +
         ioCell('Bạn in ra', `<pre class="code-block">${markedOutput(userOut, diff) || '(không in gì)'}</pre>`) +
         ioCell('Kết quả đúng', revealed ? `<pre class="code-block">${markedOutput(exp, diff)}</pre>` : maskHtml()) + '</div>';
+      if (r.checker) {
+        // lý do của trình chấm thường nêu đáp án đúng ("cần '3'") → ẩn tới khi người học đã đoán (như ô Kết quả đúng)
+        html += `<p class="small muted">Chấm bằng: ${escapeHtml(r.checker.label)}${revealed && b0.checker_reason ? ` — lý do sai: ${escapeHtml(b0.checker_reason)}` : ''}.</p>`;
+      }
       if (diff) {
         if (r.oracle && r.oracle.checker) {
           html += '<p class="small muted">Nhiều đáp án đúng: bộ kiểm tra đã xác nhận output sai.</p>';
@@ -2929,6 +2973,7 @@
   initProblem();
   initEditor();
   initRun();
+  initChecker();
   initChat();
   initGraph();
   initSlots();

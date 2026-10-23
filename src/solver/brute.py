@@ -282,7 +282,8 @@ def generate_checker(
     return last_code, None, False
 
 
-def _verify_samples(binary: str, samples: list[SampleTest], language: str = "cpp") -> bool:
+def _verify_samples(binary: str, samples: list[SampleTest], language: str = "cpp", match=None) -> bool:
+    """match(output, sample_output, input) → bool: trình chấm của đề (src/oracle/checkers.py); None = so exact."""
     if not samples:
         return False
     for s in samples:
@@ -293,7 +294,8 @@ def _verify_samples(binary: str, samples: list[SampleTest], language: str = "cpp
             result = sandbox.run_with_input(binary, inp, language=language)
         if result["timed_out"] or result["exit_code"] != 0:
             return False
-        if not compare_outputs(result["stdout"], s.output_text):
+        same = match(result["stdout"], s.output_text, inp) if match else compare_outputs(result["stdout"], s.output_text)
+        if not same:
             return False
     return True
 
@@ -303,7 +305,7 @@ def _python_oracle_result(problem: Problem, work: Path, attempts: int, note: str
     if not py_code:
         return None
     py_path = py_fallback.write_python_oracle(work, py_code)
-    if not _verify_samples(py_path, problem.samples, language="python"):
+    if not _verify_samples(py_path, problem.samples, language="python", match=getattr(problem, "output_match", None)):
         return None
     return BruteForceResult(
         code=py_code,
@@ -340,7 +342,7 @@ def generate_brute(
         src.write_text(offline_cpp, encoding="utf-8")
         try:
             binary = sandbox.compile_program(str(src), work_dir=str(work))
-            if _verify_samples(binary, problem.samples, language="cpp"):
+            if _verify_samples(binary, problem.samples, language="cpp", match=getattr(problem, "output_match", None)):
                 return BruteForceResult(
                     code=offline_cpp,
                     language="cpp",
@@ -364,7 +366,7 @@ def generate_brute(
         try:
             py_code = _call_llm_for_brute(problem, "python", sample=sample_base)
             py_path = py_fallback.write_python_oracle(work, py_code)
-            if _verify_samples(py_path, problem.samples, language="python"):
+            if _verify_samples(py_path, problem.samples, language="python", match=getattr(problem, "output_match", None)):
                 return BruteForceResult(
                     code=py_code,
                     language="python",
@@ -404,7 +406,7 @@ def generate_brute(
             binary = sandbox.compile_program(str(src), work_dir=str(work))
         except Exception:
             continue
-        if _verify_samples(binary, problem.samples, language=language):
+        if _verify_samples(binary, problem.samples, language=language, match=getattr(problem, "output_match", None)):
             return BruteForceResult(
                 code=code,
                 language=language,
@@ -420,7 +422,7 @@ def generate_brute(
     try:
         py_code = _call_llm_for_brute(problem, "python", sample=sample_base)
         py_path = py_fallback.write_python_oracle(work, py_code)
-        if _verify_samples(py_path, problem.samples, language="python"):
+        if _verify_samples(py_path, problem.samples, language="python", match=getattr(problem, "output_match", None)):
             return BruteForceResult(
                 code=py_code,
                 language="python",
@@ -468,7 +470,7 @@ def _attach_checker(result: BruteForceResult, problem: Problem, work_dir: str | 
     Best-effort: không có API/không compile/không verify được thì bỏ qua, oracle vẫn
     dùng exact-compare như trước (không đổi hành vi mặc định).
     """
-    if not _have_api("checker"):
+    if not _have_api("checker") or getattr(problem, "output_match", None):  # đã có trình chấm do người dùng chọn
         return
     try:
         _code, checker_bin, ok = generate_checker(problem, work_dir=work_dir)

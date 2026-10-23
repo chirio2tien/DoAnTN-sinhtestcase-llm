@@ -227,6 +227,37 @@
             </div>
           </details>
           <p id="reference-pkg-note" class="hint" hidden>Đề CLB đã có lời giải tham chiếu.</p>
+          <details id="checker-box" class="disclosure">
+            <summary>Cách chấm output (đề nhiều đáp án / số thực)</summary>
+            <div class="field">
+              <label for="checker-mode">Kiểu chấm</label>
+              <select id="checker-mode">
+                <option value="exact">So từng dòng (mặc định)</option>
+                <option value="tokens">So từng từ, bỏ qua khoảng trắng</option>
+                <option value="nocase">So từng từ, không phân biệt hoa thường (YES/yes)</option>
+                <option value="float">Số thực, cho phép sai số</option>
+                <option value="unordered">Các dòng theo thứ tự tùy ý</option>
+                <option value="custom">Trình chấm tự viết (C++ / Python)</option>
+              </select>
+            </div>
+            <div class="field" id="checker-eps-field" hidden>
+              <label for="checker-eps">Sai số cho phép (tuyệt đối hoặc tương đối)</label>
+              <input id="checker-eps" type="text" inputmode="decimal" value="1e-6" spellcheck="false">
+            </div>
+            <div id="checker-custom" hidden>
+              <div class="field checker-row">
+                <label for="checker-lang">Ngôn ngữ</label>
+                <select id="checker-lang"><option value="cpp">C++</option><option value="python">Python</option></select>
+                <button type="button" id="checker-template" class="btn btn-ghost btn-sm">Chèn khung mẫu</button>
+              </div>
+              <p class="hint">Trình chấm đọc stdin gồm ba phần <code>===INPUT===</code>, <code>===OUTPUT===</code> (của bài nộp),
+                <code>===ANSWER===</code> (của lời giải đúng); in <code>AC</code> nếu output hợp lệ, ngược lại <code>WA</code> rồi lý do
+                ở dòng sau. Trình chấm phải chấp nhận chính output của các ví dụ trong đề.</p>
+              <label for="checker-code" class="visually-hidden">Code trình chấm</label>
+              <textarea id="checker-code" class="code-input" rows="10" spellcheck="false" wrap="off"
+                        placeholder="Bấm Chèn khung mẫu để bắt đầu"></textarea>
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -280,6 +311,7 @@
         <div class="verdict-actions">
           <button type="button" id="btn-compare" class="btn btn-secondary" hidden aria-label="So sánh với lời giải tham chiếu">So sánh lời giải</button>
           <button type="button" id="btn-run-llm" class="btn btn-ghost" aria-describedby="llm-note">Sinh test khó (LLM)</button>
+          <button type="button" id="btn-kit" class="btn btn-ghost" title="Zip gồm code của bạn, bộ sinh test, trình chấm và script lặp sinh test → so với code trâu, dừng ở test sai (cách VNOI hướng dẫn)">Tải bộ tự kiểm tra</button>
         </div>
         <p id="llm-note" class="hint llm-note"></p>
         <div id="compare-out" hidden></div>
@@ -365,14 +397,6 @@
       <details id="advanced" class="card advanced">
         <summary title="Độ phủ từng dòng, số liệu thô, nhật ký, thông tin kỹ thuật"><h2 class="section-title-inline">Phân tích nâng cao</h2></summary>
         <div class="adv-grid">
-          <details class="disclosure adv-item" id="adv-coverage">
-            <summary>Độ phủ code</summary>
-            <div id="adv-coverage-body"></div>
-          </details>
-          <details class="disclosure adv-item" id="adv-metrics">
-            <summary>Số liệu thô</summary>
-            <div id="adv-metrics-body"></div>
-          </details>
           <details class="disclosure adv-item" id="adv-saving">
             <summary>Tiết kiệm &amp; kho test</summary>
             <div id="adv-saving-body"></div>
@@ -380,6 +404,14 @@
           <details class="disclosure adv-item" id="adv-log">
             <summary>Nhật ký chấm</summary>
             <div id="adv-log-body"></div>
+          </details>
+          <details class="disclosure adv-item" id="adv-coverage">
+            <summary>Độ phủ code</summary>
+            <div id="adv-coverage-body"></div>
+          </details>
+          <details class="disclosure adv-item" id="adv-metrics">
+            <summary>Số liệu thô</summary>
+            <div id="adv-metrics-body"></div>
           </details>
           <details class="disclosure adv-item" id="adv-rubric">
             <summary>Thang điểm</summary>

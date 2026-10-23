@@ -757,7 +757,9 @@ vụ tĩnh thư mục `ui/` và các endpoint JSON. Mọi phản hồi, kể c�
 | `POST /api/translate/vi` | `{text}` | `{ok, translated, via}`; `via`: `llm` hoặc `mymemory` |
 | `GET /api/problems` | — | `{ok, dmoj, problems: [{id, title, tests, samples}]}`: các gói trong kho `DOANTN_PACKAGES` (mặc định `<repo>/packages`), bỏ gói thiếu `init.yml` hoặc `problem.md`; `dmoj` = có `dmoj-cli` |
 | `GET /api/problem?id=<id>` | `id` khớp `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` | `{ok, problem: {id, title, statement, samples, constraints_yaml}}`; `constraints_yaml` đã bỏ khóa `notes`; không bao giờ kèm `reference.cpp` hay file `.out`; 404 nếu không có gói |
-| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python"\|"pypy", reference?, package?, llm_tests?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ, code trống hoặc ngôn ngữ lạ (`language` không phân biệt hoa thường); 503 khi hàng đợi chấm đầy |
+| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python"\|"pypy", reference?, package?, llm_tests?, checker?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. `checker` = `{mode: exact\|tokens\|nocase\|float\|unordered\|custom, eps?, code?, language?}` (mục "Trình chấm" bên dưới); cấu hình sai → 400. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ, code trống hoặc ngôn ngữ lạ (`language` không phân biệt hoa thường); 503 khi hàng đợi chấm đầy |
+| `GET /api/kit?run_id=…` | `run_id` còn trong RAM | zip bộ tự kiểm tra (`src/kit.py`): code đã nộp, `gen.py` + `sinh_test_lib.py` (chép `src/generator/generator.py`), `cham.py` + `trinh_cham_lib.py` (chép `src/oracle/checkers.py`), `chay_stress.py`, `tests/`. `trau.*` = lời giải tham chiếu chỉ khi `answer_gate.unlocked`; chưa mở → khung có dấu `TODO_TU_VIET_CODE_TRAU`, và `.ans` của test bài làm sai bị bỏ. 404 hết phiên |
+| `GET /api/checkers` | — | `{ok, modes: [{id, label}], templates: {cpp, python}}`: kiểu chấm và khung trình chấm tự viết |
 | `GET /api/full?run_id=…&path=…` | `path` dạng chấm, vd `bugs.0.input`, bắt đầu bằng một khóa có thể bị cắt | `text/plain` tải về (`Content-Disposition: attachment`): chuỗi đầy đủ; 404 cho `oracle.*`, `answer_gate.*`, đường dẫn không trỏ tới chuỗi |
 | `POST /api/hint` | `{run_id, level: 1..4}` hoặc `{run_id, want_solution: true}` | `{ok, level, max_level: 4, hints: [{level, title, text}], solution_available}`; với `want_solution` thêm `{unlocked: true, solution, solution_source, reason}` và mở khóa hỏi đáp cho lượt đó. Level ngoài 1..4 → 400 |
 | `POST /api/try` | `{run_id, input, predicted?}` | `{ok, verdict: "AC"\|"WA"\|"RE"\|"TLE"\|"RUN", user: {stdout, exit_code, timed_out, stderr_tail}, expected, expected_available, predicted_match, user_match_expected, tries_left, note}`. Chạy code đã nộp của lượt đó, TL 2 s; `expected` chỉ có khi `predicted` khác rỗng và oracle đã kiểm chứng. Input ≤ 64 KB và phải qua validator theo `constraints_yaml` của lượt (400 nếu không); 20 lần mỗi bài trong một tiến trình server (`TRY_LIMIT`), hết lượt → 429; 409 khi bận |
@@ -782,6 +784,22 @@ lỗi). Lượt AC mà `confidence.checked_tests = 0` (không test sinh nào đ�
 Lỗi xử lý POST → HTTP 400 `{ok: false, error, hint}`; lỗi GET → 500; traceback (`detail`) chỉ gửi kèm khi
 `DOANTN_DEBUG=1`, ngược lại in ra log server. Endpoint lạ → 404; body không phải JSON object → 400; `Content-Length`
 lớn hơn 2 MB hoặc âm → 413 mà không đọc phần thân. `/api/run` từ chối (400) code lớn hơn 64 KB và đề dài hơn 30 000 ký tự.
+
+**Trình chấm** (`src/oracle/checkers.py`, chỉ thư viện chuẩn để chép nguyên vào bộ kit). `run_pipeline(checker=…)`
+dựng `judge(input, output, answer) → (đúng?, lý do)` (`orchestrator._setup_checker`):
+- kiểu dựng sẵn so như các checker chuẩn của testlib: `tokens` (wcmp), `nocase`, `float` (sai số tuyệt đối hoặc tương
+  đối ≤ `eps`, như rcmp), `unordered` (cùng tập dòng);
+- `custom`: biên dịch (C++) hoặc chạy thẳng (Python) trong sandbox như code nộp, stdin ba phần `===INPUT===`,
+  `===OUTPUT===`, `===ANSWER===`, dòng đầu stdout `AC`/`WA`. Phải chấp nhận output mẫu của mọi ví dụ, không thì lượt chấm
+  dừng với `ValueError` (400).
+
+`judge` thay phép so chuỗi ở bốn chỗ: phân loại WA (`_classify`), kiểm ví dụ, kiểm chứng lời giải đúng trên ví dụ
+(`brute._verify_samples(match=…)`, nên lời giải in số thực khác chữ số cuối vẫn được nhận) và `/api/try`. Khi đã có
+`judge`, checker do LLM viết (`_attach_checker`) không được sinh. Riêng `custom` còn chấm được test không có output lời
+giải đúng (phần `ANSWER` rỗng): test đó tính vào `confidence.checked_tests` thay vì JE. Lý do sai nằm ở
+`bugs[].checker_reason`; giao diện chỉ hiện sau khi người học đã đoán kết quả đúng, vì lý do thường nêu đáp án.
+`tests/test_checkers.py` chạy pipeline thật trên đề "in a, b dương có a + b = n" và đề chia số thực: so chuỗi báo sai
+oan, có trình chấm thì AC, bài sai thật vẫn bị bắt kèm lý do.
 
 Giới hạn lượt theo IP (cửa sổ trượt 10 phút, `RateLimit` trong `scripts/serve_web.py`): `/api/run` 20 lượt;
 `/api/run` có `llm_tests` và `/api/translate/vi` cùng chung 6 lượt; `/api/ask` 30 lượt. Quá giới hạn → 429
