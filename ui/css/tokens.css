@@ -49,6 +49,7 @@
   --cfg-pass: #1E7B4A;
   --cfg-fail: #C0261B;
   --cfg-je: #7A4FB5;
+  --chart-bar: #1B7ABB; /* thanh đồ thị một màu (đã kiểm bằng validate_palette: sáng) */
 
   --shadow-1: 0 1px 2px rgba(15, 34, 54, 0.06), 0 1px 3px rgba(15, 34, 54, 0.08);
   --shadow-2: 0 4px 16px rgba(15, 34, 54, 0.10);
@@ -91,6 +92,7 @@
     --primary-hover: #7CC0EE;
     --on-primary: #0E1726;
     --accent: #8CC4EE;
+    --chart-bar: #3D95D1;
     --link: #8CC4EE;
     --focus: #5AAEE6;
     --success: #5CCB8A;
@@ -131,6 +133,7 @@
   --primary-hover: #7CC0EE;
   --on-primary: #0E1726;
   --accent: #8CC4EE;
+  --chart-bar: #3D95D1;
   --link: #8CC4EE;
   --focus: #5AAEE6;
   --success: #5CCB8A;

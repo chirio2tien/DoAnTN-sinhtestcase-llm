@@ -357,10 +357,10 @@ Thứ tự các thẻ, từ trên xuống:
 | Biên trong code, Độ phức tạp | Danh sách kiểm tra biên và huấn luyện độ phức tạp (mục 7.6) |
 | Tất cả test | Bảng từng test, mặc định lọc "Chỉ test sai"; bấm một dòng để xem input, output, kết quả đúng |
 | Lịch sử nộp | Các lần nộp trước của cùng bài (mục 7.6) |
-| Phân tích nâng cao | Độ phủ code, Số liệu thô (biên, độ phức tạp, vòng LLM), Nhật ký chấm, Thang điểm, Thông tin kỹ thuật |
+| Phân tích nâng cao | Độ phủ code (số lần chạy mỗi phía nhánh, lọc chỉ dòng chưa chạy); Số liệu thô (biên, độ phức tạp, vòng LLM, bảng lời gọi LLM theo mục đích); Tiết kiệm & kho test (bước bị bỏ do dừng sớm, test từng bắt lỗi bài nộp trước, đáp án lấy lại, bậc sinh test LLM); Nhật ký chấm (biểu đồ thời gian từng bước rồi nhật ký); Thang điểm; Thông tin kỹ thuật (LLM của máy chủ, ngân sách token hôm nay, lời dặn mặc định hay bản riêng, nút tải kết quả JSON) |
 
 Nút "Sinh test khó (LLM)" bị vô hiệu khi `/api/health` báo `llm.available = false`, tooltip ghi "Máy chủ chưa cấu hình
-LLM". Cần cấu hình một provider ở mục 5 (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY` hoặc `DOANTN_LLM_BASE_URL`) và
+LLM". Cần cấu hình một provider ở mục 5 (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`… hoặc `DOANTN_LLM_BASE_URL`) và
 `DOANTN_LLM_MODE` khác `off`, hoặc dùng `replay` với cache đã có. Vòng LLM chỉ chạy với C++ có bản build coverage; không
 chạy được thì dòng ghi chú dưới nút nêu lý do (`result.llm_tests.note`).
 

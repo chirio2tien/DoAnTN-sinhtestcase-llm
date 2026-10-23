@@ -626,6 +626,20 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .cfg-list .btn[aria-pressed="true"] { background: var(--info-bg); border-color: var(--accent); }
 .tg-branch { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
 .tg-branch > li { display: flex; flex-direction: column; gap: 4px; }
+.timing-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; font-size: var(--fs-sm); max-width: 760px; }
+.kv + .sub-title, .table-wrap + .sub-title { margin-top: var(--space-4); }
+.adv-actions { margin-top: var(--space-3); }
+.timing-list li { display: grid; grid-template-columns: 11em 1fr 9em; gap: var(--space-3); align-items: center; padding: 3px 0; }
+.timing-list .t-bar { height: 12px; }
+.timing-list .t-bar span { display: block; height: 100%; background: var(--chart-bar); border-radius: 0 4px 4px 0; }
+.timing-list .t-val { color: var(--muted); font-variant-numeric: tabular-nums; }
+.timing-list li.t-skip { grid-template-columns: 11em 1fr; }
+.adv-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.adv-table th, .adv-table td { padding: 4px var(--space-2); border-bottom: 1px solid var(--border); text-align: left; }
+.adv-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cov-list .br-count { margin-left: var(--space-3); font-family: var(--font-sans); font-size: 12px; color: var(--muted); }
+.cov-list.only-unc li:not(.unc):not(.sus) { display: none; }
+.cov-filter { display: inline-flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
 .log-list { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); }
 .log-list li { display: grid; grid-template-columns: 11em 1fr; gap: var(--space-3); padding: 4px 0; border-bottom: 1px solid var(--border); }
 .log-list .stage { font-weight: 600; }
@@ -688,6 +702,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   body.has-mobile-bar { padding-bottom: 76px; }
   body.has-mobile-bar .mobile-bar:not([hidden]) { display: flex; }
   .log-list li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .timing-list li { grid-template-columns: 8em 1fr; }
+  .timing-list .t-val { grid-column: 2; }
   .msg.user, .msg.hyp { max-width: 100%; }
   /* Bảng test → thẻ */
   .proto-scroll { border: 0; overflow: visible; }

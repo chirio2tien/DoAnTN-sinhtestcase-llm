@@ -1565,7 +1565,9 @@
     ingest: 'Đọc đề', static: 'Phân tích tĩnh', judge: 'Máy chấm', generator: 'Sinh test', gen: 'Sinh test',
     solver: 'Dựng kết quả đúng', oracle: 'Kết quả đúng', sandbox: 'Chạy trong sandbox', boundary: 'Độ phủ biên',
     localize: 'Định vị dòng nghi ngờ', complexity: 'Độ phức tạp', explainer: 'Giải thích', answer_gate: 'Khóa lời giải',
-    scorer: 'Chấm điểm chi tiết', report: 'Ghi báo cáo', dmoj: 'Máy chấm DMOJ', llm: 'Vòng LLM', llm_branch: 'Vòng LLM', tle: 'Đo thời gian'
+    scorer: 'Chấm điểm chi tiết', report: 'Ghi báo cáo', dmoj: 'Máy chấm DMOJ', llm: 'Vòng LLM', llm_branch: 'Vòng LLM', tle: 'Đo thời gian',
+    generation: 'Sinh test', compile: 'Biên dịch', small: 'Chạy bộ test nhỏ', large: 'Chạy bộ test lớn', guided: 'Sinh test theo nhánh',
+    coverage: 'Đo độ phủ', localization: 'Định vị dòng nghi ngờ'
   };
 
   function lineCoverage(r) {
@@ -1598,7 +1600,8 @@
     if (cov.size) {
       const lines = String(lr.source || '').split('\n');
       const unc = [...cov.values()].filter((v) => v === false).length;
-      html += `<h3 class="sub-title">Từng dòng code</h3><p class="small muted">${unc ? `${unc} dòng chưa test nào chạy tới.` : 'Mọi khối lệnh đều đã được chạy ít nhất một lần.'}${sus ? ` Dòng nghi ngờ nhất: ${escapeHtml(sus)}.` : ''}</p>`;
+      html += `<h3 class="sub-title">Từng dòng code</h3><p class="small muted">${unc ? `${unc} dòng chưa test nào chạy tới.` : 'Mọi khối lệnh đều đã được chạy ít nhất một lần.'}${sus ? ` Dòng nghi ngờ nhất: ${escapeHtml(sus)}.` : ''}</p>` +
+        (unc ? '<label class="small cov-filter"><input type="checkbox" id="cov-only-unc"> Chỉ hiện dòng chưa chạy và dòng nghi ngờ</label>' : '');
       html += '<ol class="cov-list" aria-label="Độ phủ từng dòng">' + lines.map((code, i) => {
         const ln = i + 1;
         const st = cov.get(ln);
@@ -1607,10 +1610,12 @@
         const bText = b ? ` · nhánh đúng ${fmtInt(b.true_count)} / sai ${fmtInt(b.false_count)} lần` : '';
         return `<li class="${st === false ? 'unc' : ''}${ln === sus ? ' sus' : ''}"><span class="ln">${ln}</span>` +
           `<span class="st ${st === true ? 'st-cov' : st === false ? 'st-unc' : ''}">${escapeHtml(stText)}${ln === sus ? ' · nghi ngờ' : ''}</span>` +
-          `<span>${escapeHtml(code)}${bText ? `<span class="visually-hidden">${escapeHtml(bText)}</span>` : ''}</span></li>`;
+          `<span>${escapeHtml(code)}${bText ? `<span class="br-count">${escapeHtml(bText)}</span>` : ''}</span></li>`;
       }).join('') + '</ol>';
     }
     $('adv-coverage-body').innerHTML = html;
+    const only = $('cov-only-unc');
+    if (only) only.addEventListener('change', () => $('adv-coverage-body').querySelector('.cov-list').classList.toggle('only-unc', only.checked));
   }
 
   function dl(pairs) {
@@ -1663,17 +1668,76 @@
     } else {
       html += '<p class="muted small">Không chạy.</p>';
     }
-    const ls = r.llm_stats;
-    if (ls && typeof ls === 'object' && Object.keys(ls).length) {
-      html += dl(Object.entries(ls).filter(([, v]) => typeof v !== 'object').map(([k, v]) => [k, String(v)]));
+    const ls = Object.entries(r.llm_stats || {}).filter(([, v]) => v && typeof v === 'object');
+    if (ls.length) {
+      // {mục đích: {calls, cached, missing, tokens}} — trước đây bị lọc mất vì giá trị là object
+      html += '<h3 class="sub-title">Lời gọi LLM theo mục đích</h3><div class="table-wrap"><table class="adv-table"><thead><tr>' +
+        '<th scope="col">Mục đích</th><th scope="col" class="num">Lời gọi</th><th scope="col" class="num">Từ cache</th>' +
+        '<th scope="col" class="num">Thiếu</th><th scope="col" class="num">Token</th></tr></thead><tbody>' +
+        ls.map(([k, v]) => `<tr><th scope="row">${escapeHtml(PURPOSE_VI[k] || k)}</th><td class="num">${escapeHtml(fmtInt(v.calls || 0))}</td>` +
+          `<td class="num">${escapeHtml(fmtInt(v.cached || 0))}</td><td class="num">${escapeHtml(fmtInt(v.missing || 0))}</td>` +
+          `<td class="num">${escapeHtml(fmtInt(v.tokens || 0))}</td></tr>`).join('') + '</tbody></table></div>';
     }
     $('adv-metrics-body').innerHTML = html;
   }
 
+  /* Thời gian từng bước (result.timing, giây): thanh ngang một màu, dài theo phần trăm tổng; số ghi ngay cạnh thanh
+     (đọc được không cần màu). Bước bị dừng sớm bỏ qua (fail_fast) ghi chữ, không vẽ thanh. */
+  function timingHtml(r) {
+    const t = r.timing || {};
+    const total = Number(t.total) || 0;
+    if (!total) return '';
+    const skipped = new Set(((r.fail_fast && r.fail_fast.skipped) || []).map((s) => String(s).split(' ')[0]));
+    const rows = Object.entries(t).filter(([k, v]) => k !== 'total' && typeof v === 'number')
+      .sort((a, b) => b[1] - a[1]);
+    const items = rows.map(([k, v]) => {
+      const name = STAGE_NAME_VI[k] || k;
+      const pct = (100 * v) / total;
+      if (v < 0.0005) {
+        return skipped.has(k) ? `<li class="t-skip"><span>${escapeHtml(name)}</span><span class="small muted">bỏ qua — test rẻ đã tìm ra lỗi</span></li>` : '';
+      }
+      const label = `${fmtSeconds(v)} · ${pct.toLocaleString('vi-VN', { maximumFractionDigits: pct < 10 ? 1 : 0 })}%`;
+      return `<li title="${escapeAttr(`${name}: ${label}`)}"><span>${escapeHtml(name)}</span>` +
+        `<span class="t-bar" aria-hidden="true"><span style="width:${Math.max(1, pct)}%"></span></span>` +
+        `<span class="t-val">${escapeHtml(label)}</span></li>`;
+    }).join('');
+    return `<h3 class="sub-title">Thời gian từng bước</h3><p class="small muted">Tổng ${escapeHtml(fmtSeconds(total))}; thanh dài theo phần trăm tổng thời gian.</p>` +
+      `<ol class="timing-list" aria-label="Thời gian từng bước chấm, từ lâu nhất">${items}</ol>`;
+  }
+
+  const SKIP_VI = { large: 'bộ test lớn', boundary: 'đo độ phủ biên', guided: 'vòng sinh test theo nhánh', complexity: 'đo độ phức tạp' };
+  const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải brute force', checker: 'Viết trình chấm', explain: 'Giải thích lỗi',
+    scorer: 'Nhận xét phong cách', qa: 'Hỏi đáp', translate: 'Dịch đề' };
+
+  function renderAdvSaving(r) {
+    const ff = (r.fail_fast && r.fail_fast.skipped) || [];
+    const tb = r.test_bank;
+    const lt = r.llm_tests || {};
+    let html = '<h3 class="sub-title">Dừng sớm</h3>';
+    html += ff.length ? `<p class="small">Test rẻ đã tìm ra lỗi nên bỏ qua: ${escapeHtml(ff.map((s) => {
+      const [k, ...rest] = String(s).split(' ');
+      return (SKIP_VI[k] || k) + (rest.length ? ' ' + rest.join(' ') : '');
+    }).join('; '))}.</p>` : '<p class="muted small">Không bỏ bước nào (chưa có test sai trước các bước đắt).</p>';
+    html += '<h3 class="sub-title">Kho test của đề</h3>';
+    html += tb ? dl([
+      ['Test từng bắt lỗi bài nộp trước', `${fmtInt(tb.killers_loaded || 0)} nạp, ${fmtInt(tb.killers_hit || 0)} làm bài này sai`],
+      ['Test mới lưu vào kho', fmtInt(tb.killers_saved || 0)],
+      ['Đáp án lấy lại (không chạy lời giải đúng)', fmtInt(tb.answers_reused || 0)],
+      ['Output bộ sinh LLM lấy lại', fmtInt(tb.gen_reused || 0)]
+    ]) : '<p class="muted small">Lượt này không dùng kho test.</p>';
+    html += '<h3 class="sub-title">Sinh test khó bằng LLM</h3>';
+    const STAGE_VI = { 0: 'bậc 0 — bộ test thường đã tìm ra lỗi, không gọi LLM', 1: 'bậc 1 — LLM đọc đề / viết bộ sinh test', 2: 'bậc 2 — LLM đọc code tìm input làm sai' };
+    html += lt.requested ? dl([
+      ['Đã chạy tới', lt.stage != null ? STAGE_VI[lt.stage] || lt.stage : null],
+      ['Kết quả', lt.note || null]
+    ]) : '<p class="muted small">Không bật cho lượt này.</p>';
+    $('adv-saving-body').innerHTML = html;
+  }
+
   function renderAdvLog(r) {
     const stages = r.stages || [];
-    const t = r.timing || {};
-    let html = t.total != null ? `<p class="small muted">Tổng thời gian chấm: ${escapeHtml(fmtSeconds(t.total))}</p>` : '';
+    let html = timingHtml(r);
+    html += stages.length ? '<h3 class="sub-title">Nhật ký</h3>' : '';
     html += stages.length ? `<ol class="log-list">${stages.map((s) =>
       `<li><span class="stage">${escapeHtml(STAGE_NAME_VI[s.stage] || s.stage)}</span><span class="msg-t">${escapeHtml(s.msg)}</span></li>`).join('')}</ol>`
       : '<p class="muted small">Không có nhật ký.</p>';
@@ -1711,8 +1775,26 @@
       ['Trạng thái kết quả đúng', { verified: 'đã kiểm chứng trên ví dụ', unverified: 'chưa kiểm chứng', none: 'không có' }[oracleStatus(r)]],
       ['Đo độ phủ', r.coverage_source],
       ['Sandbox', HEALTH && HEALTH.sandbox ? (HEALTH.sandbox.mode === 'docker' ? 'Docker' : 'chạy cục bộ') : null],
-      ['Chuỗi bị cắt khi gửi về trình duyệt', (r.truncated || []).length ? (r.truncated || []).map((t) => `${t.path} (${fmtInt(t.chars)} ký tự)`).join('; ') : null]
-    ]);
+      ['Chuỗi bị cắt khi gửi về trình duyệt', (r.truncated || []).length ? (r.truncated || []).map((t) => `${t.path} (${fmtInt(t.chars)} ký tự)`).join('; ') : null],
+      ['LLM của máy chủ', llmLine()],
+      ['Lời dặn hệ thống (system prompt)', HEALTH && HEALTH.llm && HEALTH.llm.prompts ? (HEALTH.llm.prompts === 'file' ? 'bản riêng của máy chủ (không công khai)' : 'bản mặc định') : null]
+    ]) + '<p class="adv-actions"><button type="button" class="btn btn-secondary btn-sm" id="adv-download">Tải kết quả (JSON)</button></p>';
+    $('adv-download').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `ket-qua-${Tram.state.lastRun.run_id}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+  }
+
+  function llmLine() {
+    const l = HEALTH && HEALTH.llm;
+    if (!l) return null;
+    if (!l.available) return 'không dùng (chỉ phân tích tất định)';
+    const used = l.daily_tokens ? ` · hôm nay ${fmtInt(l.used_today || 0)}/${fmtInt(l.daily_tokens)} token` : '';
+    return `${l.provider || l.mode}${l.model ? ` (${l.model})` : ''}${used}`;
   }
 
   /* ---------- [03] Đồ thị kiểm thử: CFG của code + các test gom cụm theo đường đi ----------
@@ -2772,6 +2854,7 @@
     const V = classify(result);
     renderRevealable();
     renderAdvCoverage(result);
+    renderAdvSaving(result);
     renderAdvLog(result);
     renderAdvRubric(result);
     renderAdvTech(result);
