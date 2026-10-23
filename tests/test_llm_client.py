@@ -86,6 +86,35 @@ class ProviderTests(_EnvCase):
                                 "base_url": "http://localhost:11434/v1", "model": "deepseek-coder:6.7b"})
         self.assertTrue(llm.available())
 
+    def test_other_providers_and_forced_choice(self):
+        self.set_env(ANTHROPIC_API_KEY="sk-a")
+        prov = llm.provider()
+        self.assertEqual((prov["name"], prov["base_url"], prov["model"]),
+                         ("anthropic", "https://api.anthropic.com/v1/", "claude-sonnet-5-5"))
+        _, cls = _fake_openai()
+        llm.chat("hi")
+        cls.assert_called_once_with(api_key="sk-a", base_url="https://api.anthropic.com/v1/")
+        self.assertEqual(cls.return_value.chat.completions.create.call_args.kwargs["max_tokens"], 4096)
+        # Nhiều key: DOANTN_LLM_PROVIDER chọn hẳn một bên (so sánh hai model trên cùng máy)
+        self.set_env(DEEPSEEK_API_KEY="sk-d", OPENROUTER_API_KEY="sk-r", DOANTN_LLM_PROVIDER="openrouter")
+        self.assertEqual(llm.provider()["name"], "openrouter")
+        self.set_env(DOANTN_LLM_PROVIDER="khong-co")
+        with self.assertRaises(ValueError):
+            llm.provider()
+
+    def test_provider_without_default_model_needs_doantn_model(self):
+        self.set_env(GEMINI_API_KEY="g")
+        self.assertEqual(llm.provider()["model"], None)
+        self.assertFalse(llm.available())
+        with self.assertRaisesRegex(RuntimeError, "NO_MODEL"):
+            llm.chat("hi")
+        self.set_env(DOANTN_MODEL="gemini-x")
+        self.assertTrue(llm.available())
+        self.set_env(DOANTN_LLM_API_KEY="k", DOANTN_LLM_BASE_URL="http://my-llm/v1", GEMINI_API_KEY="",
+                     DOANTN_LLM_PROVIDER="custom")
+        self.assertEqual(llm.provider(), {"name": "custom", "api_key": "k", "base_url": "http://my-llm/v1",
+                                          "model": "gemini-x"})
+
     def test_empty_key_counts_as_unset(self):
         self.set_env(DEEPSEEK_API_KEY="", DEEPSEEK_BASE_URL="")
         self.assertIsNone(llm.provider())

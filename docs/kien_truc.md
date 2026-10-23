@@ -601,9 +601,17 @@ Mọi lời gọi LLM trong dự án đi qua `src/llm/client.py` (`chat`), API k
 |---|---|---|---|
 | `DEEPSEEK_API_KEY` | `deepseek` | `DEEPSEEK_BASE_URL` hoặc `https://api.deepseek.com` | `deepseek-chat` |
 | `OPENAI_API_KEY` | `openai` | `OPENAI_BASE_URL` hoặc `https://api.openai.com/v1` | `gpt-4o-mini` |
-| `DOANTN_LLM_BASE_URL` | `ollama` (api_key `"ollama"`) | giá trị biến, vd `http://localhost:11434/v1` | `deepseek-coder:6.7b` |
+| `ANTHROPIC_API_KEY` | `anthropic` (Claude, lớp tương thích OpenAI; gửi kèm `max_tokens = 4096`) | `ANTHROPIC_BASE_URL` hoặc `https://api.anthropic.com/v1/` | `claude-sonnet-5-5` |
+| `GEMINI_API_KEY` | `gemini` | `GEMINI_BASE_URL` hoặc `https://generativelanguage.googleapis.com/v1beta/openai/` | phải đặt `DOANTN_MODEL` |
+| `OPENROUTER_API_KEY` | `openrouter` (nhiều model mã nguồn mở: Llama, Qwen…) | `OPENROUTER_BASE_URL` hoặc `https://openrouter.ai/api/v1` | phải đặt `DOANTN_MODEL` |
+| `GROQ_API_KEY` | `groq` | `GROQ_BASE_URL` hoặc `https://api.groq.com/openai/v1` | phải đặt `DOANTN_MODEL` |
+| `DOANTN_LLM_API_KEY` + `DOANTN_LLM_BASE_URL` | `custom` (endpoint tương thích OpenAI bất kỳ) | giá trị `DOANTN_LLM_BASE_URL` | phải đặt `DOANTN_MODEL` |
+| `DOANTN_LLM_BASE_URL` (không có `DOANTN_LLM_API_KEY`) | `ollama` (api_key `"ollama"`) | giá trị biến, vd `http://localhost:11434/v1` | `deepseek-coder:6.7b` |
 
-`DOANTN_MODEL` ghi đè tên model. Nhờ chuẩn OpenAI-compatible, cùng một client dùng được dịch vụ API lẫn model mã
+`DOANTN_MODEL` ghi đè tên model. Máy có nhiều key thì `DOANTN_LLM_PROVIDER` (`deepseek`, `openai`, `anthropic`,
+`gemini`, `openrouter`, `groq`, `custom`, `ollama`) chọn hẳn một bên, dùng khi chạy so sánh hai model; giá trị lạ →
+`ValueError`. Bên không có model mặc định mà chưa đặt `DOANTN_MODEL` thì `available()` = False và `chat` báo
+`RuntimeError("NO_MODEL")`. Nhờ chuẩn OpenAI-compatible, cùng một client dùng được dịch vụ API lẫn model mã
 nguồn mở chạy local qua Ollama (DeepSeek-Coder, Llama…) — đúng yêu cầu công nghệ của đề cương.
 
 **Chế độ** `DOANTN_LLM_MODE`:

@@ -185,7 +185,11 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | Endpoint DeepSeek |
 | `OPENAI_API_KEY` | trống | Provider OpenAI-compatible (ưu tiên thứ hai) |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Endpoint OpenAI-compatible |
-| `DOANTN_LLM_BASE_URL` | trống | Provider Ollama/model local (ưu tiên thứ ba), vd `http://localhost:11434/v1`; không cần khóa |
+| `ANTHROPIC_API_KEY` | trống | Claude (ưu tiên thứ ba), model mặc định `claude-sonnet-5-5` |
+| `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY` | trống | Gemini / OpenRouter / Groq (ưu tiên tiếp theo, theo thứ tự này); phải đặt `DOANTN_MODEL` |
+| `DOANTN_LLM_API_KEY` | trống | Cùng `DOANTN_LLM_BASE_URL`: endpoint tương thích OpenAI bất kỳ; phải đặt `DOANTN_MODEL` |
+| `DOANTN_LLM_BASE_URL` | trống | Không có `DOANTN_LLM_API_KEY`: provider Ollama/model local (ưu tiên cuối), vd `http://localhost:11434/v1`; không cần khóa |
+| `DOANTN_LLM_PROVIDER` | trống (= theo thứ tự ưu tiên) | Chọn hẳn một bên khi có nhiều key: `deepseek`, `openai`, `anthropic`, `gemini`, `openrouter`, `groq`, `custom`, `ollama` |
 | `DOANTN_MODEL` | `deepseek-chat` / `gpt-4o-mini` / `deepseek-coder:6.7b` theo provider; replay không có provider: `deepseek-chat` | Tên model — **nằm trong khóa cache** |
 | `DOANTN_LLM_MODE` | `live` | `live` (cache trước, trượt thì gọi API), `replay` (chỉ cache, trượt → `pending.jsonl`), `off`. Giá trị khác → `ValueError` |
 | `DOANTN_LLM_CACHE` | `<repo>/.cache/llm` | Thư mục cache câu trả lời. **Dùng đường dẫn tuyệt đối** (worker thực nghiệm chạy với thư mục hiện hành là thư mục tạm) |
@@ -564,7 +568,7 @@ Chế độ live đọc cache trước, trượt mới gọi API rồi ghi cache
 ollama pull deepseek-coder:6.7b          # hoặc một model Llama, vd: ollama pull llama3.1:8b
 ollama serve                             # nếu Ollama chưa chạy nền
 
-# Để TRỐNG DEEPSEEK_API_KEY và OPENAI_API_KEY (chúng được ưu tiên hơn DOANTN_LLM_BASE_URL)
+# Để TRỐNG các *_API_KEY khác (được ưu tiên hơn DOANTN_LLM_BASE_URL), hoặc đặt DOANTN_LLM_PROVIDER=ollama
 export DOANTN_LLM_BASE_URL=http://localhost:11434/v1
 export DOANTN_MODEL=deepseek-coder:6.7b                          # ghi đúng tên vào cache và harness.json
 export DOANTN_LLM_CACHE="$PWD/.cache/llm-ollama"                 # tùy chọn: cache riêng cho model này (tuyệt đối)
@@ -610,7 +614,8 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Log `[static] [regex]`, `boundary.note` "bỏ qua…" | Thiếu libclang hoặc libclang không tìm thấy header (parse lỗi fatal) | `pip install libclang`; cài `clang` (dùng để lấy `-print-resource-dir`); trên Windows dùng WSL |
 | `coverage_source = "pass_rate"`, không có `branch_percent` | Chế độ local thiếu `llvm-profdata`/`llvm-cov` (tên không kèm số phiên bản) | Cài `llvm` hoặc tạo liên kết (mục 2), hoặc dùng Docker |
 | Mọi test (kể cả chương trình đúng) báo `AddressSanitizer:DEADLYSIGNAL` ngay khi chạy | Kinh nghiệm chung: ASan của clang đời cũ (như clang-14) xung đột với ASLR entropy cao trên kernel Linux mới; container dùng chung kernel của máy chủ | Thử `sudo sysctl vm.mmap_rnd_bits=28` trên máy chủ; hoặc tạm `DOANTN_ASAN=0` (mất lớp sanitizer) |
-| `RuntimeError: NO_API_KEY` khi gọi trực tiếp; vòng LLM không chạy (`config.llm_branch=false`) | Không có provider, hoặc `DOANTN_LLM_MODE=off`, hoặc `DOANTN_LLM_PURPOSES` không có `llm_branch` | Kiểm tra `.env`; nhớ thứ tự ưu tiên DeepSeek > OpenAI > `DOANTN_LLM_BASE_URL` |
+| `RuntimeError: NO_API_KEY` khi gọi trực tiếp; vòng LLM không chạy (`config.llm_branch=false`) | Không có provider, hoặc `DOANTN_LLM_MODE=off`, hoặc `DOANTN_LLM_PURPOSES` không có `llm_branch` | Kiểm tra `.env`; thứ tự ưu tiên DeepSeek > OpenAI > Anthropic > Gemini > OpenRouter > Groq > `DOANTN_LLM_API_KEY` > Ollama, hoặc chọn hẳn bằng `DOANTN_LLM_PROVIDER` |
+| `RuntimeError: NO_MODEL` | Provider Gemini/OpenRouter/Groq/custom không có model mặc định | Đặt `DOANTN_MODEL` (tên model của bên đó) |
 | `ValueError: DOANTN_LLM_MODE=…` / `DOANTN_LLM_OBJECTIVES: không biết …` | Giá trị biến sai | Dùng `live`/`replay`/`off`; `all` hoặc `branch,boundary,perf,spec` |
 | `oracle.verified=false`, nhiều test `no_expected` (JE) | Không có LLM để viết brute, hoặc brute không qua sample | Cấu hình LLM; hoặc dán code tham chiếu (web) / `DOANTN_ORACLE=reference` (benchmark) |
 | Lượt TL/RL có `llm_missing` > 0 | Replay thiếu câu trả lời | Quy trình mục 9.2 |

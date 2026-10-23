@@ -1,12 +1,19 @@
 # -*- coding: utf-8 -*-
 """Client LLM dùng chung cho cả dự án (API OpenAI-compatible) + cache đĩa để tái lập thực nghiệm.
 
-Chọn provider (ưu tiên từ trên xuống):
+Chọn provider (ưu tiên từ trên xuống; mọi bên đều gọi qua API kiểu OpenAI, thư viện `openai`):
   DEEPSEEK_API_KEY     → DEEPSEEK_BASE_URL (mặc định https://api.deepseek.com), model deepseek-chat
   OPENAI_API_KEY       → OPENAI_BASE_URL (mặc định https://api.openai.com/v1), model gpt-4o-mini
+  ANTHROPIC_API_KEY    → Claude qua lớp tương thích OpenAI (https://api.anthropic.com/v1/), model claude-sonnet-5-5
+  GEMINI_API_KEY       → https://generativelanguage.googleapis.com/v1beta/openai/ (cần DOANTN_MODEL)
+  OPENROUTER_API_KEY   → https://openrouter.ai/api/v1 (cần DOANTN_MODEL, vd meta-llama/llama-3.1-8b-instruct)
+  GROQ_API_KEY         → https://api.groq.com/openai/v1 (cần DOANTN_MODEL)
+  DOANTN_LLM_API_KEY + DOANTN_LLM_BASE_URL → endpoint tương thích OpenAI bất kỳ (cần DOANTN_MODEL)
   DOANTN_LLM_BASE_URL  → model mã nguồn mở chạy local qua Ollama (vd http://localhost:11434/v1),
                          api_key "ollama", model mặc định deepseek-coder:6.7b
-DOANTN_MODEL ghi đè tên model.
+DOANTN_LLM_PROVIDER (deepseek | openai | anthropic | gemini | openrouter | groq | custom | ollama) chọn hẳn một bên
+khi máy có nhiều key (vd chạy so sánh hai model). DOANTN_MODEL ghi đè tên model. Bên cần DOANTN_MODEL mà chưa đặt →
+available() = False, chat → RuntimeError("NO_MODEL").
 
 DOANTN_LLM_MODE:
   live   (mặc định) đọc cache; trượt → gọi API rồi ghi cache.
@@ -61,19 +68,32 @@ def mode() -> str:
     return m
 
 
+# (tên, biến khóa, biến base_url, base_url mặc định, model mặc định — None = phải đặt DOANTN_MODEL)
+_PROVIDERS = (
+    ("deepseek", "DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "https://api.deepseek.com", "deepseek-chat"),
+    ("openai", "OPENAI_API_KEY", "OPENAI_BASE_URL", "https://api.openai.com/v1", "gpt-4o-mini"),
+    ("anthropic", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "https://api.anthropic.com/v1/", "claude-sonnet-5-5"),
+    ("gemini", "GEMINI_API_KEY", "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/", None),
+    ("openrouter", "OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1", None),
+    ("groq", "GROQ_API_KEY", "GROQ_BASE_URL", "https://api.groq.com/openai/v1", None),
+    ("custom", "DOANTN_LLM_API_KEY", "DOANTN_LLM_BASE_URL", None, None),
+)
+
+
 def provider() -> dict | None:
-    """{name, base_url, api_key, model} theo biến môi trường; None nếu chưa cấu hình."""
+    """{name, base_url, api_key, model} theo biến môi trường; None nếu chưa cấu hình. model None = bên đó cần
+    DOANTN_MODEL mà chưa đặt."""
     env = os.environ
-    model = env.get("DOANTN_MODEL")
-    if env.get("DEEPSEEK_API_KEY"):
-        return {"name": "deepseek", "api_key": env["DEEPSEEK_API_KEY"],
-                "base_url": env.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com",
-                "model": model or "deepseek-chat"}
-    if env.get("OPENAI_API_KEY"):
-        return {"name": "openai", "api_key": env["OPENAI_API_KEY"],
-                "base_url": env.get("OPENAI_BASE_URL") or "https://api.openai.com/v1",
-                "model": model or "gpt-4o-mini"}
-    if env.get("DOANTN_LLM_BASE_URL"):
+    model = env.get("DOANTN_MODEL") or None
+    want = (env.get("DOANTN_LLM_PROVIDER") or "").strip().lower()
+    names = [p[0] for p in _PROVIDERS] + ["ollama"]
+    if want and want not in names:
+        raise ValueError(f"DOANTN_LLM_PROVIDER={want!r} không hợp lệ ({' | '.join(names)})")
+    for name, key_var, url_var, url, default_model in _PROVIDERS:
+        if (not want or want == name) and env.get(key_var) and (url or env.get(url_var)):
+            return {"name": name, "api_key": env[key_var], "base_url": env.get(url_var) or url,
+                    "model": model or default_model}
+    if want in ("", "ollama") and env.get("DOANTN_LLM_BASE_URL"):
         return {"name": "ollama", "api_key": "ollama", "base_url": env["DOANTN_LLM_BASE_URL"],
                 "model": model or "deepseek-coder:6.7b"}
     return None
@@ -90,7 +110,8 @@ def purpose_allowed(purpose: str | None) -> bool:
 def available(purpose: str | None = None) -> bool:
     """Có LLM để gọi không; purpose → còn phải được DOANTN_LLM_PURPOSES cho phép."""
     m = mode()
-    return m != "off" and (m == "replay" or provider() is not None) and (
+    prov = provider() if m == "live" else None
+    return m != "off" and (m == "replay" or bool(prov and prov["model"])) and (
         purpose is None or purpose_allowed(purpose))
 
 
@@ -112,7 +133,7 @@ def cache_key(model: str, system: str | None, prompt: str, temperature: float, s
 def _model() -> str:
     """Tên model ghi vào key. Replay không có provider → DOANTN_MODEL hoặc deepseek-chat."""
     prov = provider()
-    return prov["model"] if prov else (os.environ.get("DOANTN_MODEL") or "deepseek-chat")
+    return (prov["model"] if prov else None) or os.environ.get("DOANTN_MODEL") or "deepseek-chat"
 
 
 def read_cache(key: str) -> dict | None:
@@ -193,7 +214,8 @@ def _call_api(prov: dict, system: str | None, prompt: str, temperature: float) -
 
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
     client = OpenAI(api_key=prov["api_key"], base_url=prov["base_url"])
-    resp = client.chat.completions.create(model=prov["model"], messages=messages, temperature=temperature)
+    extra = {"max_tokens": 4096} if prov["name"] == "anthropic" else {}  # Claude bắt buộc giới hạn độ dài trả lời
+    resp = client.chat.completions.create(model=prov["model"], messages=messages, temperature=temperature, **extra)
     usage = getattr(resp, "usage", None)
     return resp.choices[0].message.content or "", getattr(usage, "total_tokens", 0) or 0
 
@@ -245,6 +267,8 @@ def chat(
         prov = provider()
         if prov is None:
             raise RuntimeError("NO_API_KEY")
+        if not prov["model"]:
+            raise RuntimeError(f"NO_MODEL: provider {prov['name']} cần DOANTN_MODEL (tên model của bên đó)")
         budget = daily_budget()
         if budget and usage_today() >= budget:
             raise RuntimeError(f"LLM_BUDGET: đã dùng hết {budget} token hôm nay")

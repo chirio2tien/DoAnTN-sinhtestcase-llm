@@ -125,7 +125,10 @@ def _llm_status() -> dict:
         mode = llm.mode()
     except ValueError:
         mode = "off"
-    prov = llm.provider() or {}
+    try:
+        prov = llm.provider() or {}
+    except ValueError:  # DOANTN_LLM_PROVIDER sai
+        prov = {}
     try:
         available = llm.available()
     except ValueError:
