@@ -27,6 +27,8 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+from src.sandbox.runner import clang_compat
+
 try:
     import clang.cindex as ci
 except ImportError:  # chưa cài libclang → analyzer dùng regex
@@ -132,6 +134,7 @@ def _parse(source: str):
     """Parse một lần cho mỗi source (analyze_source + backward_slice dùng chung).
     Lỗi fatal (thiếu header…) → RuntimeError để caller quay về regex."""
     t0 = time.perf_counter()
+    source = clang_compat(source) or source  # "main()" không kiểu: Clang bỏ cả hàm main khỏi AST
     tu, _ = parse_tu(source)
     ms = (time.perf_counter() - t0) * 1000
     return tu, source.encode("utf-8"), ms

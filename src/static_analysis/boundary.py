@@ -262,6 +262,7 @@ def instrument(source: str, drop_lines=()) -> tuple[str, list[dict]]:
     id theo thứ tự xuất hiện. drop_lines: không đo các điểm bắt đầu trên những dòng này (build()
     dùng khi bản đo không biên dịch được). Chèn thêm không thêm dòng nào vào mã người dùng (phần
     khai báo đứng trước chỉ thị #line 1) nên số dòng giữ nguyên. RuntimeError nếu thiếu libclang."""
+    source = sandbox.clang_compat(source) or source  # "main()" không kiểu → "signed main()", cùng số dòng
     cands = _Instrumenter(_parse(source), source, drop_lines).run()
     src = source.encode("utf-8")
     edits = []  # (vị trí, thứ tự, vị trí kết thúc, text): đóng trước mở; mở ngoài trước, đóng trong trước

@@ -35,6 +35,15 @@ SANITIZE_FLAGS = [
     "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer",
 ]
 COVERAGE_FLAGS = ["-fprofile-instr-generate", "-fcoverage-mapping"]
+# "main()" không kiểu: g++ (như Codeforces) chỉ cảnh báo, Clang báo lỗi → bản ASan/coverage hỏng, mất đường đi
+_UNTYPED_MAIN = re.compile(r"(?m)^([ \t]*)main(\s*\()")
+
+
+def clang_compat(source: str) -> str | None:
+    """Sửa "main()" không kiểu thành "signed main()" (đúng cả khi #define int long long), giữ nguyên số dòng.
+    Không cần sửa → None."""
+    fixed = _UNTYPED_MAIN.sub(r"\1signed main\2", source)
+    return fixed if fixed != source else None
 # Bài nộp Python: ngôn ngữ → lệnh trình thông dịch trong image (lệnh run-python). "pypy" chạy như PyPy 3 của Codeforces
 PY_INTERPRETERS = {"python": "python3", "pypy": "pypy3"}
 
@@ -289,10 +298,17 @@ def compile_program(
     work_src = out_dir / src.name
     if src.resolve() != work_src.resolve():
         shutil.copy2(src, work_src)
+    if mode in ("asan", "cov"):
+        fixed = clang_compat(work_src.read_text(encoding="utf-8", errors="replace"))
+        if fixed is not None:
+            # cùng tên file trong thư mục con: coverage/sanitizer lọc theo tên file nên vẫn khớp
+            work_src = out_dir / "clang" / src.name
+            work_src.parent.mkdir(exist_ok=True)
+            work_src.write_text(fixed, encoding="utf-8")
 
     if _docker_available():
         cid = _start_session(out_dir)
-        args = ["compile", f"/work/{work_src.name}", f"/work/{binary.name}"]
+        args = ["compile", f"/work/{work_src.relative_to(out_dir).as_posix()}", f"/work/{binary.name}"]
         if flag:
             args.append(flag)
         r = _exec(cid, args, timeout=COMPILE_TIMEOUT)

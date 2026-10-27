@@ -321,6 +321,41 @@ class HeaderSearchTests(unittest.TestCase):
         self.assertEqual(branches, [(4, "if"), (5, "for"), (5, "if")])
 
 
+class UntypedMainTests(unittest.TestCase):
+    """Code kiểu Codeforces "#define int long long" + "main()": g++ chỉ cảnh báo, Clang báo lỗi → trước đây mất hàm
+    main trong CFG và bản build coverage hỏng, đồ thị không có đường đi."""
+
+    SRC = ("#include <bits/stdc++.h>\nusing namespace std;\n#define int long long\n"
+           "main(){ int t; cin>>t;\n  while(t--){ int x; cin>>x; if(x>0) cout<<x; }\n}\n")
+
+    def test_compat_keeps_lines(self):
+        from src.sandbox.runner import clang_compat
+
+        fixed = clang_compat(self.SRC)
+        self.assertIn("\nsigned main(){", fixed)
+        self.assertEqual(fixed.count("\n"), self.SRC.count("\n"))
+        self.assertIsNone(clang_compat("int main(){}\n"))
+        self.assertIsNone(clang_compat("signed main(){}\n"))
+
+    @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
+    def test_main_kept_in_cfg(self):
+        clang_ast._parse.cache_clear()
+        r = clang_ast.analyze_source(self.SRC)
+        self.assertIn("main", [f["name"] for f in r["cfg"]["functions"]])
+        self.assertEqual([(b["line"], b["kind"]) for b in r["branches"]], [(5, "while"), (5, "if")])
+
+    @unittest.skipUnless(HAVE_CLANGXX, "cần libclang + clang++")
+    def test_coverage_build_compiles(self):
+        from src.sandbox import runner
+
+        with tempfile.TemporaryDirectory() as d, patch.object(runner, "USE_DOCKER", False):
+            src = Path(d) / "a.cpp"
+            src.write_text(self.SRC, encoding="utf-8")
+            out = runner.compile_program(str(src), work_dir=d, mode="cov")
+            self.assertTrue(Path(out).exists())
+            self.assertEqual(src.read_text(encoding="utf-8"), self.SRC)  # file của người học giữ nguyên
+
+
 @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
 class BackwardSliceTests(unittest.TestCase):
     def test_slice_after_loop(self):
