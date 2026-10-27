@@ -178,7 +178,9 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_ADMIN_TOKEN` | trống | Mã cho script quản lý Bộ đề CLB (header `X-Admin-Token`). Khi tắt đăng nhập, không đặt thì chỉ trình duyệt mở trên chính máy chủ (IP loopback) được tạo/thêm đề |
 | `DOANTN_AUTH` | `1` | Bắt đăng nhập bằng email TDMU (mục 7.8). `0`: không đăng nhập, như bản trước |
 | `DOANTN_ADMIN_EMAILS` | trống | Email Quản trị, cách nhau dấu phẩy. Trống: tài khoản `@tdmu.edu.vn` đăng ký đầu tiên thành Quản trị |
-| `DOANTN_DATA_DIR` | `<repo>/data` | SQLite `doantn.db` (tài khoản, phiên, nhật ký, lượt gọi LLM) và `llm.json` (máy LLM đang bật); không commit |
+| `DOANTN_DATA_DIR` | `<repo>/data` | SQLite `doantn.db` (tài khoản, phiên, nhật ký, lượt gọi LLM, bài nộp) và `llm.json` (máy LLM đang bật); không commit |
+| `TURSO_DATABASE_URL` | trống | Đặt (dạng `libsql://<db>-<org>.turso.io`) thì mọi bảng trên nằm trên Turso thay vì `doantn.db`, kể cả cấu hình máy LLM (mục 7.9) |
+| `TURSO_AUTH_TOKEN` | trống | Token của database Turso ở trên; chỉ để trong `.env` |
 | `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt theo IP (đo hiệu năng). Giới hạn trong 10 phút: 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi, 20 lần tải bộ tự kiểm tra |
 | `DOANTN_DEBUG` | trống | `1` gửi kèm traceback trong phản hồi lỗi; mặc định chỉ in ra log server |
 | `DOANTN_ALLOW_LOCAL_SANDBOX` | trống | `1` cho phép mở địa chỉ khác `127.0.0.1` khi không có Docker (code người dùng chạy thẳng trên máy chủ) |
@@ -596,6 +598,36 @@ Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`, g
 Token theo người lấy từ bảng `llm_calls`: mỗi lượt gọi API thật từ web ghi người gọi, máy, model, việc, token, thời
 gian, lỗi (`src/auth.py`, `src/llm/client.py`). Lượt chạy bằng script và câu trả lời lấy từ cache không ghi.
 
+Mỗi lần bấm Kiểm tra khi đã đăng nhập được lưu vào bảng `submissions`: code, ngôn ngữ, đề, verdict (cùng chữ với trang
+kết quả), số test qua, điểm subtask (chỉ khi mọi nhóm test đã kiểm được) và bảng subtask.
+
+- Nút **Lịch sử** trên header mở 50 bài nộp gần nhất của chính mình. Cột kết quả có ▲/▼ khi số test qua tăng/giảm so
+  với lần nộp trước cùng đề; **Mở code** nạp lại code (và đề, nếu đề trong Bộ đề CLB) vào trình soạn để sửa tiếp.
+- Tab **Bài nộp** của trang Quản lý (Giảng viên trở lên): theo từng đề trong 30 ngày có số lượt nộp và số người đã AC
+  trên số người nộp, để thấy đề nào lớp đang kẹt; danh sách 200 bài gần nhất lọc theo email, đề, verdict; **Xem** mở
+  code và bảng subtask của bài đó. Sinh viên chỉ xem được bài của mình (API trả 404 với bài người khác).
+
+### 7.9. Database trên cloud (Turso)
+
+Mặc định mọi bảng nằm trong SQLite `data/doantn.db` trên máy chủ. Khi máy chủ có ổ đĩa tạm (khởi động lại là mất file)
+hoặc muốn có bản sao lưu do nhà cung cấp lo, chuyển sang Turso, một dịch vụ SQLite trên cloud (libSQL):
+
+1. Tạo database trên Turso (trang web hoặc CLI `turso db create doantn`), lấy URL `libsql://…turso.io` và tạo token
+   (`turso db tokens create doantn`).
+2. Ghi vào `.env` của máy chủ:
+
+   ```
+   TURSO_DATABASE_URL=libsql://doantn-<tên-tổ-chức>.turso.io
+   TURSO_AUTH_TOKEN=<token>
+   ```
+3. Khởi động lại `python scripts/serve_web.py`. Bảng tự tạo ở lần kết nối đầu; `/api/health` trả `"db": "turso"` và tab
+   Bài nộp ghi "Dữ liệu lưu trên Turso". Dữ liệu cũ trong `data/doantn.db` không tự chuyển sang.
+
+Máy chủ nói chuyện với Turso qua HTTP (giao thức Hrana, `POST /v2/pipeline`) bằng thư viện chuẩn của Python, không cần
+cài thêm gói. Mỗi câu SQL là một vòng HTTP, nên mỗi yêu cầu web chậm thêm khoảng một lần ping tới vùng đặt database:
+chọn vùng gần máy chủ (ví dụ Singapore cho máy chủ ở Việt Nam). Cấu hình máy LLM cũng lưu trên Turso (bảng `settings`)
+thay cho file `llm.json`. Bộ đề CLB vẫn là thư mục `packages/` trên ổ máy chủ, vì đó là định dạng gói đề của DMOJ.
+
 ---
 
 ## 8. Hỏi đáp về bài nộp
@@ -781,7 +813,8 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Bộ đề CLB trống" | Kho `packages/` (hoặc `DOANTN_PACKAGES`, trong `.gitignore` nên máy mới clone luôn trống) chưa có gói hợp lệ | Nút "Tạo bộ đề mẫu từ benchmarks" (24 bài, khoảng 10 giây mỗi bài), hoặc `python scripts/make_package.py benchmarks/<bài>` |
 | Web: "Cần quyền Giảng viên để làm việc này" (HTTP 403) | Tài khoản Sinh viên; hoặc đã tắt đăng nhập và trình duyệt không chạy trên máy chủ | Nhờ Quản trị đổi vai trò (Quản lý → Người dùng), hoặc gửi header `X-Admin-Token` |
 | Web: khung đăng nhập báo "Chỉ nhận email @student.tdmu.edu.vn hoặc @tdmu.edu.vn" | Email ngoài trường | Dùng email TDMU; chạy một mình trên máy thì đặt `DOANTN_AUTH=0` |
-| Quên mật khẩu | Máy chủ không gửi mail | Quản trị xóa dòng của email đó trong bảng `users` của `data/doantn.db` rồi người dùng đăng ký lại |
+| Web: lỗi "Turso từ chối TURSO_AUTH_TOKEN" hoặc "Không kết nối được Turso" | Token sai/hết hạn, URL sai, hoặc máy chủ không ra được Internet | Tạo token mới (`turso db tokens create <db>`) rồi khởi động lại; xóa hai biến `TURSO_*` để quay về SQLite trên máy |
+| Quên mật khẩu | Máy chủ không gửi mail | Quản trị xóa dòng của email đó trong bảng `users` của `data/doantn.db` (hoặc database Turso) rồi người dùng đăng ký lại |
 | Không tải được đề từ URL ("Codeforces chặn tải tự động — hãy dán đề") | Codeforces chặn bot / đổi HTML | "Dán đề" rồi "Dùng đề này" (mục 7.2) |
 | `OSError: [Errno 98] Address already in use` | Cổng 8765 đang bận | `python scripts/serve_web.py 8800` |
 | Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Chế độ local, Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |

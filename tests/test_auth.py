@@ -154,6 +154,38 @@ class ServerAuthTests(DataDirCase):
         self.assertEqual(self.call(sv, "/api/auth/logout", {})[0], 200)
         self.assertEqual(self.call(sv, "/api/problems")[0], 401)
 
+    def test_submission_history(self):
+        from src import api_run
+
+        sv, sv2, gv = self.client(), self.client(), self.client()
+        self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678"})
+        self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(sv2, "/api/auth/register", {"email": "sv2@student.tdmu.edu.vn", "password": "12345678"})
+        fake = {"problem": "x", "bugs": [], "oracle": {"verified": False}, "answer_gate": {"unlocked": False},
+                "config": {}, "icpc": {"verdict": "PARTIAL", "verdict_name": "Sai kết quả", "tests_passed": 3,
+                                       "tests_total": 7},
+                "bugs": [{"kind": "logic_mismatch"}],
+                "subtasks": {"score": 40, "score_known": True, "subtasks": [{"group": "sample", "points": 10, "earned": 10, "status": "ok",
+                                                        "verdict": None, "tests": 2}]}}
+        body = {"problem": {"title": "Tổng hai số", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}
+        with mock.patch.object(api_run, "run_pipeline", return_value=fake):
+            code, data = self.call(sv, "/api/run", body)
+        self.assertEqual(code, 200, data)
+        sid = data["submission_id"]
+        subs = self.call(sv, "/api/submissions")[1]["submissions"]
+        self.assertEqual([(s["id"], s["problem"], s["verdict"], s["passed"], s["total"], s["score"]) for s in subs],
+                         [(sid, "Tổng hai số", "WA", 3, 7, 40)])
+        self.assertNotIn("code", subs[0])  # danh sách không kèm code
+        code, data = self.call(sv, f"/api/submission?id={sid}")
+        self.assertEqual((code, data["submission"]["code"], data["submission"]["summary"]["subtasks"][0]["earned"]),
+                         (200, "int main(){}", 10))
+        self.assertEqual(self.call(sv2, "/api/submissions")[1]["submissions"], [])
+        self.assertEqual(self.call(sv2, f"/api/submission?id={sid}")[0], 404)  # bài người khác
+        self.assertEqual(self.call(gv, f"/api/submission?id={sid}")[0], 200)  # giảng viên xem được
+        self.assertEqual(self.call(sv, "/api/admin/submissions")[0], 403)
+        code, data = self.call(gv, "/api/admin/submissions?email=sv@student.tdmu.edu.vn")
+        self.assertEqual((code, len(data["submissions"]), data["problems"][0]["people"]), (200, 1, 1))
+
 
 if __name__ == "__main__":
     unittest.main()

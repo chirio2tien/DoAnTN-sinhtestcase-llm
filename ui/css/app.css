@@ -723,6 +723,13 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   border-radius: 999px; font-size: var(--fs-sm); font-weight: 600; max-width: 220px; overflow: hidden; white-space: nowrap;
   text-overflow: ellipsis;
 }
+.history-dialog { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.dialog-head .dialog-title { margin: 0; }
+.history-table, .sub-table { font-size: var(--fs-sm); }
+.history-table .num, .sub-table .num { text-align: right; white-space: nowrap; }
+.sub-verdict { font-family: var(--font-mono); font-weight: 700; }
+.trend { font-size: var(--fs-xs); font-weight: 700; }
 .user-role { padding: 2px 8px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: var(--fs-xs); }
 
 /* ---------- Footer + mobile bar ---------- */

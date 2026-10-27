@@ -811,12 +811,22 @@ lỗi). Lượt AC mà `confidence.checked_tests = 0` (không test sinh nào đ�
 `scorecard.label` "Chỉ chấm được N ví dụ — chưa đủ để kết luận" và khóa đáp án vẫn đóng
 (`tests.test_web.RunP001Tests.test_samples_only_run_is_not_ac_unlocked`).
 
-Đăng nhập (`src/auth.py`, SQLite `<DOANTN_DATA_DIR>/doantn.db`): bảng `users` (email TDMU, vai trò student | staff |
-admin, mật khẩu PBKDF2), `sessions` (cookie `doantn_session`, 7 ngày), `activity` (việc của từng người) và `llm_calls`
-(mỗi lượt gọi API thật từ web: người, máy, model, việc, token, ms, lỗi). `serve_web.main()` bật đăng nhập theo
+Đăng nhập (`src/auth.py`, database qua `src/db.py`): bảng `users` (email TDMU, vai trò student | staff |
+admin, mật khẩu PBKDF2), `sessions` (cookie `doantn_session`, 7 ngày), `activity` (việc của từng người), `llm_calls`
+(mỗi lượt gọi API thật từ web: người, máy, model, việc, token, ms, lỗi), `submissions` (mỗi lượt chấm của người đã đăng
+nhập: code, verdict, số test qua, điểm subtask, bảng subtask dạng JSON) và `settings`. `src/db.py` chọn nơi lưu:
+không có `TURSO_DATABASE_URL` thì SQLite `<DOANTN_DATA_DIR>/doantn.db`; có thì `TursoConnection` gửi từng câu SQL tới
+`POST <url>/v2/pipeline` (Hrana over HTTP, JSON; giá trị có kiểu `integer` dạng chuỗi, `float`, `text`, `blob` base64,
+`null`) kèm `Authorization: Bearer <TURSO_AUTH_TOKEN>`. Kết nối này có đủ phần API `sqlite3` mà `auth.py` dùng
+(`execute().fetchone()/fetchall()`, `lastrowid`, dòng đọc theo tên cột), nên các hàm trong `auth.py` không biết mình
+đang chạy trên backend nào. Mỗi câu tự commit; ghi đồng thời trong tiến trình đã qua `auth._LOCK`. Lược đồ chỉ gửi một
+lần mỗi tiến trình. Test (`tests/test_db.py`) chạy lại toàn bộ luồng đăng nhập, phân quyền và bài nộp trên một máy chủ
+Hrana giả dựng bằng `sqlite3`, không gọi cloud. Mỗi yêu cầu web đọc người dùng của phiên một lần (`Handler._me`), không
+giữ sang yêu cầu sau trên cùng kết nối keep-alive. `serve_web.main()` bật đăng nhập theo
 `DOANTN_AUTH` (mặc định 1); import để test thì tắt nên các test API cũ không cần phiên; khi tắt, `activity` không được ghi. Quyền theo vai trò (`PERMS`):
 run, ask cho mọi tài khoản; problems, stats từ Giảng viên; users, llm cho Quản trị. API quản lý: `GET /api/admin/
-overview | activity | users | llm`, `POST /api/admin/users | llm | problems/delete`. Nhóm máy LLM (`client.pool()`):
+overview | activity | submissions | users | llm`, `POST /api/admin/users | llm | problems/delete`; người học:
+`GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats). Nhóm máy LLM (`client.pool()`):
 `llm.json` liệt kê các bên bật; `_call_pool` chọn bên ít lượt đang chạy nhất (xoay vòng khi bằng), lỗi thì bên đó nghỉ
 `COOLDOWN_S` = 60 giây và thử bên kế; không có `llm.json` thì chỉ `provider()` như trước, cache và thực nghiệm không đổi.
 

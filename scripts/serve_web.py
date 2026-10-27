@@ -29,7 +29,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, auth, jobs  # noqa: E402
+from src import api_run, auth, db, jobs  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer.qa import MAX_QUESTION  # noqa: E402
@@ -164,6 +164,7 @@ def health() -> dict:
         },
         "llm": _llm_status(),
         "auth": AUTH_ON,
+        "db": db.backend(),
     }
 
 
@@ -217,9 +218,16 @@ class Handler(SimpleHTTPRequestHandler):
                 return v
         return ""
 
+    _me: tuple | None = None  # (người dùng,) của yêu cầu đang xử lý; do_GET/do_POST đặt lại mỗi yêu cầu
+
     def _user(self) -> dict | None:
-        """Người dùng của phiên (None: chưa đăng nhập). Không bật đăng nhập → None."""
-        return auth.user_of(self._token()) if AUTH_ON else None  # đọc lại mỗi lần: khóa/đổi vai trò có hiệu lực ngay
+        """Người dùng của phiên (None: chưa đăng nhập). Không bật đăng nhập → None. Đọc database một lần mỗi yêu cầu
+        (Turso: một vòng HTTP), không giữ qua yêu cầu sau: khóa/đổi vai trò có hiệu lực ngay cả trên kết nối keep-alive."""
+        if not AUTH_ON:
+            return None
+        if self._me is None:
+            self._me = (auth.user_of(self._token()),)
+        return self._me[0]
 
     def _email(self) -> str | None:
         u = self._user()
@@ -249,8 +257,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _login_required(self, path: str) -> bool:
         """Bật đăng nhập mà chưa có phiên → 401 (trang hiện khung đăng nhập) và True."""
-        if not AUTH_ON or path in PUBLIC_API or self._user() is not None:
+        if not AUTH_ON or path in PUBLIC_API:
             return False
+        try:
+            if self._user() is not None:
+                return False
+        except db.Error as e:  # Turso mất kết nối / sai token: báo rõ thay vì cắt kết nối
+            self._json(503, {"ok": False, "error": f"Không đọc được database: {e}"})
+            return True
         self._json(401, {"ok": False, "error": "Hãy đăng nhập bằng email TDMU", "auth": True})
         return True
 
@@ -280,6 +294,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
+        self._me = None
         url = urlparse(self.path)
         path = url.path
         if path.startswith("/api/"):
@@ -306,6 +321,9 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path.startswith("/api/admin/"):
             self._handle_admin_get(path, query)
+            return
+        if path in ("/api/submissions", "/api/submission"):
+            self._handle_submissions(path, query)
             return
         if path == "/api/problems":
             from src.judge import dmoj
@@ -340,6 +358,7 @@ class Handler(SimpleHTTPRequestHandler):
         self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
     def do_POST(self) -> None:  # noqa: N802
+        self._me = None
         path = urlparse(self.path).path
         try:
             data = self._read_json()
@@ -466,6 +485,10 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/admin/activity" and self._admin("stats"):
             limit = min(500, int((query.get("limit") or ["100"])[0] or 100))
             self._json(200, {"ok": True, "activity": auth.recent_activity(limit)})
+        elif path == "/api/admin/submissions" and self._admin("stats"):
+            email = ((query.get("email") or [""])[0] or "").strip().lower() or None
+            self._json(200, {"ok": True, "submissions": auth.list_submissions(email, 200),
+                             "problems": auth.problem_stats(), "db": db.backend()})
         elif path == "/api/admin/users" and self._admin("users"):
             self._json(200, {"ok": True, "users": auth.list_users(), "roles": auth.ROLE_VI})
         elif path == "/api/admin/llm" and self._admin("llm"):
@@ -480,8 +503,26 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, "mode": llm_client.mode(), "providers": provs, "custom": bool(cfg.get("enabled")),
                              "daily_tokens": llm_client.daily_budget() or None, "used_today": llm_client.usage_today()})
         elif path.startswith("/api/admin/") and path not in ("/api/admin/overview", "/api/admin/activity",
-                                                              "/api/admin/users", "/api/admin/llm"):
+                                                              "/api/admin/submissions", "/api/admin/users",
+                                                              "/api/admin/llm"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
+
+    def _handle_submissions(self, path: str, query: dict) -> None:
+        """GET /api/submissions → bài nộp của chính mình; GET /api/submission?id= → một bài kèm code (của mình, hoặc
+        Giảng viên trở lên xem của mọi người). Chỉ có khi bật đăng nhập (không đăng nhập thì không biết bài của ai)."""
+        me = self._user()
+        if me is None:
+            self._json(200, {"ok": True, "submissions": [], "auth": False})
+            return
+        if path == "/api/submissions":
+            self._json(200, {"ok": True, "submissions": auth.list_submissions(me["email"], 50)})
+            return
+        raw = (query.get("id") or [""])[0]
+        sub = auth.get_submission(int(raw)) if raw.isdigit() else None
+        if sub is None or (sub["email"] != me["email"] and not auth.can(me, "stats")):
+            self._json(404, {"ok": False, "error": "Không có bài nộp này"})
+            return
+        self._json(200, {"ok": True, "submission": sub})
 
     def _handle_admin_post(self, path: str, data: dict) -> None:
         from src.llm import client as llm_client
@@ -572,9 +613,33 @@ class Handler(SimpleHTTPRequestHandler):
         api_run.remember_run(result["run_id"], result, code, **memo)
         verdict = (result.get("icpc") or {}).get("verdict") or ""
         tokens = sum(int(v.get("tokens") or 0) for v in (result.get("llm_stats") or {}).values())
-        self._log("run", f"{(prob.get('title') or package or 'Live')[:80]} · {verdict}", tokens,
-                          round(float((result.get("timing") or {}).get("total") or 0) * 1000))
-        self._json(200, {"ok": True, "run_id": result["run_id"], "result": api_run.web_view(result)})
+        ms = round(float((result.get("timing") or {}).get("total") or 0) * 1000)
+        title = prob.get("title") or ((api_run.load_package(package) or {}).get("title") if package else "") \
+            or package or "Live"
+        self._log("run", f"{title[:80]} · {verdict}", tokens, ms)
+        sid = self._save_submission(result, title, package, language, code, tokens, ms)
+        self._json(200, {"ok": True, "run_id": result["run_id"], "submission_id": sid, "result": api_run.web_view(result)})
+
+    def _save_submission(self, result: dict, title: str, package: str | None, language: str, code: str, tokens: int,
+                         ms: int) -> int | None:
+        """Lịch sử bài nộp (bật đăng nhập): code + kết quả gọn. Verdict giống chữ trang kết quả hiện (ui/app.js
+        classify): DMOJ nếu có, CE, rồi loại lỗi đầu tiên; điểm subtask chỉ lưu khi mọi nhóm đã kiểm được."""
+        from src.oracle.icpc_verdict import kind_to_verdict
+
+        me = self._user()
+        if me is None:
+            return None
+        icpc = result.get("icpc") or {}
+        sub = result.get("subtasks") or {}
+        bugs = result.get("bugs") or []
+        verdict = ((result.get("dmoj") or {}).get("verdict") or ("CE" if icpc.get("verdict") == "CE" else "")
+                   or (kind_to_verdict(bugs[0].get("kind")) if bugs else "") or icpc.get("verdict") or "")
+        summary = {"verdict_name": icpc.get("verdict_name"), "subtasks": [
+            {k: r.get(k) for k in ("group", "points", "earned", "status", "verdict")} for r in sub.get("subtasks") or []]}
+        return auth.save_submission(me["email"], problem=title, package=package, language=language, code=code,
+                                    verdict=verdict, passed=icpc.get("tests_passed"), total=icpc.get("tests_total"),
+                                    score=sub.get("score") if sub.get("score_known") else None, tokens=tokens, ms=ms,
+                                    summary=summary)
 
     def _handle_full(self, query: dict) -> None:
         """GET /api/full?run_id=…&path=bugs.0.input → chuỗi đầy đủ (bản gửi trình duyệt đã cắt)."""

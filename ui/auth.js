@@ -17,6 +17,23 @@
     return data;
   }
 
+  const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '—');
+  const toneOf = (v) => (v === 'AC' ? 'success' : ['CE', 'JE', 'AC?', ''].includes(v || '') ? 'warning' : 'danger');
+
+  /* Dòng bảng bài nộp (trang chấm: của mình; trang quản lý: mọi người). Danh sách mới nhất trước; ▲/▼ = số test qua
+     tăng/giảm so với lần nộp trước cùng đề của cùng người. */
+  function subRows(list, { email = false, action = 'Mở' } = {}) {
+    return list.map((s, i) => {
+      const prev = list.slice(i + 1).find((p) => p.problem === s.problem && p.email === s.email);
+      const d = prev && s.total && prev.total === s.total ? s.passed - prev.passed : 0;
+      const trend = d > 0 ? `<span class="trend tone-success" title="So với lần trước">▲${d}</span>`
+        : d < 0 ? `<span class="trend tone-danger" title="So với lần trước">▼${-d}</span>` : '';
+      return `<tr data-sid="${s.id}"><td>${when(s.ts)}</td>${email ? `<td>${esc(s.email)}</td>` : ''}<td>${esc(s.problem)}</td>
+        <td><span class="sub-verdict tone-${toneOf(s.verdict)}">${esc(s.verdict || '?')}</span>${s.total ? ` ${s.passed}/${s.total}` : ''} ${trend}</td>
+        <td class="num">${s.score ?? '—'}</td><td><button type="button" class="btn btn-ghost btn-sm sub-open">${esc(action)}</button></td></tr>`;
+    }).join('');
+  }
+
   function domainOk(email) {
     const m = /^[^@\s]+@([^@\s]+)$/.exec(String(email || '').trim().toLowerCase());
     return !!m && DOMAINS.includes(m[1]);
@@ -104,7 +121,7 @@
     const here = /admin\.html$/.test(window.location.pathname);
     box.innerHTML = `<span class="user-chip" title="${esc(u.email)}"><span class="user-role">${esc(ROLE_VI[u.role] || u.role)}</span>${esc(u.name || u.email.split('@')[0])}</span>` +
       (manage && !here ? '<a class="btn btn-ghost btn-sm" href="admin.html">Quản lý</a>' : '') +
-      (here ? '<a class="btn btn-ghost btn-sm" href="./">Trang chấm</a>' : '') +
+      (here ? '<a class="btn btn-ghost btn-sm" href="./">Trang chấm</a>' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-history">Lịch sử</button>') +
       '<button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Đăng xuất</button>';
     box.hidden = false;
     box.querySelector('#btn-logout').addEventListener('click', async () => {
@@ -133,5 +150,5 @@
     ? new Promise((r) => document.addEventListener('DOMContentLoaded', () => init().then(r)))
     : init();
 
-  window.DoanAuth = { state, show, ROLE_VI, esc, post };
+  window.DoanAuth = { state, show, ROLE_VI, esc, post, when, subRows };
 })();

@@ -72,6 +72,7 @@ Chi tiết từng giai đoạn, sơ đồ tuần tự và lý do thiết kế: [
 | `src/problem_ingest/`, `src/report/` | Tải/parse/dịch đề; báo cáo JSON + Markdown |
 | `ui/` | Giao diện web: `index.html`, `app.js`, `css/`, `features/` (8 tính năng học), `vendor/` (font, three.js), `assets/` (logo CLB) |
 | `scripts/serve_web.py`, `src/api_run.py` | HTTP API: chạy pipeline, gợi ý, thử input, Bộ đề CLB, verdict Codeforces ([`docs/kien_truc.md` §12](docs/kien_truc.md#12-web-api)) |
+| `src/auth.py`, `src/db.py` | Đăng nhập email TDMU, phân quyền, nhật ký token, lịch sử bài nộp; lưu ở SQLite trên máy hoặc Turso trên cloud ([hướng dẫn §7.8–7.9](docs/huong_dan_su_dung.md#78-đăng-nhập-phân-quyền-và-trang-quản-lý)) |
 | `docker/` | Image sandbox (g++, clang-14/llvm-14, python3 kèm numpy và sortedcontainers, pypy3) |
 | `benchmarks/p001..p024` | 24 bài có lỗi cài sẵn (18 đề Codeforces + 6 đề tự soạn kiểu CF p013–p018; danh mục: [`benchmarks/CATALOG.md`](benchmarks/CATALOG.md)), `reference.cpp`, `bug.yaml` |
 | `scripts/` | Chạy một bài, thực nghiệm, mutation, tổng hợp, replay LLM, xem CFG, đóng gói và chấm đề DMOJ |

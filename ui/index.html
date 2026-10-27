@@ -471,6 +471,17 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-history" class="dialog history-dialog" aria-labelledby="dlg-history-title">
+    <div class="dialog-head"><h2 id="dlg-history-title" class="dialog-title">Bài đã nộp</h2>
+      <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
+    <p class="hint">50 lần chấm gần nhất. ▲/▼: số test qua so với lần nộp trước của cùng đề.</p>
+    <div class="table-scroll"><table class="table history-table">
+      <thead><tr><th scope="col">Lúc</th><th scope="col">Đề</th><th scope="col">Kết quả</th><th scope="col" class="num">Điểm</th>
+        <th scope="col"><span class="visually-hidden">Mở</span></th></tr></thead>
+      <tbody id="history-rows"></tbody>
+    </table></div>
+  </dialog>
+
   <script src="auth.js"></script>
   <script src="app.js"></script>
   <script src="features/predict.js" defer></script>

@@ -128,23 +128,30 @@ def set_user(email: str | None) -> None:
 
 
 def pool_settings() -> dict:
-    """Cấu hình nhóm máy do trang quản trị ghi; chưa có → {} (một bên như provider())."""
-    from src.auth import data_dir
+    """Cấu hình nhóm máy do trang quản trị ghi; chưa có → {} (một bên như provider()).
+    Chạy trên Turso (src/db.py): nằm trong bảng settings để máy chủ đổi ổ đĩa không mất; SQLite: file llm.json."""
+    from src import auth, db
 
     try:
-        raw = json.loads((data_dir() / "llm.json").read_text(encoding="utf-8"))
+        if db.backend() == "turso":
+            raw = json.loads(auth.get_setting("llm_pool") or "{}")
+        else:
+            raw = json.loads((auth.data_dir() / "llm.json").read_text(encoding="utf-8"))
         return raw if isinstance(raw, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
 def save_pool_settings(enabled: list[str], models: dict[str, str]) -> dict:
-    from src.auth import data_dir
+    from src import auth, db
 
     known = {p[0] for p in _PROVIDERS}
     cfg = {"enabled": [n for n in dict.fromkeys(enabled) if n in known],
            "models": {k: str(v).strip()[:100] for k, v in (models or {}).items() if k in known and str(v).strip()}}
-    path = data_dir() / "llm.json"
+    if db.backend() == "turso":
+        auth.set_setting("llm_pool", json.dumps(cfg, ensure_ascii=False))
+        return cfg
+    path = auth.data_dir() / "llm.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     return cfg

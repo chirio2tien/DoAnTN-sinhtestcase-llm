@@ -11,7 +11,8 @@
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
   const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '—');
-  const S = { tab: null, users: [], activity: [], me: null };
+  const S = { tab: null, users: [], activity: [], subs: [], me: null };
+  const GROUP_VI = { sample: 'Ví dụ', small: 'Nhỏ', large: 'Lớn', max: 'Cận trên' };
 
   async function get(path) {
     const res = await fetch(path);
@@ -127,6 +128,36 @@
     } catch (ex) { note.textContent = ex.message; } finally { btn.disabled = false; }
   }
 
+  /* ---------- Bài nộp ---------- */
+  function renderSubs() {
+    const q = $('sub-q').value.trim().toLowerCase();
+    const list = S.subs.filter((s) => !q || `${s.email} ${s.problem} ${s.verdict}`.toLowerCase().includes(q));
+    $('sub-rows').innerHTML = window.DoanAuth.subRows(list, { email: true, action: 'Xem' }) ||
+      '<tr><td colspan="6" class="hint">Chưa có bài nộp.</td></tr>';
+  }
+
+  async function loadSubs() {
+    const d = await get('/api/admin/submissions');
+    S.subs = d.submissions || [];
+    $('sub-problems').innerHTML = table(d.problems || [], [
+      { get: (r) => esc(r.problem) }, { num: true, get: (r) => `${fmt(r.n)} lượt` },
+      { num: true, get: (r) => `${fmt(r.solved)}/${fmt(r.people)} người AC` }]);
+    $('sub-db').textContent = d.db === 'turso' ? 'Dữ liệu lưu trên Turso (cloud).' : 'Dữ liệu lưu trong SQLite trên máy chủ (data/doantn.db).';
+    renderSubs();
+  }
+
+  async function showSub(id) {
+    const s = (await get(`/api/submission?id=${encodeURIComponent(id)}`)).submission;
+    $('dlg-sub-title').textContent = s.problem;
+    $('dlg-sub-meta').textContent = `${s.email} · ${when(s.ts)} · ${s.verdict || '?'}${s.total ? ` ${s.passed}/${s.total} test` : ''}` +
+      `${s.score != null ? ` · ${s.score} điểm` : ''} · ${s.language}`;
+    const st = (s.summary && s.summary.subtasks) || [];
+    $('dlg-sub-subtasks').innerHTML = table(st, [{ get: (r) => esc(GROUP_VI[r.group] || r.group) },
+      { get: (r) => esc(r.verdict || ({ ok: 'AC', unchecked: 'chưa kiểm được', skipped: 'bỏ qua' }[r.status] || r.status || '')) }, { num: true, get: (r) => `${r.earned ?? '—'}/${r.points}` }]);
+    $('dlg-sub-code').textContent = s.code;
+    $('dlg-sub').showModal();
+  }
+
   /* ---------- Nhật ký ---------- */
   function renderActivity() {
     const q = $('act-q').value.trim().toLowerCase();
@@ -142,7 +173,7 @@
   }
 
   /* ---------- tab ---------- */
-  const LOAD = { overview: loadOverview, llm: loadLlm, users: loadUsers, problems: loadProblems, activity: loadActivity };
+  const LOAD = { overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, activity: loadActivity };
 
   function show(tab) {
     S.tab = tab;
@@ -181,6 +212,11 @@
       document.querySelector(`#adm-tabs [data-tab="${next}"]`).focus();
     });
     $('llm-save').addEventListener('click', saveLlm);
+    $('sub-q').addEventListener('input', renderSubs);
+    $('sub-rows').addEventListener('click', (e) => {
+      const row = e.target.closest('tr[data-sid]');
+      if (row && e.target.closest('.sub-open')) showSub(row.dataset.sid).catch((ex) => alert(ex.message));
+    });
     $('usr-q').addEventListener('input', renderUsers);
     $('usr-rows').addEventListener('change', (e) => {
       const row = e.target.closest('tr[data-email]');

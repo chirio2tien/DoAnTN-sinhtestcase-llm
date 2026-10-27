@@ -39,6 +39,7 @@
     <p id="adm-denied" class="callout callout-warning" hidden></p>
     <div class="rtabs adm-tabs" id="adm-tabs" role="tablist" aria-label="Mục quản lý">
       <button type="button" role="tab" data-tab="overview" data-perm="stats">Tổng quan</button>
+      <button type="button" role="tab" data-tab="subs" data-perm="stats">Bài nộp</button>
       <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
       <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
       <button type="button" role="tab" data-tab="problems" data-perm="problems">Bộ đề CLB</button>
@@ -52,6 +53,29 @@
         <div><h2 class="sub-title">Token theo việc (7 ngày)</h2><div id="ov-purpose"></div></div>
       </div>
     </section>
+
+    <section class="panel adm-pane" data-pane="subs" aria-label="Bài nộp" hidden>
+      <div class="adm-cols">
+        <div><h2 class="sub-title">Theo đề (30 ngày)</h2><div id="sub-problems"></div></div>
+        <div><h2 class="sub-title">Bài nộp gần đây</h2>
+          <div class="adm-bar"><label class="visually-hidden" for="sub-q">Lọc</label>
+            <input id="sub-q" type="search" placeholder="Lọc theo email, đề, kết quả…"></div>
+          <div class="table-scroll"><table class="table adm-table sub-table">
+            <thead><tr><th scope="col">Lúc</th><th scope="col">Người</th><th scope="col">Đề</th><th scope="col">Kết quả</th>
+              <th scope="col" class="num">Điểm</th><th scope="col"><span class="visually-hidden">Xem</span></th></tr></thead>
+            <tbody id="sub-rows"></tbody>
+          </table></div></div>
+      </div>
+      <p class="hint" id="sub-db"></p>
+    </section>
+
+    <dialog id="dlg-sub" class="dialog history-dialog" aria-labelledby="dlg-sub-title">
+      <div class="dialog-head"><h2 id="dlg-sub-title" class="dialog-title"></h2>
+        <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
+      <p id="dlg-sub-meta" class="hint"></p>
+      <div id="dlg-sub-subtasks"></div>
+      <pre id="dlg-sub-code" class="code-view"></pre>
+    </dialog>
 
     <section class="panel adm-pane" data-pane="llm" aria-label="Máy LLM" hidden>
       <p class="hint">Mỗi bên có API key trong <code>.env</code> của máy chủ là một máy. Bật nhiều máy: mỗi lượt gọi chọn máy

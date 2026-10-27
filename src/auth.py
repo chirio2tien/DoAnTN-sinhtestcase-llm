@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Tài khoản, phiên đăng nhập, phân quyền và nhật ký sử dụng của web (SQLite trong DOANTN_DATA_DIR).
+"""Tài khoản, phiên đăng nhập, phân quyền, nhật ký sử dụng và lịch sử bài nộp của web (database: src/db.py —
+SQLite trong DOANTN_DATA_DIR hoặc Turso trên cloud).
 
 Chỉ email trường TDMU được đăng ký: @student.tdmu.edu.vn (sinh viên) và @tdmu.edu.vn (giảng viên/cán bộ).
 Vai trò:
@@ -17,14 +18,14 @@ import hashlib
 import hmac
 import os
 import re
+import json
 import secrets
-import sqlite3
 import threading
 import time
-from contextlib import contextmanager
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from src import db
+from src.db import data_dir  # noqa: F401  (src/llm/client.py đọc llm.json ở đây)
+
 DOMAINS = ("student.tdmu.edu.vn", "tdmu.edu.vn")
 ROLES = ("student", "staff", "admin")
 ROLE_VI = {"student": "Sinh viên", "staff": "Giảng viên", "admin": "Quản trị"}
@@ -51,8 +52,14 @@ CREATE TABLE IF NOT EXISTS activity (
 CREATE TABLE IF NOT EXISTS llm_calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, email TEXT, provider TEXT, model TEXT, purpose TEXT,
   tokens INTEGER NOT NULL DEFAULT 0, ms INTEGER, ok INTEGER NOT NULL, error TEXT);
+CREATE TABLE IF NOT EXISTS submissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, email TEXT NOT NULL, problem TEXT NOT NULL,
+  package TEXT, language TEXT NOT NULL, verdict TEXT, passed INTEGER, total INTEGER, score INTEGER,
+  tokens INTEGER NOT NULL DEFAULT 0, ms INTEGER, code TEXT NOT NULL, summary TEXT);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
 CREATE INDEX IF NOT EXISTS llm_calls_ts ON llm_calls(ts);
+CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);
 """
 
 
@@ -60,22 +67,8 @@ class AuthError(ValueError):
     """Lỗi người dùng nhìn thấy (đăng ký/đăng nhập/phân quyền)."""
 
 
-def data_dir() -> Path:
-    return Path(os.environ.get("DOANTN_DATA_DIR") or ROOT / "data")
-
-
-@contextmanager
 def _db():
-    path = data_dir() / "doantn.db"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path, timeout=10)
-    con.row_factory = sqlite3.Row
-    try:
-        con.executescript(_SCHEMA)
-        yield con
-        con.commit()
-    finally:
-        con.close()
+    return db.connect(_SCHEMA)
 
 
 def _hash(password: str, salt: bytes) -> bytes:
@@ -197,7 +190,7 @@ def log_activity(email: str | None, action: str, detail: str = "", tokens: int =
         with _db() as con:
             con.execute("INSERT INTO activity (ts, email, action, detail, tokens, ms) VALUES (?, ?, ?, ?, ?, ?)",
                         (time.time(), email, action, (detail or "")[:200], int(tokens or 0), ms))
-    except sqlite3.Error:
+    except db.Error:
         pass
 
 
@@ -208,7 +201,7 @@ def log_llm_call(email: str | None, provider: str, model: str, purpose: str, tok
             con.execute("INSERT INTO llm_calls (ts, email, provider, model, purpose, tokens, ms, ok, error) "
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (time.time(), email, provider, model, purpose, int(tokens or 0), ms, int(ok), error[:200]))
-    except sqlite3.Error:
+    except db.Error:
         pass
 
 
@@ -246,3 +239,73 @@ def overview() -> dict:
     return {"users": roles, "active_today": active, "actions_today": act, "tokens_today": tok_day,
             "tokens_week": tok_week, "top_users": [{"email": r["email"], "tokens": r["t"], "calls": r["n"]} for r in top],
             "tokens_by_purpose": purpose, "providers_today": provider_stats(day)}
+
+
+# ---------------------------------------------------------------- lịch sử bài nộp
+
+SUBMISSION_COLS = "id, ts, email, problem, package, language, verdict, passed, total, score, tokens, ms"
+
+
+def save_submission(email: str, *, problem: str, code: str, language: str = "cpp", package: str | None = None,
+                    verdict: str = "", passed: int | None = None, total: int | None = None, score: int | None = None,
+                    tokens: int = 0, ms: int | None = None, summary: dict | None = None) -> int | None:
+    """Lưu một lượt chấm (code + kết quả gọn) → id; lỗi database không làm hỏng lượt chấm (→ None)."""
+    try:
+        with _db() as con:
+            cur = con.execute(
+                "INSERT INTO submissions (ts, email, problem, package, language, verdict, passed, total, score, tokens,"
+                " ms, code, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (time.time(), email, (problem or "Live")[:120], package, language, verdict, passed, total, score,
+                 int(tokens or 0), ms, code, json.dumps(summary or {}, ensure_ascii=False)))
+            return cur.lastrowid
+    except db.Error:
+        return None
+
+
+def list_submissions(email: str | None = None, limit: int = 50) -> list[dict]:
+    """Bài nộp mới nhất (không kèm code); `email` = chỉ của người đó."""
+    where, args = ("WHERE email = ?", (email,)) if email else ("", ())
+    with _db() as con:
+        rows = con.execute(f"SELECT {SUBMISSION_COLS} FROM submissions {where} ORDER BY id DESC LIMIT ?",
+                           (*args, int(limit))).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_submission(sid: int) -> dict | None:
+    with _db() as con:
+        row = con.execute("SELECT * FROM submissions WHERE id = ?", (int(sid),)).fetchone()
+    if row is None:
+        return None
+    out = dict(row)
+    try:
+        out["summary"] = json.loads(out.get("summary") or "{}")
+    except ValueError:
+        out["summary"] = {}
+    return out
+
+
+def problem_stats(days: int = 30) -> list[dict]:
+    """Theo đề trong `days` ngày: số lượt nộp, số người nộp, số người đã AC (giảng viên thấy đề nào khó)."""
+    with _db() as con:
+        rows = con.execute(
+            "SELECT problem, COUNT(*) n, COUNT(DISTINCT email) people,"
+            " COUNT(DISTINCT CASE WHEN verdict = 'AC' THEN email END) solved FROM submissions WHERE ts >= ?"
+            " GROUP BY problem ORDER BY n DESC LIMIT 50", (time.time() - days * 86400,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------- cấu hình dùng chung (khi chạy trên Turso)
+
+def get_setting(key: str) -> str | None:
+    try:
+        with _db() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    except db.Error:
+        return None
+    return row[0] if row else None
+
+
+def set_setting(key: str, value: str) -> None:
+    with _LOCK, _db() as con:
+        con.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (key, value))

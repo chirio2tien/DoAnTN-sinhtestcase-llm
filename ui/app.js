@@ -657,6 +657,43 @@
     }
   }
 
+  /* ---------- Lịch sử bài nộp (bật đăng nhập: bảng submissions, src/auth.py) ---------- */
+  async function openHistory() {
+    const dlg = $('dlg-history');
+    const rows = $('history-rows');
+    rows.innerHTML = '<tr><td colspan="5" class="hint">Đang tải…</td></tr>';
+    if (!dlg.open) dlg.showModal();
+    try {
+      const list = (await api('/api/submissions')).submissions || [];
+      rows.innerHTML = window.DoanAuth.subRows(list, { action: 'Mở code' }) ||
+        '<tr><td colspan="5" class="hint">Chưa nộp bài nào. Bấm Chấm bài, kết quả sẽ được lưu ở đây.</td></tr>';
+    } catch (e) {
+      rows.innerHTML = `<tr><td colspan="5" class="hint">${escapeHtml(e.message)}</td></tr>`;
+    }
+  }
+
+  async function openSubmission(id) {
+    $('dlg-history').close();
+    let s;
+    try {
+      s = (await api(`/api/submission?id=${encodeURIComponent(id)}`)).submission;
+    } catch (e) {
+      showIngestError('Không mở được bài nộp.', e.message);
+      return;
+    }
+    const cur = $('code-buggy').value;
+    if (!isBlank(cur) && cur.trim() !== s.code.trim()) {
+      const ok = await confirmDialog({ title: 'Mở code đã nộp?', text: `Thay code trong trình soạn bằng bài nộp “${s.problem}”?`,
+        ok: 'Thay', cancel: 'Giữ code hiện tại' });
+      if (!ok) return;
+    }
+    if (s.package) await loadPackage(s.package);
+    setLanguage(['cpp', 'python', 'pypy'].includes(s.language) ? s.language : 'cpp');
+    $('code-buggy').value = s.code;
+    onEditorInput();
+    $('code-buggy').focus();
+  }
+
   async function fetchFromUrl() {
     const url = $('cf-url').value.trim();
     if (!url) {
@@ -771,6 +808,11 @@
     $('btn-pkg-seed').addEventListener('click', seedPackages);
     $('btn-pkg-add').addEventListener('click', addPackage);
     $('btn-demo').addEventListener('click', loadDemo);
+    document.addEventListener('click', (e) => { if (e.target.closest('#btn-history')) openHistory(); });
+    $('history-rows').addEventListener('click', (e) => {
+      const row = e.target.closest('tr[data-sid]');
+      if (row && e.target.closest('.sub-open')) openSubmission(row.dataset.sid);
+    });
     $('btn-cf-status').addEventListener('click', fetchCfStatus);
     $('cf-handle').value = storeGet('doantn.cf_handle') || '';
     $('code-constraints').addEventListener('input', () => {
