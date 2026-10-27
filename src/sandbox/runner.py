@@ -20,6 +20,9 @@ from pathlib import Path
 from src.localize.sanitizer import parse_sanitizer_report
 
 IMAGE = os.environ.get("DOANTN_SANDBOX_IMAGE", "doantn-sandbox")
+# Docker dùng containerd image store: `docker image inspect <tên>` thiếu tag báo không có image
+if ":" not in IMAGE.rsplit("/", 1)[-1] and "@" not in IMAGE:
+    IMAGE += ":latest"
 USE_DOCKER = os.environ.get("DOANTN_USE_DOCKER", "1") not in ("0", "false", "False")
 MEMORY = os.environ.get("DOANTN_MEMORY", "512m")
 CPUS = os.environ.get("DOANTN_CPUS", "1")
@@ -42,7 +45,7 @@ _DOCKER_CACHE: dict = {"ok": None, "ts": 0.0}
 
 def _docker_daemon_up() -> bool:
     try:
-        return subprocess.run(["docker", "info"], capture_output=True, timeout=5).returncode == 0
+        return subprocess.run(["docker", "info"], capture_output=True, timeout=30).returncode == 0
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False
 
