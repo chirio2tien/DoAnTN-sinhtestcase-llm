@@ -482,6 +482,21 @@ flowchart TD
 | Đề nhiều đáp án đúng | Checker (special judge) do LLM viết, phải chấp nhận output sample; không có thì so khớp chính xác | Như cột bên |
 | Dùng khi | Thực nghiệm (cô lập biến "chất lượng sinh test" khỏi "chất lượng oracle"); người dùng có lời giải đúng | Kịch bản sản phẩm: người dùng không có đáp án |
 
+**Oracle đồng thuận (web).** Trên web, `run_pipeline(consensus=True)` thay `generate_brute_pair` bằng
+`brute.generate_consensus_oracle`, chấp nhận tốn thêm token để đáp án đáng tin hơn:
+
+1. Xen kẽ hai kiểu prompt: prompt brute của thực nghiệm (giữ nguyên chữ, nên cache thực nghiệm không đổi) và prompt
+   "vét cạn theo đúng định nghĩa đề, chỉ cần đúng trên input nhỏ". Hai cách nghĩ khác nhau ít khi sai cùng một chỗ.
+2. Bản sai ví dụ được gửi lại cho LLM một lần kèm lỗi cụ thể (`ví dụ 1: in 'NO', đề cần 'YES'`, lỗi biên dịch…) để sửa.
+3. Dừng khi có 4 bản qua mọi ví dụ hoặc hết 10 lần gọi. Các bản chạy trên ≤ 40 test nhỏ; đáp án của mỗi test là đáp án
+   được quá nửa số bản đồng ý (so bằng trình chấm của đề nếu có). Test không đủ đa số thì không kết luận (JE) thay vì
+   tin một bản. Các bản khác nhau ở quá nửa số test thì coi là đề nhiều đáp án và dùng một bản như trước.
+4. `result.oracle.consensus = {candidates, calls, fixed, tests, agreed, disputed, kinds}`.
+
+Ví dụ trong `tests/test_consensus_oracle.py`: đề 4A, lời giải `w % 2 == 0` qua cả hai ví dụ (8, 7) nhưng sai ở w = 2.
+Nếu chỉ có một brute như vậy, bài nộp mắc cùng lỗi được chấm đúng; với ba bản đúng còn lại, đa số cho w = 2 là `NO`
+và lỗi lộ ra. Thực nghiệm và `oracle_accuracy.py` vẫn dùng `generate_brute_pair`.
+
 **Vì sao chế độ `auto` không bao giờ đọc `reference.cpp`.** Trong pipeline (`src/`), `reference.cpp` của benchmark chỉ
 được đọc ở một nhánh duy nhất: `run_pipeline` khi `reference_source` rỗng **và** `DOANTN_ORACLE` = `reference`
 (`src/orchestrator.py`). Các script harness (`oracle_accuracy.py`, `mutation_experiment.py`) đọc file này để **đo**,
@@ -795,6 +810,15 @@ test sai; `stage` = 0 không gọi LLM, 1 chỉ loại đọc đề, 2 có loạ
 lỗi). Lượt AC mà `confidence.checked_tests = 0` (không test sinh nào được so với oracle đã kiểm chứng) có
 `scorecard.label` "Chỉ chấm được N ví dụ — chưa đủ để kết luận" và khóa đáp án vẫn đóng
 (`tests.test_web.RunP001Tests.test_samples_only_run_is_not_ac_unlocked`).
+
+Đăng nhập (`src/auth.py`, SQLite `<DOANTN_DATA_DIR>/doantn.db`): bảng `users` (email TDMU, vai trò student | staff |
+admin, mật khẩu PBKDF2), `sessions` (cookie `doantn_session`, 7 ngày), `activity` (việc của từng người) và `llm_calls`
+(mỗi lượt gọi API thật từ web: người, máy, model, việc, token, ms, lỗi). `serve_web.main()` bật đăng nhập theo
+`DOANTN_AUTH` (mặc định 1); import để test thì tắt nên các test API cũ không cần phiên. Quyền theo vai trò (`PERMS`):
+run, ask cho mọi tài khoản; problems, stats từ Giảng viên; users, llm cho Quản trị. API quản lý: `GET /api/admin/
+overview | activity | users | llm`, `POST /api/admin/users | llm | problems/delete`. Nhóm máy LLM (`client.pool()`):
+`llm.json` liệt kê các bên bật; `_call_pool` chọn bên ít lượt đang chạy nhất (xoay vòng khi bằng), lỗi thì bên đó nghỉ
+`COOLDOWN_S` = 60 giây và thử bên kế; không có `llm.json` thì chỉ `provider()` như trước, cache và thực nghiệm không đổi.
 
 Lỗi xử lý POST → HTTP 400 `{ok: false, error, hint}`; lỗi GET → 500; traceback (`detail`) chỉ gửi kèm khi
 `DOANTN_DEBUG=1`, ngược lại in ra log server. Endpoint lạ → 404; body không phải JSON object → 400; `Content-Length`

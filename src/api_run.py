@@ -421,6 +421,15 @@ def _package_path(problem_id: str) -> Path | None:
     return pkg if (pkg / "init.yml").is_file() and (pkg / "problem.md").is_file() else None
 
 
+def delete_package(problem_id: str) -> bool:
+    """Xóa một gói khỏi Bộ đề CLB (trang quản trị). Id lạ / không phải gói → False."""
+    pkg = _package_path(problem_id)
+    if pkg is None:
+        return False
+    shutil.rmtree(pkg)
+    return True
+
+
 def _strip_notes(constraints_yaml: str) -> str:
     """Bỏ `notes` (ghi chú của người ra đề, có thể nêu thẳng trường hợp gây lỗi) khỏi constraints.yaml."""
     try:
@@ -654,6 +663,7 @@ def compute_live(
     package: str | None = None,
     llm_tests: bool = False,
     checker: dict | None = None,
+    user: str | None = None,
 ) -> tuple[dict, dict]:
     """Materialize temp benchmark → gọi run_pipeline → (result, memo); memo = tham số remember_run (oracle, ràng
     buộc…). Không đụng _RUNS nên chạy được trong tiến trình worker (src/jobs.py); run_pipeline_live = compute_live
@@ -663,7 +673,11 @@ def compute_live(
     package: id gói trong bộ đề → đề/ràng buộc lấy từ gói, chấm DMOJ trước (result.dmoj, chính thức) rồi
     phân tích với oracle = reference.cpp của gói.
     llm_tests: bật vòng LLM sinh thêm test khó cho riêng lượt này (mặc định tắt; tham số của run_pipeline,
-    không đổi biến môi trường vì server chạy nhiều luồng)."""
+    không đổi biến môi trường vì server chạy nhiều luồng).
+    user: email người nộp (web có đăng nhập) → lượt gọi LLM của lượt chấm ghi tên người này (src/auth.py)."""
+    from src.llm import client as llm_client
+
+    llm_client.set_user(user)
     from src.generator import llm_branch
     from src.problem_ingest.ingest import SampleTest
     from src.sandbox import py_fallback
@@ -734,6 +748,7 @@ def compute_live(
                 test_bank=True,  # dùng lại test từng bắt lỗi, đáp án oracle, output bộ sinh LLM của cùng đề
                 checker=checker,  # đề nhiều đáp án / số thực: so output bằng trình chấm (src/oracle/checkers.py)
                 subtasks=True,  # thêm nhóm test chạm cận trên của đề, chấm theo subtask kiểu olympic
+                consensus=True,  # oracle auto: nhiều lời giải LLM + sửa theo ví dụ + đáp án theo đa số
             )
         if lang == "pypy":
             if result.get("submission"):

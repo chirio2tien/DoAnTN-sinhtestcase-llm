@@ -1,0 +1,29 @@
+/* Trang quản lý (admin.html): gọn, mỗi lúc một tab */
+.admin-page { gap: var(--space-4); }
+.adm-tabs { position: static; }
+.adm-pane { display: flex; flex-direction: column; gap: var(--space-4); }
+.adm-pane[hidden] { display: none; }
+.adm-tiles {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-3);
+}
+.adm-tiles li {
+  display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2);
+}
+.adm-tiles .stat-num { font-size: var(--fs-xl); font-weight: 700; line-height: 1.2; }
+.adm-tiles .stat-lab { font-size: var(--fs-sm); font-weight: 600; }
+.adm-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: start; }
+.adm-table { font-size: var(--fs-sm); }
+.adm-table th[scope="row"] { font-weight: 600; }
+.adm-table th[scope="row"] .hint, .adm-table td .hint { font-weight: 400; }
+.adm-table .num { text-align: right; white-space: nowrap; }
+.adm-table input[type="text"], .adm-table select { min-height: 32px; padding: 4px 8px; font-size: var(--fs-sm); max-width: 240px; }
+.adm-table tr.is-dim > * { opacity: 0.55; }
+.adm-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.adm-bar input[type="search"] { max-width: 320px; }
+.adm-form { display: flex; flex-direction: column; gap: var(--space-3); }
+.text-danger { color: var(--danger); }
+@media (max-width: 900px) {
+  .adm-cols { grid-template-columns: minmax(0, 1fr); }
+}

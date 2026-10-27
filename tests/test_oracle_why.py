@@ -62,11 +62,11 @@ class OracleWhyTests(unittest.TestCase):
                 mock.patch.object(brute, "_have_api", return_value=True):
             o = self.run_live()
         self.assertEqual((o["status"], o["why"]), ("unverified", "unverified"))
-        self.assertEqual(o["why_detail"], "3 lần thử, lần cuối ví dụ 2: in 'YES', đề cần 'NO'")
+        self.assertRegex(o["why_detail"], r"^\d+ lần thử, lần cuối ví dụ 2: in 'YES', đề cần 'NO'$")
         with mock.patch.object(brute, "_call_llm_for_brute", return_value="int main( {"), \
                 mock.patch.object(brute, "_have_api", return_value=True):
             o = self.run_live()
-        self.assertTrue(o["why_detail"].startswith("3 lần thử, lần cuối lỗi biên dịch:"), o["why_detail"])
+        self.assertRegex(o["why_detail"], r"^\d+ lần thử, lần cuối lỗi biên dịch:")
 
     def test_budget_and_network_errors(self):
         for exc, why in ((RuntimeError("LLM_BUDGET: hết"), "llm_budget"), (RuntimeError("Connection refused"), "llm_error")):

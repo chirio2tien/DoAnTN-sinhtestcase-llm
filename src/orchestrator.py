@@ -32,7 +32,13 @@ from src.sandbox import runner as sandbox
 from src.judge.contest import build_icpc_submission
 from src.judge.integrity import assert_file_matches_source, submission_record
 from src.scorer.icpc_expert import score_compilation_error, score_submission
-from src.solver.brute import BruteForceResult, _attach_checker, _verify_samples, generate_brute_pair
+from src.solver.brute import (
+    BruteForceResult,
+    _attach_checker,
+    _verify_samples,
+    generate_brute_pair,
+    generate_consensus_oracle,
+)
 from src.static_analysis import boundary, complexity, py_boundary, py_cfg
 from src.static_analysis.analyzer import analyze_file
 
@@ -481,6 +487,7 @@ def run_pipeline(
     test_bank: bool = False,
     checker: dict | None = None,
     subtasks: bool = False,
+    consensus: bool = False,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
     Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
@@ -499,7 +506,9 @@ def run_pipeline(
     và output bộ sinh LLM đã có thì không tính lại; cuối lượt lưu test mới bắt được lỗi.
     subtasks (web): thêm nhóm test chạm cận trên của đề (suites.max_cases: n = max, thử thời gian và bộ nhớ) và chấm
     theo bốn subtask kiểu olympic (result["subtasks"]). Nhóm test vừa và nhóm cận trên vẫn chạy khi đã có test sai
-    (fail_fast), nhưng chỉ bản contest và mỗi nhóm dừng ở test sai đầu tiên. False (thực nghiệm) → không đổi."""
+    (fail_fast), nhưng chỉ bản contest và mỗi nhóm dừng ở test sai đầu tiên. False (thực nghiệm) → không đổi.
+    consensus (web): oracle auto = nhiều lời giải LLM, sửa bản sai ví dụ theo lỗi, đáp án theo đa số trên từng test
+    (brute.generate_consensus_oracle; tốn token hơn). False (thực nghiệm) → generate_brute_pair như cũ."""
     t0 = time.time()
     llm_client.reset_stats()  # đếm lời gọi/token LLM của riêng lượt chạy này
     root = Path(benchmark_dir).resolve()
@@ -548,7 +557,7 @@ def run_pipeline(
             root, problem, constraints, buggy, work, result, log,
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
-            checker=checker, subtasks=subtasks,
+            checker=checker, subtasks=subtasks, consensus=consensus,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -559,7 +568,7 @@ def _run(
     user_requested_hint: bool, language: str = "cpp",
     reference_source: str | None = None, t0: float | None = None, llm_loop: bool | None = None,
     test_paths: bool = False, llm_staged: bool = False, fail_fast: bool = False, test_bank: bool = False,
-    checker: dict | None = None, subtasks: bool = False,
+    checker: dict | None = None, subtasks: bool = False, consensus: bool = False,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -683,7 +692,8 @@ def _run(
     if oracle is None:
         oracle_mode = result["config"]["oracle_mode"] = "auto"
         oracle_tests = [t for t in partition["small"] if is_small_input(t, constraints)]
-        oracle = generate_brute_pair(problem, oracle_tests, work_dir=str(work))
+        oracle = (generate_consensus_oracle if consensus else generate_brute_pair)(problem, oracle_tests,
+                                                                                  work_dir=str(work))
     result["oracle"] = {
         "verified": oracle.verified,
         # verified | unverified (có ứng viên nhưng chưa khớp sample) | none (không có oracle nào)
@@ -697,6 +707,8 @@ def _run(
         "runtime": getattr(oracle, "runtime", "cpp") or "cpp",
         # đề nhiều đáp án đúng: WA được checker (special judge) xác nhận, không chỉ so chuỗi
         "checker": bool(getattr(oracle, "checker_verified", False)),
+        # oracle đồng thuận: số lời giải, số test có đáp án đa số / bị bỏ vì không đủ đa số
+        "consensus": getattr(oracle, "consensus", None) or None,
         # vì sao chưa có kết quả đúng (UI nói cách khắc phục); lời giải tham chiếu hỏng được báo trước lý do của brute
         "why": "" if oracle.verified else (ref_failed.get("why") or getattr(oracle, "why", "")),
         "why_detail": "" if oracle.verified else (ref_failed.get("detail") or getattr(oracle, "why_detail", "")),
@@ -939,7 +951,9 @@ def _run(
         key = inp.strip()
         if key in sample_expected:
             return sample_expected[key]
-        return brute_stdout
+        if key in (getattr(oracle, "disputed", None) or ()):
+            return None  # các lời giải không đủ đa số cùng một đáp án → không kết luận đúng/sai
+        return (getattr(oracle, "answers", None) or {}).get(key, brute_stdout)
 
     def _safe_brute(inp: str) -> str | None:
         if inp.strip() in sample_expected:

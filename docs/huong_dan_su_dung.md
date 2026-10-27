@@ -20,6 +20,7 @@ Mục lục
    5. [[04] Kết quả](#75-04-kết-quả)
    6. [Tính năng học](#76-tính-năng-học)
    7. [Bộ đề CLB: gói đề và máy chấm DMOJ](#77-bộ-đề-clb-gói-đề-và-máy-chấm-dmoj)
+   8. [Đăng nhập, phân quyền và trang Quản lý](#78-đăng-nhập-phân-quyền-và-trang-quản-lý)
 8. [Hỏi đáp về bài nộp](#8-hỏi-đáp-về-bài-nộp)
 9. [Chạy thực nghiệm](#9-chạy-thực-nghiệm)
 10. [Kiểm thử tự động của dự án](#10-kiểm-thử-tự-động-của-dự-án)
@@ -174,7 +175,10 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_WORKER_MODE` | `process` | `thread` = một luồng trong tiến trình server (dev; một lượt chấm tại một thời điểm) |
 | `DOANTN_TESTBANK_DIR` | `<repo>/.cache/testbank` | Kho test theo đề (mỗi đề một file JSON); khi triển khai đặt ở ổ được giữ lại giữa các lần khởi động |
 | `DOANTN_TRUST_PROXY` | trống | `1` khi chạy sau reverse proxy: IP người dùng lấy từ mục cuối `X-Forwarded-For` (dùng cho giới hạn lượt) |
-| `DOANTN_ADMIN_TOKEN` | trống | Mã cho người quản lý Bộ đề CLB ở máy khác (header `X-Admin-Token`). Không đặt: chỉ trình duyệt mở trên chính máy chủ (IP loopback) được tạo/thêm đề |
+| `DOANTN_ADMIN_TOKEN` | trống | Mã cho script quản lý Bộ đề CLB (header `X-Admin-Token`). Khi tắt đăng nhập, không đặt thì chỉ trình duyệt mở trên chính máy chủ (IP loopback) được tạo/thêm đề |
+| `DOANTN_AUTH` | `1` | Bắt đăng nhập bằng email TDMU (mục 7.8). `0`: không đăng nhập, như bản trước |
+| `DOANTN_ADMIN_EMAILS` | trống | Email Quản trị, cách nhau dấu phẩy. Trống: tài khoản `@tdmu.edu.vn` đăng ký đầu tiên thành Quản trị |
+| `DOANTN_DATA_DIR` | `<repo>/data` | SQLite `doantn.db` (tài khoản, phiên, nhật ký, lượt gọi LLM) và `llm.json` (máy LLM đang bật); không commit |
 | `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt theo IP (đo hiệu năng). Giới hạn trong 10 phút: 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi, 20 lần tải bộ tự kiểm tra |
 | `DOANTN_DEBUG` | trống | `1` gửi kèm traceback trong phản hồi lỗi; mặc định chỉ in ra log server |
 | `DOANTN_ALLOW_LOCAL_SANDBOX` | trống | `1` cho phép mở địa chỉ khác `127.0.0.1` khi không có Docker (code người dùng chạy thẳng trên máy chủ) |
@@ -353,7 +357,9 @@ bằng: … — lý do sai: …") sau khi bạn đã đoán kết quả đúng, 
 viết hoặc kiểu số thực không tự mở lời giải tham chiếu (trình chấm do chính bạn viết); xin lời giải qua mục Gợi ý.
 
 Bấm **Kiểm tra**. Lượt chấm mặc định không chạy vòng LLM bù khoảng trống (`llm_tests` tắt); LLM, nếu có, chỉ được dùng
-để viết brute cho oracle `auto`, dịch đề, giải thích và hỏi đáp. Sau lượt chấm, sửa code trong editor sẽ hiện nhãn "Đã sửa sau
+để viết brute cho oracle `auto`, dịch đề, giải thích và hỏi đáp. Khi không có lời giải tham chiếu, web cho LLM viết
+tới 4 lời giải độc lập (tối đa 10 lần gọi, bản sai ví dụ được sửa một lần theo lỗi cụ thể) và lấy đáp án theo đa số
+trên từng test; test các bản không thống nhất được thì để JE chứ không đoán ([`kien_truc.md` mục 7](kien_truc.md)). Sau lượt chấm, sửa code trong editor sẽ hiện nhãn "Đã sửa sau
 lượt chấm" để nhắc nộp lại.
 
 Một lượt chạy C++ đầy đủ cần Docker đang chạy với image `doantn-sandbox` (hoặc trình biên dịch local khi
@@ -541,8 +547,10 @@ Nhập đề từ web (cùng hàm `build` của script, `src/api_run.py`):
 - Đề bất kỳ: mở đề (link Codeforces hoặc dán), dán lời giải đúng vào "Lời giải tham chiếu", bấm "Thêm đề này vào Bộ đề
   CLB" (`POST /api/packages/add`). Lời giải phải biên dịch được và in đúng mọi ví dụ (so theo token), nếu không gói bị
   từ chối. Id gói lấy từ tiêu đề (chữ ASCII), trùng thì thêm `_2`, `_3`.
-- Hai thao tác này sửa kho đề nên chỉ trình duyệt chạy trên chính máy chủ (IP loopback) hoặc gửi header
-  `X-Admin-Token` khớp `DOANTN_ADMIN_TOKEN` mới được phép; người khác nhận HTTP 403.
+- Hai thao tác này sửa kho đề nên chỉ tài khoản Giảng viên hoặc Quản trị làm được (mục 7.8); nút ẩn với Sinh viên.
+  Trang Quản lý → Bộ đề CLB còn cho thêm đề bằng cách dán cả đề kèm lời giải và xóa đề. Script gửi header
+  `X-Admin-Token` khớp `DOANTN_ADMIN_TOKEN`. Khi tắt đăng nhập (`DOANTN_AUTH=0`), trình duyệt chạy trên chính máy chủ
+  (IP loopback) cũng được phép. Không đủ quyền: HTTP 403.
 
 Chấm một bài nộp bằng dòng lệnh:
 
@@ -556,6 +564,37 @@ Lệnh in JSON `{verdict, compile_error, tests[], passed, total, first_fail, …
 Bộ đề CLB, chọn bài, dán code rồi bấm **Kiểm tra**: server chấm bằng DMOJ trước (`result.dmoj`, verdict chính thức
 trên toàn bộ test của gói), sau đó chạy pipeline phân tích với oracle là `reference.cpp` của gói. Không có `dmoj-cli`
 thì danh sách đề báo "DMOJ chưa chạy: không có verdict chính thức" và lượt chấm chỉ có phần phân tích.
+
+### 7.8. Đăng nhập, phân quyền và trang Quản lý
+
+Mở web là gặp khung đăng nhập nhỏ; chưa đăng nhập thì mọi API trừ `/api/health` và `/api/auth/*` trả HTTP 401. Chỉ
+đăng ký được bằng email `@student.tdmu.edu.vn` hoặc `@tdmu.edu.vn` (kiểm cả ở trình duyệt lẫn máy chủ); máy chủ không
+gửi mail nên không xác minh hộp thư, chỉ kiểm tên miền. Mật khẩu tối thiểu 8 ký tự, băm PBKDF2-SHA256 200.000 vòng với
+muối riêng; phiên là cookie `HttpOnly`, `SameSite=Lax`, hết hạn sau 7 ngày. Đăng nhập/đăng ký sai quá 10 lần trong 10
+phút từ một IP thì bị chặn tạm.
+
+| Vai trò | Ai | Được làm |
+|---|---|---|
+| Sinh viên | mặc định của `@student.tdmu.edu.vn` | chấm bài, hỏi đáp, gợi ý, thử input |
+| Giảng viên | mặc định của `@tdmu.edu.vn` | thêm: Bộ đề CLB (thêm, xóa, tạo bộ mẫu), xem Tổng quan và Nhật ký |
+| Quản trị | email trong `DOANTN_ADMIN_EMAILS`, hoặc tài khoản `@tdmu.edu.vn` đầu tiên | thêm: đổi vai trò, khóa tài khoản, bật máy LLM |
+
+Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`, gồm các tab:
+
+- **Tổng quan**: số người dùng theo vai trò, số người hoạt động, lượt chấm và câu hỏi hôm nay, token hôm nay và 7 ngày,
+  hàng đợi chấm, số đề; ai dùng nhiều token nhất và token theo việc (viết lời giải, sinh test, giải thích…).
+- **Máy LLM**: mỗi bên có API key trong `.env` là một máy (DeepSeek, OpenAI, Claude…). Bật nhiều máy thì mỗi lượt gọi
+  chọn máy đang ít lượt chạy nhất, máy lỗi nghỉ 60 giây và lượt đó chuyển sang máy kế tiếp, nên một máy quá tải hay
+  hết hạn mức không làm hỏng lượt chấm. Bảng hiện lượt gọi, lỗi, token, thời gian trung bình của từng máy hôm nay; sửa
+  được tên model. Key chỉ nằm trong `.env`, trang không hiện và không nhận key.
+- **Người dùng**: tìm, đổi vai trò, khóa (khóa là mất phiên ngay); số lượt chấm và token của từng người. Không tự hạ
+  quyền hay tự khóa chính mình.
+- **Bộ đề CLB**: danh sách, xóa, thêm đề (dán cả đề + lời giải đúng), tạo bộ đề mẫu.
+- **Nhật ký**: 300 việc gần nhất (đăng nhập, chấm bài kèm verdict, hỏi đáp, thêm/xóa đề, đổi quyền) với token và thời
+  gian, lọc theo người hoặc việc.
+
+Token theo người lấy từ bảng `llm_calls`: mỗi lượt gọi API thật từ web ghi người gọi, máy, model, việc, token, thời
+gian, lỗi (`src/auth.py`, `src/llm/client.py`). Lượt chạy bằng script và câu trả lời lấy từ cache không ghi.
 
 ---
 
@@ -740,7 +779,9 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)" | Máy chủ không ra được Internet | Bỏ qua verdict Codeforces, hoặc chạy server trên máy có mạng |
 | Web: "DMOJ chưa chạy: không có verdict chính thức" | Không tìm thấy `dmoj-cli` | Mục 7.7: `pip install dmoj` trên Linux có `libseccomp-dev`, hoặc đặt `DOANTN_DMOJ_CLI` |
 | Web: "Bộ đề CLB trống" | Kho `packages/` (hoặc `DOANTN_PACKAGES`, trong `.gitignore` nên máy mới clone luôn trống) chưa có gói hợp lệ | Nút "Tạo bộ đề mẫu từ benchmarks" (24 bài, khoảng 10 giây mỗi bài), hoặc `python scripts/make_package.py benchmarks/<bài>` |
-| Web: "Chỉ người quản lý bộ đề được thêm đề" (HTTP 403) | Trình duyệt không chạy trên máy chủ | Mở web trên máy chủ, hoặc đặt `DOANTN_ADMIN_TOKEN` và gửi header `X-Admin-Token` |
+| Web: "Cần quyền Giảng viên để làm việc này" (HTTP 403) | Tài khoản Sinh viên; hoặc đã tắt đăng nhập và trình duyệt không chạy trên máy chủ | Nhờ Quản trị đổi vai trò (Quản lý → Người dùng), hoặc gửi header `X-Admin-Token` |
+| Web: khung đăng nhập báo "Chỉ nhận email @student.tdmu.edu.vn hoặc @tdmu.edu.vn" | Email ngoài trường | Dùng email TDMU; chạy một mình trên máy thì đặt `DOANTN_AUTH=0` |
+| Quên mật khẩu | Máy chủ không gửi mail | Quản trị xóa dòng của email đó trong bảng `users` của `data/doantn.db` rồi người dùng đăng ký lại |
 | Không tải được đề từ URL ("Codeforces chặn tải tự động — hãy dán đề") | Codeforces chặn bot / đổi HTML | "Dán đề" rồi "Dùng đề này" (mục 7.2) |
 | `OSError: [Errno 98] Address already in use` | Cổng 8765 đang bận | `python scripts/serve_web.py 8800` |
 | Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Chế độ local, Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |

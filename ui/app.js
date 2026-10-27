@@ -151,6 +151,7 @@
     let data;
     if (ct.includes('json')) data = await res.json().catch(() => ({}));
     else data = { text: await res.text().catch(() => '') };
+    if (res.status === 401 && data.auth && window.DoanAuth) window.DoanAuth.show(); // phiên hết hạn → khung đăng nhập
     if (!res.ok || data.ok === false) {
       const err = new Error(data.error || (res.status === 404 ? 'Máy chủ chưa hỗ trợ chức năng này' : `Máy chủ trả lỗi HTTP ${res.status}`));
       err.status = res.status;

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý · Trạm kiểm thử thuật toán</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <script>
+    (function () {
+      var t = 'system';
+      try { t = localStorage.getItem('doantn.theme') || 'system'; } catch (e) { /* storage bị chặn */ }
+      document.documentElement.setAttribute('data-theme', t === 'light' || t === 'dark' ? t : 'system');
+    })();
+  </script>
+  <link rel="stylesheet" href="vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Bỏ qua tới nội dung chính</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./">
+        <img class="brand-logo logo-light" src="assets/logo-clb-sang-tao-so.png" alt="" width="72" height="51">
+        <img class="brand-logo logo-dark" src="assets/logo-clb-sang-tao-so-dark.png" alt="" width="72" height="51">
+        <span class="brand-text">
+          <h1 class="brand-title">Quản lý</h1>
+          <span class="brand-sub">Trạm kiểm thử thuật toán · CLB Sáng tạo số</span>
+        </span>
+      </a>
+      <div class="header-tools">
+        <div id="user-box" class="user-box" hidden></div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="page admin-page" tabindex="-1">
+    <p id="adm-denied" class="callout callout-warning" hidden></p>
+    <div class="rtabs adm-tabs" id="adm-tabs" role="tablist" aria-label="Mục quản lý">
+      <button type="button" role="tab" data-tab="overview" data-perm="stats">Tổng quan</button>
+      <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
+      <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
+      <button type="button" role="tab" data-tab="problems" data-perm="problems">Bộ đề CLB</button>
+      <button type="button" role="tab" data-tab="activity" data-perm="stats">Nhật ký</button>
+    </div>
+
+    <section class="panel adm-pane" data-pane="overview" aria-label="Tổng quan">
+      <ul id="ov-tiles" class="adm-tiles"></ul>
+      <div class="adm-cols">
+        <div><h2 class="sub-title">Dùng nhiều token nhất (7 ngày)</h2><div id="ov-top"></div></div>
+        <div><h2 class="sub-title">Token theo việc (7 ngày)</h2><div id="ov-purpose"></div></div>
+      </div>
+    </section>
+
+    <section class="panel adm-pane" data-pane="llm" aria-label="Máy LLM" hidden>
+      <p class="hint">Mỗi bên có API key trong <code>.env</code> của máy chủ là một máy. Bật nhiều máy: mỗi lượt gọi chọn máy
+        đang ít việc nhất, máy lỗi nghỉ 60 giây và lượt đó chuyển sang máy khác. Key không hiện ở đây.</p>
+      <div class="table-scroll"><table class="table adm-table">
+        <thead><tr><th scope="col">Bật</th><th scope="col">Máy</th><th scope="col">Model</th><th scope="col" class="num">Đang chạy</th>
+          <th scope="col" class="num">Lượt hôm nay</th><th scope="col" class="num">Lỗi</th><th scope="col" class="num">Token</th><th scope="col" class="num">TB</th></tr></thead>
+        <tbody id="llm-rows"></tbody>
+      </table></div>
+      <div class="action-row"><button type="button" id="llm-save" class="btn btn-primary btn-sm">Lưu</button>
+        <span id="llm-note" class="hint" aria-live="polite"></span></div>
+    </section>
+
+    <section class="panel adm-pane" data-pane="users" aria-label="Người dùng" hidden>
+      <div class="adm-bar"><label class="visually-hidden" for="usr-q">Tìm</label>
+        <input id="usr-q" type="search" placeholder="Tìm email, tên…"><span id="usr-count" class="hint"></span></div>
+      <div class="table-scroll"><table class="table adm-table">
+        <thead><tr><th scope="col">Người dùng</th><th scope="col">Vai trò</th><th scope="col" class="num">Lượt chấm</th>
+          <th scope="col" class="num">Token</th><th scope="col">Đăng nhập cuối</th><th scope="col">Khóa</th></tr></thead>
+        <tbody id="usr-rows"></tbody>
+      </table></div>
+      <p class="hint">Sinh viên: chấm bài, hỏi đáp. Giảng viên: thêm quản lý Bộ đề CLB, xem thống kê. Quản trị: thêm người dùng và máy LLM.</p>
+    </section>
+
+    <section class="panel adm-pane" data-pane="problems" aria-label="Bộ đề CLB" hidden>
+      <div class="adm-cols">
+        <div>
+          <h2 class="sub-title">Đề trong bộ (<span id="pb-count">0</span>)</h2>
+          <div class="table-scroll"><table class="table adm-table">
+            <thead><tr><th scope="col">Đề</th><th scope="col" class="num">Test</th><th scope="col"><span class="visually-hidden">Xóa</span></th></tr></thead>
+            <tbody id="pb-rows"></tbody>
+          </table></div>
+          <div class="action-row"><button type="button" id="pb-seed" class="btn btn-ghost btn-sm">Tạo bộ đề mẫu từ benchmarks</button>
+            <span id="pb-seed-note" class="hint" aria-live="polite"></span></div>
+        </div>
+        <form id="pb-form" class="adm-form">
+          <h2 class="sub-title">Thêm đề</h2>
+          <div class="field"><label for="pb-text">Đề bài kèm ví dụ (dán cả đề)</label>
+            <textarea id="pb-text" rows="7" spellcheck="false" placeholder="Tiêu đề, Input, Output, ví dụ…" required></textarea></div>
+          <div class="field"><label for="pb-ref">Lời giải đúng (C++)</label>
+            <textarea id="pb-ref" class="code-input" rows="7" spellcheck="false" wrap="off" required></textarea></div>
+          <details class="disclosure"><summary>Ràng buộc đầu vào (YAML, để trống = tự trích từ đề)</summary>
+            <textarea id="pb-yaml" class="code-input" rows="5" spellcheck="false"></textarea></details>
+          <div class="action-row"><button type="submit" id="pb-add" class="btn btn-primary btn-sm">Thêm vào bộ đề</button>
+            <span id="pb-note" class="hint" aria-live="polite"></span></div>
+          <p class="hint">Máy chủ kiểm lời giải trên ví dụ, sinh test (gồm nhóm chạm cận trên của đề) rồi tạo đáp án.</p>
+        </form>
+      </div>
+    </section>
+
+    <section class="panel adm-pane" data-pane="activity" aria-label="Nhật ký" hidden>
+      <div class="adm-bar"><label class="visually-hidden" for="act-q">Lọc</label>
+        <input id="act-q" type="search" placeholder="Lọc theo người, việc…"><button type="button" id="act-reload" class="btn btn-ghost btn-sm">Tải lại</button></div>
+      <div class="table-scroll"><table class="table adm-table">
+        <thead><tr><th scope="col">Lúc</th><th scope="col">Người</th><th scope="col">Việc</th><th scope="col">Chi tiết</th>
+          <th scope="col" class="num">Token</th><th scope="col" class="num">Thời gian</th></tr></thead>
+        <tbody id="act-rows"></tbody>
+      </table></div>
+    </section>
+  </main>
+
+  <script src="auth.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

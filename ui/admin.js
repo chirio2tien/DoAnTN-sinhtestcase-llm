@@ -1,0 +1,208 @@
+/* Trang quản lý: tổng quan, máy LLM, người dùng, Bộ đề CLB, nhật ký. Tab hiện theo quyền của tài khoản
+   (src/auth.py PERMS): Giảng viên thấy Tổng quan, Bộ đề, Nhật ký; Quản trị thấy thêm Máy LLM, Người dùng. */
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const { esc, post } = window.DoanAuth;
+  const ACTION_VI = { run: 'Chấm bài', ask: 'Hỏi đáp', translate: 'Dịch đề', login: 'Đăng nhập', register: 'Đăng ký',
+    add_problem: 'Thêm đề', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM' };
+  const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
+    scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
+  const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
+  const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '—');
+  const S = { tab: null, users: [], activity: [], me: null };
+
+  async function get(path) {
+    const res = await fetch(path);
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) window.DoanAuth.show();
+    if (!res.ok || data.ok === false) throw new Error(data.error || `Lỗi HTTP ${res.status}`);
+    return data;
+  }
+
+  function table(rows, cols) {
+    if (!rows.length) return '<p class="hint">Chưa có dữ liệu.</p>';
+    return `<table class="table adm-table"><tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td${c.num ? ' class="num"' : ''}>${c.get(r)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+
+  /* ---------- Tổng quan ---------- */
+  async function loadOverview() {
+    const d = await get('/api/admin/overview');
+    const u = d.users || {};
+    const act = d.actions_today || {};
+    const provs = Object.entries(d.providers_today || {});
+    const tiles = [
+      [fmt((u.student || 0) + (u.staff || 0) + (u.admin || 0)), 'người dùng', `${fmt(u.student)} SV · ${fmt(u.staff)} GV · ${fmt(u.admin)} QT`],
+      [fmt(d.active_today), 'hoạt động hôm nay', `${fmt(act.run)} lượt chấm · ${fmt(act.ask)} câu hỏi`],
+      [fmt(d.tokens_today), 'token hôm nay', `7 ngày: ${fmt(d.tokens_week)}`],
+      [`${d.jobs.running}/${d.jobs.workers}`, 'đang chấm', `${d.jobs.waiting} bài chờ`],
+      [fmt(provs.length), 'máy LLM chạy hôm nay', provs.map(([n, p]) => `${n} ${fmt(p.calls)}`).join(' · ') || 'chưa gọi'],
+      [fmt(d.problems), 'đề trong Bộ đề CLB', '']
+    ];
+    $('ov-tiles').innerHTML = tiles.map(([n, l, sub]) => `<li><span class="stat-num">${esc(n)}</span><span class="stat-lab">${esc(l)}</span>${sub ? `<span class="hint">${esc(sub)}</span>` : ''}</li>`).join('');
+    $('ov-top').innerHTML = table(d.top_users || [], [
+      { get: (r) => esc(r.email) }, { num: true, get: (r) => `${fmt(r.tokens)} token` }, { num: true, get: (r) => `${fmt(r.calls)} lượt` }]);
+    const purpose = Object.entries(d.tokens_by_purpose || {}).sort((a, b) => b[1] - a[1]);
+    $('ov-purpose').innerHTML = table(purpose, [{ get: (r) => esc(PURPOSE_VI[r[0]] || r[0]) }, { num: true, get: (r) => fmt(r[1]) }]);
+  }
+
+  /* ---------- Máy LLM ---------- */
+  async function loadLlm() {
+    const d = await get('/api/admin/llm');
+    $('llm-rows').innerHTML = d.providers.map((p) => `<tr data-name="${esc(p.name)}">
+      <td><input type="checkbox" class="llm-on" aria-label="Bật ${esc(p.name)}" ${p.enabled ? 'checked' : ''}></td>
+      <th scope="row">${esc(p.name)}<span class="hint"> ${esc(p.host)}</span>${p.cooldown_s ? ` <span class="badge badge-warning">nghỉ ${p.cooldown_s}s</span>` : ''}</th>
+      <td><input type="text" class="llm-model" aria-label="Model của ${esc(p.name)}" value="${esc(p.model || '')}" placeholder="cần tên model" spellcheck="false"></td>
+      <td class="num">${fmt(p.inflight)}</td><td class="num">${fmt(p.calls)}</td>
+      <td class="num">${p.errors ? `<strong class="text-danger">${fmt(p.errors)}</strong>` : '0'}</td>
+      <td class="num">${fmt(p.tokens)}</td><td class="num">${p.avg_ms ? `${(p.avg_ms / 1000).toFixed(1)} s` : '—'}</td></tr>`).join('') ||
+      '<tr><td colspan="8" class="hint">Chưa có API key nào trong .env của máy chủ (DEEPSEEK_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY…).</td></tr>';
+    $('llm-note').textContent = d.mode !== 'live' ? `Chế độ LLM: ${d.mode} (không gọi API thật).`
+      : `${d.custom ? 'Theo cấu hình đã lưu' : 'Mặc định: một máy'}${d.daily_tokens ? ` · trần ${fmt(d.daily_tokens)} token/ngày, đã dùng ${fmt(d.used_today)}` : ''}`;
+  }
+
+  async function saveLlm() {
+    const rows = Array.from(document.querySelectorAll('#llm-rows tr[data-name]'));
+    const enabled = rows.filter((r) => r.querySelector('.llm-on').checked).map((r) => r.dataset.name);
+    const models = Object.fromEntries(rows.map((r) => [r.dataset.name, r.querySelector('.llm-model').value.trim()]));
+    try {
+      await post('/api/admin/llm', { enabled, models });
+      await loadLlm();
+      $('llm-note').textContent = `Đã lưu: ${enabled.length ? enabled.join(', ') : 'mặc định một máy'}.`;
+    } catch (e) { $('llm-note').textContent = e.message; }
+  }
+
+  /* ---------- Người dùng ---------- */
+  function renderUsers() {
+    const q = $('usr-q').value.trim().toLowerCase();
+    const list = S.users.filter((u) => !q || `${u.email} ${u.name}`.toLowerCase().includes(q));
+    $('usr-count').textContent = `${list.length}/${S.users.length} tài khoản`;
+    $('usr-rows').innerHTML = list.map((u) => `<tr data-email="${esc(u.email)}"${u.disabled ? ' class="is-dim"' : ''}>
+      <th scope="row">${esc(u.name || '—')}<span class="hint"> ${esc(u.email)}</span></th>
+      <td><select class="usr-role" aria-label="Vai trò của ${esc(u.email)}"${u.email === S.me ? ' disabled' : ''}>
+        ${['student', 'staff', 'admin'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${esc(window.DoanAuth.ROLE_VI[r])}</option>`).join('')}</select></td>
+      <td class="num">${fmt(u.runs)}</td><td class="num">${fmt(u.tokens)}</td><td>${when(u.last_login)}</td>
+      <td><input type="checkbox" class="usr-off" aria-label="Khóa ${esc(u.email)}" ${u.disabled ? 'checked' : ''}${u.email === S.me ? ' disabled' : ''}></td></tr>`).join('');
+  }
+
+  async function loadUsers() {
+    S.users = (await get('/api/admin/users')).users;
+    renderUsers();
+  }
+
+  async function updateUser(row, patch) {
+    try {
+      await post('/api/admin/users', { email: row.dataset.email, ...patch });
+      await loadUsers();
+    } catch (e) { alert(e.message); await loadUsers(); }
+  }
+
+  /* ---------- Bộ đề CLB ---------- */
+  async function loadProblems() {
+    const d = await get('/api/problems');
+    $('pb-count').textContent = d.problems.length;
+    $('pb-rows').innerHTML = d.problems.map((p) => `<tr data-id="${esc(p.id)}"><th scope="row">${esc(p.title)}<span class="hint"> ${esc(p.id)}</span></th>
+      <td class="num">${fmt(p.tests)}</td><td><button type="button" class="btn btn-ghost btn-sm pb-del">Xóa</button></td></tr>`).join('') ||
+      '<tr><td colspan="3" class="hint">Bộ đề trống.</td></tr>';
+    const seed = d.seed || {};
+    $('pb-seed-note').textContent = seed.running ? `Đang tạo… ${seed.done || 0}/${seed.total || '?'}` : '';
+    if (seed.running) setTimeout(loadProblems, 3000);
+  }
+
+  async function addProblem(e) {
+    e.preventDefault();
+    const note = $('pb-note');
+    const btn = $('pb-add');
+    btn.disabled = true;
+    note.textContent = 'Đang đọc đề…';
+    try {
+      const prob = (await post('/api/ingest/paste', { text: $('pb-text').value })).problem;
+      note.textContent = `Đọc được "${prob.title}" (${prob.samples.length} ví dụ). Đang kiểm lời giải và sinh test…`;
+      const yaml = $('pb-yaml').value.trim();
+      const out = await post('/api/packages/add', { problem: { ...prob, constraints_yaml: yaml || prob.constraints_yaml }, reference: $('pb-ref').value });
+      note.textContent = `Đã thêm "${out.problem || out.id}": ${fmt(out.tests)} test.`;
+      $('pb-form').reset();
+      loadProblems();
+    } catch (ex) { note.textContent = ex.message; } finally { btn.disabled = false; }
+  }
+
+  /* ---------- Nhật ký ---------- */
+  function renderActivity() {
+    const q = $('act-q').value.trim().toLowerCase();
+    const list = S.activity.filter((a) => !q || `${a.email} ${a.action} ${ACTION_VI[a.action] || ''} ${a.detail}`.toLowerCase().includes(q));
+    $('act-rows').innerHTML = list.map((a) => `<tr><td>${when(a.ts)}</td><td>${esc(a.email || '—')}</td><td>${esc(ACTION_VI[a.action] || a.action)}</td>
+      <td>${esc(a.detail || '')}</td><td class="num">${a.tokens ? fmt(a.tokens) : ''}</td><td class="num">${a.ms ? `${(a.ms / 1000).toFixed(1)} s` : ''}</td></tr>`).join('') ||
+      '<tr><td colspan="6" class="hint">Chưa có hoạt động.</td></tr>';
+  }
+
+  async function loadActivity() {
+    S.activity = (await get('/api/admin/activity?limit=300')).activity;
+    renderActivity();
+  }
+
+  /* ---------- tab ---------- */
+  const LOAD = { overview: loadOverview, llm: loadLlm, users: loadUsers, problems: loadProblems, activity: loadActivity };
+
+  function show(tab) {
+    S.tab = tab;
+    document.querySelectorAll('#adm-tabs [data-tab]').forEach((b) => {
+      const on = b.dataset.tab === tab;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('.adm-pane').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
+    try { localStorage.setItem('doantn.adminTab', tab); } catch (e) { /* storage bị chặn */ }
+    LOAD[tab]().catch((e) => { $('adm-denied').textContent = e.message; $('adm-denied').hidden = false; });
+  }
+
+  async function init() {
+    const st = await window.DoanAuth.state.ready;
+    const perms = st.auth ? (st.user ? st.user.perms : []) : ['stats', 'problems', 'users', 'llm']; // không bật đăng nhập: máy chủ tự kiểm
+    S.me = st.user && st.user.email;
+    const tabs = Array.from(document.querySelectorAll('#adm-tabs [data-tab]'));
+    tabs.forEach((b) => { b.hidden = !perms.includes(b.dataset.perm); });
+    const usable = tabs.filter((b) => !b.hidden).map((b) => b.dataset.tab);
+    if (!usable.length) {
+      $('adm-denied').textContent = st.user ? 'Tài khoản sinh viên không có quyền quản lý. Quay lại trang chấm.' : 'Hãy đăng nhập.';
+      $('adm-denied').hidden = false;
+      $('adm-tabs').hidden = true;
+      document.querySelectorAll('.adm-pane').forEach((p) => { p.hidden = true; });
+      return;
+    }
+    let saved = null;
+    try { saved = localStorage.getItem('doantn.adminTab'); } catch (e) { /* storage bị chặn */ }
+    $('adm-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+    $('adm-tabs').addEventListener('keydown', (e) => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      const i = usable.indexOf(S.tab);
+      const next = usable[(i + (e.key === 'ArrowRight' ? 1 : usable.length - 1)) % usable.length];
+      show(next);
+      document.querySelector(`#adm-tabs [data-tab="${next}"]`).focus();
+    });
+    $('llm-save').addEventListener('click', saveLlm);
+    $('usr-q').addEventListener('input', renderUsers);
+    $('usr-rows').addEventListener('change', (e) => {
+      const row = e.target.closest('tr[data-email]');
+      if (e.target.classList.contains('usr-role')) updateUser(row, { role: e.target.value });
+      if (e.target.classList.contains('usr-off')) updateUser(row, { disabled: e.target.checked });
+    });
+    $('pb-form').addEventListener('submit', addProblem);
+    $('pb-rows').addEventListener('click', async (e) => {
+      const row = e.target.closest('tr[data-id]');
+      if (!row || !e.target.classList.contains('pb-del')) return;
+      if (!confirm(`Xóa đề ${row.dataset.id} khỏi Bộ đề CLB?`)) return;
+      try { await post('/api/admin/problems/delete', { id: row.dataset.id }); } catch (ex) { alert(ex.message); }
+      loadProblems();
+    });
+    $('pb-seed').addEventListener('click', async () => {
+      try { await post('/api/packages/seed'); } catch (ex) { $('pb-seed-note').textContent = ex.message; return; }
+      loadProblems();
+    });
+    $('act-q').addEventListener('input', renderActivity);
+    $('act-reload').addEventListener('click', loadActivity);
+    show(usable.includes(saved) ? saved : usable[0]);
+  }
+
+  init();
+})();

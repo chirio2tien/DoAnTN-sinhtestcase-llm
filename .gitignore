@@ -44,3 +44,6 @@ graft/
 .cache/
 experiments/llm_cache/pending.jsonl
 packages/
+
+# Tài khoản, phiên, nhật ký sử dụng, cấu hình nhóm máy LLM của web (src/auth.py)
+data/

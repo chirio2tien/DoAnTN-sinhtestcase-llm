@@ -33,6 +33,12 @@ dùng nhánh offline như khi mất mạng; câu trả lời có sẵn trong cac
 chạy song song lúc chạm trần vẫn được tính nên có thể vượt trần vài lời gọi. Trống/0 = không giới hạn và
 không ghi file usage (thực nghiệm không đổi).
 
+Nhóm máy LLM (web, trang quản trị): <DOANTN_DATA_DIR>/llm.json = {"enabled": [tên bên], "models": {tên: model}}
+bật nhiều bên có key cùng lúc; mỗi lượt gọi chọn bên đang ít lượt chạy nhất (xoay vòng khi bằng nhau), bên lỗi
+nghỉ 60 giây và lượt đó chuyển sang bên kế tiếp. Không có file → chỉ một bên như trên (thực nghiệm không đổi).
+Mỗi lượt gọi API thật từ web (đã set_user) được ghi vào bảng llm_calls (src/auth.py): người gọi, bên, model, mục
+đích, token, thời gian, lỗi.
+
 Cache: DOANTN_LLM_CACHE (mặc định <repo>/.cache/llm), mỗi câu trả lời một file <key>.json,
 key = sha256(model|system|prompt|temperature). Vòng thử lại cùng prompt truyền `sample` = 1, 2…
 để mỗi lần thử là một mẫu riêng như khi chưa có cache (sample 0 giữ đúng công thức key trên).
@@ -42,6 +48,7 @@ from __future__ import annotations
 
 import contextvars
 import hashlib
+import itertools
 import json
 import os
 import threading
@@ -59,6 +66,12 @@ _LOCK = threading.Lock()
 # Thống kê theo ngữ cảnh (mỗi thread có context riêng): lượt chạy pipeline trong các thread của
 # web server (ThreadingHTTPServer) không xóa/trộn số lời gọi LLM của nhau
 _STATS: contextvars.ContextVar[dict | None] = contextvars.ContextVar("doantn_llm_stats", default=None)
+# người dùng web đang gọi (email) → nhật ký llm_calls
+_USER: contextvars.ContextVar[str | None] = contextvars.ContextVar("doantn_llm_user", default=None)
+COOLDOWN_S = 60.0
+_INFLIGHT: dict[str, int] = {}
+_COOLDOWN: dict[str, float] = {}
+_RR = itertools.count()
 
 
 def mode() -> str:
@@ -107,6 +120,111 @@ def provider() -> dict | None:
         return {"name": "ollama", "api_key": "ollama", "base_url": env["DOANTN_LLM_BASE_URL"],
                 "model": model or "deepseek-coder:6.7b"}
     return None
+
+
+def set_user(email: str | None) -> None:
+    """Gắn email người dùng web cho các lượt gọi LLM của context hiện tại (thread / lượt chấm)."""
+    _USER.set(email)
+
+
+def pool_settings() -> dict:
+    """Cấu hình nhóm máy do trang quản trị ghi; chưa có → {} (một bên như provider())."""
+    from src.auth import data_dir
+
+    try:
+        raw = json.loads((data_dir() / "llm.json").read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_pool_settings(enabled: list[str], models: dict[str, str]) -> dict:
+    from src.auth import data_dir
+
+    known = {p[0] for p in _PROVIDERS}
+    cfg = {"enabled": [n for n in dict.fromkeys(enabled) if n in known],
+           "models": {k: str(v).strip()[:100] for k, v in (models or {}).items() if k in known and str(v).strip()}}
+    path = data_dir() / "llm.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+    return cfg
+
+
+def all_providers() -> list[dict]:
+    """Mọi bên có key trong môi trường (key không rời máy chủ; trang quản trị chỉ thấy tên + model)."""
+    env, models = os.environ, pool_settings().get("models") or {}
+    primary = None
+    try:
+        primary = provider()
+    except ValueError:
+        pass
+    out = []
+    for name, key_var, url_var, url, default_model in _PROVIDERS:
+        if not (env.get(key_var) and (url or env.get(url_var))):
+            continue
+        if primary and primary["name"] == name:
+            prov = dict(primary)
+        else:
+            prov = {"name": name, "api_key": env[key_var], "base_url": env.get(url_var) or url, "model": default_model,
+                    "model_ignored": None}
+        if models.get(name):
+            prov["model"] = models[name]
+        out.append(prov)
+    return out
+
+
+def pool() -> list[dict]:
+    """Các bên được dùng: theo llm.json nếu admin đã chọn, ngược lại chỉ provider() như trước."""
+    enabled = pool_settings().get("enabled")
+    if enabled:
+        chosen = [p for p in all_providers() if p["name"] in enabled]
+        if chosen:
+            return chosen
+    prov = provider()
+    return [prov] if prov else []
+
+
+def pool_status() -> list[dict]:
+    now = time.time()
+    with _LOCK:
+        return [{"name": p["name"], "model": p["model"], "inflight": _INFLIGHT.get(p["name"], 0),
+                 "cooldown_s": max(0, round(_COOLDOWN.get(p["name"], 0) - now))} for p in pool()]
+
+
+def _call_pool(system: str | None, prompt: str, temperature: float, purpose: str) -> tuple[str, int]:
+    """Gọi bên ít tải nhất; lỗi → bên đó nghỉ COOLDOWN_S, thử bên kế. Hết bên → ném lỗi cuối cùng."""
+    from src import auth
+
+    cands = [p for p in pool() if p.get("model")]
+    if not cands:
+        raise RuntimeError("NO_API_KEY")
+    now, turn = time.time(), next(_RR)
+    with _LOCK:
+        order = sorted(range(len(cands)), key=lambda i: (_COOLDOWN.get(cands[i]["name"], 0) > now,
+                                                          _INFLIGHT.get(cands[i]["name"], 0), (i - turn) % len(cands)))
+    last: Exception | None = None
+    for prov in (cands[i] for i in order):
+        name = prov["name"]
+        with _LOCK:
+            _INFLIGHT[name] = _INFLIGHT.get(name, 0) + 1
+        t0 = time.time()
+        try:
+            text, tokens = _call_api(prov, system, prompt, temperature)
+        except Exception as exc:
+            last = exc
+            with _LOCK:
+                _COOLDOWN[name] = time.time() + COOLDOWN_S
+            if _USER.get():
+                auth.log_llm_call(_USER.get(), name, prov["model"], purpose, 0, round((time.time() - t0) * 1000),
+                                  False, f"{type(exc).__name__}: {exc}")
+            continue
+        finally:
+            with _LOCK:
+                _INFLIGHT[name] -= 1
+        if _USER.get():  # chỉ lượt gọi từ web (có người dùng); script thực nghiệm / test không ghi
+            auth.log_llm_call(_USER.get(), name, prov["model"], purpose, tokens, round((time.time() - t0) * 1000), True)
+        return text, tokens
+    raise last if last else RuntimeError("NO_API_KEY")
 
 
 def purpose_allowed(purpose: str | None) -> bool:
@@ -282,7 +400,7 @@ def chat(
         budget = daily_budget()
         if budget and usage_today() >= budget:
             raise RuntimeError(f"LLM_BUDGET: đã dùng hết {budget} token hôm nay")
-        text, tokens = _call_api(prov, system, prompt, temperature)
+        text, tokens = _call_pool(system, prompt, temperature, purpose)
         if budget:
             _spend(tokens)
         write_cache(key, {"purpose": purpose, "model": model, "system": system, "prompt": prompt,

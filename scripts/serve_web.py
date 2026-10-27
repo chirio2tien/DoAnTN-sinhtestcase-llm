@@ -29,7 +29,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, jobs  # noqa: E402
+from src import api_run, auth, jobs  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer.qa import MAX_QUESTION  # noqa: E402
@@ -90,7 +90,15 @@ class RateLimit:
                 self._hits[ip].pop()
 
 
+# Đăng nhập bắt buộc (email TDMU, src/auth.py). main() bật theo DOANTN_AUTH (mặc định 1); import để test thì tắt,
+# các test cũ gọi API không cần phiên.
+AUTH_ON = False
+COOKIE = "doantn_session"
+# endpoint không cần đăng nhập; mọi /api/ khác cần phiên hợp lệ
+PUBLIC_API = {"/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/auth/me"}
+
 LIMITS = {
+    "auth": RateLimit(10, 600, "đăng nhập / đăng ký"),
     "run": RateLimit(20, 600, "nộp bài"),
     "llm": RateLimit(6, 600, "nộp bài có LLM sinh test / dịch đề"),
     "ask": RateLimit(30, 600, "hỏi đáp"),
@@ -155,6 +163,7 @@ def health() -> dict:
             "libclang": _libclang(),
         },
         "llm": _llm_status(),
+        "auth": AUTH_ON,
     }
 
 
@@ -201,19 +210,45 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(429, body, {"Retry-After": str(wait)})
         return bool(wait)
 
-    def _admin(self) -> bool:
-        """Sửa bộ đề CLB: máy chính chạy server (IP loopback) hoặc header X-Admin-Token khớp DOANTN_ADMIN_TOKEN.
-        Sau reverse proxy cần DOANTN_TRUST_PROXY=1, nếu không mọi người đều tới từ IP loopback của proxy."""
+    def _token(self) -> str:
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == COOKIE:
+                return v
+        return ""
+
+    def _user(self) -> dict | None:
+        """Người dùng của phiên (None: chưa đăng nhập). Không bật đăng nhập → None."""
+        return auth.user_of(self._token()) if AUTH_ON else None  # đọc lại mỗi lần: khóa/đổi vai trò có hiệu lực ngay
+
+    def _email(self) -> str | None:
+        u = self._user()
+        return u["email"] if u else None
+
+    def _admin(self, perm: str = "problems") -> bool:
+        """Quyền quản lý. Bật đăng nhập: vai trò của phiên phải có `perm` (src/auth.py PERMS). Không bật (chạy một
+        mình, test): máy chính chạy server (IP loopback). Cả hai chế độ: header X-Admin-Token khớp DOANTN_ADMIN_TOKEN
+        (script). Sau reverse proxy cần DOANTN_TRUST_PROXY=1, nếu không mọi người đều tới từ IP loopback của proxy."""
         token = os.environ.get("DOANTN_ADMIN_TOKEN") or ""
         # so sánh byte: compare_digest từ chối str có ký tự ngoài ASCII; http.server giải mã header bằng latin-1
         given = (self.headers.get("X-Admin-Token") or "").encode("latin-1", "replace")
         if token and hmac.compare_digest(given, token.encode("utf-8")):
             return True
-        if self._ip() in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+        if AUTH_ON:
+            if auth.can(self._user(), perm):
+                return True
+        elif self._ip() in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
             return True
-        self._json(403, {"ok": False, "error": "Chỉ người quản lý bộ đề được thêm đề (chạy trên máy chủ, hoặc gửi "
-                                                "X-Admin-Token = DOANTN_ADMIN_TOKEN)"})
+        need = {"problems": "Giảng viên", "stats": "Giảng viên"}.get(perm, "Quản trị")
+        self._json(403, {"ok": False, "error": f"Cần quyền {need} để làm việc này"})
         return False
+
+    def _login_required(self, path: str) -> bool:
+        """Bật đăng nhập mà chưa có phiên → 401 (trang hiện khung đăng nhập) và True."""
+        if not AUTH_ON or path in PUBLIC_API or self._user() is not None:
+            return False
+        self._json(401, {"ok": False, "error": "Hãy đăng nhập bằng email TDMU", "auth": True})
+        return True
 
     def _error(self, code: int, exc: Exception, **extra) -> None:
         """Lỗi không lường trước: traceback (đường dẫn, tên file trên máy chủ) chỉ gửi khi DOANTN_DEBUG=1."""
@@ -244,6 +279,8 @@ class Handler(SimpleHTTPRequestHandler):
         url = urlparse(self.path)
         path = url.path
         if path.startswith("/api/"):
+            if self._login_required(path):
+                return
             try:
                 self._handle_get_api(path, parse_qs(url.query))
             except Exception as e:
@@ -259,6 +296,12 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == "/api/full":
             self._handle_full(query)
+            return
+        if path == "/api/auth/me":
+            self._json(200, {"ok": True, "auth": AUTH_ON, "user": self._user()})
+            return
+        if path.startswith("/api/admin/"):
+            self._handle_admin_get(path, query)
             return
         if path == "/api/problems":
             from src.judge import dmoj
@@ -306,8 +349,19 @@ class Handler(SimpleHTTPRequestHandler):
         if not isinstance(data, dict):
             self._json(400, {"ok": False, "error": "JSON phải là một object"})
             return
+        if self._login_required(path):
+            return
+        from src.llm import client as llm_client
+
+        llm_client.set_user(self._email())  # lượt gọi LLM của yêu cầu này (hỏi đáp, gợi ý, dịch) ghi tên người dùng
 
         try:
+            if path.startswith("/api/auth/"):
+                self._handle_auth(path, data)
+                return
+            if path.startswith("/api/admin/"):
+                self._handle_admin_post(path, data)
+                return
             if path == "/api/ingest/url":
                 url = (data.get("url") or "").strip()
                 problem = fetch_from_url(url)
@@ -323,6 +377,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if self._limited("llm"):
                     return
                 result = translate_statement_vi(text)
+                auth.log_activity(self._email(), "translate", f"{len(text)} ký tự")
                 self._json(200, {"ok": True, "translated": result["text"], "via": result["via"]})
                 return
             if path == "/api/run":
@@ -345,6 +400,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/packages/seed":
                 if self._admin():
+                    auth.log_activity(self._email(), "seed", "tạo bộ đề mẫu")
                     self._json(200, {"ok": True, "seed": api_run.seed_packages()})
                 return
             if path == "/api/packages/add":
@@ -367,7 +423,98 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError as exc:
             self._json(400, {"ok": False, "error": str(exc)})
             return
+        auth.log_activity(self._email(), "add_problem", f"{out.get('id')} · {out.get('tests')} test")
         self._json(200, {"ok": True, **out})
+
+    def _set_cookie(self, token: str, max_age: int) -> dict:
+        secure = "; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else ""
+        return {"Set-Cookie": f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}"}
+
+    def _handle_auth(self, path: str, data: dict) -> None:
+        if path == "/api/auth/logout":
+            auth.logout(self._token())
+            self._json(200, {"ok": True}, self._set_cookie("", 0))
+            return
+        if path not in ("/api/auth/login", "/api/auth/register"):
+            self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
+            return
+        if self._limited("auth"):
+            return
+        email, password = str(data.get("email") or ""), str(data.get("password") or "")
+        try:
+            if path == "/api/auth/register":
+                auth.register(email, password, str(data.get("name") or ""))
+            token, user = auth.login(email, password)
+        except auth.AuthError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+            return
+        LIMITS["auth"].undo(self._ip())  # đăng nhập đúng không tính vào giới hạn thử mật khẩu
+        auth.log_activity(user["email"], "register" if path.endswith("register") else "login")
+        self._json(200, {"ok": True, "user": user}, self._set_cookie(token, auth.SESSION_S))
+
+    def _handle_admin_get(self, path: str, query: dict) -> None:
+        """Trang quản trị: số liệu (Giảng viên trở lên), người dùng và nhóm máy LLM (Quản trị)."""
+        from src.llm import client as llm_client
+
+        if path == "/api/admin/overview" and self._admin("stats"):
+            self._json(200, {"ok": True, **auth.overview(), "jobs": POOL.status(),
+                             "problems": len(api_run.list_packages())})
+        elif path == "/api/admin/activity" and self._admin("stats"):
+            limit = min(500, int((query.get("limit") or ["100"])[0] or 100))
+            self._json(200, {"ok": True, "activity": auth.recent_activity(limit)})
+        elif path == "/api/admin/users" and self._admin("users"):
+            self._json(200, {"ok": True, "users": auth.list_users(), "roles": auth.ROLE_VI})
+        elif path == "/api/admin/llm" and self._admin("llm"):
+            cfg = llm_client.pool_settings()
+            day = time.mktime(tuple(time.localtime())[:3] + (0, 0, 0, 0, 0, -1))
+            used = auth.provider_stats(day)
+            live = {p["name"]: p for p in llm_client.pool_status()}
+            provs = [{"name": p["name"], "model": p["model"], "host": urlparse(p["base_url"]).netloc,
+                      "enabled": p["name"] in live, "inflight": (live.get(p["name"]) or {}).get("inflight", 0),
+                      "cooldown_s": (live.get(p["name"]) or {}).get("cooldown_s", 0), **used.get(p["name"], {})}
+                     for p in llm_client.all_providers()]
+            self._json(200, {"ok": True, "mode": llm_client.mode(), "providers": provs, "custom": bool(cfg.get("enabled")),
+                             "daily_tokens": llm_client.daily_budget() or None, "used_today": llm_client.usage_today()})
+        elif path.startswith("/api/admin/") and path not in ("/api/admin/overview", "/api/admin/activity",
+                                                              "/api/admin/users", "/api/admin/llm"):
+            self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
+
+    def _handle_admin_post(self, path: str, data: dict) -> None:
+        from src.llm import client as llm_client
+
+        if path == "/api/admin/users":
+            if not self._admin("users"):
+                return
+            role = data.get("role")
+            disabled = data.get("disabled")
+            try:
+                user = auth.set_user(str(data.get("email") or ""), role=str(role) if role else None,
+                                     disabled=bool(disabled) if disabled is not None else None, by=self._email() or "")
+            except auth.AuthError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            auth.log_activity(self._email(), "user", f"{user['email']} → {user['role']}"
+                              + (" (khóa)" if user["disabled"] else ""))
+            self._json(200, {"ok": True, "user": user})
+        elif path == "/api/admin/llm":
+            if not self._admin("llm"):
+                return
+            enabled = [str(x) for x in data.get("enabled") or [] if isinstance(x, str)]
+            models = data.get("models") if isinstance(data.get("models"), dict) else {}
+            cfg = llm_client.save_pool_settings(enabled, models)
+            auth.log_activity(self._email(), "llm", "bật " + (", ".join(cfg["enabled"]) or "mặc định"))
+            self._json(200, {"ok": True, "config": cfg})
+        elif path == "/api/admin/problems/delete":
+            if not self._admin("problems"):
+                return
+            pid = str(data.get("id") or "")
+            if not api_run.delete_package(pid):
+                self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
+                return
+            auth.log_activity(self._email(), "delete_problem", pid)
+            self._json(200, {"ok": True})
+        else:
+            self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
     def _handle_run(self, data: dict) -> None:
         """Nộp bài. Trường `hint` của request bị bỏ qua: gợi ý/lời giải chỉ qua /api/hint.
@@ -409,6 +556,7 @@ class Handler(SimpleHTTPRequestHandler):
                 package=package,
                 llm_tests=llm_tests,
                 checker=data.get("checker") or None,
+                user=self._email(),
             )
         except jobs.QueueFull as full:
             LIMITS["run"].undo(self._ip())  # máy đầy không phải lỗi của người nộp: không tính lượt
@@ -418,6 +566,10 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(503, {"ok": False, "error": FULL_MSG.format(**status), "busy": True, "jobs": status})
             return
         api_run.remember_run(result["run_id"], result, code, **memo)
+        verdict = (result.get("icpc") or {}).get("verdict") or ""
+        tokens = sum(int(v.get("tokens") or 0) for v in (result.get("llm_stats") or {}).values())
+        auth.log_activity(self._email(), "run", f"{(prob.get('title') or package or 'Live')[:80]} · {verdict}", tokens,
+                          round(float((result.get("timing") or {}).get("total") or 0) * 1000))
         self._json(200, {"ok": True, "run_id": result["run_id"], "result": api_run.web_view(result)})
 
     def _handle_full(self, query: dict) -> None:
@@ -553,15 +705,21 @@ class Handler(SimpleHTTPRequestHandler):
         if self._limited("ask"):
             return
         notes = data.get("notes") if isinstance(data.get("notes"), list) else []
+        from src.llm import client as llm_client
+
+        llm_client.reset_stats()
         reply = api_run.ask(data.get("run_id") or "", question, notes)
         if reply is None:
             self._json(404, {"ok": False, "error": "Không tìm thấy run_id — hãy chạy lại pipeline"})
             return
+        auth.log_activity(self._email(), "ask", question[:120],
+                          sum(int(v.get("tokens") or 0) for v in llm_client.stats().values()))
         self._json(200, {"ok": True, **reply})
 
 
 def main() -> None:
-    global POOL
+    global POOL, AUTH_ON
+    AUTH_ON = os.environ.get("DOANTN_AUTH", "1") != "0"
     host = os.environ.get("DOANTN_HOST") or "127.0.0.1"  # 0.0.0.0 khi chạy sau reverse proxy / trong container
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("DOANTN_PORT") or 8765)
     if host not in ("127.0.0.1", "localhost", "::1") and not _sandbox_status()["docker_active"] \
@@ -575,7 +733,7 @@ def main() -> None:
     httpd = ThreadingHTTPServer((host, port), Handler)
     st = POOL.status()
     print(f"DoAnTN web+pipeline: http://{host}:{port}/ · {st['workers']} worker ({st['mode']}), "
-          f"hàng đợi {st['queue']}")
+          f"hàng đợi {st['queue']} · đăng nhập {'bật (email TDMU)' if AUTH_ON else 'tắt (DOANTN_AUTH=0)'}")
     print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | "
           "GET /api/full | /api/kit | /api/problems | /api/problem | /api/cf_status | health")
     try:

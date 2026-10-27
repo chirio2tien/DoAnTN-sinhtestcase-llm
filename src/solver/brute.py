@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import re
 import tempfile
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from src.llm import client as llm
@@ -31,6 +32,11 @@ class BruteForceResult:
     # chưa có oracle: no_llm (LLM chưa bật) | llm_budget | llm_error | unverified (brute sai ví dụ) | no_compiler
     why: str = ""
     why_detail: str = ""
+    # oracle đồng thuận (generate_consensus_oracle): đáp án theo đa số của nhiều lời giải; test các bản không đa số
+    # cùng một đáp án thì không kết luận (no_expected) thay vì tin một bản
+    answers: dict = field(default_factory=dict)
+    disputed: frozenset = frozenset()
+    consensus: dict = field(default_factory=dict)
 
 
 def _why_llm(exc: Exception | None) -> tuple[str, str]:
@@ -539,3 +545,144 @@ def generate_brute_pair(problem: Problem, tests: list[str], work_dir: str | None
             first.note = "oracle verified but cross-check mismatch — lower confidence"
     _attach_checker(first, problem, work_dir)
     return first
+
+
+# Oracle đồng thuận (web): tốn thêm token để đáp án đáng tin hơn. Ba cách giảm sai của một lời giải LLM duy nhất:
+# hai kiểu prompt khác nhau (brute như thực nghiệm + duyệt vét cạn theo đúng định nghĩa đề), sửa lời giải sai ví dụ
+# bằng chính lỗi cụ thể, và bỏ phiếu đáp án theo đa số trên từng test. Prompt mới có khóa cache riêng nên cache
+# thực nghiệm của prompt brute không đổi.
+CONSENSUS_WANT = 4  # số lời giải C++ qua ví dụ cần có
+CONSENSUS_MAX_CALLS = 10  # trần số lời gọi LLM (sinh + sửa)
+CONSENSUS_MAX_TESTS = 40
+
+
+def _prompt_naive(problem: Problem) -> str:
+    prompt = (
+        "Write a C++17 program that solves this competitive programming problem by the most literal method: "
+        "simulate the statement step by step or enumerate every possibility (all subsets, permutations, pairs, "
+        "values) and check the condition exactly as defined. Do NOT use clever observations, greedy shortcuts or "
+        "formulas; the program only has to be correct and fast on SMALL inputs (n <= 10, values <= 30). "
+        "Use long long for sums and products. Read input EXACTLY as in the statement (multi-test, arrays, strings, "
+        "grids) and print in the exact output format. Output ONLY code, no markdown. Use <iostream> not "
+        "bits/stdc++.h.\n\n"
+        f"Title: {problem.title}\n\n{problem.statement}\n"
+    )
+    for i, smp in enumerate((problem.samples or [])[:4]):
+        prompt += f"\nSample {i + 1} Input:\n{smp.input_text}\nSample {i + 1} Output:\n{smp.output_text}\n"
+    return prompt
+
+
+def _prompt_fix(problem: Problem, code: str, failure: str) -> str:
+    samples = "".join(f"\nSample {i + 1} Input:\n{smp.input_text}\nSample {i + 1} Output:\n{smp.output_text}\n"
+                      for i, smp in enumerate((problem.samples or [])[:4]))
+    return (
+        "This C++ solution of a competitive programming problem fails the official samples.\n"
+        f"Failure: {failure}\n\nRe-read the statement carefully, find the misunderstanding or bug, and return the "
+        "whole corrected program. Prefer a simple, obviously correct method over a fast one. Output ONLY code, "
+        "no markdown. Use <iostream> not bits/stdc++.h.\n\n"
+        f"Title: {problem.title}\n\n{problem.statement}\n{samples}\nCurrent code:\n{code}\n"
+    )
+
+
+def _vote(outputs: list[list[str | None]], tests: list[str], match=None) -> tuple[dict, set, list[int]]:
+    """outputs[i][j] = stdout của bản i trên test j (None: lỗi/quá giờ). → (đáp án đa số theo input, input không có
+    đa số tuyệt đối, số test mỗi bản khớp đa số). match(a, b, input): trình chấm của đề (số thực…), None = so token."""
+    n = len(outputs)
+    answers, disputed, agree = {}, set(), [0] * n
+    for j, t in enumerate(tests):
+        groups: list[tuple[str, list[int]]] = []  # (đại diện, các bản cùng đáp án)
+        for i in range(n):
+            out = outputs[i][j]
+            if out is None:
+                continue
+            for rep_out, members in groups:
+                if (match(out, rep_out, t) if match else compare_outputs(out, rep_out)):
+                    members.append(i)
+                    break
+            else:
+                groups.append((out, [i]))
+        best = max(groups, key=lambda g: len(g[1]), default=None)
+        if best and len(best[1]) * 2 > n:
+            answers[t.strip()] = best[0]
+            for i in best[1]:
+                agree[i] += 1
+        else:
+            disputed.add(t.strip())
+    return answers, disputed, agree
+
+
+def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str | None = None,
+                              want: int = CONSENSUS_WANT, max_calls: int = CONSENSUS_MAX_CALLS) -> BruteForceResult:
+    """Nhiều lời giải LLM độc lập → đáp án theo đa số. Không có LLM / không có trình biên dịch C++ → như
+    generate_brute_pair. Không bản nào qua ví dụ → generate_brute (có bản Python dự phòng, why chuẩn)."""
+    have_cxx = sandbox.has_local_cxx() or sandbox.docker_status().get("active", False)
+    if not _have_api("brute") or not have_cxx:
+        return generate_brute_pair(problem, tests, work_dir=work_dir)
+    work = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="brute_"))
+    work.mkdir(parents=True, exist_ok=True)
+    match = getattr(problem, "output_match", None)
+    makers = (("brute", lambda k: _call_llm_for_brute(problem, "cpp", sample=k)),
+              ("naive", lambda k: _ask_code(_prompt_naive(problem), "brute", k)))
+    good: list[tuple[str, str, str]] = []  # (code, binary, kiểu prompt)
+    calls, k, fixed, last_code, fail, llm_exc = 0, 0, 0, "", {}, None
+    while len(good) < want and calls < max_calls and llm_exc is None:
+        kind, make = makers[k % 2]
+        try:
+            code = make(k // 2)
+        except Exception as exc:
+            llm_exc = exc
+            break
+        calls += 1
+        k += 1
+        for round_ in range(2):  # bản gốc, rồi một lần sửa theo lỗi cụ thể
+            last_code = code
+            src = work / f"consensus_{k}_{round_}.cpp"
+            src.write_text(code, encoding="utf-8")
+            fail = {}
+            try:
+                binary = sandbox.compile_program(str(src), work_dir=str(work))
+            except Exception as exc:
+                binary, fail["msg"] = None, f"lỗi biên dịch: {' '.join(str(exc).split())[:300]}"
+            if binary and _verify_samples(binary, problem.samples, match=match, fail=fail):
+                good.append((code, binary, kind if round_ == 0 else kind + "+sửa"))
+                fixed += round_
+                break
+            if round_ or calls >= max_calls:
+                break
+            try:
+                code = _ask_code(_prompt_fix(problem, code, fail.get("msg", "")), "brute", k)
+            except Exception as exc:
+                llm_exc = exc
+                break
+            calls += 1
+    if not good:
+        r = generate_brute(problem, work_dir=str(work), max_retries=1, sample_base=100)
+        r.attempts += calls
+        if r.why == "unverified":  # đếm cả các lần thử của vòng đồng thuận
+            r.why_detail = re.sub(r"^\d+ lần thử", f"{r.attempts} lần thử", r.why_detail or "")
+        return r
+
+    tests = list(dict.fromkeys(t if t.endswith("\n") else t + "\n" for t in tests))[:CONSENSUS_MAX_TESTS]
+    outputs = []
+    for _, binary, _ in good:
+        runs = sandbox.batch_run(binary, tests) if tests else []
+        outputs.append([None if (r.get("timed_out") or r.get("exit_code", 1) != 0) else (r.get("stdout") or "")
+                        for r in runs])
+    answers, disputed, agree = _vote(outputs, tests, match) if len(good) > 1 else ({}, set(), [0])
+    note = f"oracle đồng thuận: {len(good)} lời giải LLM qua ví dụ ({calls} lần gọi, {fixed} bản phải sửa)"
+    if len(good) > 1 and tests and len(disputed) * 2 > len(tests):
+        # các bản khác nhau ở quá nửa số test: thường là đề nhiều đáp án đúng → không bỏ phiếu theo chuỗi
+        note += f"; khác nhau ở {len(disputed)}/{len(tests)} test (có thể đề nhiều đáp án) → dùng một bản"
+        answers, disputed = {}, set()
+    elif len(good) > 1:
+        note += f"; {len(answers)}/{len(tests)} test có đáp án đa số, {len(disputed)} test không đủ đa số (bỏ)"
+    best = max(range(len(good)), key=lambda i: agree[i])
+    code, binary, _ = good[best]
+    result = BruteForceResult(
+        code=code, language="cpp", verified=True, attempts=calls, binary_path=binary, note=note, runtime="cpp",
+        source="llm", answers=answers, disputed=frozenset(disputed),
+        consensus={"candidates": len(good), "calls": calls, "fixed": fixed, "tests": len(tests),
+                   "agreed": len(answers), "disputed": len(disputed), "kinds": [g[2] for g in good]},
+    )
+    _attach_checker(result, problem, work_dir)
+    return result
