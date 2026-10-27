@@ -1966,16 +1966,20 @@
     return `${l.provider || l.mode}${l.model ? ` (${l.model})` : ''}${used}`;
   }
 
-  /* ---------- [03] Đồ thị kiểm thử: CFG của code + các test gom cụm theo đường đi ----------
+  /* ---------- [03] Đồ thị kiểm thử: mạng test (mặc định) hoặc CFG của code + các test gom cụm theo đường đi ----------
      Mô hình (cụm, phía nhánh, node nghi ngờ) tính thuần JS; danh sách + bảng chi tiết là DOM nên vẫn dùng
-     được bằng bàn phím khi không có WebGL. Phần 3D: three.js tải lười, màu đọc từ biến CSS, chỉ vẽ lại khi
-     có thay đổi (không vòng lặp animation), không tự xoay, cuộn thường vẫn cuộn trang. */
+     được bằng bàn phím khi không có WebGL. Phần 3D: three.js tải lười. Kiểu CFG: màu đọc từ biến CSS, chỉ vẽ lại khi
+     có thay đổi. Kiểu mạng test: nền tối cố định, tự xoay chậm (tgSpin) khi đang hiện; cuộn thường vẫn cuộn trang. */
 
   const TG = {
     three: null, renderer: null, scene: null, camera: null, group: null, ro: null, webglError: '',
     model: null, sel: null, userPicked: false, zoom: 1, fit: 8, builtFor: null,
-    nodeMesh: new Map(), testMesh: new Map(), edges: [], clusterArt: new Map(), links: [], pickables: [], marker: null
+    nodeMesh: new Map(), testMesh: new Map(), edges: [], clusterArt: new Map(), links: [], pickables: [], marker: null,
+    // "net": mạng test (chấm phát sáng, tự xoay chậm) · "cfg": CFG của code + cụm test theo đường đi
+    view: storeGet('doantn.tgView') === 'cfg' ? 'cfg' : 'net', netEdges: [], raf: 0, dragging: false, inView: true
   };
+  // Màu kiểu "Mạng test" (sân khấu luôn tối, xem .cfg3d-net): xanh = đúng, đỏ = sai, cam = chưa có kết quả đúng
+  const NET_COLOR = { pass: 0x00e68c, fail: 0xff4f5e, je: 0xffb347, edge: 0x2e8f6c, bg: 0x050a08 };
   const KIND_VI = { entry: 'vào hàm', exit: 'ra khỏi hàm', block: 'khối lệnh', cond: 'điều kiện', loop: 'vòng lặp' };
   const SRC_VI = { sample: 'ví dụ trong đề', bank: 'test từng bắt lỗi bài nộp trước', small: 'bộ test nhỏ tự sinh', large: 'bộ test lớn', llm: 'vòng LLM' };
   const SIDE_VI = { T: 'đúng', F: 'sai', TF: 'cả hai phía' };
@@ -2230,9 +2234,20 @@
       return `<button type="button" class="btn btn-ghost btn-sm" data-tg-node="${escapeAttr(o.key)}" aria-pressed="false">` +
         `${escapeHtml(o.fn.name)} · ${escapeHtml(KIND_VI[o.n.kind] || o.n.kind)} · ${escapeHtml(lineRef(o))} · ${o.tests.length} test${cov}</button>`;
     }).join('');
-    const keys = [['pass', '✓', 'đúng', 'Test đúng (chấm tròn)'], ['fail', '✗', 'sai', 'Test sai (dấu ✗)'], ['je', '', 'JE', 'Chưa có kết quả đúng (khối vuông)']]
-      .filter(([s]) => M.tests.some((t) => t.status === s));
+  }
+
+  function tgLegend() {
+    const M = TG.model;
     const item = (cls, label, tip, mark = '') => `<li title="${escapeAttr(tip)}"><span class="tg-key tg-key-${cls}" aria-hidden="true">${mark}</span>${escapeHtml(label)}</li>`;
+    const present = (s) => M.tests.some((t) => t.status === s);
+    if (tgView() === 'net') {
+      $('tg-legend').innerHTML = [['pass', 'đúng', 'Test đúng'], ['fail', 'sai', 'Test sai (kèm số test)'], ['je', 'chưa có kết quả đúng', 'JE: chưa có kết quả đúng để so']]
+        .filter(([s]) => present(s)).map(([s, l, tip]) => item(`net-${s}`, l, tip)).join('') +
+        (M.mode === 'verdict' ? '' : item('net-edge', 'cùng đường đi', 'Nét nối hai test chạy qua cùng các dòng code'));
+      return;
+    }
+    const keys = [['pass', '✓', 'đúng', 'Test đúng (chấm tròn)'], ['fail', '✗', 'sai', 'Test sai (dấu ✗)'], ['je', '', 'JE', 'Chưa có kết quả đúng (khối vuông)']]
+      .filter(([s]) => present(s));
     let legend = keys.map(([s, m, l, tip]) => item(s, l, tip, s === 'fail' ? m : '')).join('');
     if (M.nodes.length) {
       legend += item('block', 'khối', 'Khối lệnh') + item('cond', 'điều kiện', 'Điều kiện (hình thoi)') +
@@ -2378,16 +2393,7 @@
       TG.sel = tgDefaultSel();
       TG.zoom = 1;
       tgRenderLists();
-      const M = TG.model;
-      const note = $('cfg-note');
-      if (!M.fns.length) {
-        const why = lr.language === 'cpp' ? ' (thiếu libclang)' : '';
-        note.textContent = M.mode === 'lines' ? `Không có đồ thị luồng${why}: gom theo dòng đã chạy` : 'Không có đồ thị luồng: gom theo kết quả';
-      } else if (M.mode === 'verdict') {
-        note.textContent = 'Không đo được đường đi: gom theo kết quả';
-      } else {
-        note.textContent = '';
-      }
+      tgViewUi();
       tgSyncDom();
       TG.builtFor = lr.run_id;
     }
@@ -2404,6 +2410,28 @@
     try { await document.fonts.ready; } catch (e) { /* không có Font Loading API */ }
     tgScene(T);
     tgApply3d();
+  }
+
+  /** Ghi chú trên đồ thị + nút kiểu xem + chú giải theo kiểu xem hiện tại. */
+  function tgViewUi() {
+    const M = TG.model;
+    const lr = Tram.state.lastRun;
+    const net = tgView() === 'net';
+    $('tg-view-cfg').hidden = !M.fns.length;
+    $('tg-view-net').hidden = !M.fns.length;
+    $('tg-view-net').setAttribute('aria-pressed', String(net));
+    $('tg-view-cfg').setAttribute('aria-pressed', String(!net));
+    let note;
+    if (M.mode === 'verdict') {
+      note = M.fns.length ? 'Không đo được đường đi: gom theo kết quả.' : 'Không có đồ thị luồng: gom theo kết quả.';
+    } else if (!M.fns.length) {
+      note = `Không có đồ thị luồng${lr && lr.language === 'cpp' ? ' (thiếu libclang)' : ''}: gom theo dòng đã chạy.`;
+    } else {
+      note = '';
+    }
+    if (net) note = `Mỗi chấm là một test${M.mode === 'verdict' ? '' : '; nét nối = các test đi cùng một đường trong code'}. ${note}`.trim();
+    $('cfg-note').textContent = note;
+    tgLegend();
   }
 
   function tgNo3d(msg) {
@@ -2445,6 +2473,11 @@
       tgFit();
     });
     TG.ro.observe(box);
+    // tự xoay chỉ khi khung đồ thị đang hiện trên màn hình và tab đang mở
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([en]) => { TG.inView = en.isIntersecting; tgSpin(); }).observe(box);
+    }
+    document.addEventListener('visibilitychange', tgSpin);
     return true;
   }
 
@@ -2460,6 +2493,8 @@
     TG.camera.position.set(0, 0, TG.fit / TG.zoom);
     TG.camera.lookAt(0, 0, 0);
     TG.camera.updateProjectionMatrix();
+    const d = TG.fit / TG.zoom;
+    TG.scene.fog = tgView() === 'net' ? new window.THREE.Fog(NET_COLOR.bg, Math.max(0.5, d - 1.5), d + 4) : null;
     tgRender();
   }
 
@@ -2484,7 +2519,7 @@
       ctx.lineTo(0, r); ctx.quadraticCurveTo(0, 0, r, 0); ctx.fill();
       ctx.globalAlpha = 1;
     }
-    ctx.fillStyle = cssColor(color);
+    ctx.fillStyle = color.startsWith('#') ? color : cssColor(color);
     ctx.textBaseline = 'middle';
     ctx.fillText(text, pad, cv.height / 2 + 2);
     const tex = new T.CanvasTexture(cv);
@@ -2521,11 +2556,126 @@
     TG.edges = [];
     TG.clusterArt = new Map();
     TG.links = [];
+    TG.netEdges = [];
     TG.pickables = [];
     TG.marker = null;
   }
 
+  /** Kiểu xem thực tế: không có CFG (thiếu libclang, bài không đo được) thì chỉ có mạng test. */
+  function tgView() {
+    return TG.model && TG.model.fns.length && TG.view === 'cfg' ? 'cfg' : 'net';
+  }
+
   function tgScene(T) {
+    const net = tgView() === 'net';
+    $('cfg3d').classList.toggle('cfg3d-net', net);
+    if (net) tgSceneNet(T); else tgSceneCfg(T);
+    tgSpin();
+  }
+
+  /** Số chấm mỗi tầng: nở dần tới w rồi giữ, cuối thu lại (hình thoi như bản đầu của đồ thị). */
+  function netLayers(n) {
+    let w = Math.max(1, Math.min(7, Math.round(Math.sqrt(n) * 0.9)));
+    while (w > 1 && w * w > n) w -= 1;
+    const grow = [];
+    for (let k = 1; k < w; k++) grow.push(k);
+    const shrink = grow.slice().reverse();
+    let mid = n - 2 * grow.reduce((s, k) => s + k, 0);
+    const rows = [...grow];
+    while (mid > 0) { rows.push(Math.min(w, mid)); mid -= w; }
+    return [...rows, ...shrink].filter((k) => k > 0);
+  }
+
+  /** Mạng test: mỗi test một chấm phát sáng, xếp tầng theo nhóm đường đi; chỉ nối các test ĐI CÙNG ĐƯỜNG trong code
+      (cùng cụm) nên nét nối có nghĩa, không vẽ cạnh ngẫu nhiên. */
+  function tgSceneNet(T) {
+    const M = TG.model;
+    tgClear();
+    TG.group.rotation.set(0.18, 0, 0);
+    const root = new T.Group();
+    TG.group.add(root);
+    const light = new T.PointLight(0x00ff9c, 0.8);
+    light.position.set(4, 5, 6);
+    root.add(light);
+    const tests = M.clusters.flatMap((c) => c.tests);
+    const layers = netLayers(tests.length);
+    const ySpan = Math.max(0.55, Math.min(0.9, 6.5 / Math.max(layers.length, 1)));
+    let seed = 7 + tests.length * 13;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const rows = [];
+    let k = 0;
+    layers.forEach((count, li) => {
+      const row = [];
+      for (let i = 0; i < count; i++, k++) {
+        const t = tests[k];
+        const color = NET_COLOR[t.status];
+        const mesh = new T.Mesh(new T.SphereGeometry(0.14, 18, 18), new T.MeshPhongMaterial({
+          color, emissive: color, emissiveIntensity: t.status === 'pass' ? 0.55 : 0.45, transparent: true }));
+        const p = new T.Vector3((i - (count - 1) / 2) * 0.95 + (rand() - 0.5) * 0.3,
+          -li * ySpan + (rand() - 0.5) * 0.2, (rand() - 0.5) * 1.4);
+        mesh.position.copy(p);
+        root.add(mesh);
+        const hit = new T.Mesh(new T.SphereGeometry(0.22, 8, 6), new T.MeshBasicMaterial({ visible: false }));
+        hit.position.copy(p);
+        hit.userData.pick = { type: 'test', id: t.id };
+        root.add(hit);
+        TG.pickables.push(hit);
+        let tag = null;
+        if (t.status === 'fail') {
+          tag = textSprite(T, `#${t.id}`, { size: 0.2, color: '#FF8A93', bg: false, weight: 700 });
+          tag.position.set(p.x + 0.16 + tag.userData.width / 2, p.y + 0.16, p.z);
+          root.add(tag);
+        }
+        TG.testMesh.set(String(t.id), { mesh, tag, pos: p });
+        row.push({ t, p });
+      }
+      rows.push(row);
+    });
+    const edgeMat = () => new T.LineBasicMaterial({ color: NET_COLOR.edge, transparent: true, opacity: 0.85 });
+    rows.forEach((row, li) => {
+      const next = rows[li + 1] || [];
+      row.forEach((a) => {
+        next.filter((b) => b.t.cluster === a.t.cluster)
+          .sort((x, y) => Math.abs(x.p.x - a.p.x) - Math.abs(y.p.x - a.p.x)).slice(0, 2)
+          .forEach((b) => {
+            const line = new T.Line(new T.BufferGeometry().setFromPoints([a.p, b.p]), edgeMat());
+            root.add(line);
+            TG.netEdges.push({ line, c: a.t.cluster });
+          });
+      });
+    });
+    TG.marker = new T.Mesh(new T.TorusGeometry(0.26, 0.022, 8, 40), new T.MeshBasicMaterial({ color: 0xffffff }));
+    TG.marker.visible = false;
+    root.add(TG.marker);
+    const box = new T.Box3().setFromObject(root);
+    root.position.sub(box.getCenter(new T.Vector3()));
+    const size = box.getSize(new T.Vector3());
+    // xoay quanh trục đứng: bề ngang lớn nhất là max(x, z); thu khung 10% cho chấm to, phần thừa khi xoay vẫn lọt
+    TG.bounds = { w: Math.max(size.x, size.z) * 0.9, h: size.y * 0.9 };
+    tgFit();
+  }
+
+  /** Tự xoay chậm ở kiểu mạng test; dừng khi đang kéo, đang chọn test, khung ngoài màn hình, tab ẩn hoặc người dùng
+      bật giảm chuyển động. */
+  function tgSpinning() {
+    return tgView() === 'net' && !reducedMotion && !document.hidden && TG.inView && !TG.sel && !!TG.renderer;
+  }
+
+  function tgSpin() {
+    if (TG.raf || !tgSpinning()) return;
+    const step = () => {
+      TG.raf = 0;
+      if (!tgSpinning()) return;
+      if (!TG.dragging) {
+        TG.group.rotation.y += 0.0028;
+        tgRender();
+      }
+      TG.raf = requestAnimationFrame(step);
+    };
+    TG.raf = requestAnimationFrame(step);
+  }
+
+  function tgSceneCfg(T) {
     const M = TG.model;
     tgClear();
     TG.group.rotation.set(0, 0, 0);
@@ -2819,6 +2969,10 @@
       art.spokes.forEach((sp) => { sp.material.opacity = active ? 0.75 : 0.12; sp.material.color = new T.Color(selTest && active ? C.path : C.edge); });
       art.label.material.opacity = active ? 1 : 0.35;
     });
+    TG.netEdges.forEach((e) => {
+      const active = selTest ? selTest.cluster === e.c : through ? e.c.tests.some((t) => through.has(t)) : true;
+      e.line.material.opacity = active ? 0.85 : 0.12;
+    });
     TG.links.forEach((l) => {
       const active = selTest ? selTest.cluster === l.c : selNode ? selNode.key === l.key : true;
       l.line.material.opacity = active ? 0.95 : 0.12;
@@ -2831,6 +2985,7 @@
       if (art) TG.marker.position.copy(art.pos);
     }
     tgRender();
+    tgSpin(); // bỏ chọn → xoay tiếp
   }
 
   function tgBindControls(box) {
@@ -2847,6 +3002,7 @@
     };
     canvas.addEventListener('pointerdown', (e) => {
       drag = { x: e.clientX, y: e.clientY, moved: false };
+      TG.dragging = true;
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
@@ -2868,8 +3024,9 @@
         tgSelect(p, { user: true });
       }
       drag = null;
+      TG.dragging = false;
     });
-    canvas.addEventListener('pointercancel', () => { drag = null; });
+    canvas.addEventListener('pointercancel', () => { drag = null; TG.dragging = false; });
     // Chỉ phóng to khi giữ Ctrl/⌘ — cuộn thường vẫn cuộn trang
     box.addEventListener('wheel', (e) => {
       if (!(e.ctrlKey || e.metaKey)) return;
@@ -2892,9 +3049,17 @@
     $('cfg-zoom-out').addEventListener('click', () => tgZoom(1 / 1.25));
     $('cfg-reset').addEventListener('click', () => {
       TG.zoom = 1;
-      if (TG.group) TG.group.rotation.set(0, 0, 0);
+      if (TG.group) TG.group.rotation.set(tgView() === 'net' ? 0.18 : 0, 0, 0);
       tgFit();
     });
+    [['tg-view-net', 'net'], ['tg-view-cfg', 'cfg']].forEach(([id, view]) => $(id).addEventListener('click', () => {
+      if (TG.view === view || !TG.model) return;
+      TG.view = view;
+      storeSet('doantn.tgView', view);
+      TG.zoom = 1;
+      tgViewUi();
+      if (TG.renderer && window.THREE) { tgScene(window.THREE); tgApply3d(); }
+    }));
     $('panel-graph').addEventListener('click', (e) => {
       const tb = e.target.closest('[data-tg-test]');
       if (tb) {

@@ -384,7 +384,16 @@ tự viết thì lặp sinh test được ngay, không cần code trâu. Lệnh 
 
 ### 7.4. [03] Đồ thị kiểm thử
 
-Bảng này vẽ CFG của chương trình (từ `result.cfg_graph`: libclang cho C++, module `ast` cho Python) thành đồ thị 3D:
+Có hai kiểu xem, chọn bằng nút trên đồ thị (lựa chọn lưu trong trình duyệt):
+
+- **Mạng test** (mặc định, giống bản đầu của đồ án): mỗi test là một chấm phát sáng trên nền tối (xanh: đúng, đỏ: sai
+  kèm số test, cam: chưa có kết quả đúng), xếp thành các tầng nở rồi thu. Nét nối chỉ vẽ giữa hai test đi cùng một
+  đường qua code (cùng cụm bên dưới), mỗi chấm nối tối đa hai chấm gần nhất ở tầng kế; lượt không đo được đường đi
+  thì không có nét nối. Đồ thị tự xoay chậm, dừng khi đang kéo, đang chọn một test, khung đồ thị ra khỏi màn hình, tab
+  bị ẩn hoặc hệ điều hành bật giảm chuyển động.
+- **CFG + đường đi** (chỉ có khi vẽ được CFG): mô tả bên dưới.
+
+Kiểu CFG + đường đi vẽ CFG của chương trình (từ `result.cfg_graph`: libclang cho C++, module `ast` cho Python) thành đồ thị 3D:
 khối lệnh, điều kiện (hình thoi), vòng lặp (vòng tròn); khung rỗng là chỗ chưa test nào chạy tới. Mỗi test là một chấm
 (đúng: chấm tròn, sai: dấu ✗, chưa có kết quả đúng: khối vuông), các test đi cùng một đường qua code nằm chung một
 cụm. Đường đi của từng test lấy từ `result.test_paths`: tập dòng đã chạy, đo bằng coverage cho tối đa 60 test, test

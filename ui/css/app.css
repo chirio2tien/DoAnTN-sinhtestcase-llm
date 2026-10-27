@@ -587,6 +587,15 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .cfg-toolbar .btn-sm { min-width: 36px; }
 .cfg3d { position: relative; width: 100%; height: 560px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--cfg-bg); touch-action: pan-y; cursor: grab; overflow: hidden; }
 .cfg3d canvas { display: block; }
+/* Kiểu "Mạng test": sân khấu luôn tối để chấm phát sáng nổi lên (cả giao diện sáng) */
+.cfg3d.cfg3d-net { background: radial-gradient(ellipse at 50% 42%, #0E2A22 0%, #08130F 55%, #050A08 100%); border-color: #12352B; }
+.tg-views { display: inline-flex; gap: var(--space-1); margin-left: auto; }
+.tg-views .btn[aria-pressed="true"] { background: var(--primary); color: var(--on-primary, #fff); border-color: var(--primary); }
+.tg-legend .tg-key-net-pass, .tg-legend .tg-key-net-fail, .tg-legend .tg-key-net-je { border-radius: 50%; width: 12px; height: 12px; box-shadow: 0 0 6px currentColor; }
+.tg-key-net-pass { background: #00E68C; color: #00E68C; }
+.tg-key-net-fail { background: #FF4F5E; color: #FF4F5E; }
+.tg-key-net-je { background: #FFB347; color: #FFB347; }
+.tg-legend .tg-key-net-edge { width: 22px; height: 2px; border-radius: 1px; background: #2E8F6C; }
 .cfg3d-fallback { padding: var(--space-5); color: var(--muted); font-size: var(--fs-sm); }
 .tg-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); list-style: none; margin: 0; padding: 0; color: var(--muted); }
 .tg-legend li { display: inline-flex; align-items: center; gap: 6px; }
