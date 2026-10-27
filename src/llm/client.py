@@ -80,9 +80,15 @@ _PROVIDERS = (
 )
 
 
+# Bên chỉ phục vụ model của chính mình (khi dùng URL gốc): tiền tố tên model hợp lệ
+_OWN_MODELS = {"deepseek": ("deepseek",), "openai": ("gpt", "o1", "o3", "o4", "chatgpt", "ft:"), "anthropic": ("claude",)}
+
+
 def provider() -> dict | None:
-    """{name, base_url, api_key, model} theo biến môi trường; None nếu chưa cấu hình. model None = bên đó cần
-    DOANTN_MODEL mà chưa đặt."""
+    """{name, base_url, api_key, model, model_ignored} theo biến môi trường; None nếu chưa cấu hình. model None = bên
+    đó cần DOANTN_MODEL mà chưa đặt. DOANTN_MODEL là model của hãng khác (vd deepseek-chat còn sót trong .env sau khi
+    đổi sang key OpenAI/Anthropic) thì mọi lượt gọi đều bị bên kia từ chối → bỏ qua, dùng model mặc định của bên đang
+    có key; tên bị bỏ ghi ở model_ignored (/api/health báo cho người dùng)."""
     env = os.environ
     model = env.get("DOANTN_MODEL") or None
     want = (env.get("DOANTN_LLM_PROVIDER") or "").strip().lower()
@@ -91,8 +97,12 @@ def provider() -> dict | None:
         raise ValueError(f"DOANTN_LLM_PROVIDER={want!r} không hợp lệ ({' | '.join(names)})")
     for name, key_var, url_var, url, default_model in _PROVIDERS:
         if (not want or want == name) and env.get(key_var) and (url or env.get(url_var)):
-            return {"name": name, "api_key": env[key_var], "base_url": env.get(url_var) or url,
-                    "model": model or default_model}
+            base = env.get(url_var) or url
+            own = _OWN_MODELS.get(name)
+            foreign = bool(model and own and base == url and not model.lower().startswith(own))
+            return {"name": name, "api_key": env[key_var], "base_url": base,
+                    "model": default_model if foreign else (model or default_model),
+                    "model_ignored": model if foreign else None}
     if want in ("", "ollama") and env.get("DOANTN_LLM_BASE_URL"):
         return {"name": "ollama", "api_key": "ollama", "base_url": env["DOANTN_LLM_BASE_URL"],
                 "model": model or "deepseek-coder:6.7b"}

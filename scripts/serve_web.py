@@ -136,6 +136,7 @@ def _llm_status() -> dict:
     except ValueError:
         available = False
     return {"mode": mode, "provider": prov.get("name"), "model": prov.get("model"), "available": available,
+            "model_ignored": prov.get("model_ignored"),
             "prompts": prompts.source(), "daily_tokens": llm.daily_budget() or None, "used_today": llm.usage_today() if llm.daily_budget() else None}
 
 

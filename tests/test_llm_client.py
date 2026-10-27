@@ -113,7 +113,23 @@ class ProviderTests(_EnvCase):
         self.set_env(DOANTN_LLM_API_KEY="k", DOANTN_LLM_BASE_URL="http://my-llm/v1", GEMINI_API_KEY="",
                      DOANTN_LLM_PROVIDER="custom")
         self.assertEqual(llm.provider(), {"name": "custom", "api_key": "k", "base_url": "http://my-llm/v1",
-                                          "model": "gemini-x"})
+                                          "model": "gemini-x", "model_ignored": None})
+
+    def test_foreign_model_name_ignored(self):
+        # .env chép từ .env.example cũ còn DOANTN_MODEL=deepseek-chat, key là OpenAI/Anthropic → trước đây mọi lượt gọi
+        # bị bên kia trả 404, không có lời giải trâu nên mọi test sinh ra đều JE
+        for key, default in (("OPENAI_API_KEY", "gpt-4o-mini"), ("ANTHROPIC_API_KEY", "claude-sonnet-5-5")):
+            self.set_env(**{key: "sk"}, DOANTN_MODEL="deepseek-chat")
+            prov = llm.provider()
+            self.assertEqual((prov["model"], prov["model_ignored"]), (default, "deepseek-chat"))
+            self.set_env(**{key: ""})
+        self.set_env(OPENAI_API_KEY="sk", DOANTN_MODEL="o4-mini")
+        self.assertEqual((llm.provider()["model"], llm.provider()["model_ignored"]), ("o4-mini", None))
+        self.set_env(OPENAI_API_KEY="", DEEPSEEK_API_KEY="sk", DOANTN_MODEL="gpt-4o")
+        self.assertEqual(llm.provider()["model"], "deepseek-chat")
+        # URL riêng (proxy, vLLM, Ollama) phục vụ model gì cũng được → giữ nguyên tên
+        self.set_env(DEEPSEEK_BASE_URL="http://localhost:11434/v1", DOANTN_MODEL="qwen2.5-coder")
+        self.assertEqual((llm.provider()["model"], llm.provider()["model_ignored"]), ("qwen2.5-coder", None))
 
     def test_empty_key_counts_as_unset(self):
         self.set_env(DEEPSEEK_API_KEY="", DEEPSEEK_BASE_URL="")

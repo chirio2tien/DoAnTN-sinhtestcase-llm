@@ -192,7 +192,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_LLM_API_KEY` | trống | Cùng `DOANTN_LLM_BASE_URL`: endpoint tương thích OpenAI bất kỳ; phải đặt `DOANTN_MODEL` |
 | `DOANTN_LLM_BASE_URL` | trống | Không có `DOANTN_LLM_API_KEY`: provider Ollama/model local (ưu tiên cuối), vd `http://localhost:11434/v1`; không cần khóa |
 | `DOANTN_LLM_PROVIDER` | trống (= theo thứ tự ưu tiên) | Chọn hẳn một bên khi có nhiều key: `deepseek`, `openai`, `anthropic`, `gemini`, `openrouter`, `groq`, `custom`, `ollama` |
-| `DOANTN_MODEL` | `deepseek-chat` / `gpt-4o-mini` / `deepseek-coder:6.7b` theo provider; replay không có provider: `deepseek-chat` | Tên model — **nằm trong khóa cache** |
+| `DOANTN_MODEL` | `deepseek-chat` / `gpt-4o-mini` / `claude-sonnet-5-5` / `deepseek-coder:6.7b` theo provider; replay không có provider: `deepseek-chat` | Tên model — **nằm trong khóa cache**. DeepSeek, OpenAI, Anthropic dùng URL gốc mà tên là model của hãng khác (vd `deepseek-chat` còn sót khi đã đổi sang key OpenAI) thì bị bỏ qua, dùng model mặc định; `/api/health` báo ở `llm.model_ignored`, chú thích nút trạng thái trên web cũng ghi |
 | `DOANTN_LLM_MODE` | `live` | `live` (cache trước, trượt thì gọi API), `replay` (chỉ cache, trượt → `pending.jsonl`), `off`. Giá trị khác → `ValueError` |
 | `DOANTN_LLM_CACHE` | `<repo>/.cache/llm` | Thư mục cache câu trả lời. **Dùng đường dẫn tuyệt đối** (worker thực nghiệm chạy với thư mục hiện hành là thư mục tạm) |
 | `DOANTN_PROMPTS_FILE` | trống (= lời dặn mặc định trong `src/llm/prompts.py`) | File YAML lời dặn riêng của server cho hỏi đáp, giải thích lỗi, scorer, dịch đề; không commit. Tạo: `python -m src.llm.prompts dump > prompts.local.yaml` |

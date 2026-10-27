@@ -283,13 +283,15 @@
     const sb = HEALTH.sandbox || {};
     const llm = HEALTH.llm || {};
     const sandbox = sb.mode === 'docker' ? 'trong Docker' : 'trực tiếp';
-    const assist = llm.available ? 'LLM bật' : 'LLM tắt';
+    const assist = llm.available ? `LLM bật${llm.provider ? ` (${llm.provider})` : ''}` : 'LLM tắt';
     chip.dataset.state = HEALTH.busy ? 'busy' : 'ok';
     text.textContent = `${HEALTH.busy ? 'Đang bận' : 'Sẵn sàng'} · ${assist}`;
     $('status-detail').textContent = `. Chạy code ${sandbox}.`;
     const tools = HEALTH.tools || {};
     const yes = (b) => (b ? 'có' : 'không');
-    chip.title = `g++: ${yes(tools.gpp)} · clang++: ${yes(tools.clangpp)} · llvm-cov: ${yes(tools.llvm_cov)} · libclang: ${yes(tools.libclang)}`;
+    chip.title = `g++: ${yes(tools.gpp)} · clang++: ${yes(tools.clangpp)} · llvm-cov: ${yes(tools.llvm_cov)} · libclang: ${yes(tools.libclang)}` +
+      (llm.model ? ` · model: ${llm.model}` : '') +
+      (llm.model_ignored ? ` · bỏ qua DOANTN_MODEL=${llm.model_ignored} (không phải model của ${llm.provider})` : '');
     updateLlmButton();
   }
 
@@ -1325,7 +1327,7 @@
       'Dán lời giải tham chiếu rồi chấm lại, hoặc thử lại vào ngày mai.'],
     llm_error: ['Gọi LLM để viết lời giải trâu bị lỗi.',
       'Chấm lại sau ít phút, hoặc dán lời giải tham chiếu.'],
-    unverified: ['LLM đã viết lời giải trâu nhưng lời giải đó in sai ví dụ trong đề, nên không được dùng để chấm.',
+    unverified: ['LLM đã viết lời giải trâu nhưng lời giải đó không qua được các ví dụ trong đề, nên không được dùng để chấm.',
       'Dán lời giải tham chiếu. Nếu đề có nhiều đáp án đúng hoặc in số thực, chọn "Cách chấm output" phù hợp rồi chấm lại.'],
     no_compiler: ['Máy chủ không có trình biên dịch C++ để chạy lời giải trâu.',
       'Người quản lý máy chủ cần cài g++ hoặc bật Docker.'],

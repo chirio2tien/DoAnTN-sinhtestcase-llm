@@ -295,20 +295,27 @@ def generate_checker(
     return last_code, None, False
 
 
-def _verify_samples(binary: str, samples: list[SampleTest], language: str = "cpp", match=None) -> bool:
-    """match(output, sample_output, input) → bool: trình chấm của đề (src/oracle/checkers.py); None = so exact."""
+def _verify_samples(binary: str, samples: list[SampleTest], language: str = "cpp", match=None,
+                    fail: dict | None = None) -> bool:
+    """match(output, sample_output, input) → bool: trình chấm của đề (src/oracle/checkers.py); None = so exact.
+    fail (nếu truyền): fail["msg"] = vì sao không khớp (web hiện cho người dùng; output ví dụ là dữ liệu công khai)."""
+    fail = fail if fail is not None else {}
     if not samples:
+        fail["msg"] = "đề không có ví dụ"
         return False
-    for s in samples:
+    for i, s in enumerate(samples, 1):
         inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
         if language == "python":
             result = py_fallback.run_python(binary, inp)
         else:
             result = sandbox.run_with_input(binary, inp, language=language)
         if result["timed_out"] or result["exit_code"] != 0:
+            fail["msg"] = f"ví dụ {i}: " + ("quá thời gian" if result["timed_out"] else f"mã thoát {result['exit_code']}")
             return False
         same = match(result["stdout"], s.output_text, inp) if match else compare_outputs(result["stdout"], s.output_text)
         if not same:
+            got, want = " ".join(str(result["stdout"]).split())[:60], " ".join(s.output_text.split())[:60]
+            fail["msg"] = f"ví dụ {i}: in {got!r}, đề cần {want!r}"
             return False
     return True
 
@@ -407,6 +414,7 @@ def generate_brute(
     attempts = 0
     last_code = ""
     llm_exc: Exception | None = None
+    fail: dict = {}  # lý do lần thử cuối không dùng được (why_detail)
     for attempt in range(1, max_retries + 1):
         attempts = attempt
         source = "llm"
@@ -420,9 +428,11 @@ def generate_brute(
         src.write_text(code, encoding="utf-8")
         try:
             binary = sandbox.compile_program(str(src), work_dir=str(work))
-        except Exception:
+        except Exception as exc:
+            fail["msg"] = f"lỗi biên dịch: {' '.join(str(exc).split())[:120]}"
             continue
-        if _verify_samples(binary, problem.samples, language=language, match=getattr(problem, "output_match", None)):
+        if _verify_samples(binary, problem.samples, language=language, match=getattr(problem, "output_match", None),
+                           fail=fail):
             return BruteForceResult(
                 code=code,
                 language=language,
@@ -452,7 +462,8 @@ def generate_brute(
     except Exception as exc:
         llm_exc = llm_exc or exc
 
-    why, detail = _why_llm(llm_exc) if llm_exc is not None and not last_code else ("unverified", "")
+    why, detail = (_why_llm(llm_exc) if llm_exc is not None and not last_code
+                   else ("unverified", f"{attempts} lần thử, lần cuối {fail['msg']}" if fail.get("msg") else ""))
     return BruteForceResult(
         code=last_code,
         language=language,
