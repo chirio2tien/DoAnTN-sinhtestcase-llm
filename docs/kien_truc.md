@@ -200,7 +200,12 @@ Diễn giải từng bước (khóa `timing` tương ứng trong ngoặc):
    luôn, không chạy lại/thu nhỏ (giới hạn thời gian).
 7. **large** — test lớn chạy bản contest (phán TLE); không TLE thì chạy thêm bản sanitizer (TL nới) để bắt lỗi bộ
    nhớ/UB. Không có Expected (oracle brute không chạy test lớn; oracle `reference` thì có Expected cho test lớn) →
-   `runtime_ok_unchecked`: chạy ổn nhưng **không** tính là AC và không vào `pass_rate`.
+   `runtime_ok_unchecked`: chạy ổn nhưng **không** tính là AC và không vào `pass_rate`. Test lớn của suite có `n, m ≤ 300`
+   (`large_budget.max_dimension`) để bộ sinh không dựng mảng khổng lồ; trên web (`run_pipeline(subtasks=True)`) có
+   thêm nhóm **max**: `suites.max_cases` ép n, m, độ dài chuỗi bằng đúng cận trên của đề (bài nhiều test lấy `t = 1`
+   để không vượt giới hạn tổng n mà schema không ghi), sinh các mẫu xấu nhất của `adversarial_cases` cộng 2 test ngẫu
+   nhiên, tối đa 5 test, mỗi test ≤ 16 MB. Với p006 (n ≤ 10^5) đó là 5 input 200.007 byte; p008 có test 2,2 MB. Nhóm
+   này chạy sau test lớn, cùng cách phân loại.
 8. **boundary** — dựng bản đo biên, chạy mọi test đã có → `boundary.percent_before`.
 9. **coverage** — `measure_coverage` (llvm-cov, profile gộp) → `coverage_after_suite`: độ phủ nhánh của riêng suite
    thuật toán, so sánh được giữa mọi cấu hình.
@@ -779,7 +784,11 @@ dựng sẵn cho đề mẫu", "lời giải chuẩn của bộ đề"); chuỗi
 (`[{path, chars}]`), bản đầy đủ lấy qua `/api/full`. Các khóa web cần thêm: `test_paths` (đường đi từng test cho đồ thị
 kiểm thử, `run_pipeline(test_paths=True)`), `confidence: {checked_tests, enough}`, `llm_tests: {requested, active,
 note, stage}`, `fail_fast: {skipped}` (web gọi `run_pipeline(fail_fast=True)`: ví dụ/test nhỏ đã ra test sai thì bỏ
-test lớn, đo biên, guided, đo độ phức tạp trừ khi TLE), `test_bank: {key, killers_loaded, killers_hit, killers_saved,
+đo biên, guided, đo độ phức tạp trừ khi TLE; test lớn và nhóm max vẫn chạy để chấm subtask nhưng chỉ bản contest),
+`subtasks: {subtasks[], score, score_known}` (chấm kiểu olympic: 1 ví dụ, 2 test nhỏ, 3 test vừa, 4 giới hạn tối đa,
+điểm mặc định 10/30/30/30 chia lại khi một nhóm trống; nhóm được điểm khi mọi test đúng và đã so đáp án, sai một test thì
+các test còn lại của nhóm lớn được ghi `skipped` thay vì chạy; mỗi nhóm có `limit`, `verdict`, `max_time_ms` đo ngoài
+tiến trình; `stress_tests[]` thêm `tier`, `time_ms`), `test_bank: {key, killers_loaded, killers_hit, killers_saved,
 answers_reused, gen_reused}` (`run_pipeline(test_bank=True)`, kho test theo đề `src/testbank.py`) (web chạy vòng LLM theo bậc `llm_branch.STAGED` = gen → spec → hunt → branch → boundary → perf với
 `fill_gaps(stop_on_bug=True)`: suite đã ra test sai (đã xác nhận, không tính JE) thì không gọi LLM, mỗi loại sau chỉ chạy khi loại trước chưa ra
 test sai; `stage` = 0 không gọi LLM, 1 chỉ loại đọc đề, 2 có loại đọc code), và ở chế độ gói `package`, `dmoj` (`{available: false}` khi không có `dmoj-cli`; IE kèm `error` khi máy chấm

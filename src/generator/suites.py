@@ -1,7 +1,7 @@
 """Bounded generation and explicit small/large routing."""
 from copy import deepcopy
 
-from .generator import generate_suite
+from .generator import _structure, adversarial_cases, generate_suite, random_case
 from .validation import parse_input, validate_input
 
 
@@ -65,6 +65,55 @@ def _bounded_constraints(constraints: dict, small: bool) -> dict | None:
     return c
 
 
+MAX_TIER_BYTES = 16_000_000  # input lớn nhất của tầng "giới hạn tối đa" (n = 2·10^5 số ≤ 10^9 ≈ 2,2 MB)
+MAX_TIER_TESTS = 5
+_GRID_CELLS = 4_000_000  # lưới n×m: chặn tích, đề hiếm khi cho n·m lớn hơn
+
+
+def _max_constraints(constraints: dict) -> dict:
+    """Ràng buộc ép đúng cận trên của đề: n, m, độ dài chuỗi = max. Bài nhiều test chỉ sinh 1 test (t = 1) để không
+    vượt giới hạn tổng n mà schema không ghi; riêng dạng "t dòng mỗi dòng một số" giữ t = max."""
+    c = deepcopy(constraints)
+    kind = _structure(c)
+    scalar = kind == "multi_test_scalar"
+    sized = kind not in ("multi_test_scalar", "single_int", "multi_int_one_line")  # n, m là kích thước, không là giá trị
+    for f in c.get("input_format", []):
+        name, typ = f.get("name"), f.get("type", "int")
+        if name == "t" or f.get("role") == "test_count":
+            hi = int(f.get("max", 1)) if scalar else max(1, int(f.get("min", 1)))
+            f["min"] = f["max"] = hi
+        elif sized and name in ("n", "m") and typ in ("int", "integer"):
+            f["min"] = f["max"] = int(f.get("max", f.get("min", 1)))
+        elif typ == "string" and f.get("max_len"):
+            f["min_len"] = int(f["max_len"])
+    dims = {f.get("name"): f for f in c.get("input_format", [])}
+    if _structure(c) in ("grid_chars", "multi_test_grid") and "n" in dims and "m" in dims:
+        n, m = int(dims["n"]["max"]), int(dims["m"]["max"])
+        if n * m > _GRID_CELLS:
+            dims["m"]["min"] = dims["m"]["max"] = max(1, _GRID_CELLS // max(1, n))
+    return c
+
+
+def max_cases(constraints: dict, n_random: int = 2) -> list[str]:
+    """Tầng "giới hạn tối đa" (subtask cuối kiểu olympic): input chạm cận trên của đề để thử thời gian và bộ nhớ.
+    Gồm các mẫu xấu nhất của adversarial_cases (dãy tăng, giảm, toàn max, đồ thị dây chuyền/hình sao/dày…) cộng
+    n_random test ngẫu nhiên cùng kích thước."""
+    c = _max_constraints(constraints)
+    cases = adversarial_cases(c)
+    if _structure(c) in ("single_int", "multi_int_one_line"):
+        n_random = 0  # input chỉ là vài số: "lớn nhất" là bộ giá trị max, test ngẫu nhiên đã có ở tầng lớn
+    for i in range(n_random):
+        cases.append(random_case(c, {"seed": 7 + 31 * i, "pattern": "uniform", "size_bias": 0.0}))
+    out, seen = [], set()
+    for text in cases:
+        key = text.strip()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(key + "\n")
+    return out
+
+
 def generate_partitioned_suite(constraints: dict, constants=None, n_random=12) -> dict:
     small, large, rejected, seen = [], [], 0, set()
     for small_mode in (True, False):
@@ -83,4 +132,16 @@ def generate_partitioned_suite(constraints: dict, constants=None, n_random=12) -
                 rejected += 1
                 continue
             (small if is_small_input(text, constraints) else large).append(text)
-    return {"small": small, "large": large, "rejected": rejected}
+    top = []
+    for text in max_cases(constraints):
+        key = text.strip()
+        if key in seen or len(top) >= MAX_TIER_TESTS:
+            continue
+        seen.add(key)
+        if len(text.encode("utf-8")) > MAX_TIER_BYTES or not validate_input(text, constraints):
+            rejected += 1
+            continue
+        if is_small_input(text, constraints):
+            continue  # cận trên của đề đã nhỏ (vd w ≤ 100): test nhỏ đã phủ
+        top.append(text)
+    return {"small": small, "large": large, "max": top, "rejected": rejected}

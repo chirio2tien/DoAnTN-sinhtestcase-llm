@@ -28,8 +28,9 @@ sandbox Docker; báo cáo chỉ ra **dòng lệnh nghi lỗi** kèm **testcase t
 - **Độ đo** — độ phủ nhánh (llvm-cov) và độ phủ biên (cài đo mọi phép so sánh/phép chia), đo cho mọi cấu hình.
 - **Tái lập** — một client LLM duy nhất (DeepSeek API / OpenAI-compatible / model mã nguồn mở qua Ollama) với cache đĩa
   và chế độ `live` / `replay` / `off`.
-- **Giao diện web** theo nhận diện CLB Sáng tạo số TDMU (sáng/tối, chạy offline): bốn bảng [01] Đề bài, [02] Bài làm,
-  [03] Đồ thị kiểm thử (CFG 3D, test gom cụm theo đường đi qua code), [04] Kết quả. Đề lấy từ Bộ đề CLB, URL
+- **Giao diện web** theo nhận diện CLB Sáng tạo số TDMU (sáng/tối, chạy offline): [01] Đề bài và [02] Bài làm cạnh nhau,
+  [04] Kết quả gồm thẻ kết luận và các tab (phản ví dụ, dòng nghi ngờ, [03] Đồ thị kiểm thử: CFG 3D với test gom cụm theo
+  đường đi qua code, hỏi đáp, thử input, tất cả test). Đề lấy từ Bộ đề CLB, URL
   Codeforces, dán tay hoặc đề mẫu 4A; nút "Sinh test khó (LLM)" bật vòng LLM cho riêng một lượt; verdict Codeforces theo
   handle. Server không gửi lời giải xuống trình duyệt.
 - **Tính năng học**: đoán trước rồi mới xem kết quả đúng, gợi ý 4 bậc (từ bậc 2 phải tự viết giả thuyết; lời giải chỉ

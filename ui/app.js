@@ -214,7 +214,8 @@
       const id = Tram.state.lastRun?.run_id || '';
       return `/api/full?run_id=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`;
     },
-    ask(question) { sendQuestion(question); },
+    ask(question) { showPane($('card-learn')); sendQuestion(question); },
+    showPane,
     reveal,
     langName(l) { return LANG_NAMES[l] || 'C++'; }
   };
@@ -1391,11 +1392,17 @@
 
     const conf = confidenceOf(r);
     const gen = r.generation || {};
-    const genN = (gen.small || 0) + (gen.large || 0) + (gen.llm || 0);
+    const genN = (gen.small || 0) + (gen.large || 0) + (gen.max || 0) + (gen.llm || 0);
     const stats = [];
     if (V.code !== 'CE') {
       stats.push([`${V.passed}/${V.total}`, dm ? 'đúng (hệ thống)' : 'test đúng']);
       if (r.generation) stats.push([fmtInt(genN), 'tự sinh']);
+      const st = r.subtasks;
+      if (st && st.subtasks && st.subtasks.length) {
+        stats.push([`${st.score_known ? '' : '≥ '}${st.score}/100`, 'điểm subtask',
+          st.score_known ? 'Chấm theo subtask: mỗi nhóm chỉ được điểm khi đúng mọi test (tab Tất cả test)'
+            : 'Có nhóm chưa so được đáp án nên điểm có thể cao hơn (tab Tất cả test)']);
+      }
       if (conf.checked_tests != null && !conf._derived) stats.push([fmtInt(conf.checked_tests), 'đã so', 'Số test so được với kết quả đúng']);
       const fb = r.first_bug;
       if (fb && fb.tests_executed_before != null && (r.bugs || []).length) {
@@ -1649,7 +1656,34 @@
     return 'v-bad';
   }
 
+  const SUBTASK_VI = { sample: 'Ví dụ', small: 'Test nhỏ', large: 'Test vừa', max: 'Giới hạn tối đa' };
+
+  /** Bảng subtask kiểu olympic: nhóm tăng dần kích thước, được điểm khi đúng cả nhóm. */
+  function renderSubtasks(r) {
+    const box = $('subtasks');
+    const st = r.subtasks;
+    if (!st || !st.subtasks || !st.subtasks.length) { box.hidden = true; box.innerHTML = ''; return; }
+    const tl = (r.icpc || {}).time_limit_ms || 2000;
+    const row = (x) => {
+      const res = x.status === 'ok' ? `<span class="vtag ${vClass('AC')}">AC</span>`
+        : x.status === 'fail' ? `<span class="vtag ${vClass(x.verdict)}">${Tram.term(x.verdict, x.verdict)}</span>${x.skipped ? ` <span class="muted small">bỏ ${x.skipped} test sau test sai</span>` : ''}`
+          : `<span class="muted small">${x.unchecked ? `${x.unchecked} test chưa có đáp án để so` : `${x.skipped} test chưa chạy`}</span>`;
+      const time = x.max_time_ms == null ? '—' : `${(x.max_time_ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} s / ${tl / 1000} s`;
+      return `<tr class="${x.status === 'fail' ? 'row-bad' : ''}"><th scope="row">${x.id} · ${escapeHtml(SUBTASK_VI[x.group] || x.group)}</th>` +
+        `<td>${escapeHtml(x.limit)}</td><td>${x.ok}/${x.tests}</td><td>${res}</td>` +
+        `<td title="Thời gian chạy lâu nhất trong nhóm (đo ngoài, gồm khởi động tiến trình)">${time}</td>` +
+        `<td class="num">${x.earned == null ? '?' : x.earned}/${x.points}</td></tr>`;
+    };
+    box.innerHTML = `<div class="table-scroll"><table class="table subtask-table"><caption class="visually-hidden">Điểm theo subtask</caption>` +
+      '<thead><tr><th scope="col">Subtask</th><th scope="col">Giới hạn</th><th scope="col">Đúng</th><th scope="col">Kết quả</th>' +
+      '<th scope="col">Chạy lâu nhất</th><th scope="col" class="num">Điểm</th></tr></thead>' +
+      `<tbody>${st.subtasks.map(row).join('')}</tbody>` +
+      `<tfoot><tr><th scope="row" colspan="5">Tổng${st.score_known ? '' : ' (nhóm "?" chưa so được đáp án)'}</th><td class="num"><strong>${st.score}/100</strong></td></tr></tfoot></table></div>`;
+    box.hidden = false;
+  }
+
   function renderProtocol(r) {
+    renderSubtasks(r);
     const rows = protocolRows(r);
     const icpc = r.icpc || {};
     const bad = rows.filter(rowIsBad);
@@ -1982,6 +2016,8 @@
   };
   // Màu kiểu "Mạng test" (sân khấu luôn tối, xem .cfg3d-net): xanh = đúng, đỏ = sai, cam = chưa có kết quả đúng
   const NET_COLOR = { pass: 0x00e68c, fail: 0xff4f5e, je: 0xffb347, edge: 0x2e8f6c, bg: 0x050a08 };
+  // Góc nhìn ban đầu của kiểu CFG: nghiêng sẵn để thấy chiều sâu (nhánh T/F tách trước/sau, cụm test là khối cầu)
+  const CFG_TILT = { x: 0.16, y: -0.42 };
   const KIND_VI = { entry: 'vào hàm', exit: 'ra khỏi hàm', block: 'khối lệnh', cond: 'điều kiện', loop: 'vòng lặp' };
   const SRC_VI = { sample: 'ví dụ trong đề', bank: 'test từng bắt lỗi bài nộp trước', small: 'bộ test nhỏ tự sinh', large: 'bộ test lớn', llm: 'vòng LLM' };
   const SIDE_VI = { T: 'đúng', F: 'sai', TF: 'cả hai phía' };
@@ -2496,7 +2532,8 @@
     TG.camera.lookAt(0, 0, 0);
     TG.camera.updateProjectionMatrix();
     const d = TG.fit / TG.zoom;
-    TG.scene.fog = tgView() === 'net' ? new window.THREE.Fog(NET_COLOR.bg, Math.max(0.5, d - 1.5), d + 4) : null;
+    TG.scene.fog = tgView() === 'net' ? new window.THREE.Fog(NET_COLOR.bg, Math.max(0.5, d - 1.5), d + 4)
+      : new window.THREE.Fog(cssColor('--cfg-bg'), d, d + 16);
     tgRender();
   }
 
@@ -2657,10 +2694,11 @@
     tgFit();
   }
 
-  /** Tự xoay chậm ở kiểu mạng test; dừng khi đang kéo, đang chọn test, khung ngoài màn hình, tab ẩn hoặc người dùng
-      bật giảm chuyển động. */
+  /** Tự xoay chậm (mạng test quay tròn, CFG lắc qua lại để thấy chiều sâu mà chữ vẫn đọc được); dừng khi đang kéo,
+      người dùng đã chọn test/node (mạng test: mọi lựa chọn), khung ngoài màn hình, tab ẩn hoặc bật giảm chuyển động. */
   function tgSpinning() {
-    return tgView() === 'net' && !reducedMotion && !document.hidden && TG.inView && !TG.sel && !!TG.renderer;
+    const held = TG.sel && (tgView() === 'net' || TG.userPicked);
+    return !reducedMotion && !document.hidden && TG.inView && !held && !!TG.renderer;
   }
 
   function tgSpin() {
@@ -2669,7 +2707,8 @@
       TG.raf = 0;
       if (!tgSpinning()) return;
       if (!TG.dragging) {
-        TG.group.rotation.y += 0.0028;
+        if (tgView() === 'net') TG.group.rotation.y += 0.0028;
+        else { TG.phase = (TG.phase || 0) + 0.006; TG.group.rotation.y += 0.0016 * Math.cos(TG.phase); } // ±0,27 rad
         tgRender();
       }
       TG.raf = requestAnimationFrame(step);
@@ -2680,7 +2719,8 @@
   function tgSceneCfg(T) {
     const M = TG.model;
     tgClear();
-    TG.group.rotation.set(0, 0, 0);
+    TG.group.rotation.set(CFG_TILT.x, CFG_TILT.y, 0);
+    TG.phase = 0;
     const C = {
       node: cssColor('--cfg-node'), edge: cssColor('--cfg-edge'), path: cssColor('--cfg-path'),
       pass: cssColor('--cfg-pass'), fail: cssColor('--cfg-fail'), je: cssColor('--cfg-je')
@@ -2688,6 +2728,12 @@
     TG.colors = C;
     const root = new T.Group();
     TG.group.add(root);
+    const keyLight = new T.DirectionalLight(0xffffff, 0.5);
+    keyLight.position.set(-5, 6, 7);
+    root.add(keyLight);
+    // vật liệu bóng: có điểm sáng và mặt tối nên khối/cầu ra hình 3D thay vì mảng màu phẳng
+    const shiny = (color, extra = {}) => new T.MeshPhongMaterial({ color: new T.Color(color), emissive: new T.Color(color),
+      emissiveIntensity: 0.18, shininess: 70, specular: 0x666666, transparent: true, ...extra });
 
     // 1) Xương sống: CFG từng hàm thành một cột, đọc từ trên xuống
     // Hàm ngắn xếp chồng dưới hàm trước trong cùng cột (không cao quá hàm dài nhất) để đồ thị gọn, chữ to hơn
@@ -2715,7 +2761,9 @@
       c.items.forEach((f) => {
         const mid = x0 + c.w / 2;
         f.layers.forEach((layer, li) => layer.forEach((n, i) => {
-          pos.set(`${f.fi}:${n.id}`, new T.Vector3(mid + (i - (layer.length - 1) / 2) * 1.3, f.y - 0.7 - li * 1.05, 0));
+          // các node cùng tầng (nhánh T/F) tách cả trước/sau → xoay thấy rõ hai nhánh
+          const off = i - (layer.length - 1) / 2;
+          pos.set(`${f.fi}:${n.id}`, new T.Vector3(mid + off * 1.3, f.y - 0.7 - li * 1.05, off * 0.7));
         }));
         const lab = textSprite(T, fnLabel(f.fn.name), { size: 0.34, weight: 700 });
         lab.position.set(mid, f.y, 0);
@@ -2736,7 +2784,7 @@
       else if (n.kind === 'block') { geo = new T.BoxGeometry(0.4, 0.28, 0.28); }
       else { geo = new T.SphereGeometry(0.13, 18, 14); }
       const unc = n.covered === false;
-      const mat = new T.MeshLambertMaterial({ color: new T.Color(unc ? C.edge : C.node), transparent: true, wireframe: unc });
+      const mat = unc ? new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true, wireframe: true }) : shiny(C.node);
       const mesh = new T.Mesh(geo, mat);
       if (n.kind === 'cond') mesh.scale.set(1, 1.15, 0.55);
       mesh.position.copy(p);
@@ -2761,16 +2809,16 @@
       if (!a || !b) return;
       let obj;
       if (e.label === 'back') {
-        const mid = new T.Vector3(Math.min(a.x, b.x) - 0.85, (a.y + b.y) / 2, 0.25);
+        const mid = new T.Vector3(Math.min(a.x, b.x) - 0.85, (a.y + b.y) / 2, Math.max(a.z, b.z) + 0.8);
         const curve = new T.QuadraticBezierCurve3(a, mid, b);
-        obj = new T.Mesh(new T.TubeGeometry(curve, 24, 0.014, 6, false),
+        obj = new T.Mesh(new T.TubeGeometry(curve, 32, 0.02, 8, false),
           new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true }));
         obj.userData.base = C.edge;
       } else {
         obj = new T.Group();
-        const s = stick(T, a, b, 0.014, C.edge);
+        const s = stick(T, a, b, 0.022, C.edge);
         const dir = new T.Vector3().subVectors(b, a).normalize();
-        const cone = new T.Mesh(new T.ConeGeometry(0.06, 0.16, 10), new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true }));
+        const cone = new T.Mesh(new T.ConeGeometry(0.075, 0.2, 12), new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true }));
         cone.position.copy(a).lerp(b, 0.62);
         cone.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
         obj.add(s, cone);
@@ -2809,7 +2857,7 @@
         let y = M.fns.length ? (spineTop + spineBottom) / 2 + total / 2 : total / 2;
         cl.forEach((d) => {
           y -= 0.55;
-          d.hub = new T.Vector3(cx + width / 2, y - d.R, 0.35);
+          d.hub = new T.Vector3(cx + width / 2, y - d.R, 0);
           y -= 2 * d.R + 0.2;
         });
         cx += width + 1.4;
@@ -2830,41 +2878,50 @@
         const total = rw.reduce((s, d) => s + 2 * d.R + 0.6, 0) - 0.6;
         let x = (M.fns.length ? spineRight / 2 : 0) - total / 2;
         rw.forEach((d) => {
-          d.hub = new T.Vector3(x + d.R, y - 0.55 - H / 2, 0.35);
+          d.hub = new T.Vector3(x + d.R, y - 0.55 - H / 2, 0);
           x += 2 * d.R + 0.6;
         });
         y -= H + 1.0;
       });
     }
-    discs.forEach((d) => {
+    discs.forEach((d, di) => {
       const hub = d.hub;
-      const art = { hub, ring: null, spokes: [], label: null };
+      hub.z = di % 2 ? -0.9 : 0.9; // cụm xen kẽ trước/sau xương sống → nét đứt tới điểm rẽ đi xiên vào chiều sâu
+      const art = { hub, rings: [], spokes: [], label: null };
       const lab = textSprite(T, `${d.c.name} · ${d.c.tests.length} test${d.c.fail && M.mode !== 'verdict' ? ` (${d.c.fail} sai)` : ''}`,
         { size: 0.3, color: d.c.fail ? '--danger' : '--text', weight: 600 });
       lab.position.set(hub.x, hub.y + d.R + 0.22, hub.z);
       root.add(lab);
       art.label = lab;
-      const ring = new T.Mesh(new T.TorusGeometry(d.R, 0.008, 6, 64), new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true, opacity: 0.8 }));
-      ring.position.copy(hub);
-      root.add(ring);
-      art.ring = ring;
+      // hai quỹ đạo vuông góc quanh cụm (kiểu quả địa cầu)
+      [0, Math.PI / 2].forEach((rx) => {
+        const ring = new T.Mesh(new T.TorusGeometry(d.R, 0.01, 6, 72), new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true, opacity: 0.8 }));
+        ring.position.copy(hub);
+        ring.rotation.x = rx;
+        root.add(ring);
+        art.rings.push(ring);
+      });
+      const n = d.c.tests.length;
       d.c.tests.forEach((t, i) => {
-        const rr = d.c.tests.length === 1 ? 0 : 0.25 * Math.sqrt(i + 0.6);
+        // test rải đều trên mặt cầu bán kính 0,8R (xoắn Fibonacci)
+        const rr = n === 1 ? 0 : d.R * 0.8;
+        const yy = n === 1 ? 0 : 1 - (2 * (i + 0.5)) / n;
+        const rxz = Math.sqrt(Math.max(0, 1 - yy * yy));
         const th = i * 2.39996;
-        const p = new T.Vector3(hub.x + rr * Math.cos(th), hub.y + rr * Math.sin(th), hub.z + ((i % 3) - 1) * 0.05);
+        const p = new T.Vector3(hub.x + rr * rxz * Math.cos(th), hub.y + rr * yy, hub.z + rr * rxz * Math.sin(th));
         let mesh;
         const color = C[t.status];
         if (t.status === 'fail') {
           mesh = new T.Group();
           [Math.PI / 4, -Math.PI / 4].forEach((rot) => {
-            const bar = new T.Mesh(new T.BoxGeometry(0.34, 0.085, 0.085), new T.MeshLambertMaterial({ color: new T.Color(color), transparent: true }));
+            const bar = new T.Mesh(new T.BoxGeometry(0.34, 0.085, 0.085), shiny(color));
             bar.rotation.z = rot;
             mesh.add(bar);
           });
         } else if (t.status === 'je') {
-          mesh = new T.Mesh(new T.BoxGeometry(0.17, 0.17, 0.17), new T.MeshLambertMaterial({ color: new T.Color(color), transparent: true }));
+          mesh = new T.Mesh(new T.BoxGeometry(0.17, 0.17, 0.17), shiny(color));
         } else {
-          mesh = new T.Mesh(new T.SphereGeometry(0.1, 16, 12), new T.MeshLambertMaterial({ color: new T.Color(color), transparent: true }));
+          mesh = new T.Mesh(new T.SphereGeometry(0.1, 20, 16), shiny(color));
         }
         mesh.position.copy(p);
         root.add(mesh);
@@ -2914,9 +2971,17 @@
 
     const box = new T.Box3().setFromObject(root);
     const center = box.getCenter(new T.Vector3());
-    root.position.sub(center);
     const size = box.getSize(new T.Vector3());
-    TG.bounds = { w: size.x, h: size.y };
+    // lưới sàn mờ dưới đồ thị: mốc để mắt cảm được phối cảnh khi xoay
+    const span = Math.ceil(Math.max(size.x, size.z) + 2);
+    const grid = new T.GridHelper(span, span, new T.Color(C.edge), new T.Color(C.edge));
+    grid.material.transparent = true;
+    grid.material.opacity = 0.22;
+    grid.position.set(center.x, box.min.y - 0.5, center.z);
+    root.add(grid);
+    root.position.sub(center);
+    // khung nhìn nghiêng CFG_TILT ± biên lắc: bề ngang chiếu ≈ x·cos + z·sin
+    TG.bounds = { w: size.x * 0.92 + size.z * 0.6, h: size.y + size.z * 0.2 };
     TG.zoom = TG.zoom || 1;
     tgFit();
   }
@@ -2966,8 +3031,10 @@
     });
     TG.clusterArt.forEach((art, c) => {
       const active = selTest ? selTest.cluster === c : through ? c.tests.some((t) => through.has(t)) : true;
-      art.ring.material.color = new T.Color(selTest && active ? C.path : C.edge);
-      art.ring.material.opacity = active ? 0.9 : 0.2;
+      art.rings.forEach((ring) => {
+        ring.material.color = new T.Color(selTest && active ? C.path : C.edge);
+        ring.material.opacity = active ? 0.9 : 0.2;
+      });
       art.spokes.forEach((sp) => { sp.material.opacity = active ? 0.75 : 0.12; sp.material.color = new T.Color(selTest && active ? C.path : C.edge); });
       art.label.material.opacity = active ? 1 : 0.35;
     });
@@ -3051,7 +3118,8 @@
     $('cfg-zoom-out').addEventListener('click', () => tgZoom(1 / 1.25));
     $('cfg-reset').addEventListener('click', () => {
       TG.zoom = 1;
-      if (TG.group) TG.group.rotation.set(tgView() === 'net' ? 0.18 : 0, 0, 0);
+      if (TG.group) TG.group.rotation.set(...(tgView() === 'net' ? [0.18, 0, 0] : [CFG_TILT.x, CFG_TILT.y, 0]));
+      TG.phase = 0;
       tgFit();
     });
     [['tg-view-net', 'net'], ['tg-view-cfg', 'cfg']].forEach(([id, view]) => $(id).addEventListener('click', () => {
@@ -3091,6 +3159,7 @@
       if (proto) {
         const slot = Tram.slot('predict');
         const target = slot && slotHasContent(slot) ? slot : $('cx-card');
+        showPane(target);
         target.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
       }
     });
@@ -3198,6 +3267,7 @@
     $('panel-graph').hidden = V.code === 'CE';
     if (V.code !== 'CE') tgBuild();
     $('panel-results').hidden = false;
+    rtShow(RT_ORDER.find(rtHasContent) || 'cx');
     $('mobile-bar').hidden = false;
     $('mb-cx').setAttribute('href', $('cx-card').hidden ? '#verdict' : '#cx-card');
     $('mb-cx').textContent = $('cx-card').hidden ? 'Kết quả' : 'Phản ví dụ';
@@ -3231,6 +3301,7 @@
       if (t.closest('[data-goto-predict]')) {
         const slot = Tram.slot('predict');
         const target = slot && slotHasContent(slot) ? slot : $('cx-card');
+        showPane(target);
         target.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
         const f = target.querySelector('input, textarea, button, [tabindex]');
         if (f) f.focus({ preventScroll: true });
@@ -3258,6 +3329,74 @@
     });
   }
 
+  /* ================================================================ tab của phần Kết quả */
+
+  // Chỉ hiện một nhóm thẻ mỗi lúc thay vì xếp dọc cả chục thẻ; nút tab của nhóm đang trống (thẻ hidden) tự ẩn.
+  const RT = { active: 'cx', queued: false };
+  const RT_ORDER = ['cx', 'heat', 'graph', 'learn', 'try', 'tests', 'more'];
+
+  function rtPanes(tab) {
+    return Array.from(document.querySelectorAll(`#panel-results [data-pane="${tab}"]`));
+  }
+
+  function rtHasContent(tab) {
+    return rtPanes(tab).some((el) => !el.hidden && !(el.classList.contains('card-pair') && !el.querySelector('.slot-card:not([hidden])')));
+  }
+
+  function rtSync() {
+    RT.queued = false;
+    const btns = Array.from(document.querySelectorAll('#rtabs [data-tab]'));
+    btns.forEach((b) => { const off = !rtHasContent(b.dataset.tab); if (b.hidden !== off) b.hidden = off; });
+    if (!rtHasContent(RT.active)) RT.active = RT_ORDER.find(rtHasContent) || RT.active;
+    btns.forEach((b) => {
+      const on = b.dataset.tab === RT.active;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('#panel-results [data-pane]').forEach((el) => el.classList.toggle('is-off', el.dataset.pane !== RT.active));
+  }
+
+  function rtShow(tab) {
+    RT.active = tab;
+    rtSync();
+  }
+
+  /** Mở tab chứa el (link "#cx-card", nút Đoán, câu hỏi gửi sang Hỏi & gợi ý…) trước khi cuộn tới. */
+  function showPane(el) {
+    const pane = el && el.closest && el.closest('#panel-results [data-pane]');
+    if (pane && pane.dataset.pane !== RT.active) rtShow(pane.dataset.pane);
+  }
+
+  function initResultTabs() {
+    const bar = $('rtabs');
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tab]');
+      if (b) rtShow(b.dataset.tab);
+    });
+    bar.addEventListener('keydown', (e) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      const btns = Array.from(bar.querySelectorAll('[data-tab]:not([hidden])'));
+      const i = btns.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      const j = e.key === 'Home' ? 0 : e.key === 'End' ? btns.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length;
+      rtShow(btns[j].dataset.tab);
+      btns[j].focus();
+    });
+    // thẻ hiện/ẩn theo kết quả (slot của features điền sau) → cập nhật nút tab, gộp nhiều thay đổi trong một khung hình
+    new MutationObserver((ms) => {
+      if (RT.queued || ms.every((m) => m.target.closest && m.target.closest('#rtabs'))) return;
+      RT.queued = true;
+      requestAnimationFrame(rtSync);
+    }).observe($('panel-results'), { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    // link nội bộ (bước 03 "Đồ thị", thanh lối tắt điện thoại) tới một thẻ trong tab đang đóng
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('a[href^="#"]');
+      if (a && a.getAttribute('href').length > 1) showPane(document.getElementById(a.getAttribute('href').slice(1)));
+    }, true);
+    rtSync();
+  }
+
   /* ================================================================ khởi động */
 
   initTheme();
@@ -3270,6 +3409,7 @@
   initGraph();
   initSlots();
   initResultsDelegation();
+  initResultTabs();
   setSource(storeGet('doantn.source') === 'club' ? 'club' : 'cf');
   setStep(1);
   refreshHealth();

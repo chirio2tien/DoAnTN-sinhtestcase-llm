@@ -278,7 +278,13 @@ cần mạng: tải đề theo URL Codeforces, lấy verdict Codeforces theo han
 Thanh trên cùng có chip trạng thái máy chủ (`Sẵn sàng · LLM bật` hoặc `LLM tắt`, `Đang bận` khi có lượt đang chấm; rê
 chuột để xem có g++, clang++, llvm-cov, libclang hay không), nút "Thuật ngữ" (mục 7.6), nút "Trình bày" (chữ lớn hơn,
 mở sẵn mọi mục "Phân tích nâng cao", dùng khi chiếu lên màn hình) và bộ chọn giao diện "Sáng / Tối / Tự động" (theo hệ
-điều hành, lưu trong trình duyệt). Trang có bốn bảng đánh số; thanh bước dưới header nhảy tới từng bảng.
+điều hành, lưu trong trình duyệt). Thanh bước dưới header nhảy tới từng phần.
+
+Bố cục gom vào khoảng hai màn hình: trên màn hình rộng hơn 1100 px, [01] Đề bài và [02] Bài làm nằm cạnh nhau, mỗi cột
+cao tối đa một màn hình và tự cuộn bên trong (đọc đề bên trái, sửa code bên phải). Màn hình hẹp hơn thì hai bảng xếp
+dọc. Sau lượt chấm, [04] Kết quả chỉ hiện thẻ kết luận và một hàng tab; mỗi lúc chỉ mở một tab nên không phải cuộn qua cả
+chục thẻ. Với code mẫu 4A, chiều cao trang sau lượt chấm giảm từ 5267 px (các thẻ xếp dọc) xuống 1983 px (đo bằng
+Playwright, khung 1440 × 900).
 
 ### 7.2. [01] Đề bài
 
@@ -384,19 +390,21 @@ tự viết thì lặp sinh test được ngay, không cần code trâu. Lệnh 
 
 ### 7.4. [03] Đồ thị kiểm thử
 
-Có hai kiểu xem, chọn bằng nút trên đồ thị (lựa chọn lưu trong trình duyệt):
+Đồ thị nằm ở tab **Đồ thị** của phần Kết quả; bấm bước "Đồ thị kiểm thử" trên thanh bước cũng mở tab này. Có hai kiểu xem, chọn bằng nút trên đồ thị (lựa chọn lưu trong trình duyệt):
 
 - **Mạng test** (mặc định, giống bản đầu của đồ án): mỗi test là một chấm phát sáng trên nền tối (xanh: đúng, đỏ: sai
   kèm số test, cam: chưa có kết quả đúng), xếp thành các tầng nở rồi thu. Nét nối chỉ vẽ giữa hai test đi cùng một
   đường qua code (cùng cụm bên dưới), mỗi chấm nối tối đa hai chấm gần nhất ở tầng kế; lượt không đo được đường đi
   thì không có nét nối. Đồ thị tự xoay chậm, dừng khi đang kéo, đang chọn một test, khung đồ thị ra khỏi màn hình, tab
   bị ẩn hoặc hệ điều hành bật giảm chuyển động.
-- **CFG + đường đi** (chỉ có khi vẽ được CFG): mô tả bên dưới.
+- **CFG + đường đi** (chỉ có khi vẽ được CFG): mô tả bên dưới. Đồ thị mở ở góc nghiêng sẵn và lắc qua lại chậm
+  (±0,27 rad) để thấy chiều sâu mà chữ vẫn đọc được; dừng lắc khi bạn bấm chọn một test hay node.
 
 Kiểu CFG + đường đi vẽ CFG của chương trình (từ `result.cfg_graph`: libclang cho C++, module `ast` cho Python) thành đồ thị 3D:
-khối lệnh, điều kiện (hình thoi), vòng lặp (vòng tròn); khung rỗng là chỗ chưa test nào chạy tới. Mỗi test là một chấm
-(đúng: chấm tròn, sai: dấu ✗, chưa có kết quả đúng: khối vuông), các test đi cùng một đường qua code nằm chung một
-cụm. Đường đi của từng test lấy từ `result.test_paths`: tập dòng đã chạy, đo bằng coverage cho tối đa 60 test, test
+khối lệnh, điều kiện (hình thoi), vòng lặp (vòng tròn); khung rỗng là chỗ chưa test nào chạy tới. Hai nhánh T/F của
+một điều kiện tách ra trước và sau mặt phẳng của hàm, lưới mờ dưới đáy làm mốc phối cảnh. Mỗi test là một chấm (đúng:
+chấm tròn, sai: dấu ✗, chưa có kết quả đúng: khối vuông), các test đi cùng một đường qua code rải trên một khối cầu có
+hai vòng quỹ đạo; các cụm xen kẽ trước và sau phần CFG. Đường đi của từng test lấy từ `result.test_paths`: tập dòng đã chạy, đo bằng coverage cho tối đa 60 test, test
 sai xếp trước (`SBFL_MAX_TESTS`, `src/orchestrator.py`); test TLE bị dừng giữa chừng nên không có đường đi.
 
 Kéo để xoay, Ctrl/⌘ + cuộn để phóng to, nút "+", "−", "Đặt lại"; bấm một chấm hoặc một node để xem chi tiết và
@@ -404,9 +412,18 @@ nút "Mở dòng N" (chọn dòng đó trong editor). Danh sách "Các đường
 bàn phím. Với Python, phần code ngoài mọi hàm là một đồ thị riêng tên "ngoài hàm". Trường hợp không vẽ được: thiếu
 libclang gom theo dòng đã chạy; trình duyệt không bật được WebGL thì chỉ dùng danh sách. Lượt CE không có bảng này.
 
+Code kiểu Codeforces `#define int long long` kèm `main()` không ghi kiểu: g++ chỉ cảnh báo nên bài vẫn chấm, nhưng Clang
+(bản ASan/coverage và libclang) báo lỗi. Trước đây vì vậy lượt chấm mất cả độ phủ lẫn đường đi ("Không đo được đường đi:
+gom theo kết quả"). Nay riêng bản dựng bằng Clang đổi `main(` đầu dòng thành `signed main(` trên một bản sao, giữ nguyên
+số dòng; file của bạn không đổi (`clang_compat` trong `src/sandbox/runner.py`).
+
 ### 7.5. [04] Kết quả
 
-Thứ tự các thẻ, từ trên xuống:
+Thẻ Kết luận luôn hiện ở trên; các thẻ còn lại chia vào bảy tab theo thứ tự: Phản ví dụ, Dòng nghi ngờ, Đồ thị, Hỏi &
+gợi ý (Hiểu lỗi + Gợi ý), Thử input, Tất cả test (kèm Lịch sử nộp), Phân tích thêm (Biên trong code, Độ phức tạp, Phân
+tích nâng cao). Tab không có nội dung ở lượt đó thì ẩn. Mỗi lượt chấm mở tab đầu tiên có nội dung, thường là Phản ví dụ.
+Đổi tab bằng chuột hoặc phím mũi tên trái/phải; các nút dẫn sang thẻ ở tab khác (Đoán, Hỏi từ dòng nghi ngờ, lối tắt
+trên điện thoại) tự mở đúng tab.
 
 | Thẻ | Nội dung |
 |---|---|
@@ -417,9 +434,27 @@ Thứ tự các thẻ, từ trên xuống:
 | Gợi ý | Thang gợi ý 4 bậc (mục 7.6) |
 | Thử input | Chạy code đã nộp trên input bạn tự nghĩ (mục 7.6) |
 | Biên trong code, Độ phức tạp | Danh sách kiểm tra biên và huấn luyện độ phức tạp (mục 7.6) |
-| Tất cả test | Bảng từng test, mặc định lọc "Chỉ test sai"; bấm một dòng để xem input, output, kết quả đúng |
+| Tất cả test | Bảng subtask (bên dưới), rồi bảng từng test, mặc định lọc "Chỉ test sai"; bấm một dòng để xem input, output, kết quả đúng |
 | Lịch sử nộp | Các lần nộp trước của cùng bài (mục 7.6) |
 | Phân tích nâng cao | Tiết kiệm & kho test và Nhật ký chấm nằm đầu. Độ phủ code (số lần chạy mỗi phía nhánh, lọc chỉ dòng chưa chạy); Số liệu thô (biên, độ phức tạp, vòng LLM, bảng lời gọi LLM theo mục đích); Tiết kiệm & kho test (bước bị bỏ do dừng sớm, test từng bắt lỗi bài nộp trước, đáp án lấy lại, bậc sinh test LLM); Nhật ký chấm (biểu đồ thời gian từng bước rồi nhật ký); Thang điểm; Thông tin kỹ thuật (LLM của máy chủ, ngân sách token hôm nay, lời dặn mặc định hay bản riêng, nút tải kết quả JSON) |
+
+**Chấm theo subtask.** Như đề olympic, test chia bốn nhóm kích thước tăng dần, mỗi nhóm được điểm khi đúng mọi test:
+
+| Subtask | Gồm | Điểm mặc định |
+|---|---|---|
+| 1 · Ví dụ | ví dụ trong đề | 10 |
+| 2 · Test nhỏ | giá trị, độ dài ≤ 30 (cỡ chạy tay được) | 30 |
+| 3 · Test vừa | n ≤ 300 | 30 |
+| 4 · Giới hạn tối đa | n, m, độ dài chuỗi bằng đúng cận trên của đề (vd n = 100.000), tối đa 5 test | 30 |
+
+Nhóm nào không có test thì điểm chia lại cho các nhóm còn lại; đề chỉ có vài số nguyên nhỏ (như 4A, w ≤ 100) không có
+nhóm 4. Nhóm 4 gồm dãy tăng, dãy giảm, toàn giá trị lớn nhất, đồ thị dây chuyền/hình sao, chuỗi lặp một ký tự… ở kích
+thước tối đa, nhằm chạm giới hạn thời gian và bộ nhớ; cột "Chạy lâu nhất" so với TL. Nhóm 3 và 4 vẫn chạy khi bài đã sai
+ở ví dụ, nhưng một nhóm dừng ở test sai đầu tiên (các test còn lại ghi "bỏ … test sau test sai"), vì mỗi test TLE tốn
+đủ TL. Nhóm có test chưa so được đáp án (không có lời giải đúng) ghi "?" thay cho điểm; thẻ Kết luận khi đó hiện
+"≥ N/100". Ví dụ đo được: code lỗi của p006 (n ≤ 10^5) được 70/100, sai ở nhóm 2, chạy 5 test n = 100.000 mất tối đa
+22 ms; code đúng nhưng treo khi n > 1000 được 70/100 với TLE ở nhóm 4 (`tests/test_subtasks.py`). Gói đề CLB tạo bằng
+`scripts/make_package.py` cũng có thêm các test nhóm 4 trong bộ test chính thức.
 
 Nút "Sinh test khó (LLM)" bị vô hiệu khi `/api/health` báo `llm.available = false`, tooltip ghi "Máy chủ chưa cấu hình
 LLM". Cần cấu hình một provider ở mục 5 (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`… hoặc `DOANTN_LLM_BASE_URL`) và

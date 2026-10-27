@@ -22,6 +22,7 @@ from src.llm import client as llm_client
 from src.localize import sbfl
 from src.localize.sanitizer import parse_python_traceback
 from src.oracle import checkers
+from src.oracle.icpc_verdict import kind_to_verdict
 from src.oracle.differential import checker_verdict, classify_failure, compare_outputs, minimize_input
 from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
 from src.report.reporter import write_markdown, write_report
@@ -164,6 +165,55 @@ def _reference_oracle(reference_source: str, problem, work: Path, log, match=Non
     # Đề nhiều đáp án đúng: checker (special judge) như chế độ auto; không có LLM → giữ so exact
     _attach_checker(oracle, problem, str(work))
     return oracle
+
+
+# Subtask kiểu olympic: ví dụ → test nhỏ → test vừa → chạm cận trên của đề. Điểm mặc định, chia lại theo tỉ lệ
+# khi một nhóm không có test (vd đề chỉ một số nguyên thì không có nhóm "giới hạn tối đa")
+SUBTASK_POINTS = {"sample": 10, "small": 30, "large": 30, "max": 30}
+
+
+def _tier_limits(constraints: dict) -> dict[str, str]:
+    """Mô tả giới hạn của từng nhóm theo schema: nhóm nhỏ/vừa theo ngân sách sinh test, nhóm cuối theo cận trên đề."""
+    fmt = {f.get("name"): f for f in constraints.get("input_format") or []}
+    small = int((constraints.get("small_budget") or {}).get("max_value", 30))
+    dim = int((constraints.get("large_budget") or {}).get("max_dimension", 300))
+    size = fmt.get("n") or next((f for f in fmt.values() if f.get("type") == "string"), None)
+    if size is None:
+        return {"sample": "ví dụ trong đề", "small": f"giá trị ≤ {small}", "large": "giá trị bất kỳ trong đề",
+                "max": "giá trị ở cận trên của đề"}
+    name = "n" if size is fmt.get("n") else "|s|"
+    hi = int(size.get("max_len") or size.get("max") or 0)
+    return {"sample": "ví dụ trong đề", "small": f"{name} ≤ {small}", "large": f"{name} ≤ {min(dim, hi) if hi else dim}",
+            "max": f"{name} = {hi:,}".replace(",", ".") + " (cận trên của đề)"}
+
+
+def _subtasks(groups: list[tuple[str, list[str]]], status_of, limits: dict[str, str]) -> dict:
+    """groups: [(nhóm, input)], status_of(input) → (trạng thái, kind, time_ms) với trạng thái ok | fail | unchecked |
+    skipped. Nhóm chỉ được điểm khi mọi test đúng và đã so đáp án (như chấm theo subtask: sai một test mất cả nhóm)."""
+    rows = [(g, ins) for g, ins in groups if ins]
+    weight = sum(SUBTASK_POINTS[g] for g, _ in rows) or 1
+    out, total, known = [], 0, True
+    for i, (g, ins) in enumerate(rows, 1):
+        st = [status_of(t) for t in ins]
+        count = {k: sum(s[0] == k for s in st) for k in ("ok", "fail", "unchecked", "skipped")}
+        fail = next((s for s in st if s[0] == "fail"), None)
+        times = [s[2] for s in st if s[2] is not None]
+        points = round(SUBTASK_POINTS[g] * 100 / weight)
+        if i == len(rows):
+            points = 100 - sum(r["points"] for r in out)
+        if fail:
+            status, earned = "fail", 0
+        elif count["unchecked"] or count["skipped"]:
+            status, earned = "unchecked", None
+            known = False
+        else:
+            status, earned = "ok", points
+        total += earned or 0
+        out.append({"id": i, "group": g, "limit": limits.get(g, ""), "tests": len(ins), **count,
+                    "status": status, "verdict": kind_to_verdict(fail[1]) if fail else None, "points": points,
+                    "earned": earned,
+                    "max_time_ms": max(times) if times else None})
+    return {"subtasks": out, "score": total, "score_known": known}
 
 
 def _test_paths(tests_out: list[dict], known: dict[str, dict], measure, src_of) -> list[dict]:
@@ -430,6 +480,7 @@ def run_pipeline(
     fail_fast: bool = False,
     test_bank: bool = False,
     checker: dict | None = None,
+    subtasks: bool = False,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
     Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
@@ -445,7 +496,10 @@ def run_pipeline(
     tích thêm: test lớn, đo biên, vòng guided, đo độ phức tạp (trừ khi lỗi là TLE). Vẫn giữ phản ví dụ, định vị
     dòng (SBFL), đường đi test và giải thích. False (thực nghiệm) → chạy đủ mọi bước.
     test_bank (web): dùng kho test theo đề (src/testbank.py) — test từng bắt lỗi chạy ngay sau ví dụ, đáp án oracle
-    và output bộ sinh LLM đã có thì không tính lại; cuối lượt lưu test mới bắt được lỗi."""
+    và output bộ sinh LLM đã có thì không tính lại; cuối lượt lưu test mới bắt được lỗi.
+    subtasks (web): thêm nhóm test chạm cận trên của đề (suites.max_cases: n = max, thử thời gian và bộ nhớ) và chấm
+    theo bốn subtask kiểu olympic (result["subtasks"]). Nhóm test vừa và nhóm cận trên vẫn chạy khi đã có test sai
+    (fail_fast), nhưng chỉ bản contest và mỗi nhóm dừng ở test sai đầu tiên. False (thực nghiệm) → không đổi."""
     t0 = time.time()
     llm_client.reset_stats()  # đếm lời gọi/token LLM của riêng lượt chạy này
     root = Path(benchmark_dir).resolve()
@@ -494,7 +548,7 @@ def run_pipeline(
             root, problem, constraints, buggy, work, result, log,
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
-            checker=checker,
+            checker=checker, subtasks=subtasks,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -505,7 +559,7 @@ def _run(
     user_requested_hint: bool, language: str = "cpp",
     reference_source: str | None = None, t0: float | None = None, llm_loop: bool | None = None,
     test_paths: bool = False, llm_staged: bool = False, fail_fast: bool = False, test_bank: bool = False,
-    checker: dict | None = None,
+    checker: dict | None = None, subtasks: bool = False,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -578,6 +632,8 @@ def _run(
     else:
         partition = generate_partitioned_suite(constraints, constants, n_random=12)
     result["generation"] = {"small": len(partition["small"]), "large": len(partition["large"]), "rejected": partition["rejected"]}
+    if subtasks:
+        result["generation"]["max"] = len(partition.get("max") or [])
     log("generator", f"{gen_mode} {result['generation']}")
     lap("generation")
 
@@ -596,6 +652,7 @@ def _run(
     # Samples retain official expected output, independent of inferred schema.
     small_suite = list(dict.fromkeys(sample_tests + partition["small"]))
     large_suite = [t for t in partition["large"] if t.strip() not in sample_expected]
+    max_suite = [t for t in partition.get("max") or [] if t.strip() not in sample_expected] if subtasks else []
     bank, bank_set = None, set()
     if test_bank:
         bank = testbank.Bank(testbank.problem_key(getattr(problem, "statement", ""), problem.samples,
@@ -1105,20 +1162,31 @@ def _run(
         return any(b["kind"] not in _NOT_FAIL for b in bugs)
 
     skipped_fast: list[str] = []
-    if fail_fast and _confirmed():
+    if fail_fast and _confirmed() and not subtasks:
         # Bắt được lỗi bằng ví dụ / test nhỏ (rẻ) → không chạy test lớn (mỗi test có thể tới TL)
         skipped_fast.append("large")
         large_suite = []
+    large_tests = list(large_suite)  # nhóm "test vừa" của subtask
 
     # Suite thuật toán đầy đủ = test nhỏ + test lớn: chạy test lớn TRƯỚC khi đo độ phủ để LLM chỉ
     # nhận các nhánh mà cả suite thuật toán (BVA/random/special, nhỏ lẫn lớn) chưa phủ
     stress_results = []
-    for i, inp in enumerate(large_suite):
-        if fail_fast and _confirmed():
+    tier_of = {t.strip(): "large" for t in large_suite}
+    tier_of.update({t.strip(): "max" for t in max_suite if t.strip() not in tier_of})
+    max_suite = [t for t in max_suite if tier_of[t.strip()] == "max"]
+    failed_tiers: set[str] = set()
+    for i, inp in enumerate([*large_suite, *max_suite]):
+        tier = tier_of[inp.strip()]
+        if fail_fast and _confirmed() and not subtasks:
             skipped_fast.append(f"large ({len(large_suite) - i} test còn lại)")  # mỗi test TLE tốn đủ TL
             break
+        if tier in failed_tiers:
+            # chấm theo subtask: nhóm đã sai một test thì mất cả nhóm, test còn lại khỏi chạy (mỗi test tới TL)
+            stress_results.append({"input": inp, "kind": "skipped", "user": "", "brute": None,
+                                   "correctness_checked": False, "tier": tier, "time_ms": None})
+            continue
         ur = _run_fast(inp)
-        if not ur["timed_out"] and user_bin != fast_bin:
+        if not ur["timed_out"] and user_bin != fast_bin and not (subtasks and fail_fast and _confirmed()):
             # Bản contest không TLE → chạy lại bản ASan/UBSan (nới thời gian ×3) chỉ để bắt lỗi bộ nhớ/UB
             ur = _merge_builds(ur, sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S), inp)
         kind = classify_failure(ur["exit_code"], ur["stdout"], None,
@@ -1143,7 +1211,10 @@ def _run(
                 all_pass = False
         timeline.append(("large", kind, time.time() - t0))
         stress_results.append({"input": inp, "kind": kind, "user": ur["stdout"],
-                               "brute": exp, "correctness_checked": exp is not None})
+                               "brute": exp, "correctness_checked": exp is not None, "tier": tier,
+                               "time_ms": round(ur["elapsed_s"] * 1000) if ur.get("elapsed_s") is not None else None})
+        if subtasks and kind not in _NOT_FAIL:
+            failed_tiers.add(tier)
     result["stress_tests"] = stress_results
     stress_tle = {s["input"].strip() for s in stress_results if s["kind"] == "tle"}
     if stress_results:
@@ -1489,6 +1560,25 @@ def _run(
         })
     result["tests"] = tests_out
     result["tests_count"] = len(tests_out)
+    if subtasks:
+        stress_by = {x["input"].strip(): x for x in stress_results}
+
+        def _status(inp: str) -> tuple:
+            k = inp.strip()
+            hit = stress_by.get(k) or outcomes.get(k)
+            if hit is None or hit.get("kind") == "skipped":
+                return ("skipped", None, None)
+            kind = hit.get("kind") or ("ok" if hit.get("ok") else "fail")
+            state = "ok" if kind == "ok" else "unchecked" if kind in _NOT_FAIL else "fail"
+            return (state, kind, hit.get("time_ms"))
+
+        rest = [t for t in dict.fromkeys(tests_to_run) if t.strip() not in sample_expected]
+        result["subtasks"] = _subtasks(
+            [("sample", sample_tests), ("small", [t for t in rest if is_small_input(t, constraints)]),
+             ("large", [t for t in rest if not is_small_input(t, constraints)] + large_tests), ("max", max_suite)],
+            _status, _tier_limits(constraints))
+        log("judge", "subtask " + " · ".join(f"{x['id']}:{x['status']} {x['earned']}/{x['points']}"
+                                             for x in result["subtasks"]["subtasks"]))
 
     # Có test fail hoặc báo cáo sanitizer → coverage dòng TỪNG test (≤ SBFL_MAX_TESTS, ưu tiên test
     # fail) cho SBFL định vị dòng nghi lỗi. Test TLE bị kill nên không có profile → bỏ; test lớn chỉ
@@ -1498,7 +1588,7 @@ def _run(
     if use_cov:
         try:
             runs = [outcomes[k] for k in dict.fromkeys(t.strip() for t in tests_to_run) if k in outcomes]
-            runs += [s for s in stress_results if s["kind"] not in _NOT_FAIL]
+            runs += [s for s in stress_results if s["kind"] not in (*_NOT_FAIL, "skipped")]
             runs = [r for r in runs if r["kind"] != "tle"]
             failing = [r for r in runs if r["kind"] not in _NOT_FAIL]
             if failing or first_san:

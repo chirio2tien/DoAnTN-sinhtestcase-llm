@@ -162,7 +162,18 @@ img { max-width: 100%; }
 .step.done a { color: var(--text); }
 
 /* ---------- Layout ---------- */
-.page { max-width: 1360px; margin: 0 auto; padding: var(--space-5); outline: none; display: flex; flex-direction: column; gap: var(--space-6); }
+.page { max-width: 1440px; margin: 0 auto; padding: var(--space-4) var(--space-5); outline: none; display: flex; flex-direction: column; gap: var(--space-5); }
+
+/* [01] Đề bài và [02] Bài làm cạnh nhau như trang luyện đề: đọc đề bên trái, viết code bên phải, ít cuộn */
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.workspace .panel-cols, .workspace .panel-cols-code { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.workspace .panel-head { padding-bottom: var(--space-3); margin-bottom: var(--space-4); }
+.workspace .statement { max-height: 320px; }
+@media (min-width: 1101px) {
+  /* hai cột cao bằng nhau, tối đa một màn hình; phần dư cuộn bên trong từng cột */
+  .workspace { align-items: stretch; }
+  .workspace > .panel { max-height: calc(100vh - 32px); overflow: auto; position: sticky; top: 16px; }
+}
 
 /* Panel đánh số [01]…[04] xếp dọc, toàn chiều rộng (bố cục giao diện cũ) */
 .panel {
@@ -200,6 +211,29 @@ img { max-width: 100%; }
 /* Trong [04]: chỉ thẻ kết luận có khung; các thẻ còn lại tách nhau bằng một đường kẻ (không hộp lồng hộp) */
 .results > .card:not(.verdict), .results > .card-pair > .card {
   border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; padding: var(--space-5) 0 0;
+}
+.subtask-table th[scope="row"] { font-weight: 600; white-space: nowrap; }
+.subtask-table .num { text-align: right; white-space: nowrap; }
+.subtask-table tfoot th, .subtask-table tfoot td { border-top: 2px solid var(--border); }
+.subtask-table tr.row-bad > * { background: var(--danger-bg); }
+/* Tab của phần Kết quả: mỗi lúc một nhóm thẻ */
+.results > .is-off { display: none !important; }
+.rtabs {
+  display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2);
+  position: sticky; top: 0; z-index: 5;
+}
+.rtabs [role="tab"] {
+  flex: 1 1 auto; min-height: 40px; padding: 6px 14px; border: 0; border-radius: calc(var(--radius-control) - 2px);
+  background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+}
+.rtabs [role="tab"]:hover { color: var(--text); background: var(--surface); }
+.rtabs [role="tab"][aria-selected="true"] { background: var(--primary); color: var(--on-primary); }
+.rtabs [role="tab"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.results > .rtabs ~ .card, .results > .rtabs ~ .card-pair > .card { border-top: 0; padding-top: 0; }
+/* cùng một tab có hai thẻ (Hỏi + Gợi ý, Tất cả test + Lịch sử): kẻ một đường giữa hai thẻ */
+.results > .rtabs ~ :is(.card, .card-pair):not(.is-off):not([hidden]) ~ .card:not(.is-off):not([hidden]) {
+  border-top: 1px solid var(--border); padding-top: var(--space-5);
 }
 .card-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5) var(--space-6); align-items: start; }
 .card-pair:not(:has(.slot-card:not([hidden]))) { display: none; }
@@ -683,7 +717,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1100px) {
-  .panel-cols, .panel-cols-code, .tg-layout { grid-template-columns: minmax(0, 1fr); }
+  .workspace, .panel-cols, .panel-cols-code, .tg-layout { grid-template-columns: minmax(0, 1fr); }
   .tg-clusters { max-height: none; }
 }
 @media (max-width: 900px) {

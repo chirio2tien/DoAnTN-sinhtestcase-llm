@@ -14,6 +14,32 @@ def array_schema(multi=False):
     return {"structure": "multi_test_array" if multi else "single_array", "input_format": fmt}
 
 
+class MaxTierTests(unittest.TestCase):
+    """Nhóm "giới hạn tối đa" (subtask cuối): trước đây test lớn bị chặn ở n ≤ 300 nên không test nào chạm n = 10^5."""
+
+    def test_reaches_statement_upper_bound(self):
+        c = array_schema(multi=True)
+        c["input_format"][1]["max"] = 100000
+        top = generate_partitioned_suite(c)["max"]
+        self.assertTrue(top)
+        for text in top:
+            self.assertTrue(validate_input(text, c))
+            self.assertEqual(text.split("\n")[:2], ["1", "100000"])  # t = 1 để không vượt tổng n mà schema không ghi
+        self.assertLessEqual(len(top), 5)
+
+    def test_scalar_input_keeps_random_values(self):
+        c = {"structure": "multi_test_scalar", "input_format": [
+            {"name": "t", "type": "int", "min": 1, "max": 1000, "role": "test_count"},
+            {"name": "n", "type": "int", "min": 1, "max": 10 ** 9}]}
+        top = generate_partitioned_suite(c)["max"]
+        self.assertTrue(all(t.split("\n")[0] == "1000" for t in top))
+        self.assertGreater(len({x for t in top for x in t.split()[1:]}), 2)  # không chỉ toàn giá trị max
+
+    def test_small_statement_has_no_max_tier(self):
+        c = {"input_format": [{"name": "w", "type": "int", "min": 1, "max": 20}]}
+        self.assertEqual(generate_partitioned_suite(c)["max"], [])
+
+
 class ValidationTests(unittest.TestCase):
     def test_array_length_and_domain(self):
         c = array_schema()

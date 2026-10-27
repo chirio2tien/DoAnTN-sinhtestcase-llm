@@ -1,0 +1,80 @@
+# -*- coding: utf-8 -*-
+"""Chấm theo subtask kiểu olympic trên web: ví dụ → test nhỏ → test vừa → chạm cận trên của đề (n = 10^5)."""
+
+import contextlib
+import io
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from src import api_run, orchestrator
+from src.sandbox import runner
+
+ROOT = Path(__file__).resolve().parents[1]
+P006 = ROOT / "benchmarks" / "p006_taxi"
+REF = (P006 / "reference.cpp").read_text(encoding="utf-8")
+# Đúng với mọi n nhỏ, treo khi n > 1000: chỉ subtask cuối (n = 100000) lộ TLE
+SLOW_ON_MAX = REF.replace("    cin >> n;\n", "    cin >> n;\n    if (n > 1000) for (volatile long long k = 0;; k++) {}\n")
+
+
+class SubtaskSummaryTests(unittest.TestCase):
+    def test_points_and_status(self):
+        states = {"a": ("ok", "ok", None), "b": ("fail", "tle", 2003), "c": ("unchecked", "no_expected", 5),
+                  "d": ("skipped", None, None)}
+        out = orchestrator._subtasks([("sample", ["a"]), ("small", []), ("large", ["a", "c"]), ("max", ["b", "d"])],
+                                     lambda t: states[t], {"max": "n = 100.000"})
+        rows = out["subtasks"]
+        self.assertEqual([r["group"] for r in rows], ["sample", "large", "max"])  # nhóm trống bị bỏ, điểm chia lại
+        self.assertEqual(sum(r["points"] for r in rows), 100)
+        self.assertEqual([(r["status"], r["earned"]) for r in rows], [("ok", 14), ("unchecked", None), ("fail", 0)])
+        self.assertEqual((rows[2]["verdict"], rows[2]["max_time_ms"], rows[2]["skipped"]), ("TLE", 2003, 1))
+        self.assertEqual((out["score"], out["score_known"]), (14, False))
+
+
+@unittest.skipUnless(shutil.which("g++"), "cần g++")
+class SubtaskPipelineTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.mkdtemp(prefix="doantn_st_")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        env = {"DOANTN_USE_DOCKER": "0", "DOANTN_LLM_MODE": "off", "DOANTN_REPORT_DIR": tmp,
+               "DOANTN_TESTBANK_DIR": str(Path(tmp) / "bank")}
+        for cm in (mock.patch.dict(os.environ, env), mock.patch.object(runner, "USE_DOCKER", False)):
+            cm.start()
+            self.addCleanup(cm.stop)
+
+    def run_live(self, code):
+        from src.problem_ingest.ingest import load_from_benchmark_dir
+
+        prob = load_from_benchmark_dir(P006)
+        with contextlib.redirect_stdout(io.StringIO()):
+            result, _ = api_run.compute_live(
+                title=prob.title, statement=prob.statement,
+                samples=[{"input": s.input_text, "output": s.output_text} for s in prob.samples],
+                constraints_yaml=prob.constraints_yaml, code=code, reference=REF)
+        return result
+
+    def test_wrong_on_small_still_runs_max_tier(self):
+        r = self.run_live((P006 / "buggy.cpp").read_text(encoding="utf-8"))
+        rows = {x["group"]: x for x in r["subtasks"]["subtasks"]}
+        self.assertEqual(list(rows), ["sample", "small", "large", "max"])
+        self.assertEqual(rows["small"]["status"], "fail")
+        self.assertIn("100.000", rows["max"]["limit"])
+        big = [s for s in r["stress_tests"] if s["tier"] == "max"]
+        self.assertTrue(big and all(s["input"].startswith("100000\n") for s in big))
+        self.assertEqual(r["subtasks"]["score"], sum(x["earned"] or 0 for x in rows.values()))
+
+    def test_tle_only_at_upper_bound_skips_rest_of_group(self):
+        r = self.run_live(SLOW_ON_MAX)
+        rows = {x["group"]: x for x in r["subtasks"]["subtasks"]}
+        self.assertEqual([rows[g]["status"] for g in ("sample", "small", "large")], ["ok", "ok", "ok"])
+        self.assertEqual((rows["max"]["status"], rows["max"]["verdict"], rows["max"]["fail"]), ("fail", "TLE", 1))
+        self.assertGreater(rows["max"]["skipped"], 0)  # các test n = max còn lại khỏi chạy (mỗi test tới TL)
+        self.assertEqual(r["subtasks"]["score"], 100 - rows["max"]["points"])
+        self.assertEqual(r["icpc"]["verdict"], "TLE")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -733,6 +733,7 @@ def compute_live(
                 fail_fast=True,  # ví dụ / test nhỏ đã ra test sai → bỏ test lớn, đo biên, guided, độ phức tạp
                 test_bank=True,  # dùng lại test từng bắt lỗi, đáp án oracle, output bộ sinh LLM của cùng đề
                 checker=checker,  # đề nhiều đáp án / số thực: so output bằng trình chấm (src/oracle/checkers.py)
+                subtasks=True,  # thêm nhóm test chạm cận trên của đề, chấm theo subtask kiểu olympic
             )
         if lang == "pypy":
             if result.get("submission"):

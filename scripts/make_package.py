@@ -76,8 +76,8 @@ def build(problem_dir: Path, store: Path, reference: Path | None = None, n_rando
     suite = generate_partitioned_suite(constraints, n_random=n_random)
     reference = reference or problem_dir / "reference.cpp"
     from_llm = llm_inputs(problem_dir, reference) if llm else []
-    candidates = ([s.input_text for s in problem.samples] + suite["small"] + suite["large"] + list(extra_inputs or [])
-                  + from_llm)
+    candidates = ([s.input_text for s in problem.samples] + suite["small"] + suite["large"] + suite["max"]
+                  + list(extra_inputs or []) + from_llm)  # max: test chạm cận trên của đề (thời gian, bộ nhớ)
 
     valid_by_statement = _validator(problem_dir)
     inputs, rejected, seen = [], {"constraints": 0, "validator": 0, "reference_failed": 0}, set()
