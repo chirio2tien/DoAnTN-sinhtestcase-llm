@@ -19,6 +19,7 @@ File chỉ dùng thư viện chuẩn: bộ kit tự kiểm tra (src/kit.py) ché
 from __future__ import annotations
 
 import math
+import re
 
 MAX_EPS = 1e-2
 MODES = ("exact", "tokens", "nocase", "float", "unordered", "custom")
@@ -130,6 +131,49 @@ def normalize_spec(raw) -> dict | None:
             raise ValueError("Trình chấm tự viết chỉ nhận C++ hoặc Python")
         spec.update(code=code, language=lang)
     return spec
+
+
+# Câu trong đề cho biết cách chấm (Codeforces / VNOJ hay viết). Nhiều đáp án đúng xét trước: khi đó so chuỗi sai dù
+# có thêm sai số hay không phân biệt hoa thường.
+_MULTI = re.compile(
+    r"(multiple|several|many|more than one)\s+(possible\s+|correct\s+|valid\s+|optimal\s+|suitable\s+)?"
+    r"(answers|solutions)|(print|output)\s+any(\s+(one\s+)?of\s+them)?\b|any\s+(valid|correct|suitable)\s+(answer|solution)"
+    r"|in\s+any\s+order|nhiều\s+(đáp án|kết quả|cách|lời giải)|(in|xuất)\s+(ra\s+)?(bất kỳ|bất kì|một)\s+(đáp án|kết quả|cách)"
+    r"|thứ tự\s+(bất kỳ|bất kì|tùy ý|tuỳ ý)", re.I)
+_FLOAT = re.compile(
+    r"(absolute|relative)\s+(or\s+(absolute|relative)\s+)?error|sai\s+số\s+(tuyệt đối|tương đối)"
+    r"|error\s+(does\s+not|doesn't|must\s+not)\s+exceed", re.I)
+_EPS = re.compile(r"10\s*\^\s*\{?\s*[-−–]\s*(\d+)\s*\}?|\d?e-(\d+)|10\s*[-−–]\s*(\d+)\b", re.I)
+_NOCASE = re.compile(
+    r"in\s+any\s+(case|register)|case[- ]insensitive"
+    r"|không\s+phân\s+biệt\s+(chữ\s+)?hoa", re.I)
+
+
+def _quote(text: str, m: re.Match, width: int = 160) -> str:
+    """Câu chứa chỗ khớp (cắt ở dấu chấm câu / dòng trống, không quá width ký tự mỗi phía)."""
+    stops = [text.rfind(s, 0, m.start()) for s in (". ", "\n\n", "! ", "? ")]
+    a = max(max(stops) + 1, m.start() - width, 0)
+    ends = [i for i in (text.find(s, m.end()) for s in (". ", ".\n", "\n\n")) if i >= 0]
+    b = min(min(ends) + 1 if ends else len(text), m.end() + width)
+    return " ".join(text[a:b].split())
+
+
+def detect_from_statement(statement: str) -> dict | None:
+    """Đoán kiểu chấm từ đề → {mode, eps?, quote} hoặc None (giữ so từng dòng). mode "custom" chỉ là gợi ý: hệ thống
+    không tự viết được trình chấm, người dùng phải viết (web không tự chọn để khỏi chặn lượt chấm)."""
+    text = statement or ""
+    m = _MULTI.search(text)
+    if m:
+        return {"mode": "custom", "quote": _quote(text, m)}
+    m = _FLOAT.search(text)
+    if m:
+        e = _EPS.search(text, max(0, m.start() - 120), m.end() + 200)
+        k = next((int(g) for g in (e.groups() if e else ()) if g), 6)
+        return {"mode": "float", "eps": min(MAX_EPS, max(10.0 ** -k, 1e-12)), "quote": _quote(text, m)}
+    m = _NOCASE.search(text)
+    if m:
+        return {"mode": "nocase", "quote": _quote(text, m)}
+    return None
 
 
 def describe(spec: dict | None) -> str:

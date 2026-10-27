@@ -97,6 +97,8 @@ def _clean_tex(text: str) -> str:
     # footnote markers còn sót: ^{\text{∗}}
     text = re.sub(r"\^\{?\\text\{[^}]*\}\}?", "", text)
     text = re.sub(r"\^\{?\\mathrm\{[^}]*\}\}?", "", text)
+    # số mũ thật (10^{5}, 2^{31}, 10^{-6}, 2^{n}) giữ dạng 10^5 / 10^-6; ^{...} còn lại (\ast, \dagger…) là dấu chú thích
+    text = re.sub(r"\^\{\s*([-−]?\s*\w+)\s*\}", lambda m: "^" + re.sub(r"\s+", "", m.group(1)).replace("−", "-"), text)
     text = re.sub(r"\^\{[^}]*\}", "", text)
     text = text.replace("\\_", "_").replace("\\{", "{").replace("\\}", "}")
     return text

@@ -9,12 +9,14 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from src import api_run
 from src.oracle import checkers
 from src.sandbox import runner
 
+ROOT = Path(__file__).resolve().parents[1]
 CXX = shutil.which("g++") or shutil.which("clang++")
 SUM_STATEMENT = "Cho số nguyên n (2 ≤ n ≤ 100). In hai số nguyên dương a, b sao cho a + b = n. Nhiều đáp án: in bất kỳ."
 SUM_SAMPLES = [{"input": "5\n", "output": "1 4\n"}]
@@ -82,6 +84,41 @@ class BuiltinTests(unittest.TestCase):
 
 
 @unittest.skipUnless(CXX, "cần g++/clang++")
+class DetectTests(unittest.TestCase):
+    """Kiểu chấm đọc từ câu chữ của đề (Codeforces / VNOJ)."""
+
+    def mode(self, text):
+        hint = checkers.detect_from_statement(text)
+        return hint and {k: v for k, v in hint.items() if k != "quote"}
+
+    def test_phrases(self):
+        cases = {
+            "If there are multiple answers, print any of them.": {"mode": "custom"},
+            "Nếu có nhiều đáp án, in ra bất kỳ đáp án nào.": {"mode": "custom"},
+            "Print the n numbers in any order.": {"mode": "custom"},
+            "Your answer is considered correct if its absolute or relative error does not exceed 10^{-6}.":
+                {"mode": "float", "eps": 1e-6},
+            "accepted if the absolute or relative error doesn't exceed $10^{-9}$": {"mode": "float", "eps": 1e-9},
+            "Chấp nhận nếu sai số tuyệt đối hoặc tương đối không vượt quá 1e-4.": {"mode": "float", "eps": 1e-4},
+            "relative error at most 10^{-1}": {"mode": "float", "eps": checkers.MAX_EPS},
+            "You can output YES and NO in any case (for example, yEs and yes are positive).": {"mode": "nocase"},
+            # nhiều đáp án xét trước: so chuỗi không phân biệt hoa thường vẫn chấm sai đáp án khác
+            "Print YES in any case. If there are several solutions, print any.": {"mode": "custom"},
+        }
+        for text, want in cases.items():
+            self.assertEqual(self.mode(text), want, text)
+        self.assertIn("multiple answers", checkers.detect_from_statement(
+            "Find a pair. If there are multiple answers, print any of them.")["quote"])
+
+    def test_no_false_positive(self):
+        from src.problem_ingest.ingest import load_from_benchmark_dir
+
+        for text in ("The string consists of uppercase and lowercase Latin letters.", "Print the sum.", ""):
+            self.assertIsNone(self.mode(text), text)
+        for d in sorted((ROOT / "benchmarks").glob("p0*")):  # 24 đề benchmark đều một đáp án, so chuỗi
+            self.assertIsNone(self.mode(load_from_benchmark_dir(d).statement), d.name)
+
+
 class PipelineTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.mkdtemp(prefix="doantn_checker_")

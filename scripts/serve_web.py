@@ -336,6 +336,12 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/try":
                 self._handle_try(data)
                 return
+            if path == "/api/checkers/detect":
+                from src.oracle import checkers
+
+                hint = checkers.detect_from_statement(str(data.get("statement") or "")[:STATEMENT_MAX_CHARS])
+                self._json(200, {"ok": True, "hint": hint})
+                return
             if path == "/api/packages/seed":
                 if self._admin():
                     self._json(200, {"ok": True, "seed": api_run.seed_packages()})

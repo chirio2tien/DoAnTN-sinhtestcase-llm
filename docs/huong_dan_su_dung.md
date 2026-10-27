@@ -325,6 +325,18 @@ Mục **Cách chấm output** dùng cho đề có nhiều đáp án đúng hoặ
 | Thứ tự tùy ý | cùng tập dòng, thứ tự bất kỳ | "in ra theo thứ tự bất kỳ" |
 | Trình chấm tự viết | chương trình C++/Python của bạn in `AC` | đề "in một đáp án bất kỳ" |
 
+Khi mở đề, hệ thống đọc câu chữ của đề (`checkers.detect_from_statement`, `POST /api/checkers/detect`) và mở sẵn mục
+này kèm câu trích từ đề:
+
+- "absolute or relative error does not exceed 10^-6", "sai số tuyệt đối hoặc tương đối": tự chọn "Số thực", sai số lấy
+  từ đề (không ghi thì `1e-6`, tối đa `1e-2`).
+- "in any case", "case-insensitive", "không phân biệt hoa": tự chọn "Không phân biệt hoa thường".
+- "If there are multiple answers, print any", "in any order", "nhiều đáp án": chỉ nhắc chọn "Trình chấm tự viết", không
+  tự chọn, vì trình chấm phải do bạn viết (chọn sẵn với code trống sẽ chặn lượt chấm).
+
+Bạn đổi kiểu chấm thì hệ thống không ghi đè nữa cho tới khi mở đề khác. 24 đề benchmark không có câu nào khớp các mẫu
+trên (kiểm trong `tests/test_checkers.py`).
+
 Trình chấm tự viết đọc stdin gồm ba phần `===INPUT===`, `===OUTPUT===` (output bài nộp), `===ANSWER===` (output lời
 giải đúng) rồi in `AC`, hoặc `WA` kèm lý do ở dòng sau. Nút "Chèn khung mẫu" chèn sẵn phần đọc ba phần này và một ví dụ
 (đề "in a, b có a + b = n"). Trước khi chấm bài, hệ thống chạy trình chấm trên các ví dụ của đề với output mẫu; trình

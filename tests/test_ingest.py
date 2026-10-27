@@ -41,6 +41,16 @@ class PastedSamplesTests(unittest.TestCase):
         self.assertEqual(parse_pasted(STATEMENT).samples, [])
 
 
+class TexExponentTests(unittest.TestCase):
+    def test_exponents_kept_footnotes_dropped(self):
+        from src.problem_ingest.ingest import _clean_tex
+
+        # trước: mọi ^{...} bị xóa → "sai số không vượt quá 10", "a_i < 2"
+        self.assertEqual(_clean_tex("error does not exceed $10^{-6}$."), "error does not exceed 10^-6.")
+        self.assertEqual(_clean_tex("$1 \\le n \\le 10^{5}$, $a_i < 2^{31}$"), "1 ≤ n ≤ 10^5, a_i < 2^31")
+        self.assertEqual(_clean_tex("note^{\\text{∗}} k^{\\ast}"), "note k")
+
+
 class InferredBoundsTests(unittest.TestCase):
     def test_keeps_statement_bounds(self):
         p = parse_pasted(STATEMENT + f"Examples\nInput\n{SAMPLE_IN}\nOutput\n{SAMPLE_OUT}\n")

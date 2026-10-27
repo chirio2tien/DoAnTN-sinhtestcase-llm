@@ -446,6 +446,7 @@
       setIngestOk(`<span class="badge badge-success">OK</span> Đã tải đề · ${escapeHtml(viaLabel)}`);
     }
     setStep(Tram.state.lastRun ? 4 : 2);
+    detectChecker(prob);
     Tram.emit('problem', prob);
   }
 
@@ -973,14 +974,54 @@
 
   let CHECKER_TEMPLATES = null;
 
+  function syncChecker() {
+    const mode = $('checker-mode').value;
+    $('checker-eps-field').hidden = mode !== 'float';
+    $('checker-custom').hidden = mode !== 'custom';
+  }
+
+  /* Kiểu chấm tự nhận từ đề (src/oracle/checkers.py detect_from_statement). Chỉ đổi form khi người dùng chưa tự chọn
+     cho đề này; đề nhiều đáp án chỉ gợi ý (trình chấm phải tự viết, chọn sẵn "custom" với code trống sẽ chặn lượt chấm). */
+  let checkerTouched = false;
+  let checkerAuto = false;
+  let checkerOpened = false;
+
+  async function detectChecker(prob) {
+    const note = $('checker-auto');
+    checkerTouched = false;
+    let hint = null;
+    try {
+      hint = (await api('/api/checkers/detect', { statement: prob.statement || '' })).hint;
+    } catch (e) { /* máy chủ cũ: giữ form như cũ */ }
+    if (Tram.state.problem !== prob || checkerTouched) return;
+    if (checkerAuto && (!hint || hint.mode === 'custom')) { $('checker-mode').value = 'exact'; checkerAuto = false; }
+    note.hidden = !hint;
+    if (!hint) {
+      if (checkerOpened) $('checker-box').open = false; // chỉ đóng hộp do chính bước này mở
+      checkerOpened = false;
+      syncChecker();
+      return;
+    }
+    const quote = `Đề viết: “${hint.quote}”`;
+    if (hint.mode === 'custom') {
+      note.textContent = `${quote} — đề có nhiều đáp án đúng. So chuỗi sẽ chấm sai bài đúng in đáp án khác: chọn "Trình chấm tự viết" và viết trình chấm.`;
+    } else {
+      $('checker-mode').value = hint.mode;
+      const eps = hint.eps ? hint.eps.toExponential() : '';
+      if (eps) $('checker-eps').value = eps;
+      checkerAuto = true;
+      note.textContent = `Tự chọn "${$('checker-mode').selectedOptions[0].textContent}"${eps ? ` (${eps})` : ''}. ${quote}`;
+    }
+    $('checker-box').open = true;
+    checkerOpened = true;
+    syncChecker();
+  }
+
   function initChecker() {
-    const sync = () => {
-      const mode = $('checker-mode').value;
-      $('checker-eps-field').hidden = mode !== 'float';
-      $('checker-custom').hidden = mode !== 'custom';
-    };
-    $('checker-mode').addEventListener('change', sync);
-    sync();
+    const touch = () => { checkerTouched = true; checkerAuto = false; };
+    $('checker-mode').addEventListener('change', () => { touch(); syncChecker(); });
+    ['checker-eps', 'checker-code'].forEach((id) => $(id).addEventListener('input', touch));
+    syncChecker();
     $('checker-template').addEventListener('click', async () => {
       try {
         CHECKER_TEMPLATES = CHECKER_TEMPLATES || (await api('/api/checkers')).templates;
