@@ -1276,6 +1276,35 @@
     }
   }
 
+  /* Vì sao chưa có kết quả đúng (result.oracle.why, src/solver/brute.py) → lý do + cách khắc phục. */
+  const JE_WHY = {
+    no_llm: ['LLM chưa bật trên máy chủ, nên hệ thống không tự viết được lời giải trâu để tính kết quả đúng.',
+      'Dán một lời giải đúng vào "Lời giải tham chiếu" rồi chấm lại, hoặc nhờ người quản lý máy chủ cấu hình API key LLM.'],
+    llm_budget: ['Máy chủ đã dùng hết ngân sách token LLM của hôm nay.',
+      'Dán lời giải tham chiếu rồi chấm lại, hoặc thử lại vào ngày mai.'],
+    llm_error: ['Gọi LLM để viết lời giải trâu bị lỗi.',
+      'Chấm lại sau ít phút, hoặc dán lời giải tham chiếu.'],
+    unverified: ['LLM đã viết lời giải trâu nhưng lời giải đó in sai ví dụ trong đề, nên không được dùng để chấm.',
+      'Dán lời giải tham chiếu. Nếu đề có nhiều đáp án đúng hoặc in số thực, chọn "Cách chấm output" phù hợp rồi chấm lại.'],
+    no_compiler: ['Máy chủ không có trình biên dịch C++ để chạy lời giải trâu.',
+      'Người quản lý máy chủ cần cài g++ hoặc bật Docker.'],
+    reference_ce: ['Lời giải tham chiếu bạn dán không biên dịch được.', 'Sửa lời giải tham chiếu rồi chấm lại.'],
+    reference_wrong: ['Lời giải tham chiếu bạn dán in sai ít nhất một ví dụ trong đề.',
+      'Kiểm tra lại lời giải. Nếu đề có nhiều đáp án đúng, chọn "Cách chấm output" phù hợp.']
+  };
+
+  function renderJeReason(r, V) {
+    const box = $('verdict-je');
+    const why = (r.oracle && r.oracle.why) || '';
+    const hasJe = V.code === 'JE' || protocolRows(r).some((p) => String(p.verdict || '').toUpperCase() === 'JE');
+    const reason = JE_WHY[why];
+    box.hidden = !(reason && hasJe && oracleStatus(r) !== 'verified');
+    if (box.hidden) { box.innerHTML = ''; return; }
+    const detail = r.oracle.why_detail ? ` (${r.oracle.why_detail})` : '';
+    box.innerHTML = `<p><strong>Vì sao chưa có kết quả đúng:</strong> ${escapeHtml(reason[0] + detail)}</p>` +
+      `<p><strong>Cách khắc phục:</strong> ${escapeHtml(reason[1])}</p>`;
+  }
+
   function renderVerdict(r, V) {
     const card = $('verdict');
     const dmAll = dmojSummary(r.dmoj);
@@ -1314,6 +1343,8 @@
         dBox.hidden = false;
       }
     }
+
+    renderJeReason(r, V);
 
     const conf = confidenceOf(r);
     const gen = r.generation || {};

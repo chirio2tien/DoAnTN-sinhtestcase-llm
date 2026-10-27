@@ -715,7 +715,7 @@ File `<DOANTN_REPORT_DIR>/<benchmark>_last.json` (lượt CE: `ce_last.json`) l�
 | `static` | `backend` (`libclang`/`regex`; bài Python: `python-ast`), `parse_ms`, `functions[]` (`name`, `V`, `E`, `cyclomatic`, `loop_depth`, `cfg_ms`), `branches` |
 | `submission` | `sha256`, `bytes`, `lines`, `language`, `runtime`, `executed_exact`, `policy: exact-source-only` |
 | `generation` | `small`, `large`, `rejected` (số test theo nhóm, số bị validator loại) |
-| `oracle` | `verified`, `degraded`, `attempts`, `note` (mã oracle **không** ghi vào file) |
+| `oracle` | `verified`, `status`, `degraded`, `attempts`, `note`, `why`, `why_detail` (mã oracle **không** ghi vào file). `why` cho biết vì sao chưa có kết quả đúng: `no_llm` (LLM chưa bật), `llm_budget`, `llm_error`, `unverified` (brute do LLM viết sai ví dụ), `no_compiler`, `reference_ce`, `reference_wrong` (lời giải tham chiếu dán vào lỗi biên dịch / sai ví dụ); web hiện lý do kèm cách khắc phục ở thẻ kết quả |
 | `tests[]` | Mỗi test đã chấm: `id`, `input`, `ok`, `kind`, `user` (output bài nộp), `brute` (Expected) |
 | `stress_tests[]` | Test lớn: `input`, `kind`, `user`, `brute`, `correctness_checked` |
 | `bugs[]` | ≤ 5 lỗi khác input, lỗi thật xếp trước `no_expected`: `input` (testcase tái hiện; lỗi sai kết quả đã thu nhỏ), `kind`, `user`, `brute`, `sanitizer`, `line`, `line_source` |

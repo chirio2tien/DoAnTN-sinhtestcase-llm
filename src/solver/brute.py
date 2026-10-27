@@ -28,6 +28,19 @@ class BruteForceResult:
     source: str = ""  # llm | offline | python
     checker_binary_path: str | None = None
     checker_verified: bool = False
+    # chưa có oracle: no_llm (LLM chưa bật) | llm_budget | llm_error | unverified (brute sai ví dụ) | no_compiler
+    why: str = ""
+    why_detail: str = ""
+
+
+def _why_llm(exc: Exception | None) -> tuple[str, str]:
+    """Lỗi khi gọi LLM viết brute → (why, chi tiết ngắn)."""
+    msg = str(exc or "")
+    if "NO_API_KEY" in msg or "NO_MODEL" in msg:
+        return "no_llm", ""
+    if "LLM_BUDGET" in msg:
+        return "llm_budget", ""
+    return "llm_error", msg[:200]
 
 
 # Offline oracles cho benchmark demo (không cần API).
@@ -388,16 +401,19 @@ def generate_brute(
             binary_path=None,
             note="no compiler + no offline/LLM python oracle",
             source="",
+            why="no_compiler",
         )
 
     attempts = 0
     last_code = ""
+    llm_exc: Exception | None = None
     for attempt in range(1, max_retries + 1):
         attempts = attempt
         source = "llm"
         try:
             code = _call_llm_for_brute(problem, language, sample=sample_base + attempt - 1)
-        except Exception:
+        except Exception as exc:
+            llm_exc = exc
             break
         last_code = code
         src = work / f"brute_try{attempt}.cpp"
@@ -433,9 +449,10 @@ def generate_brute(
                 runtime="python",
                 source="llm",
             )
-    except Exception:
-        pass
+    except Exception as exc:
+        llm_exc = llm_exc or exc
 
+    why, detail = _why_llm(llm_exc) if llm_exc is not None and not last_code else ("unverified", "")
     return BruteForceResult(
         code=last_code,
         language=language,
@@ -445,6 +462,8 @@ def generate_brute(
         binary_path=None,
         note="failed to verify brute — sample Expected only; generated tests → JE",
         source="",
+        why=why,
+        why_detail=detail,
     )
 
 

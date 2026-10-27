@@ -137,21 +137,25 @@ def _setup_checker(spec: dict | None, problem, work: Path, log):
     return judge
 
 
-def _reference_oracle(reference_source: str, problem, work: Path, log, match=None) -> BruteForceResult | None:
+def _reference_oracle(reference_source: str, problem, work: Path, log, match=None,
+                      failed: dict | None = None) -> BruteForceResult | None:
     """Oracle = bản cài đặt tham chiếu (DOANTN_ORACLE=reference hoặc code tham chiếu từ UI).
 
     Biên dịch như contest (g++ -O2) và phải khớp mọi sample đề; không đạt → None để pipeline
-    quay về oracle auto thay vì chấm theo một bản tham chiếu sai.
+    quay về oracle auto thay vì chấm theo một bản tham chiếu sai. failed["why"] = reference_ce | reference_wrong.
     """
+    failed = failed if failed is not None else {}
     src = work / "reference.cpp"
     src.write_text(reference_source, encoding="utf-8")
     try:
         binary = sandbox.compile_program(str(src), work_dir=str(work))
     except Exception as exc:
         log("solver", f"reference: biên dịch lỗi — dùng oracle auto ({str(exc)[:160]})")
+        failed.update(why="reference_ce", detail=str(exc)[:200])
         return None
     if not _verify_samples(binary, problem.samples, match=match or getattr(problem, "output_match", None)):
         log("solver", "reference: sai sample đề — dùng oracle auto")
+        failed.update(why="reference_wrong", detail="")
         return None
     oracle = BruteForceResult(
         code=reference_source, language="cpp", verified=True, attempts=1, binary_path=binary,
@@ -616,7 +620,9 @@ def _run(
     if judge is not None:
         problem.user_checker = True  # không sinh thêm checker bằng LLM
         result["checker"] = {"mode": checker.get("mode"), "eps": checker.get("eps"), "label": checkers.describe(checker)}
-    oracle = _reference_oracle(reference_source, problem, work, log, match=match) if reference_source else None
+    ref_failed: dict = {}
+    oracle = (_reference_oracle(reference_source, problem, work, log, match=match, failed=ref_failed)
+              if reference_source else None)
     if oracle is None:
         oracle_mode = result["config"]["oracle_mode"] = "auto"
         oracle_tests = [t for t in partition["small"] if is_small_input(t, constraints)]
@@ -634,6 +640,9 @@ def _run(
         "runtime": getattr(oracle, "runtime", "cpp") or "cpp",
         # đề nhiều đáp án đúng: WA được checker (special judge) xác nhận, không chỉ so chuỗi
         "checker": bool(getattr(oracle, "checker_verified", False)),
+        # vì sao chưa có kết quả đúng (UI nói cách khắc phục); lời giải tham chiếu hỏng được báo trước lý do của brute
+        "why": "" if oracle.verified else (ref_failed.get("why") or getattr(oracle, "why", "")),
+        "why_detail": "" if oracle.verified else (ref_failed.get("detail") or getattr(oracle, "why_detail", "")),
     }
     log("solver", oracle.note or ("verified" if oracle.verified else "degraded"))
     if not oracle.verified:
