@@ -814,7 +814,7 @@ lỗi). Lượt AC mà `confidence.checked_tests = 0` (không test sinh nào đ�
 Đăng nhập (`src/auth.py`, SQLite `<DOANTN_DATA_DIR>/doantn.db`): bảng `users` (email TDMU, vai trò student | staff |
 admin, mật khẩu PBKDF2), `sessions` (cookie `doantn_session`, 7 ngày), `activity` (việc của từng người) và `llm_calls`
 (mỗi lượt gọi API thật từ web: người, máy, model, việc, token, ms, lỗi). `serve_web.main()` bật đăng nhập theo
-`DOANTN_AUTH` (mặc định 1); import để test thì tắt nên các test API cũ không cần phiên. Quyền theo vai trò (`PERMS`):
+`DOANTN_AUTH` (mặc định 1); import để test thì tắt nên các test API cũ không cần phiên; khi tắt, `activity` không được ghi. Quyền theo vai trò (`PERMS`):
 run, ask cho mọi tài khoản; problems, stats từ Giảng viên; users, llm cho Quản trị. API quản lý: `GET /api/admin/
 overview | activity | users | llm`, `POST /api/admin/users | llm | problems/delete`. Nhóm máy LLM (`client.pool()`):
 `llm.json` liệt kê các bên bật; `_call_pool` chọn bên ít lượt đang chạy nhất (xoay vòng khi bằng), lỗi thì bên đó nghỉ

@@ -225,6 +225,10 @@ class Handler(SimpleHTTPRequestHandler):
         u = self._user()
         return u["email"] if u else None
 
+    def _log(self, action: str, detail: str = "", tokens: int = 0, ms: int | None = None) -> None:
+        if AUTH_ON:  # tắt đăng nhập: không biết ai dùng, không ghi nhật ký (cũng không ghi vào data/ khi chạy test)
+            auth.log_activity(self._email(), action, detail, tokens, ms)
+
     def _admin(self, perm: str = "problems") -> bool:
         """Quyền quản lý. Bật đăng nhập: vai trò của phiên phải có `perm` (src/auth.py PERMS). Không bật (chạy một
         mình, test): máy chính chạy server (IP loopback). Cả hai chế độ: header X-Admin-Token khớp DOANTN_ADMIN_TOKEN
@@ -377,7 +381,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if self._limited("llm"):
                     return
                 result = translate_statement_vi(text)
-                auth.log_activity(self._email(), "translate", f"{len(text)} ký tự")
+                self._log("translate", f"{len(text)} ký tự")
                 self._json(200, {"ok": True, "translated": result["text"], "via": result["via"]})
                 return
             if path == "/api/run":
@@ -400,7 +404,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/packages/seed":
                 if self._admin():
-                    auth.log_activity(self._email(), "seed", "tạo bộ đề mẫu")
+                    self._log("seed", "tạo bộ đề mẫu")
                     self._json(200, {"ok": True, "seed": api_run.seed_packages()})
                 return
             if path == "/api/packages/add":
@@ -423,7 +427,7 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError as exc:
             self._json(400, {"ok": False, "error": str(exc)})
             return
-        auth.log_activity(self._email(), "add_problem", f"{out.get('id')} · {out.get('tests')} test")
+        self._log("add_problem", f"{out.get('id')} · {out.get('tests')} test")
         self._json(200, {"ok": True, **out})
 
     def _set_cookie(self, token: str, max_age: int) -> dict:
@@ -493,7 +497,7 @@ class Handler(SimpleHTTPRequestHandler):
             except auth.AuthError as exc:
                 self._json(400, {"ok": False, "error": str(exc)})
                 return
-            auth.log_activity(self._email(), "user", f"{user['email']} → {user['role']}"
+            self._log("user", f"{user['email']} → {user['role']}"
                               + (" (khóa)" if user["disabled"] else ""))
             self._json(200, {"ok": True, "user": user})
         elif path == "/api/admin/llm":
@@ -502,7 +506,7 @@ class Handler(SimpleHTTPRequestHandler):
             enabled = [str(x) for x in data.get("enabled") or [] if isinstance(x, str)]
             models = data.get("models") if isinstance(data.get("models"), dict) else {}
             cfg = llm_client.save_pool_settings(enabled, models)
-            auth.log_activity(self._email(), "llm", "bật " + (", ".join(cfg["enabled"]) or "mặc định"))
+            self._log("llm", "bật " + (", ".join(cfg["enabled"]) or "mặc định"))
             self._json(200, {"ok": True, "config": cfg})
         elif path == "/api/admin/problems/delete":
             if not self._admin("problems"):
@@ -511,7 +515,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not api_run.delete_package(pid):
                 self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
                 return
-            auth.log_activity(self._email(), "delete_problem", pid)
+            self._log("delete_problem", pid)
             self._json(200, {"ok": True})
         else:
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
@@ -568,7 +572,7 @@ class Handler(SimpleHTTPRequestHandler):
         api_run.remember_run(result["run_id"], result, code, **memo)
         verdict = (result.get("icpc") or {}).get("verdict") or ""
         tokens = sum(int(v.get("tokens") or 0) for v in (result.get("llm_stats") or {}).values())
-        auth.log_activity(self._email(), "run", f"{(prob.get('title') or package or 'Live')[:80]} · {verdict}", tokens,
+        self._log("run", f"{(prob.get('title') or package or 'Live')[:80]} · {verdict}", tokens,
                           round(float((result.get("timing") or {}).get("total") or 0) * 1000))
         self._json(200, {"ok": True, "run_id": result["run_id"], "result": api_run.web_view(result)})
 
@@ -712,7 +716,7 @@ class Handler(SimpleHTTPRequestHandler):
         if reply is None:
             self._json(404, {"ok": False, "error": "Không tìm thấy run_id — hãy chạy lại pipeline"})
             return
-        auth.log_activity(self._email(), "ask", question[:120],
+        self._log("ask", question[:120],
                           sum(int(v.get("tokens") or 0) for v in llm_client.stats().values()))
         self._json(200, {"ok": True, **reply})
 
