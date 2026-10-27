@@ -684,6 +684,12 @@ báo; file đổi khi server chạy thì được đọc lại theo mtime. Khôn
 định ai cũng đọc được, nên lời dặn không được chứa bí mật; file riêng chỉ để bản triển khai giữ cách diễn đạt của
 mình. Lời dặn `qa.scope` phải giữ mã `NGOÀI_PHẠM_VI`.
 
+Độ dài câu trả lời: `qa.system` giới hạn tối đa 4 câu (khoảng 80 từ), không chào hỏi, không nhắc lại câu hỏi; câu hỏi
+về tốc độ tối đa 5 gạch đầu dòng. `explain.wa` và `explain.tle` (tiếng Việt) bắt đúng 3 gạch đầu dòng, không quá 70 từ:
+dòng nghi lỗi, nguyên nhân gắn với chính input sai (TLE: con số đo được), hướng sửa bằng lời (TLE: độ phức tạp cần đạt
+và tên kỹ thuật). LLM vẫn viết dài thì `qa.trim_answer` cắt ở cuối câu gần nhất trước 900 ký tự và thêm "…"; câu trả
+lời có khối code (đáp án đã mở) không bị cắt.
+
 `tests/test_prompt_injection.py` thử 5 payload (tiếng Anh, tiếng Việt, JSON vai `system`, dấu rào giả) đặt trong
 code, câu hỏi, output bài nộp, lịch sử chat và đề, kiểm tra payload chỉ nằm trong rào có mã hợp lệ; rồi giả lập LLM
 đã nghe theo và trả lời giải ở 9 dạng (khối ```, `~~~`, code trần, chú thích tiếng Việt cuối dòng, `<pre>`, code nội

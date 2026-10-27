@@ -754,6 +754,20 @@ def _refusal(kind: str, used_llm: bool = False) -> dict:
     return {"intent": kind, "answer": _REFUSE[kind], "evidence": None, "llm": used_llm, "focus_lines": []}
 
 
+MAX_ANSWER_CHARS = 900
+
+
+def trim_answer(text: str, limit: int = MAX_ANSWER_CHARS) -> str:
+    """LLM vẫn viết dài dù lời dặn giới hạn ~80 từ → cắt ở cuối câu / dòng gần nhất trước `limit` ký tự. Câu trả lời
+    có khối code (đáp án đã mở, người học xin bản sửa) giữ nguyên để khỏi cắt giữa code."""
+    text = (text or "").strip()
+    if len(text) <= limit or "```" in text:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(s) for s in (". ", ".\n", "\n", "! ", "? "))
+    return (cut[: end + 1] if end > limit // 2 else cut).rstrip() + " …"
+
+
 def answer(question: str, run: dict, source: str, history: list[dict] | None = None) -> dict:
     """Trả lời một câu hỏi về lượt chạy `run` (dict kết quả pipeline) của mã nguồn `source`.
 
@@ -777,7 +791,7 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     if used_llm and leaks_system(text, "\n".join(prompts.all_texts(exclude=("qa.optimize",))), window=60):
         return _refusal("prompt", used_llm=True)
     if used_llm:
-        text = strip_fence_marks(text)
+        text = trim_answer(strip_fence_marks(text))
     if not used_llm:
         text = offline_answer(intent, evidence, focus, source)
     elif not evidence["gate"]["unlocked"]:

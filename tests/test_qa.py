@@ -452,8 +452,26 @@ class ExplainerTests(unittest.TestCase):
             self.assertIn("Dòng 4 sai khi mọi tổng âm.", text)
             text = explainer.explain_bug(SRC, "9\n", "", "", "tle", facts={"complexity": self.CX})
             self.assertNotIn("INT_MIN", text)
-            self.assertIn("Never write code", chat.call_args.kwargs["system"])
+            self.assertIn("Không viết code: đáp án đang khóa", chat.call_args.kwargs["system"])
             self.assertIn("Failing stdin: 2 chars (large)", chat.call_args.args[0])  # không gửi cả input lớn
+
+    def test_short_format_answer_kept_long_one_trimmed(self):
+        from src.explainer import explainer
+
+        good = ("- Dòng nghi lỗi: dòng 4 `int best = 0;`.\n"
+                "- Nguyên nhân: với input 2 / -5 -3 mọi tổng đều âm nên best giữ 0, không bao giờ nhận -3.\n"
+                "- Hướng sửa: khởi tạo best bằng phần tử đầu tiên thay vì 0.")
+        ramble = "Trước hết ta cần hiểu đề bài yêu cầu gì. " * 60  # LLM lan man, phớt lờ giới hạn trong lời dặn
+        for text_in, want_full in ((good, True), (ramble, False)):
+            reply = {"text": text_in, "tokens": 5, "cached": False, "model": "m", "missing": False}
+            with mock.patch.object(explainer.llm, "available", return_value=True), \
+                    mock.patch.object(explainer.llm, "chat", return_value=reply):
+                text = explainer.explain_bug(SRC, "2\n-5 -3\n", "0", "-3", "logic_mismatch")
+            if want_full:
+                self.assertEqual(text, good)  # không bị coi là chép lời dặn, không bị cắt
+            else:
+                self.assertLessEqual(len(text), 902)
+                self.assertTrue(text.endswith("đề bài yêu cầu gì. …"), text[-40:])
 
 
 def _load_serve_web():
