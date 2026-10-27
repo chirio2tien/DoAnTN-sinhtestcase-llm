@@ -37,8 +37,10 @@ Mục lục
 | `g++`, `clang++`, `llvm-profdata`, `llvm-cov`, `llvm-symbolizer` trên máy | khi chạy **không** Docker | Harness thực nghiệm mặc định chạy local; `scripts/mutation_experiment.py` luôn cần `g++` local |
 | Khóa API LLM hoặc Ollama | không | Thiếu LLM: pipeline vẫn chạy (oracle registry/degraded, giải thích và hỏi đáp offline, không có vòng LLM) |
 
-> Phân tích tĩnh dùng libclang trên **máy chủ** (không trong Docker) — kể cả khi chạy bằng Docker. libclang cần tìm thấy
-> header chuẩn C++; xem mục 11 nếu log báo `[regex]`.
+> Phân tích tĩnh dùng libclang trên **máy chủ** (không trong Docker) — kể cả khi chạy bằng Docker. Gói pip `libclang`
+> không tự tìm header chuẩn, nên `clang_ast.parse_tu` hỏi đường dẫn header của `g++`/`c++`/`clang++` trên máy (`-v`).
+> Máy không có trình biên dịch nào: header không tìm thấy (`bits/stdc++.h`, `float.h`…) được thay bằng file rỗng, phần
+> code của bài vẫn có CFG và phân tích biên.
 
 ---
 
@@ -102,9 +104,8 @@ Trên Windows hãy giữ `DOANTN_USE_DOCKER=1` (thường không có sẵn g++/l
 PowerShell hiện tại bằng `$env:TEN_BIEN="giá trị"`.
 
 Khuyến nghị cho máy Windows dùng để chạy thực nghiệm hoặc cần phân tích tĩnh đầy đủ: cài **WSL 2 (Ubuntu)** và làm
-theo mục 2 bên trong WSL. Lý do: libclang trên Windows có thể không tìm thấy header chuẩn C++ (đặc biệt
-`<bits/stdc++.h>` là header riêng của GCC) → phân tích tĩnh rơi về regex và không đo được độ phủ biên; harness thực
-nghiệm và mutation cũng cần g++/llvm local.
+theo mục 2 bên trong WSL. Lý do: harness thực nghiệm và mutation cần g++/llvm local. Phân tích tĩnh vẫn chạy trên
+Windows: libclang dùng thư mục header của MinGW `g++` nếu có trên PATH.
 
 ---
 
@@ -173,6 +174,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_WORKER_MODE` | `process` | `thread` = một luồng trong tiến trình server (dev; một lượt chấm tại một thời điểm) |
 | `DOANTN_TESTBANK_DIR` | `<repo>/.cache/testbank` | Kho test theo đề (mỗi đề một file JSON); khi triển khai đặt ở ổ được giữ lại giữa các lần khởi động |
 | `DOANTN_TRUST_PROXY` | trống | `1` khi chạy sau reverse proxy: IP người dùng lấy từ mục cuối `X-Forwarded-For` (dùng cho giới hạn lượt) |
+| `DOANTN_ADMIN_TOKEN` | trống | Mã cho người quản lý Bộ đề CLB ở máy khác (header `X-Admin-Token`). Không đặt: chỉ trình duyệt mở trên chính máy chủ (IP loopback) được tạo/thêm đề |
 | `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt theo IP (đo hiệu năng). Giới hạn trong 10 phút: 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi, 20 lần tải bộ tự kiểm tra |
 | `DOANTN_DEBUG` | trống | `1` gửi kèm traceback trong phản hồi lỗi; mặc định chỉ in ra log server |
 | `DOANTN_ALLOW_LOCAL_SANDBOX` | trống | `1` cho phép mở địa chỉ khác `127.0.0.1` khi không có Docker (code người dùng chạy thẳng trên máy chủ) |
@@ -476,6 +478,16 @@ cách chạy lời giải tham chiếu, rồi in báo cáo: số test, số inpu
 chiếu và số nhánh chưa chạy đủ hai phía. Với `--llm`, script chạy pipeline trên chính lời giải tham chiếu với vòng LLM
 bật và thêm các input vòng LLM sinh ra; cần LLM live hoặc replay có cache.
 
+Nhập đề từ web (cùng hàm `build` của script, `src/api_run.py`):
+
+- Kho trống: tab "Bộ đề CLB" hiện nút "Tạo bộ đề mẫu từ benchmarks". Server đóng gói trong luồng nền mọi bài
+  `benchmarks/<bài>/` có `reference.cpp` mà kho chưa có (`POST /api/packages/seed`), web hiện tiến độ `k/24` và bài lỗi.
+- Đề bất kỳ: mở đề (link Codeforces hoặc dán), dán lời giải đúng vào "Lời giải tham chiếu", bấm "Thêm đề này vào Bộ đề
+  CLB" (`POST /api/packages/add`). Lời giải phải biên dịch được và in đúng mọi ví dụ (so theo token), nếu không gói bị
+  từ chối. Id gói lấy từ tiêu đề (chữ ASCII), trùng thì thêm `_2`, `_3`.
+- Hai thao tác này sửa kho đề nên chỉ trình duyệt chạy trên chính máy chủ (IP loopback) hoặc gửi header
+  `X-Admin-Token` khớp `DOANTN_ADMIN_TOKEN` mới được phép; người khác nhận HTTP 403.
+
 Chấm một bài nộp bằng dòng lệnh:
 
 ```bash
@@ -671,7 +683,8 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: nút "Sinh test khó (LLM)" mờ, tooltip "Máy chủ chưa cấu hình LLM" | `/api/health` báo `llm.available = false` | Cấu hình provider LLM (mục 5) rồi khởi động lại server |
 | Web: "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)" | Máy chủ không ra được Internet | Bỏ qua verdict Codeforces, hoặc chạy server trên máy có mạng |
 | Web: "DMOJ chưa chạy: không có verdict chính thức" | Không tìm thấy `dmoj-cli` | Mục 7.7: `pip install dmoj` trên Linux có `libseccomp-dev`, hoặc đặt `DOANTN_DMOJ_CLI` |
-| Web: "Bộ đề CLB trống" | Kho `packages/` (hoặc `DOANTN_PACKAGES`) chưa có gói hợp lệ (thiếu `init.yml` hoặc `problem.md`) | `python scripts/make_package.py benchmarks/<bài>` |
+| Web: "Bộ đề CLB trống" | Kho `packages/` (hoặc `DOANTN_PACKAGES`, trong `.gitignore` nên máy mới clone luôn trống) chưa có gói hợp lệ | Nút "Tạo bộ đề mẫu từ benchmarks" (24 bài, khoảng 10 giây mỗi bài), hoặc `python scripts/make_package.py benchmarks/<bài>` |
+| Web: "Chỉ người quản lý bộ đề được thêm đề" (HTTP 403) | Trình duyệt không chạy trên máy chủ | Mở web trên máy chủ, hoặc đặt `DOANTN_ADMIN_TOKEN` và gửi header `X-Admin-Token` |
 | Không tải được đề từ URL ("Codeforces chặn tải tự động — hãy dán đề") | Codeforces chặn bot / đổi HTML | "Dán đề" rồi "Dùng đề này" (mục 7.2) |
 | `OSError: [Errno 98] Address already in use` | Cổng 8765 đang bận | `python scripts/serve_web.py 8800` |
 | Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Chế độ local, Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |

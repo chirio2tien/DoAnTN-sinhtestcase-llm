@@ -468,6 +468,102 @@ def list_packages() -> list[dict]:
     return out
 
 
+def _make_package():
+    """scripts/make_package.py (không phải package Python) → module có hàm build."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("doantn_make_package", ROOT / "scripts" / "make_package.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# Tạo bộ đề mẫu từ benchmarks/ (mỗi bài ~10 s: biên dịch lời giải tham chiếu + chạy test) — chạy nền, web hỏi tiến độ
+_SEED = {"running": False, "done": 0, "total": 0, "failed": []}
+_SEED_LOCK = threading.Lock()
+
+
+def seed_status() -> dict:
+    with _SEED_LOCK:
+        return {**_SEED, "failed": list(_SEED["failed"])}
+
+
+def seed_packages() -> dict:
+    """Đóng gói mọi bài benchmarks/<bài>/ có reference.cpp mà kho chưa có, trong một luồng nền."""
+    with _SEED_LOCK:
+        if _SEED["running"]:
+            return {**_SEED, "failed": list(_SEED["failed"])}
+        todo = [d for d in sorted((ROOT / "benchmarks").iterdir())
+                if (d / "reference.cpp").is_file() and (d / "problem.md").is_file() and _package_path(d.name) is None]
+        _SEED.update(running=bool(todo), done=0, total=len(todo), failed=[])
+
+    def work():
+        build = _make_package().build
+        for d in todo:
+            try:
+                build(d, packages_dir())
+            except Exception as exc:  # một bài lỗi (thiếu compiler, đề hỏng) không chặn các bài còn lại
+                with _SEED_LOCK:
+                    _SEED["failed"].append(f"{d.name}: {str(exc)[:160]}")
+            with _SEED_LOCK:
+                _SEED["done"] += 1
+        with _SEED_LOCK:
+            _SEED["running"] = False
+
+    if todo:
+        threading.Thread(target=work, name="doantn-seed-packages", daemon=True).start()
+    return seed_status()
+
+
+def _problem_md(title: str, statement: str, samples: list[dict]) -> str:
+    """problem.md theo định dạng benchmarks/ (parse_pasted đọc lại được). Phần ví dụ có sẵn trong đề (đề mở từ
+    bộ đề / dán kèm ví dụ) bị cắt để ví dụ không lặp hai lần."""
+    statement = re.split(r"(?im)^#{1,3}\s*(?:samples?|examples?|ví dụ)\s*$", statement, maxsplit=1)[0]
+    parts = [f"# {title.strip()}\n\n{statement.strip()}\n\n## Samples"]
+    for i, s in enumerate(samples, 1):
+        parts.append(f"### Sample {i}\nInput:\n```\n{s['input'].strip()}\n```\nOutput:\n```\n{s['output'].strip()}\n```")
+    return "\n\n".join(parts) + "\n"
+
+
+def add_package(title: str, statement: str, samples: list[dict], constraints_yaml: str, reference: str) -> dict:
+    """Thêm đề đang mở vào bộ đề: lời giải tham chiếu (C++) phải đúng mọi ví dụ, rồi make_package sinh test +
+    đáp án. → report của make_package kèm id; ValueError khi thiếu dữ liệu hoặc lời giải sai ví dụ."""
+    from src.problem_ingest.ingest import parse_pasted
+    from src.sandbox import runner as sandbox
+
+    title, reference = (title or "").strip(), reference or ""
+    samples = [s for s in samples or [] if isinstance(s, dict) and str(s.get("input") or "").strip()]
+    if not title or not (statement or "").strip():
+        raise ValueError("Thiếu tiêu đề hoặc đề bài")
+    if not samples:
+        raise ValueError("Đề cần ít nhất một ví dụ (input + output) để kiểm lời giải tham chiếu")
+    if "main" not in reference:
+        raise ValueError("Dán lời giải tham chiếu (C++, có hàm main) — đáp án của test lấy từ lời giải này")
+    base = re.sub(r"[^A-Za-z0-9]+", "_", title.encode("ascii", "ignore").decode()).strip("_").lower()[:40] or "de"
+    pid, k = base, 2
+    while (packages_dir() / pid).exists():
+        pid, k = f"{base}_{k}", k + 1
+    with tempfile.TemporaryDirectory(prefix="pkg_add_") as tmp:
+        d = Path(tmp) / pid
+        d.mkdir()
+        md = _problem_md(title, statement, samples)
+        if len(parse_pasted(md).samples) != len(samples):
+            raise ValueError("Không tách được ví dụ khỏi đề — sửa đề rồi thử lại")
+        (d / "problem.md").write_text(md, encoding="utf-8")
+        (d / "constraints.yaml").write_text(constraints_yaml or "input_format: []\n", encoding="utf-8")
+        (d / "reference.cpp").write_text(reference, encoding="utf-8")
+        try:
+            binary = sandbox.compile_program(str(d / "reference.cpp"), work_dir=tmp)
+        except Exception as exc:
+            raise ValueError(f"Lời giải tham chiếu không biên dịch được: {str(exc)[:300]}") from exc
+        for i, s in enumerate(samples, 1):
+            out = sandbox.run_with_input(binary, s["input"], timeout_s=10)
+            if out.get("timed_out") or out.get("exit_code") or (out.get("stdout") or "").split() != str(s.get("output") or "").split():
+                raise ValueError(f"Lời giải tham chiếu sai ví dụ {i} — gói đề cần lời giải đúng")
+        report = _make_package().build(d, packages_dir())
+    return {"id": pid, **{k: v for k, v in report.items() if k in ("problem", "tests", "samples", "rejected")}}
+
+
 def judge_package(problem_id: str, code: str, language: str) -> dict:
     """Chấm chính thức bằng DMOJ trên gói đề → verdict từng test + input của test sai đầu tiên.
     Không có dmoj-cli → {available: false}; máy chấm lỗi → verdict IE kèm error (pipeline vẫn chạy)."""

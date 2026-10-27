@@ -569,7 +569,8 @@
       const data = await api('/api/problems');
       PKGS = Array.isArray(data.problems) ? data.problems : [];
       if (!PKGS.length) {
-        list.innerHTML = '<p class="muted small">Bộ đề CLB trống.</p>';
+        list.innerHTML = '<p class="muted small">Bộ đề CLB trống. Bấm "Tạo bộ đề mẫu" (24 bài benchmark, vài phút) ' +
+          'hoặc mở một đề, dán lời giải tham chiếu rồi bấm "Thêm đề này vào Bộ đề CLB".</p>';
       } else {
         list.innerHTML = PKGS.map((p) => `<div role="listitem"><button type="button" class="pkg-item" aria-pressed="false" data-pkg="${escapeAttr(p.id)}">` +
           `<span class="pkg-title">${escapeHtml(p.title || p.id)}</span>` +
@@ -581,11 +582,61 @@
         $('pkg-hint').textContent = 'DMOJ chưa chạy: không có verdict chính thức.';
         $('pkg-hint').hidden = false;
       }
+      showSeed(data.seed);
       const saved = storeGet('doantn.source');
       if (PKGS.length && saved !== 'cf' && !Tram.state.problem) setSource('club');
     } catch (e) {
       PKGS = null;
       list.innerHTML = `<p class="muted small">Không tải được Bộ đề CLB (${escapeHtml(e.message)}).</p>`;
+    }
+  }
+
+  /** Tiến độ tạo bộ đề mẫu (server chạy nền): còn chạy → hỏi lại sau 3 giây, xong → tải lại danh sách. */
+  function showSeed(seed) {
+    const btn = $('btn-pkg-seed');
+    const st = $('pkg-seed-status');
+    const running = !!(seed && seed.running);
+    btn.hidden = !running && PKGS && PKGS.length > 0;
+    btn.disabled = running;
+    st.hidden = !(seed && seed.total);
+    if (seed && seed.total) {
+      st.textContent = running ? `Đang tạo bộ đề mẫu: ${seed.done}/${seed.total} bài…`
+        : `Đã tạo ${seed.done - seed.failed.length}/${seed.total} bài.${seed.failed.length ? ` Lỗi: ${seed.failed.join('; ')}` : ''}`;
+    }
+    if (running) setTimeout(loadPackages, 3000);
+  }
+
+  async function seedPackages() {
+    $('btn-pkg-seed').disabled = true;
+    try {
+      const data = await api('/api/packages/seed', {});
+      showSeed(data.seed);
+    } catch (e) {
+      $('btn-pkg-seed').disabled = false;
+      $('pkg-seed-status').hidden = false;
+      $('pkg-seed-status').textContent = e.message;
+    }
+  }
+
+  async function addPackage() {
+    const st = $('pkg-add-status');
+    const prob = Tram.state.problem;
+    st.hidden = false;
+    if (!prob) { st.textContent = 'Mở một đề trước (link Codeforces hoặc dán đề).'; return; }
+    const btn = $('btn-pkg-add');
+    btn.disabled = true;
+    st.textContent = 'Đang kiểm lời giải trên ví dụ và sinh test…';
+    try {
+      const data = await api('/api/packages/add', {
+        problem: { title: prob.title, statement: prob.statement, samples: prob.samples, constraints_yaml: $('code-constraints').value },
+        reference: $('code-reference').value
+      });
+      st.textContent = `Đã thêm "${data.problem || data.id}" vào Bộ đề CLB: ${data.tests} test.`;
+      loadPackages();
+    } catch (e) {
+      st.textContent = e.message;
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -712,6 +763,8 @@
     $('btn-fetch').addEventListener('click', fetchFromUrl);
     $('cf-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fetchFromUrl(); } });
     $('btn-paste').addEventListener('click', applyPaste);
+    $('btn-pkg-seed').addEventListener('click', seedPackages);
+    $('btn-pkg-add').addEventListener('click', addPackage);
     $('btn-demo').addEventListener('click', loadDemo);
     $('btn-cf-status').addEventListener('click', fetchCfStatus);
     $('cf-handle').value = storeGet('doantn.cf_handle') || '';

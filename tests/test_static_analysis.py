@@ -290,6 +290,38 @@ class ClangCrossCheckTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
+class HeaderSearchTests(unittest.TestCase):
+    """Gói pip libclang không tự tìm header chuẩn: máy chỉ có g++ (MinGW) hay không có compiler nào trước đây làm
+    phân tích biên báo "bỏ qua: libclang: 'bits/stdc++.h' file not found"."""
+
+    SRC = ("#include <bits/stdc++.h>\nusing namespace std;\nint main(){int n;cin>>n;vector<int>a(n);\n"
+           "if(n==0)cout<<1;\nfor(int i=0;i<n;i++) if(a[i]>5) n--;}\n")
+
+    def branches(self, which):
+        from src.static_analysis import boundary
+
+        for f in (clang_ast._parse, clang_ast._resource_dir, clang_ast._system_includes, boundary._parse):
+            f.cache_clear()
+        self.addCleanup(lambda: [f.cache_clear() for f in (clang_ast._parse, clang_ast._resource_dir,
+                                                            clang_ast._system_includes, boundary._parse)])
+        with patch.object(clang_ast.shutil, "which", side_effect=which):
+            _, stubs = clang_ast.parse_tu(self.SRC)
+            boundary.instrument(self.SRC)  # không RuntimeError
+            return stubs, [(b["line"], b["kind"]) for b in clang_ast.analyze_source(self.SRC)["branches"]]
+
+    @unittest.skipUnless(shutil.which("g++"), "cần g++")
+    def test_gpp_include_dirs_without_clang(self):
+        real = shutil.which
+        self.assertEqual(self.branches(lambda n: real(n) if n in ("g++", "c++") else None),
+                         (0, [(4, "if"), (5, "for"), (5, "if")]))
+
+    def test_no_compiler_stubs_missing_headers(self):
+        stubs, branches = self.branches(lambda n: None)
+        self.assertGreater(stubs, 0)
+        self.assertEqual(branches, [(4, "if"), (5, "for"), (5, "if")])
+
+
+@unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
 class BackwardSliceTests(unittest.TestCase):
     def test_slice_after_loop(self):
         # s ← s += x (dòng 11, trong for/if) ← x (9, 10) ← for (8: i, n) ← n, k (4, 5); bỏ 6, 13, 15
@@ -360,12 +392,12 @@ class AnalyzerFallbackTests(unittest.TestCase):
         self.assertEqual((r["static_backend"], r["clang"]), ("regex", None))
 
     @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
-    def test_missing_header_is_fatal_and_falls_back(self):
+    def test_missing_header_is_stubbed_not_fatal(self):
+        # trước: header không tìm thấy là lỗi fatal → cả bài rơi về regex (mất CFG, phân tích biên)
         text = "#include <no_such_header_doantn.h>\nint main() { if (1 > 0) return 0; }\n"
-        with self.assertRaises(RuntimeError):
-            clang_ast.analyze_source(text)
+        self.assertEqual([b["kind"] for b in clang_ast.analyze_source(text)["branches"]], ["if"])
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(analyzer.analyze_file(self._write(d, text))["static_backend"], "regex")
+            self.assertEqual(analyzer.analyze_file(self._write(d, text))["static_backend"], "libclang")
 
     @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
     def test_libclang_fills_legacy_keys(self):

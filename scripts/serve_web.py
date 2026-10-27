@@ -8,6 +8,7 @@ Chạy:
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -199,6 +200,20 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(429, body, {"Retry-After": str(wait)})
         return bool(wait)
 
+    def _admin(self) -> bool:
+        """Sửa bộ đề CLB: máy chính chạy server (IP loopback) hoặc header X-Admin-Token khớp DOANTN_ADMIN_TOKEN.
+        Sau reverse proxy cần DOANTN_TRUST_PROXY=1, nếu không mọi người đều tới từ IP loopback của proxy."""
+        token = os.environ.get("DOANTN_ADMIN_TOKEN") or ""
+        # so sánh byte: compare_digest từ chối str có ký tự ngoài ASCII; http.server giải mã header bằng latin-1
+        given = (self.headers.get("X-Admin-Token") or "").encode("latin-1", "replace")
+        if token and hmac.compare_digest(given, token.encode("utf-8")):
+            return True
+        if self._ip() in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return True
+        self._json(403, {"ok": False, "error": "Chỉ người quản lý bộ đề được thêm đề (chạy trên máy chủ, hoặc gửi "
+                                                "X-Admin-Token = DOANTN_ADMIN_TOKEN)"})
+        return False
+
     def _error(self, code: int, exc: Exception, **extra) -> None:
         """Lỗi không lường trước: traceback (đường dẫn, tên file trên máy chủ) chỉ gửi khi DOANTN_DEBUG=1."""
         payload = {"ok": False, "error": str(exc), **extra}
@@ -247,7 +262,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/problems":
             from src.judge import dmoj
 
-            self._json(200, {"ok": True, "dmoj": dmoj.available(), "problems": api_run.list_packages()})
+            self._json(200, {"ok": True, "dmoj": dmoj.available(), "problems": api_run.list_packages(),
+                             "seed": api_run.seed_status()})
             return
         if path == "/api/problem":
             prob = api_run.load_package((query.get("id") or [""])[0])
@@ -320,9 +336,31 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/try":
                 self._handle_try(data)
                 return
+            if path == "/api/packages/seed":
+                if self._admin():
+                    self._json(200, {"ok": True, "seed": api_run.seed_packages()})
+                return
+            if path == "/api/packages/add":
+                if self._admin():
+                    self._handle_add_package(data)
+                return
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
         except Exception as e:
             self._error(400, e, hint="Kiểm tra Docker (DOANTN_USE_DOCKER=1) hoặc dán đề + code hợp lệ.")
+
+    def _handle_add_package(self, data: dict) -> None:
+        prob = data.get("problem") or {}
+        reference = str(data.get("reference") or "")
+        if len(reference.encode("utf-8")) > CODE_MAX_BYTES:
+            self._json(400, {"ok": False, "error": "Lời giải tham chiếu quá dài"})
+            return
+        try:
+            out = api_run.add_package(str(prob.get("title") or ""), str(prob.get("statement") or ""),
+                                      prob.get("samples") or [], str(prob.get("constraints_yaml") or ""), reference)
+        except ValueError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+            return
+        self._json(200, {"ok": True, **out})
 
     def _handle_run(self, data: dict) -> None:
         """Nộp bài. Trường `hint` của request bị bỏ qua: gợi ý/lời giải chỉ qua /api/hint.

@@ -97,6 +97,10 @@
           <div id="src-club" class="src-panel" hidden>
             <p class="muted small" id="pkg-hint" hidden></p>
             <div id="pkg-list" class="pkg-list" role="list" aria-describedby="pkg-hint"></div>
+            <div class="action-row">
+              <button type="button" id="btn-pkg-seed" class="btn btn-secondary btn-sm" hidden>Tạo bộ đề mẫu từ benchmarks</button>
+            </div>
+            <p class="muted small" id="pkg-seed-status" aria-live="polite" hidden></p>
           </div>
 
           <div id="src-cf" class="src-panel">
@@ -225,6 +229,10 @@
               <label for="code-reference" class="visually-hidden">Lời giải tham chiếu (C++)</label>
               <textarea id="code-reference" class="code-input" rows="8" spellcheck="false" wrap="off" placeholder="Lời giải đúng (C++) để so"></textarea>
             </div>
+            <div class="action-row">
+              <button type="button" id="btn-pkg-add" class="btn btn-secondary btn-sm">Thêm đề này vào Bộ đề CLB</button>
+            </div>
+            <p class="hint" id="pkg-add-status" aria-live="polite" hidden></p>
           </details>
           <p id="reference-pkg-note" class="hint" hidden>Đề CLB đã có lời giải tham chiếu.</p>
           <details id="checker-box" class="disclosure">

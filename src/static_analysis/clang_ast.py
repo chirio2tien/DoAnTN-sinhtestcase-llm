@@ -22,8 +22,10 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from functools import lru_cache
+from pathlib import Path
 
 try:
     import clang.cindex as ci
@@ -76,17 +78,62 @@ def _resource_dir() -> str | None:
 
 
 @lru_cache(maxsize=1)
+def _system_includes() -> tuple[str, ...]:
+    """Thư mục header chuẩn của trình biên dịch có trên máy (g++/MinGW/clang++ -v): gói pip libclang không tự
+    tìm được bits/stdc++.h, float.h… khi máy không có clang (Windows + MinGW, Linux chỉ có g++)."""
+    for name in ("g++", "c++", "clang++"):
+        exe = shutil.which(name)
+        if not exe:
+            continue
+        try:
+            r = subprocess.run([exe, "-x", "c++", "-E", "-v", "-"], input="", capture_output=True, text=True,
+                               timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        m = re.search(r"#include <\.\.\.> search starts here:\n(.*?)\nEnd of search list", r.stderr, re.S)
+        if m:
+            dirs = [ln.strip().removesuffix(" (framework directory)") for ln in m.group(1).splitlines()]
+            return tuple(d for d in dirs if d)
+    return ()
+
+
+_MISSING = re.compile(r"'([^']+)' file not found")
+
+
+def parse_tu(source: str, options: int = 0):
+    """Parse kèm header chuẩn của máy. Header vẫn không tìm thấy → tạo file rỗng cùng tên rồi parse lại (tối đa
+    12 lần): phần code của bài vẫn có AST (tên kiểu của STL thành lỗi thường, không fatal). → (tu, số header thay rỗng).
+    Lỗi fatal khác → RuntimeError để caller quay về regex."""
+    rd = _resource_dir()
+    args = _ARGS + (["-resource-dir", rd] if rd else [])
+    # header rỗng → hàng trăm lỗi "unknown type"; mặc định clang dừng ở 20 lỗi bằng một lỗi fatal
+    args += ["-ferror-limit=0"]
+    args += [x for d in _system_includes() for x in ("-isystem", d)]
+    stubs: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="doantn_hdr_") as stub_dir:
+        for _ in range(13):
+            tu = ci.Index.create().parse(_MAIN, args=args + (["-isystem", stub_dir] if stubs else []),
+                                         unsaved_files=[(_MAIN, source)], options=options)
+            fatal = [d for d in tu.diagnostics if d.severity >= ci.Diagnostic.Fatal]
+            if not fatal:
+                return tu, len(stubs)
+            m = _MISSING.search(fatal[0].spelling)
+            if not m or m.group(1) in stubs or len(stubs) >= 12 or ".." in m.group(1):
+                raise RuntimeError(f"libclang: {fatal[0].spelling}")
+            stub = Path(stub_dir) / m.group(1)
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text("", encoding="utf-8")
+            stubs.append(m.group(1))
+    raise RuntimeError("libclang: quá nhiều header không tìm thấy")
+
+
+@lru_cache(maxsize=1)
 def _parse(source: str):
     """Parse một lần cho mỗi source (analyze_source + backward_slice dùng chung).
     Lỗi fatal (thiếu header…) → RuntimeError để caller quay về regex."""
-    rd = _resource_dir()
-    args = _ARGS + (["-resource-dir", rd] if rd else [])
     t0 = time.perf_counter()
-    tu = ci.Index.create().parse(_MAIN, args=args, unsaved_files=[(_MAIN, source)])
+    tu, _ = parse_tu(source)
     ms = (time.perf_counter() - t0) * 1000
-    fatal = [d for d in tu.diagnostics if d.severity >= ci.Diagnostic.Fatal]
-    if fatal:
-        raise RuntimeError(f"libclang: {fatal[0].spelling}")
     return tu, source.encode("utf-8"), ms
 
 

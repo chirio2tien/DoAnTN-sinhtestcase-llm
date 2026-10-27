@@ -90,13 +90,7 @@ def _parse(source: str):
     """Parse kèm bản ghi tiền xử lý chi tiết (cần vùng mở rộng macro); lỗi fatal → RuntimeError."""
     if not ca.available():
         raise RuntimeError("libclang không khả dụng")
-    rd = ca._resource_dir()
-    args = ca._ARGS + (["-resource-dir", rd] if rd else [])
-    tu = ca.ci.Index.create().parse(ca._MAIN, args=args, unsaved_files=[(ca._MAIN, source)],
-                                    options=ca.ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
-    fatal = [d for d in tu.diagnostics if d.severity >= ca.ci.Diagnostic.Fatal]
-    if fatal:
-        raise RuntimeError(f"libclang: {fatal[0].spelling}")
+    tu, _ = ca.parse_tu(source, options=ca.ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
     return tu
 
 
