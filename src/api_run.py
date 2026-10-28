@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import atexit
+import base64
+import binascii
+import io
 import json
 import os
 import re
@@ -12,6 +15,7 @@ import tempfile
 import threading
 import urllib.error
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import urlopen
@@ -470,8 +474,13 @@ def list_packages() -> list[dict]:
             continue
         try:
             prob = load_package(pkg.name)
+            try:
+                club = int(json.loads((pkg / "report.json").read_text(encoding="utf-8")).get("club_tests") or 0)
+            except (OSError, ValueError):
+                club = 0
             out.append({"id": pkg.name, "title": prob["title"], "tests": len(_test_cases(pkg)),
-                        "samples": len(prob["samples"])})
+                        "samples": len(prob["samples"]), "club_tests": club,
+                        "reference": (pkg / "reference.cpp").is_file()})
         except (OSError, ValueError, yaml.YAMLError):
             continue
     return out
@@ -534,9 +543,135 @@ def _problem_md(title: str, statement: str, samples: list[dict]) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def add_package(title: str, statement: str, samples: list[dict], constraints_yaml: str, reference: str) -> dict:
-    """Thêm đề đang mở vào bộ đề: lời giải tham chiếu (C++) phải đúng mọi ví dụ, rồi make_package sinh test +
-    đáp án. → report của make_package kèm id; ValueError khi thiếu dữ liệu hoặc lời giải sai ví dụ."""
+# ---------------------------------------------------------------- test có sẵn của CLB (file .in/.out, .inp/.out, zip)
+
+TEST_IN_EXT = (".in", ".inp", ".input")
+TEST_OUT_EXT = (".out", ".ok", ".ans", ".answer", ".output")
+MAX_TEST_FILES = 4000
+MAX_TEST_BYTES = 256 * 1024 * 1024  # tổng sau khi giải nén
+
+
+def _natural(key: str) -> list:
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", key)]
+
+
+def read_tests(files: list[dict]) -> list[dict]:
+    """Các file test CLB gửi lên ([{name, data: base64}], có thể là zip) → [{name, input, output}] theo thứ tự tự
+    nhiên của tên. Ghép input với output theo tên bỏ đuôi, hiểu được các kiểu thường gặp:
+      1.in / 1.out · Test01/BAI.INP + Test01/BAI.OUT (Themis) · input/input0.txt + output/output0.txt (CMS)
+      1.inp / 1.ans / 1.ok. Thiếu cặp → ValueError nêu tên file."""
+    raw: list[tuple[str, bytes]] = []
+    total = 0
+    for f in files or []:
+        name = str((f or {}).get("name") or "")
+        try:
+            data = base64.b64decode(str((f or {}).get("data") or ""), validate=True)
+        except (binascii.Error, ValueError):
+            raise ValueError(f"File {name} gửi lên bị hỏng") from None
+        if name.lower().endswith(".zip"):
+            try:
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    for info in z.infolist():
+                        if info.is_dir() or "__MACOSX" in info.filename or info.filename.rsplit("/", 1)[-1].startswith("."):
+                            continue
+                        total += info.file_size
+                        if total > MAX_TEST_BYTES or len(raw) >= MAX_TEST_FILES:
+                            raise ValueError("Bộ test quá lớn (tối đa 4000 file, 256 MB sau giải nén)")
+                        raw.append((info.filename, z.read(info)))
+            except zipfile.BadZipFile:
+                raise ValueError(f"{name} không phải file zip hợp lệ") from None
+        else:
+            total += len(data)
+            raw.append((name, data))
+        if total > MAX_TEST_BYTES or len(raw) > MAX_TEST_FILES:
+            raise ValueError("Bộ test quá lớn (tối đa 4000 file, 256 MB sau giải nén)")
+    ins: dict[str, tuple[str, bytes]] = {}
+    outs: dict[str, tuple[str, bytes]] = {}
+    for path, data in raw:
+        low = path.replace("\\", "/").lower()
+        stem, dot, ext = low.rpartition(".")
+        stem, ext = (stem, "." + ext) if dot else (low, "")
+        base = low.rsplit("/", 1)[-1]
+        if ext in TEST_IN_EXT or (ext == ".txt" and "input" in base):
+            side = ins
+        elif ext in TEST_OUT_EXT or (ext == ".txt" and "output" in base):
+            side = outs
+        else:
+            continue  # file khác trong zip (đề, lời giải, ảnh…) bỏ qua
+        key = re.sub(r"input|output", "#", stem)
+        if key in side:
+            raise ValueError(f"Trùng tên test: {path} và {side[key][0]}")
+        side[key] = (path, data)
+    alone = sorted(({*ins} ^ {*outs}), key=_natural)
+    if alone:
+        names = [(ins.get(k) or outs.get(k))[0] for k in alone[:5]]
+        raise ValueError(f"{len(alone)} file không có cặp input/output: {', '.join(names)}"
+                         + (" …" if len(alone) > 5 else ""))
+    if not ins:
+        raise ValueError("Không thấy file test nào (cần cặp .in/.out, .inp/.out hoặc zip chứa chúng)")
+
+    def text(b: bytes) -> str:
+        return b.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
+
+    return [{"name": ins[k][0], "input": text(ins[k][1]), "output": text(outs[k][1])} for k in sorted(ins, key=_natural)]
+
+
+_PKG_LOCK = threading.Lock()
+
+
+def add_tests(problem_id: str, tests: list[dict]) -> dict:
+    """Thêm test CLB vào một gói có sẵn (giữ output gốc; bỏ test trùng input). Gói có lời giải tham chiếu thì so thử
+    và báo test nào lời giải in khác (thường do đề nhiều đáp án / số thực, hoặc test sai)."""
+    pkg = _package_path(problem_id)
+    if pkg is None:
+        raise ValueError("Không có bài này trong bộ đề")
+    with _PKG_LOCK:
+        cases = _test_cases(pkg)
+        have = set()
+        for c in cases:
+            f = pkg / str(c.get("in") or "")
+            if f.is_file():
+                have.add(f.read_text(encoding="utf-8", errors="replace").strip())
+        new = []
+        for t in tests:
+            if t["input"].strip() and t["input"].strip() not in have:
+                have.add(t["input"].strip())
+                new.append(t)
+        mismatch = []
+        ref = pkg / "reference.cpp"
+        if new and ref.is_file():
+            from src.sandbox import runner as sandbox
+
+            with tempfile.TemporaryDirectory(prefix="pkg_tests_") as tmp:
+                binary = sandbox.compile_program(str(shutil.copy2(ref, Path(tmp) / "reference.cpp")), work_dir=tmp)
+                mismatch = _make_package().reference_mismatches(binary, [(t["input"], t["output"]) for t in new])
+        k = len(cases)
+        for t in new:
+            k += 1
+            while (pkg / f"{k}.in").exists() or (pkg / f"{k}.out").exists():
+                k += 1
+            nl = lambda x: x if x.endswith("\n") or not x else x + "\n"  # noqa: E731
+            (pkg / f"{k}.in").write_text(nl(t["input"]), encoding="utf-8")
+            (pkg / f"{k}.out").write_text(nl(t["output"]), encoding="utf-8")
+            cases.append({"in": f"{k}.in", "out": f"{k}.out", "points": 1})
+        (pkg / "init.yml").write_text(yaml.safe_dump({"test_cases": cases}, sort_keys=False), encoding="utf-8")
+        report_path = pkg / "report.json"
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            report = {}
+        report["tests"] = len(cases)
+        report["club_tests"] = int(report.get("club_tests") or 0) + len(new)
+        report_path.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"id": problem_id, "added": len(new), "duplicates": len(tests) - len(new), "tests": len(cases),
+            "reference_mismatch": [new[i - 1]["name"] for i in mismatch]}
+
+
+def add_package(title: str, statement: str, samples: list[dict], constraints_yaml: str, reference: str,
+                tests: list[dict] | None = None) -> dict:
+    """Thêm đề đang mở vào bộ đề. Lời giải tham chiếu (C++) phải đúng mọi ví dụ; make_package sinh thêm test + đáp
+    án từ nó. `tests` = test có sẵn của CLB (read_tests): giữ output gốc; có test CLB thì lời giải tham chiếu được
+    bỏ trống (gói chỉ gồm ví dụ + test CLB). → report kèm id; ValueError khi thiếu dữ liệu / lời giải sai ví dụ."""
     from src.problem_ingest.ingest import parse_pasted
     from src.sandbox import runner as sandbox
 
@@ -546,8 +681,10 @@ def add_package(title: str, statement: str, samples: list[dict], constraints_yam
         raise ValueError("Thiếu tiêu đề hoặc đề bài")
     if not samples:
         raise ValueError("Đề cần ít nhất một ví dụ (input + output) để kiểm lời giải tham chiếu")
-    if "main" not in reference:
-        raise ValueError("Dán lời giải tham chiếu (C++, có hàm main) — đáp án của test lấy từ lời giải này")
+    if not reference.strip() and not tests:
+        raise ValueError("Cần lời giải tham chiếu (C++) hoặc bộ test có sẵn của CLB — đáp án của test lấy từ đó")
+    if reference.strip() and "main" not in reference:
+        raise ValueError("Lời giải tham chiếu phải là chương trình C++ đủ (có hàm main)")
     base = re.sub(r"[^A-Za-z0-9]+", "_", title.encode("ascii", "ignore").decode()).strip("_").lower()[:40] or "de"
     pid, k = base, 2
     while (packages_dir() / pid).exists():
@@ -560,17 +697,24 @@ def add_package(title: str, statement: str, samples: list[dict], constraints_yam
             raise ValueError("Không tách được ví dụ khỏi đề — sửa đề rồi thử lại")
         (d / "problem.md").write_text(md, encoding="utf-8")
         (d / "constraints.yaml").write_text(constraints_yaml or "input_format: []\n", encoding="utf-8")
-        (d / "reference.cpp").write_text(reference, encoding="utf-8")
-        try:
-            binary = sandbox.compile_program(str(d / "reference.cpp"), work_dir=tmp)
-        except Exception as exc:
-            raise ValueError(f"Lời giải tham chiếu không biên dịch được: {str(exc)[:300]}") from exc
-        for i, s in enumerate(samples, 1):
-            out = sandbox.run_with_input(binary, s["input"], timeout_s=10)
-            if out.get("timed_out") or out.get("exit_code") or (out.get("stdout") or "").split() != str(s.get("output") or "").split():
-                raise ValueError(f"Lời giải tham chiếu sai ví dụ {i} — gói đề cần lời giải đúng")
-        report = _make_package().build(d, packages_dir())
-    return {"id": pid, **{k: v for k, v in report.items() if k in ("problem", "tests", "samples", "rejected")}}
+        if reference.strip():
+            (d / "reference.cpp").write_text(reference, encoding="utf-8")
+            try:
+                binary = sandbox.compile_program(str(d / "reference.cpp"), work_dir=tmp)
+            except Exception as exc:
+                raise ValueError(f"Lời giải tham chiếu không biên dịch được: {str(exc)[:300]}") from exc
+            for i, s in enumerate(samples, 1):
+                out = sandbox.run_with_input(binary, s["input"], timeout_s=10)
+                if out.get("timed_out") or out.get("exit_code") or (out.get("stdout") or "").split() != str(s.get("output") or "").split():
+                    raise ValueError(f"Lời giải tham chiếu sai ví dụ {i} — gói đề cần lời giải đúng")
+        seen = {str(x["input"]).strip() for x in samples}
+        tests = [t for t in tests or [] if t["input"].strip() not in seen and not seen.add(t["input"].strip())]
+        club = [(t["input"], t["output"]) for t in tests]  # đã bỏ trùng: chỉ số reference_mismatch khớp `tests`
+        report = _make_package().build(d, packages_dir(), club_tests=club)
+    mismatch = [tests[i - 1]["name"] for i in report.get("reference_mismatch") or []]
+    return {"id": pid, **{k: v for k, v in report.items() if k in ("problem", "tests", "samples", "rejected",
+                                                                     "club_tests", "generated")},
+            "reference_mismatch": mismatch}
 
 
 def judge_package(problem_id: str, code: str, language: str) -> dict:

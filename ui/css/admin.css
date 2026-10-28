@@ -24,6 +24,7 @@
 .adm-bar input[type="search"] { max-width: 320px; }
 .adm-form { display: flex; flex-direction: column; gap: var(--space-3); }
 .text-danger { color: var(--danger); }
+.pb-acts { white-space: nowrap; text-align: right; }
 .code-view {
   max-height: 50vh; overflow: auto; margin: var(--space-3) 0 0; padding: var(--space-3); font-family: var(--font-mono);
   font-size: var(--fs-sm); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control);

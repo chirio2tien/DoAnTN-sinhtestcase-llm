@@ -181,6 +181,11 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_DATA_DIR` | `<repo>/data` | SQLite `doantn.db` (tài khoản, phiên, nhật ký, lượt gọi LLM, bài nộp) và `llm.json` (máy LLM đang bật); không commit |
 | `TURSO_DATABASE_URL` | trống | Đặt (dạng `libsql://<db>-<org>.turso.io`) thì mọi bảng trên nằm trên Turso thay vì `doantn.db`, kể cả cấu hình máy LLM (mục 7.9) |
 | `TURSO_AUTH_TOKEN` | trống | Token của database Turso ở trên; chỉ để trong `.env` |
+| `DOANTN_SMTP_HOST` | trống | Máy chủ gửi mail. Đặt thì bắt xác minh email bằng mã và mở chức năng quên mật khẩu (mục 7.8) |
+| `DOANTN_SMTP_PORT` | `587` | `465` = SSL; cổng khác = STARTTLS |
+| `DOANTN_SMTP_USER`, `DOANTN_SMTP_PASSWORD` | trống | Tài khoản gửi mail (Gmail: mật khẩu ứng dụng); chỉ để trong `.env` |
+| `DOANTN_SMTP_FROM` | `DOANTN_SMTP_USER` | Địa chỉ người gửi hiện trong mail |
+| `DOANTN_SMTP_TLS` | trống | `0`: không mã hóa (máy chủ mail nội bộ) |
 | `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt theo IP (đo hiệu năng). Giới hạn trong 10 phút: 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi, 20 lần tải bộ tự kiểm tra |
 | `DOANTN_DEBUG` | trống | `1` gửi kèm traceback trong phản hồi lỗi; mặc định chỉ in ra log server |
 | `DOANTN_ALLOW_LOCAL_SANDBOX` | trống | `1` cho phép mở địa chỉ khác `127.0.0.1` khi không có Docker (code người dùng chạy thẳng trên máy chủ) |
@@ -549,7 +554,23 @@ Nhập đề từ web (cùng hàm `build` của script, `src/api_run.py`):
 - Đề bất kỳ: mở đề (link Codeforces hoặc dán), dán lời giải đúng vào "Lời giải tham chiếu", bấm "Thêm đề này vào Bộ đề
   CLB" (`POST /api/packages/add`). Lời giải phải biên dịch được và in đúng mọi ví dụ (so theo token), nếu không gói bị
   từ chối. Id gói lấy từ tiêu đề (chữ ASCII), trùng thì thêm `_2`, `_3`.
-- Hai thao tác này sửa kho đề nên chỉ tài khoản Giảng viên hoặc Quản trị làm được (mục 7.8); nút ẩn với Sinh viên.
+- Test có sẵn của CLB: trang Quản lý → Bộ đề CLB nhận file test ở hai chỗ. Ô "Test của CLB" khi thêm đề mới, và nút
+  **Thêm test** trên từng đề đã có (`POST /api/admin/problems/tests`). Chọn nhiều file hoặc một file `.zip`; máy chủ
+  ghép input với output theo tên bỏ đuôi (`src/api_run.py` `read_tests`):
+
+  | Kiểu | Ví dụ tên file |
+  |---|---|
+  | Thường | `1.in` + `1.out`, `1.inp` + `1.ans` / `1.ok` |
+  | Themis | `Test01/BAI.INP` + `Test01/BAI.OUT` |
+  | CMS | `input/input0.txt` + `output/output0.txt` |
+
+  File khác trong zip (đề, lời giải) bị bỏ qua; file thiếu cặp thì báo tên. Output của CLB giữ nguyên, không lọc
+  theo `constraints.yaml`; test trùng input với test đã có thì bỏ. Có test CLB thì ô lời giải đúng được để trống:
+  gói khi đó chỉ gồm ví dụ + test CLB. Có lời giải thì máy vẫn sinh thêm test (nhỏ, lớn, chạm cận trên) và chạy thử
+  lời giải trên test CLB; test nào lời giải in khác được liệt kê để người ra đề xem lại (test sai, hoặc đề nhiều đáp
+  án). Thứ tự trong gói: ví dụ, test CLB, test máy sinh. Danh sách đề hiện số test kèm số test của CLB. Gửi tối đa
+  96 MB mỗi lần (256 MB sau giải nén, 4000 file); máy chủ kiểm quyền Giảng viên trước khi đọc dữ liệu gửi lên.
+- Các thao tác này sửa kho đề nên chỉ tài khoản Giảng viên hoặc Quản trị làm được (mục 7.8); nút ẩn với Sinh viên.
   Trang Quản lý → Bộ đề CLB còn cho thêm đề bằng cách dán cả đề kèm lời giải và xóa đề. Script gửi header
   `X-Admin-Token` khớp `DOANTN_ADMIN_TOKEN`. Khi tắt đăng nhập (`DOANTN_AUTH=0`), trình duyệt chạy trên chính máy chủ
   (IP loopback) cũng được phép. Không đủ quyền: HTTP 403.
@@ -570,10 +591,25 @@ thì danh sách đề báo "DMOJ chưa chạy: không có verdict chính thức"
 ### 7.8. Đăng nhập, phân quyền và trang Quản lý
 
 Mở web là gặp khung đăng nhập nhỏ; chưa đăng nhập thì mọi API trừ `/api/health` và `/api/auth/*` trả HTTP 401. Chỉ
-đăng ký được bằng email `@student.tdmu.edu.vn` hoặc `@tdmu.edu.vn` (kiểm cả ở trình duyệt lẫn máy chủ); máy chủ không
-gửi mail nên không xác minh hộp thư, chỉ kiểm tên miền. Mật khẩu tối thiểu 8 ký tự, băm PBKDF2-SHA256 200.000 vòng với
-muối riêng; phiên là cookie `HttpOnly`, `SameSite=Lax`, hết hạn sau 7 ngày. Đăng nhập/đăng ký sai quá 10 lần trong 10
-phút từ một IP thì bị chặn tạm.
+đăng ký được bằng email `@student.tdmu.edu.vn` hoặc `@tdmu.edu.vn` (kiểm cả ở trình duyệt lẫn máy chủ). Mật khẩu tối
+thiểu 8 ký tự, băm PBKDF2-SHA256 200.000 vòng với muối riêng; phiên là cookie `HttpOnly`, `SameSite=Lax`, hết hạn sau
+7 ngày. Đăng nhập/đăng ký sai quá 10 lần trong 10 phút từ một IP thì bị chặn tạm.
+
+Đuôi email chỉ cho biết người đăng ký gõ một địa chỉ TDMU, chưa chứng minh họ giữ hộp thư đó. Muốn chắc email là thật,
+cấu hình gửi mail (`DOANTN_SMTP_*`, mục 5). Khi đó:
+
+1. Đăng ký xong, máy chủ gửi mã 6 số tới email; tài khoản chỉ đăng nhập được sau khi nhập đúng mã. Mã hết hạn sau
+   15 phút, sai 5 lần thì hủy, "Gửi lại mã" cách nhau ít nhất 60 giây; máy chủ chỉ lưu bản băm của mã.
+2. Email đã đăng ký nhưng chưa xác minh thì đăng ký lại được (ghi đè mật khẩu, gửi mã mới), nên người gõ trước email
+   của người khác không giữ được email đó. Suất "giảng viên đầu tiên thành Quản trị" chỉ tính tài khoản đã xác minh.
+3. "Quên mật khẩu?" gửi mã đặt lại tới email; đặt mật khẩu mới thì mọi phiên cũ bị đăng xuất. Email chưa đăng ký
+   cũng nhận câu trả lời như email đã đăng ký, để không lộ ai đã có tài khoản.
+4. Gửi mail lỗi thì tài khoản mới không được tạo. Tài khoản có từ trước khi bật SMTP phải nhập mã ở lần đăng nhập kế
+   tiếp; tab Người dùng đánh dấu "chưa xác minh".
+
+Gmail hoặc Google Workspace: `DOANTN_SMTP_HOST=smtp.gmail.com`, cổng 587, mật khẩu là mật khẩu ứng dụng (tạo trong
+cài đặt bảo mật tài khoản Google, cần bật xác minh 2 bước). Microsoft 365: `smtp.office365.com`, cổng 587. Không đặt
+`DOANTN_SMTP_HOST` thì hệ thống chỉ kiểm tên miền như bản trước.
 
 | Vai trò | Ai | Được làm |
 |---|---|---|
@@ -814,7 +850,9 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Cần quyền Giảng viên để làm việc này" (HTTP 403) | Tài khoản Sinh viên; hoặc đã tắt đăng nhập và trình duyệt không chạy trên máy chủ | Nhờ Quản trị đổi vai trò (Quản lý → Người dùng), hoặc gửi header `X-Admin-Token` |
 | Web: khung đăng nhập báo "Chỉ nhận email @student.tdmu.edu.vn hoặc @tdmu.edu.vn" | Email ngoài trường | Dùng email TDMU; chạy một mình trên máy thì đặt `DOANTN_AUTH=0` |
 | Web: lỗi "Turso từ chối TURSO_AUTH_TOKEN" hoặc "Không kết nối được Turso" | Token sai/hết hạn, URL sai, hoặc máy chủ không ra được Internet | Tạo token mới (`turso db tokens create <db>`) rồi khởi động lại; xóa hai biến `TURSO_*` để quay về SQLite trên máy |
-| Quên mật khẩu | Máy chủ không gửi mail | Quản trị xóa dòng của email đó trong bảng `users` của `data/doantn.db` (hoặc database Turso) rồi người dùng đăng ký lại |
+| Quên mật khẩu | | Bấm "Quên mật khẩu?" ở khung đăng nhập (cần SMTP). Chưa cấu hình SMTP: Quản trị xóa dòng của email đó trong bảng `users` rồi người dùng đăng ký lại |
+| Web: "Không gửi được mail tới …" | Sai `DOANTN_SMTP_*`, Gmail chưa bật mật khẩu ứng dụng, hoặc máy chủ chặn cổng 587/465 | Kiểm `.env`; với Gmail tạo mật khẩu ứng dụng (cần bật xác minh 2 bước); tài khoản không được tạo khi gửi mail lỗi |
+| Không nhận được mã | Mail vào mục Spam / Quảng cáo | Tìm trong Spam; bấm "Gửi lại mã" (mỗi 60 giây một lần) |
 | Không tải được đề từ URL ("Codeforces chặn tải tự động — hãy dán đề") | Codeforces chặn bot / đổi HTML | "Dán đề" rồi "Dùng đề này" (mục 7.2) |
 | `OSError: [Errno 98] Address already in use` | Cổng 8765 đang bận | `python scripts/serve_web.py 8800` |
 | Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Chế độ local, Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |

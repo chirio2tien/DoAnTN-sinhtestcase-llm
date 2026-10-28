@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const { esc, post } = window.DoanAuth;
   const ACTION_VI = { run: 'Chấm bài', ask: 'Hỏi đáp', translate: 'Dịch đề', login: 'Đăng nhập', register: 'Đăng ký',
-    add_problem: 'Thêm đề', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM' };
+    add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM' };
   const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -80,7 +80,7 @@
     const list = S.users.filter((u) => !q || `${u.email} ${u.name}`.toLowerCase().includes(q));
     $('usr-count').textContent = `${list.length}/${S.users.length} tài khoản`;
     $('usr-rows').innerHTML = list.map((u) => `<tr data-email="${esc(u.email)}"${u.disabled ? ' class="is-dim"' : ''}>
-      <th scope="row">${esc(u.name || '—')}<span class="hint"> ${esc(u.email)}</span></th>
+      <th scope="row">${esc(u.name || '—')}<span class="hint"> ${esc(u.email)}</span>${u.verified || !window.DoanAuth.state.verify ? '' : ' <span class="badge badge-warning" title="Chưa nhập mã gửi tới email">chưa xác minh</span>'}</th>
       <td><select class="usr-role" aria-label="Vai trò của ${esc(u.email)}"${u.email === S.me ? ' disabled' : ''}>
         ${['student', 'staff', 'admin'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${esc(window.DoanAuth.ROLE_VI[r])}</option>`).join('')}</select></td>
       <td class="num">${fmt(u.runs)}</td><td class="num">${fmt(u.tokens)}</td><td>${when(u.last_login)}</td>
@@ -104,11 +104,37 @@
     const d = await get('/api/problems');
     $('pb-count').textContent = d.problems.length;
     $('pb-rows').innerHTML = d.problems.map((p) => `<tr data-id="${esc(p.id)}"><th scope="row">${esc(p.title)}<span class="hint"> ${esc(p.id)}</span></th>
-      <td class="num">${fmt(p.tests)}</td><td><button type="button" class="btn btn-ghost btn-sm pb-del">Xóa</button></td></tr>`).join('') ||
+      <td class="num">${fmt(p.tests)}${p.club_tests ? `<span class="hint"> · ${fmt(p.club_tests)} CLB</span>` : ''}</td>
+      <td class="pb-acts"><button type="button" class="btn btn-ghost btn-sm pb-tests">Thêm test</button>
+        <button type="button" class="btn btn-ghost btn-sm pb-del">Xóa</button></td></tr>`).join('') ||
       '<tr><td colspan="3" class="hint">Bộ đề trống.</td></tr>';
     const seed = d.seed || {};
     $('pb-seed-note').textContent = seed.running ? `Đang tạo… ${seed.done || 0}/${seed.total || '?'}` : '';
     if (seed.running) setTimeout(loadProblems, 3000);
+  }
+
+  // file test → [{name, data: base64}] (zip giải nén ở máy chủ)
+  function readFiles(list) {
+    return Promise.all(Array.from(list || []).map((f) => new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve({ name: f.webkitRelativePath || f.name, data: String(r.result).split(',')[1] || '' });
+      r.onerror = () => reject(new Error(`Không đọc được ${f.name}`));
+      r.readAsDataURL(f);
+    })));
+  }
+
+  const mismatchNote = (out) => (out.reference_mismatch && out.reference_mismatch.length
+    ? ` Lời giải tham chiếu in khác ${out.reference_mismatch.length} test CLB (${out.reference_mismatch.slice(0, 3).join(', ')}…): kiểm lại test hoặc đề nhiều đáp án.` : '');
+
+  async function addTests(row, files) {
+    const note = $('pb-row-note');
+    note.textContent = `Đang gửi ${files.length} file vào ${row.dataset.id}…`;
+    try {
+      const out = await post('/api/admin/problems/tests', { id: row.dataset.id, tests: await readFiles(files) });
+      note.textContent = `${row.dataset.id}: thêm ${fmt(out.added)} test` + (out.duplicates ? `, bỏ ${fmt(out.duplicates)} test trùng` : '') +
+        `, gói có ${fmt(out.tests)} test.` + mismatchNote(out);
+      loadProblems();
+    } catch (ex) { note.textContent = ex.message; }
   }
 
   async function addProblem(e) {
@@ -121,8 +147,10 @@
       const prob = (await post('/api/ingest/paste', { text: $('pb-text').value })).problem;
       note.textContent = `Đọc được "${prob.title}" (${prob.samples.length} ví dụ). Đang kiểm lời giải và sinh test…`;
       const yaml = $('pb-yaml').value.trim();
-      const out = await post('/api/packages/add', { problem: { ...prob, constraints_yaml: yaml || prob.constraints_yaml }, reference: $('pb-ref').value });
-      note.textContent = `Đã thêm "${out.problem || out.id}": ${fmt(out.tests)} test.`;
+      const tests = await readFiles($('pb-tests').files);
+      if (!tests.length && !$('pb-ref').value.trim()) throw new Error('Cần lời giải đúng hoặc test của CLB');
+      const out = await post('/api/packages/add', { problem: { ...prob, constraints_yaml: yaml || prob.constraints_yaml }, reference: $('pb-ref').value, tests });
+      note.textContent = `Đã thêm "${out.problem || out.id}": ${fmt(out.tests)} test (${fmt(out.club_tests || 0)} của CLB, ${fmt(out.generated || 0)} máy sinh).` + mismatchNote(out);
       $('pb-form').reset();
       loadProblems();
     } catch (ex) { note.textContent = ex.message; } finally { btn.disabled = false; }
@@ -226,6 +254,13 @@
     $('pb-form').addEventListener('submit', addProblem);
     $('pb-rows').addEventListener('click', async (e) => {
       const row = e.target.closest('tr[data-id]');
+      if (row && e.target.classList.contains('pb-tests')) {
+        const pick = $('pb-more-tests');
+        pick.value = '';
+        pick.onchange = () => { if (pick.files.length) addTests(row, pick.files); };
+        pick.click();
+        return;
+      }
       if (!row || !e.target.classList.contains('pb-del')) return;
       if (!confirm(`Xóa đề ${row.dataset.id} khỏi Bộ đề CLB?`)) return;
       try { await post('/api/admin/problems/delete', { id: row.dataset.id }); } catch (ex) { alert(ex.message); }

@@ -820,12 +820,15 @@ không có `TURSO_DATABASE_URL` thì SQLite `<DOANTN_DATA_DIR>/doantn.db`; có t
 `null`) kèm `Authorization: Bearer <TURSO_AUTH_TOKEN>`. Kết nối này có đủ phần API `sqlite3` mà `auth.py` dùng
 (`execute().fetchone()/fetchall()`, `lastrowid`, dòng đọc theo tên cột), nên các hàm trong `auth.py` không biết mình
 đang chạy trên backend nào. Mỗi câu tự commit; ghi đồng thời trong tiến trình đã qua `auth._LOCK`. Lược đồ chỉ gửi một
-lần mỗi tiến trình. Test (`tests/test_db.py`) chạy lại toàn bộ luồng đăng nhập, phân quyền và bài nộp trên một máy chủ
+lần mỗi tiến trình, kèm migration (`ALTER TABLE users ADD COLUMN verified`) cho database của bản trước. Bảng
+`email_codes` giữ mã xác minh / đặt lại mật khẩu (băm SHA-256 cùng email và mục đích, hạn 15 phút, tối đa 5 lần thử);
+`auth.send_mail` gửi qua SMTP khi có `DOANTN_SMTP_HOST`, endpoint `POST /api/auth/verify | resend | reset |
+reset/confirm`. Test (`tests/test_db.py`) chạy lại toàn bộ luồng đăng nhập, phân quyền và bài nộp trên một máy chủ
 Hrana giả dựng bằng `sqlite3`, không gọi cloud. Mỗi yêu cầu web đọc người dùng của phiên một lần (`Handler._me`), không
 giữ sang yêu cầu sau trên cùng kết nối keep-alive. `serve_web.main()` bật đăng nhập theo
 `DOANTN_AUTH` (mặc định 1); import để test thì tắt nên các test API cũ không cần phiên; khi tắt, `activity` không được ghi. Quyền theo vai trò (`PERMS`):
 run, ask cho mọi tài khoản; problems, stats từ Giảng viên; users, llm cho Quản trị. API quản lý: `GET /api/admin/
-overview | activity | submissions | users | llm`, `POST /api/admin/users | llm | problems/delete`; người học:
+overview | activity | submissions | users | llm`, `POST /api/admin/users | llm | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
 `GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats). Nhóm máy LLM (`client.pool()`):
 `llm.json` liệt kê các bên bật; `_call_pool` chọn bên ít lượt đang chạy nhất (xoay vòng khi bằng), lỗi thì bên đó nghỉ
 `COOLDOWN_S` = 60 giây và thử bên kế; không có `llm.json` thì chỉ `provider()` như trước, cache và thực nghiệm không đổi.

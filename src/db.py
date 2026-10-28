@@ -161,32 +161,44 @@ class TursoConnection:
 
 # ---------------------------------------------------------------- chọn kết nối
 
-_READY: set[str] = set()  # Turso: lược đồ đã tạo trong tiến trình này (tránh một vòng HTTP mỗi lần kết nối)
+_READY: set[str] = set()  # lược đồ + migration đã chạy trong tiến trình này (Turso: tránh vòng HTTP mỗi lần)
 _READY_LOCK = threading.Lock()
 
 
+def _prepare(con, key: str, schema: str, migrations: tuple[str, ...]) -> None:
+    with _READY_LOCK:
+        if key in _READY:
+            return
+        con.executescript(schema)
+        for sql in migrations:  # ALTER TABLE ADD COLUMN cho database của bản trước; đã có cột → lỗi, bỏ qua
+            try:
+                con.execute(sql)
+            except Error:
+                pass
+        _READY.add(key)
+
+
 @contextmanager
-def connect(schema: str):
-    """Kết nối có lược đồ `schema` (CREATE … IF NOT EXISTS); ra khỏi khối thì commit và đóng."""
+def connect(schema: str, migrations: tuple[str, ...] = ()):
+    """Kết nối có lược đồ `schema` (CREATE … IF NOT EXISTS) và các migration; ra khỏi khối thì commit và đóng."""
     url = turso_url()
     if url:
         con = TursoConnection(url, (os.environ.get("TURSO_AUTH_TOKEN") or "").strip())
         try:
-            key = f"{url}\n{schema}"
-            with _READY_LOCK:
-                if key not in _READY:
-                    con.executescript(schema)
-                    _READY.add(key)
+            _prepare(con, f"{url}\n{schema}", schema, migrations)
             yield con
         finally:
             con.close()
         return
     path = data_dir() / "doantn.db"
     path.parent.mkdir(parents=True, exist_ok=True)
+    key = f"{path.resolve()}\n{schema}"
+    if not path.exists():
+        _READY.discard(key)  # file bị xóa (test, dọn dữ liệu): tạo lại lược đồ
     con = sqlite3.connect(path, timeout=10)
     con.row_factory = sqlite3.Row
     try:
-        con.executescript(schema)
+        _prepare(con, key, schema, migrations)
         yield con
         con.commit()
     finally:

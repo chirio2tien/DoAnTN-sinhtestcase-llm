@@ -6,7 +6,7 @@
 
   const DOMAINS = ['student.tdmu.edu.vn', 'tdmu.edu.vn'];
   const ROLE_VI = { student: 'Sinh viên', staff: 'Giảng viên', admin: 'Quản trị' };
-  const state = { auth: false, user: null, ready: null };
+  const state = { auth: false, user: null, verify: false, ready: null };
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -55,52 +55,98 @@
           <button type="button" role="tab" data-mode="login" aria-selected="true">Đăng nhập</button>
           <button type="button" role="tab" data-mode="register" aria-selected="false">Đăng ký</button>
         </div>
+        <p id="auth-info" class="callout callout-info small" hidden></p>
         <div class="field" id="auth-name-field" hidden>
           <label for="auth-name">Họ tên</label>
           <input id="auth-name" type="text" autocomplete="name" maxlength="80">
         </div>
-        <div class="field">
+        <div class="field" id="auth-email-field">
           <label for="auth-email">Email TDMU</label>
           <input id="auth-email" type="email" autocomplete="username" required placeholder="mssv@student.tdmu.edu.vn" spellcheck="false">
         </div>
-        <div class="field">
-          <label for="auth-password">Mật khẩu</label>
+        <div class="field" id="auth-code-field" hidden>
+          <label for="auth-code">Mã 6 số trong mail</label>
+          <input id="auth-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" spellcheck="false">
+        </div>
+        <div class="field" id="auth-password-field">
+          <label for="auth-password" id="auth-password-label">Mật khẩu</label>
           <input id="auth-password" type="password" autocomplete="current-password" required minlength="8">
         </div>
         <p id="auth-error" class="callout callout-danger small" role="alert" hidden></p>
         <button type="submit" id="auth-submit" class="btn btn-primary auth-submit">Đăng nhập</button>
-        <p class="hint">Chỉ nhận email <code>@student.tdmu.edu.vn</code> (sinh viên) hoặc <code>@tdmu.edu.vn</code> (giảng viên).</p>
+        <div class="auth-links">
+          <button type="button" class="btn-link" id="auth-forgot" hidden>Quên mật khẩu?</button>
+          <button type="button" class="btn-link" id="auth-resend" hidden>Gửi lại mã</button>
+          <button type="button" class="btn-link" id="auth-back" hidden>Quay lại đăng nhập</button>
+        </div>
+        <p class="hint" id="auth-hint">Chỉ nhận email <code>@student.tdmu.edu.vn</code> (sinh viên) hoặc <code>@tdmu.edu.vn</code> (giảng viên).</p>
       </form>`;
     document.body.appendChild(dlg);
+    const q = (sel) => dlg.querySelector(sel);
+    // login | register | verify (nhập mã xác minh) | reset (gửi mã quên mật khẩu) | reset2 (mã + mật khẩu mới)
     let mode = 'login';
-    const setMode = (m) => {
+    const SUBMIT = { login: 'Đăng nhập', register: 'Tạo tài khoản', verify: 'Xác nhận', reset: 'Gửi mã', reset2: 'Đặt mật khẩu mới' };
+    const setMode = (m, info) => {
       mode = m;
+      dlg.dataset.mode = m;
+      const code = m === 'verify' || m === 'reset2';
       dlg.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mode === m)));
-      dlg.querySelector('#auth-name-field').hidden = m !== 'register';
-      dlg.querySelector('#auth-submit').textContent = m === 'register' ? 'Tạo tài khoản' : 'Đăng nhập';
-      dlg.querySelector('#auth-password').autocomplete = m === 'register' ? 'new-password' : 'current-password';
-      dlg.querySelector('#auth-error').hidden = true;
+      q('.auth-mode').hidden = !(m === 'login' || m === 'register');
+      q('#auth-name-field').hidden = m !== 'register';
+      q('#auth-email-field').hidden = code;
+      q('#auth-code-field').hidden = !code;
+      q('#auth-password-field').hidden = m === 'verify' || m === 'reset';
+      q('#auth-password-label').textContent = m === 'reset2' ? 'Mật khẩu mới' : 'Mật khẩu';
+      q('#auth-password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+      q('#auth-submit').textContent = SUBMIT[m];
+      q('#auth-forgot').hidden = !(m === 'login' && state.verify);
+      q('#auth-resend').hidden = !code;
+      q('#auth-back').hidden = m === 'login' || m === 'register';
+      q('#auth-hint').hidden = code;
+      q('#auth-info').textContent = info || '';
+      q('#auth-info').hidden = !info;
+      q('#auth-error').hidden = true;
+      if (code) { q('#auth-code').value = ''; setTimeout(() => q('#auth-code').focus(), 0); }
     };
+    const fail = (msg) => { q('#auth-error').textContent = msg; q('#auth-error').hidden = false; };
+    const email = () => q('#auth-email').value.trim();
+    const mailInfo = (e) => `Đã gửi mã 6 số tới ${e}. Mở hộp thư (kể cả mục Spam), nhập mã để xác nhận đây là email của bạn.`;
     dlg.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+    q('#auth-forgot').addEventListener('click', () => setMode('reset', 'Nhập email đã đăng ký, máy chủ gửi mã đặt lại mật khẩu.'));
+    q('#auth-back').addEventListener('click', () => setMode('login'));
+    q('#auth-resend').addEventListener('click', async () => {
+      try {
+        await post('/api/auth/resend', { email: email(), purpose: mode === 'verify' ? 'verify' : 'reset' });
+        setMode(mode, mailInfo(email()));
+      } catch (ex) { fail(ex.message); }
+    });
     dlg.addEventListener('cancel', (e) => e.preventDefault()); // chưa đăng nhập thì không đóng được
-    dlg.querySelector('#auth-form').addEventListener('submit', async (e) => {
+    q('#auth-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const err = dlg.querySelector('#auth-error');
-      const email = dlg.querySelector('#auth-email').value.trim();
-      const password = dlg.querySelector('#auth-password').value;
-      const fail = (msg) => { err.textContent = msg; err.hidden = false; };
-      if (!domainOk(email)) return fail('Chỉ nhận email @student.tdmu.edu.vn hoặc @tdmu.edu.vn');
-      if (password.length < 8) return fail('Mật khẩu tối thiểu 8 ký tự');
-      const btn = dlg.querySelector('#auth-submit');
+      const password = q('#auth-password').value;
+      const code = q('#auth-code').value.replace(/\s/g, '');
+      if (!domainOk(email())) return fail('Chỉ nhận email @student.tdmu.edu.vn hoặc @tdmu.edu.vn');
+      if (['login', 'register', 'reset2'].includes(mode) && password.length < 8) return fail('Mật khẩu tối thiểu 8 ký tự');
+      if ((mode === 'verify' || mode === 'reset2') && !/^\d{6}$/.test(code)) return fail('Mã gồm 6 chữ số');
+      const btn = q('#auth-submit');
       btn.disabled = true;
       try {
-        await post(`/api/auth/${mode}`, { email, password, name: dlg.querySelector('#auth-name').value });
+        if (mode === 'reset') {
+          await post('/api/auth/reset', { email: email() });
+          setMode('reset2', `Nếu ${email()} đã đăng ký, mã đặt lại mật khẩu vừa được gửi tới hộp thư đó.`);
+          return;
+        }
+        const path = { login: 'login', register: 'register', verify: 'verify', reset2: 'reset/confirm' }[mode];
+        const data = await post(`/api/auth/${path}`, { email: email(), password, code, name: q('#auth-name').value });
+        if (data.need_verify) { setMode('verify', mailInfo(data.email || email())); return; }
         window.location.reload();
       } catch (ex) {
         fail(ex.message);
+      } finally {
         btn.disabled = false;
       }
     });
+    setMode('login');
     return dlg;
   }
 
@@ -136,12 +182,16 @@
       const data = await res.json();
       state.auth = !!data.auth;
       state.user = data.user || null;
+      state.verify = !!data.verify; // máy chủ gửi được mail: có xác minh email + quên mật khẩu
     } catch (e) {
       state.auth = false; // máy chủ cũ / mất kết nối: trang tự báo lỗi như trước
     }
     renderUserBox();
     // nút thêm/tạo đề trên trang chấm chỉ cho Giảng viên, Quản trị
     document.documentElement.classList.toggle('no-problems-perm', state.auth && !(state.user && state.user.perms.includes('problems')));
+    // khung có thể đã mở trước khi biết máy chủ gửi được mail (trang gặp 401 sớm): cập nhật nút Quên mật khẩu
+    const dlg = document.getElementById('dlg-auth');
+    if (dlg && dlg.dataset.mode === 'login') dlg.querySelector('#auth-forgot').hidden = !state.verify;
     if (state.auth && !state.user) show();
     return state;
   }

@@ -105,9 +105,11 @@
         <div>
           <h2 class="sub-title">Đề trong bộ (<span id="pb-count">0</span>)</h2>
           <div class="table-scroll"><table class="table adm-table">
-            <thead><tr><th scope="col">Đề</th><th scope="col" class="num">Test</th><th scope="col"><span class="visually-hidden">Xóa</span></th></tr></thead>
+            <thead><tr><th scope="col">Đề</th><th scope="col" class="num">Test</th><th scope="col"><span class="visually-hidden">Thao tác</span></th></tr></thead>
             <tbody id="pb-rows"></tbody>
           </table></div>
+          <input type="file" id="pb-more-tests" multiple accept=".zip,.in,.out,.inp,.ans,.ok,.txt" hidden>
+          <p id="pb-row-note" class="hint" aria-live="polite"></p>
           <div class="action-row"><button type="button" id="pb-seed" class="btn btn-ghost btn-sm">Tạo bộ đề mẫu từ benchmarks</button>
             <span id="pb-seed-note" class="hint" aria-live="polite"></span></div>
         </div>
@@ -115,13 +117,17 @@
           <h2 class="sub-title">Thêm đề</h2>
           <div class="field"><label for="pb-text">Đề bài kèm ví dụ (dán cả đề)</label>
             <textarea id="pb-text" rows="7" spellcheck="false" placeholder="Tiêu đề, Input, Output, ví dụ…" required></textarea></div>
+          <div class="field"><label for="pb-tests">Test của CLB (tùy chọn)</label>
+            <input id="pb-tests" type="file" multiple accept=".zip,.in,.out,.inp,.ans,.ok,.txt">
+            <span class="hint">Chọn nhiều file 1.in/1.out, .inp/.out (Themis) hoặc một file .zip. Output giữ nguyên.</span></div>
           <div class="field"><label for="pb-ref">Lời giải đúng (C++)</label>
-            <textarea id="pb-ref" class="code-input" rows="7" spellcheck="false" wrap="off" required></textarea></div>
+            <textarea id="pb-ref" class="code-input" rows="7" spellcheck="false" wrap="off"></textarea>
+            <span class="hint">Bỏ trống được nếu đã có test CLB; có lời giải thì máy sinh thêm test biên, test cận trên.</span></div>
           <details class="disclosure"><summary>Ràng buộc đầu vào (YAML, để trống = tự trích từ đề)</summary>
             <textarea id="pb-yaml" class="code-input" rows="5" spellcheck="false"></textarea></details>
           <div class="action-row"><button type="submit" id="pb-add" class="btn btn-primary btn-sm">Thêm vào bộ đề</button>
             <span id="pb-note" class="hint" aria-live="polite"></span></div>
-          <p class="hint">Máy chủ kiểm lời giải trên ví dụ, sinh test (gồm nhóm chạm cận trên của đề) rồi tạo đáp án.</p>
+          <p class="hint">Gói đề = ví dụ + test CLB + test máy sinh (khi có lời giải). Máy chấm DMOJ chấm trên toàn bộ gói.</p>
         </form>
       </div>
     </section>

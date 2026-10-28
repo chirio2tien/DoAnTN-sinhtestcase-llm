@@ -61,6 +61,83 @@ class AccountTests(DataDirCase):
             auth.set_user("gv@tdmu.edu.vn", role="student", by="gv@tdmu.edu.vn")
 
 
+class VerifyTests(DataDirCase):
+    """Có SMTP: phải nhập mã 6 số gửi tới email (chứng minh giữ hộp thư TDMU thật); quên mật khẩu dùng cùng cơ chế."""
+
+    def setUp(self):
+        super().setUp()
+        self.sent = []
+        env = mock.patch.dict(os.environ, {"DOANTN_SMTP_HOST": "smtp.vidu.vn"})
+        env.start()
+        self.addCleanup(env.stop)
+        mail = mock.patch.object(auth, "send_mail", side_effect=lambda to, subj, body: self.sent.append((to, subj)))
+        mail.start()
+        self.addCleanup(mail.stop)
+
+    def code(self, to):
+        import re
+
+        return re.search(r"(\d{6})", [subj for t, subj in self.sent if t == to][-1]).group(1)
+
+    def test_register_then_verify_code(self):
+        sv = "sv@student.tdmu.edu.vn"
+        self.assertFalse(auth.register(sv, "12345678")["verified"])
+        self.assertEqual(self.sent[-1][0], sv)
+        with self.assertRaises(auth.NeedVerify):
+            auth.login(sv, "12345678")  # vừa gửi trong 60 giây: không gửi thêm
+        self.assertEqual(len(self.sent), 1)
+        with self.assertRaisesRegex(auth.AuthError, "còn 4 lần"):
+            auth.verify_email(sv, "000000" if self.code(sv) != "000000" else "111111")
+        token, user = auth.verify_email(sv, self.code(sv))
+        self.assertTrue(user["verified"])
+        self.assertEqual(auth.user_of(token)["email"], sv)
+        with self.assertRaisesRegex(auth.AuthError, "hết hạn"):
+            auth.verify_email(sv, self.code(sv))  # mã dùng một lần
+        self.assertEqual(auth.login(sv, "12345678")[1]["email"], sv)
+
+    def test_unverified_email_can_be_reclaimed_and_squatter_is_not_admin(self):
+        gv = "gv@tdmu.edu.vn"
+        self.assertEqual(auth.register("gia.mao@tdmu.edu.vn", "matkhau-ke-gia")["role"], "admin")
+        auth.register(gv, "ke-gia-mao")  # ai đó đăng ký trước bằng email của giảng viên
+        auth.register(gv, "mat-khau-that")  # chủ hộp thư đăng ký lại → ghi đè, mã mới
+        token, user = auth.verify_email(gv, self.code(gv))
+        self.assertEqual(user["role"], "admin")  # admin chưa xác minh không chiếm suất admin đầu tiên
+        with self.assertRaises(auth.AuthError):
+            auth.login(gv, "ke-gia-mao")
+        with self.assertRaisesRegex(auth.AuthError, "đã đăng ký"):
+            auth.register(gv, "12345678")
+
+    def test_mail_failure_rolls_back_registration(self):
+        with mock.patch.object(auth, "send_mail", side_effect=OSError("SMTP từ chối")):
+            with self.assertRaisesRegex(auth.AuthError, "Không gửi được mail"):
+                auth.register("sv@student.tdmu.edu.vn", "12345678")
+        self.assertEqual(auth.list_users(), [])
+
+    def test_password_reset(self):
+        sv = "sv@student.tdmu.edu.vn"
+        auth.register(sv, "12345678")
+        old_token, _ = auth.verify_email(sv, self.code(sv))
+        auth.request_reset("khong.co@student.tdmu.edu.vn")  # không lộ email nào đã đăng ký
+        self.assertNotIn("khong.co@student.tdmu.edu.vn", [t for t, _ in self.sent])
+        auth.request_reset(sv)
+        with self.assertRaisesRegex(auth.AuthError, "Sai mã"):
+            auth.reset_password(sv, "999999" if self.code(sv) != "999999" else "888888", "mat-khau-moi")
+        token, _ = auth.reset_password(sv, self.code(sv), "mat-khau-moi")
+        self.assertIsNone(auth.user_of(old_token))  # phiên cũ bị đăng xuất
+        self.assertEqual(auth.login(sv, "mat-khau-moi")[1]["email"], sv)
+        with self.assertRaisesRegex(auth.AuthError, "đợi"):
+            auth.request_reset(sv)
+            auth.request_reset(sv)
+
+    def test_without_smtp_domain_only_as_before(self):
+        with mock.patch.dict(os.environ, {"DOANTN_SMTP_HOST": ""}):
+            self.assertTrue(auth.register("sv@student.tdmu.edu.vn", "12345678")["verified"])
+            auth.login("sv@student.tdmu.edu.vn", "12345678")
+            with self.assertRaisesRegex(auth.AuthError, "chưa cấu hình gửi mail"):
+                auth.request_reset("sv@student.tdmu.edu.vn")
+        self.assertEqual(self.sent, [])
+
+
 class PoolTests(DataDirCase):
     ENV = {"DOANTN_LLM_MODE": "live", "DEEPSEEK_API_KEY": "k1", "ANTHROPIC_API_KEY": "k2", "DOANTN_MODEL": "",
            "DOANTN_LLM_PROVIDER": "", "DOANTN_LLM_DAILY_TOKENS": ""}
@@ -153,6 +230,40 @@ class ServerAuthTests(DataDirCase):
 
         self.assertEqual(self.call(sv, "/api/auth/logout", {})[0], 200)
         self.assertEqual(self.call(sv, "/api/problems")[0], 401)
+
+    def test_verify_flow_over_http(self):
+        sent = []
+        with mock.patch.dict(os.environ, {"DOANTN_SMTP_HOST": "smtp.vidu.vn"}), \
+                mock.patch.object(auth, "send_mail", side_effect=lambda to, subj, body: sent.append(subj)):
+            sv = self.client()
+            self.assertTrue(self.call(sv, "/api/auth/me")[1]["verify"])
+            code, data = self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+            self.assertEqual((code, data.get("need_verify")), (200, True))
+            self.assertEqual(self.call(sv, "/api/problems")[0], 401)  # chưa có phiên
+            code, data = self.call(sv, "/api/auth/verify", {"email": "sv@student.tdmu.edu.vn", "code": sent[-1][-6:]})
+            self.assertEqual((code, data["user"]["verified"]), (200, True))
+            self.assertEqual(self.call(sv, "/api/problems")[0], 200)
+
+    def test_test_upload_needs_staff_before_body_is_read(self):
+        import base64
+        import http.client
+
+        sv, gv = self.client(), self.client()
+        self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678"})
+        self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+        cookie = next(iter(next(h for h in sv.handlers if hasattr(h, "cookiejar")).cookiejar))
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        conn.putrequest("POST", "/api/admin/problems/tests")
+        conn.putheader("Cookie", f"{cookie.name}={cookie.value}")
+        conn.putheader("Content-Type", "application/json")
+        conn.putheader("Content-Length", str(50 * 1024 * 1024))  # khai 50 MB, không gửi: máy chủ phải trả lời ngay
+        conn.endheaders()
+        self.assertEqual(conn.getresponse().status, 403)
+        conn.close()
+        tests = [{"name": "1.in", "data": base64.b64encode(b"2\n").decode()},
+                 {"name": "1.out", "data": base64.b64encode(b"NO\n").decode()}]
+        code, data = self.call(gv, "/api/admin/problems/tests", {"id": "khong_co", "tests": tests})
+        self.assertEqual((code, data["error"]), (400, "Không có bài này trong bộ đề"))
 
     def test_submission_history(self):
         from src import api_run

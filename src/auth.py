@@ -9,7 +9,9 @@ Vai trò:
   admin   — thêm quyền quản lý người dùng và cấu hình LLM. Email trong DOANTN_ADMIN_EMAILS là admin; chưa có admin
             nào thì tài khoản @tdmu.edu.vn đăng ký đầu tiên thành admin.
 Mật khẩu băm PBKDF2-SHA256 (200.000 vòng, muối riêng); phiên là chuỗi ngẫu nhiên 32 byte, hết hạn sau 7 ngày.
-Máy chủ không gửi mail nên không xác minh hộp thư: chỉ kiểm tên miền.
+Xác minh hộp thư: khi máy chủ có SMTP (DOANTN_SMTP_HOST…), tài khoản phải nhập mã 6 số gửi tới email mới đăng nhập
+được — chứng minh người đăng ký thật sự đọc được hộp thư TDMU đó; cùng cơ chế dùng cho quên mật khẩu. Không có SMTP thì
+chỉ kiểm tên miền như trước.
 """
 
 from __future__ import annotations
@@ -20,6 +22,9 @@ import os
 import re
 import json
 import secrets
+import smtplib
+import ssl
+from email.message import EmailMessage
 import threading
 import time
 
@@ -57,18 +62,105 @@ CREATE TABLE IF NOT EXISTS submissions (
   package TEXT, language TEXT NOT NULL, verdict TEXT, passed INTEGER, total INTEGER, score INTEGER,
   tokens INTEGER NOT NULL DEFAULT 0, ms INTEGER, code TEXT NOT NULL, summary TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS email_codes (
+  email TEXT NOT NULL, purpose TEXT NOT NULL, code BLOB NOT NULL, expires REAL NOT NULL, sent REAL NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (email, purpose));
 CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
 CREATE INDEX IF NOT EXISTS llm_calls_ts ON llm_calls(ts);
 CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);
 """
 
 
+# bảng users của bản trước chưa có cột verified (ALTER chạy một lần mỗi tiến trình; đã có cột thì bỏ qua lỗi)
+_MIGRATIONS = ("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",)
+CODE_TTL_S = 15 * 60
+CODE_RESEND_S = 60
+CODE_TRIES = 5
+
+
 class AuthError(ValueError):
     """Lỗi người dùng nhìn thấy (đăng ký/đăng nhập/phân quyền)."""
 
 
+class NeedVerify(AuthError):
+    """Mật khẩu đúng nhưng email chưa xác minh: đã (hoặc vừa) gửi mã, trang hiện ô nhập mã."""
+
+
 def _db():
-    return db.connect(_SCHEMA)
+    return db.connect(_SCHEMA, _MIGRATIONS)
+
+
+# ---------------------------------------------------------------- mã xác minh qua email
+
+def verify_required() -> bool:
+    """Bắt xác minh email khi máy chủ gửi được mail (đặt DOANTN_SMTP_HOST)."""
+    return bool((os.environ.get("DOANTN_SMTP_HOST") or "").strip())
+
+
+def send_mail(to: str, subject: str, body: str) -> None:
+    """Gửi một mail văn bản qua SMTP của .env: cổng 465 = SSL, cổng khác = STARTTLS (587 mặc định);
+    DOANTN_SMTP_TLS=0: không mã hóa (máy chủ mail nội bộ trên cùng máy / mạng trường).
+    Gmail / Google Workspace: smtp.gmail.com, mật khẩu ứng dụng; Microsoft 365: smtp.office365.com."""
+    env = os.environ
+    host, port = env["DOANTN_SMTP_HOST"].strip(), int(env.get("DOANTN_SMTP_PORT") or 587)
+    user, password = env.get("DOANTN_SMTP_USER") or "", env.get("DOANTN_SMTP_PASSWORD") or ""
+    msg = EmailMessage()
+    msg["From"] = env.get("DOANTN_SMTP_FROM") or user
+    msg["To"], msg["Subject"] = to, subject
+    msg.set_content(body)
+    ctx = ssl.create_default_context()
+    if port == 465:
+        server = smtplib.SMTP_SSL(host, port, timeout=20, context=ctx)
+    else:
+        server = smtplib.SMTP(host, port, timeout=20)
+        if env.get("DOANTN_SMTP_TLS") != "0":
+            server.starttls(context=ctx)
+    with server:
+        if user:
+            server.login(user, password)
+        server.send_message(msg)
+
+
+def _code_hash(email: str, purpose: str, code: str) -> bytes:
+    return hashlib.sha256(f"{email}|{purpose}|{code}".encode()).digest()
+
+
+_SUBJECT = {"verify": "Mã xác minh tài khoản", "reset": "Mã đặt lại mật khẩu"}
+
+
+def send_code(email: str, purpose: str = "verify") -> None:
+    """Tạo mã 6 số (hết hạn sau 15 phút, sai 5 lần thì hủy) và gửi tới email. Gửi lại trong vòng 60 giây → AuthError.
+    Lỗi SMTP → AuthError (mã không được lưu)."""
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    now = time.time()
+    with _LOCK, _db() as con:
+        row = con.execute("SELECT sent FROM email_codes WHERE email = ? AND purpose = ?", (email, purpose)).fetchone()
+        if row and now - row[0] < CODE_RESEND_S:
+            raise AuthError(f"Mã vừa được gửi — đợi {int(CODE_RESEND_S - (now - row[0])) + 1} giây rồi gửi lại")
+    what = "xác minh email" if purpose == "verify" else "đặt lại mật khẩu"
+    try:
+        send_mail(email, f"{_SUBJECT[purpose]}: {code}",
+                  f"Mã {what} trên Trạm kiểm thử thuật toán (CLB Sáng tạo số, TDMU): {code}\n\n"
+                  f"Mã dùng được trong 15 phút. Không phải bạn yêu cầu thì bỏ qua mail này.\n")
+    except (OSError, smtplib.SMTPException, KeyError) as exc:
+        raise AuthError(f"Không gửi được mail tới {email}: {str(exc)[:120]}") from exc
+    with _LOCK, _db() as con:
+        con.execute("DELETE FROM email_codes WHERE email = ? AND purpose = ?", (email, purpose))
+        con.execute("INSERT INTO email_codes (email, purpose, code, expires, sent) VALUES (?, ?, ?, ?, ?)",
+                    (email, purpose, _code_hash(email, purpose, code), now + CODE_TTL_S, now))
+
+
+def _use_code(con, email: str, purpose: str, code: str) -> None:
+    """Kiểm mã (trong khối _LOCK + _db); đúng thì xóa mã, sai thì tăng số lần thử → AuthError."""
+    row = con.execute("SELECT code, expires, tries FROM email_codes WHERE email = ? AND purpose = ?",
+                      (email, purpose)).fetchone()
+    if row is None or row[1] < time.time() or row[2] >= CODE_TRIES:
+        raise AuthError("Mã đã hết hạn hoặc chưa được gửi — bấm Gửi lại mã")
+    if not hmac.compare_digest(bytes(row[0]), _code_hash(email, purpose, re.sub(r"\s", "", code or ""))):
+        con.execute("UPDATE email_codes SET tries = tries + 1 WHERE email = ? AND purpose = ?", (email, purpose))
+        left = CODE_TRIES - row[2] - 1
+        raise AuthError(f"Sai mã (còn {left} lần thử)" if left else "Sai mã — bấm Gửi lại mã để nhận mã mới")
+    con.execute("DELETE FROM email_codes WHERE email = ? AND purpose = ?", (email, purpose))
 
 
 def _hash(password: str, salt: bytes) -> bytes:
@@ -93,29 +185,61 @@ def _default_role(con, email: str) -> str:
         return "admin"
     if email.endswith("@student.tdmu.edu.vn"):
         return "student"
-    has_admin = con.execute("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").fetchone()
+    # chỉ tính admin đã xác minh: người đăng ký giả email giảng viên khác không chiếm được suất admin đầu tiên
+    has_admin = con.execute("SELECT 1 FROM users WHERE role = 'admin' AND (verified = 1 OR ?) LIMIT 1",
+                            (int(not verify_required()),)).fetchone()
     return "staff" if has_admin or _admins() else "admin"  # chưa có admin: giảng viên đầu tiên quản trị
 
 
 def _public(row) -> dict:
     return {"email": row["email"], "name": row["name"], "role": row["role"], "role_vi": ROLE_VI[row["role"]],
             "perms": sorted(PERMS[row["role"]]), "created": row["created"], "last_login": row["last_login"],
-            "disabled": bool(row["disabled"])}
+            "disabled": bool(row["disabled"]), "verified": bool(row["verified"])}
 
 
 def register(email: str, password: str, name: str = "") -> dict:
+    """Tạo tài khoản. Bật xác minh (SMTP): tài khoản chưa dùng được tới khi nhập mã gửi tới email (verify_email);
+    email đã đăng ký mà chưa xác minh thì đăng ký lại được (ghi đè mật khẩu, gửi mã mới) — người giữ hộp thư thật
+    luôn lấy lại được email của mình."""
     email = check_email(email)
     if len(password or "") < MIN_PASSWORD:
         raise AuthError(f"Mật khẩu tối thiểu {MIN_PASSWORD} ký tự")
     name = " ".join(str(name or "").split())[:80]
     salt = secrets.token_bytes(16)
+    need = verify_required()
     with _LOCK, _db() as con:
-        if con.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+        old = con.execute("SELECT verified FROM users WHERE email = ?", (email,)).fetchone()
+        if old and (old[0] or not need):
             raise AuthError("Email này đã đăng ký — hãy đăng nhập")
-        role = _default_role(con, email)
-        con.execute("INSERT INTO users (email, name, role, salt, pw, created) VALUES (?, ?, ?, ?, ?, ?)",
-                    (email, name, role, salt, _hash(password, salt), time.time()))
-        return _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
+        if old:
+            con.execute("UPDATE users SET name = ?, salt = ?, pw = ? WHERE email = ?",
+                        (name, salt, _hash(password, salt), email))
+        else:
+            con.execute("INSERT INTO users (email, name, role, salt, pw, created, verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (email, name, _default_role(con, email), salt, _hash(password, salt), time.time(), int(not need)))
+        user = _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
+    if need:
+        with _LOCK, _db() as con:  # đăng ký lại: mã cũ (nếu có) bỏ, không chờ 60 giây
+            con.execute("DELETE FROM email_codes WHERE email = ? AND purpose = 'verify'", (email,))
+        try:
+            send_code(email, "verify")
+        except AuthError:
+            if not old:
+                with _LOCK, _db() as con:  # không gửi được mail: không để lại tài khoản không xác minh được
+                    con.execute("DELETE FROM users WHERE email = ?", (email,))
+            raise
+    return user
+
+
+def _new_session(con, email: str) -> tuple[str, dict]:
+    if email in _admins():
+        con.execute("UPDATE users SET role = 'admin' WHERE email = ?", (email,))
+    token = secrets.token_urlsafe(32)
+    now = time.time()
+    con.execute("DELETE FROM sessions WHERE expires < ?", (now,))
+    con.execute("INSERT INTO sessions VALUES (?, ?, ?)", (token, email, now + SESSION_S))
+    con.execute("UPDATE users SET last_login = ? WHERE email = ?", (now, email))
+    return token, _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
 
 
 def login(email: str, password: str) -> tuple[str, dict]:
@@ -127,14 +251,67 @@ def login(email: str, password: str) -> tuple[str, dict]:
             raise AuthError("Sai email hoặc mật khẩu")
         if row["disabled"]:
             raise AuthError("Tài khoản đã bị khóa — liên hệ quản trị")
-        if e in _admins() and row["role"] != "admin":
-            con.execute("UPDATE users SET role = 'admin' WHERE email = ?", (e,))
-        token = secrets.token_urlsafe(32)
-        now = time.time()
-        con.execute("DELETE FROM sessions WHERE expires < ?", (now,))
-        con.execute("INSERT INTO sessions VALUES (?, ?, ?)", (token, e, now + SESSION_S))
-        con.execute("UPDATE users SET last_login = ? WHERE email = ?", (now, e))
-        return token, _public(con.execute("SELECT * FROM users WHERE email = ?", (e,)).fetchone())
+        verified = bool(row["verified"]) or not verify_required()
+        if verified:
+            return _new_session(con, e)
+    try:
+        send_code(e, "verify")
+        msg = f"Email chưa xác minh — đã gửi mã 6 số tới {e}"
+    except AuthError as exc:  # vừa gửi trong 60 giây: dùng mã đã có
+        if "Không gửi được" in str(exc):
+            raise
+        msg = f"Email chưa xác minh — nhập mã đã gửi tới {e}"
+    raise NeedVerify(msg)
+
+
+def verify_email(email: str, code: str) -> tuple[str, dict]:
+    """Mã đúng → đánh dấu đã xác minh và mở phiên (như đăng nhập)."""
+    e = (email or "").strip().lower()
+    with _LOCK, _db() as con:
+        row = con.execute("SELECT disabled FROM users WHERE email = ?", (e,)).fetchone()
+        if row is None:
+            raise AuthError("Mã đã hết hạn hoặc chưa được gửi — bấm Gửi lại mã")
+        if row[0]:
+            raise AuthError("Tài khoản đã bị khóa — liên hệ quản trị")
+        _use_code(con, e, "verify", code)
+        con.execute("UPDATE users SET verified = 1 WHERE email = ?", (e,))
+        return _new_session(con, e)
+
+
+def resend_code(email: str, purpose: str = "verify") -> None:
+    """Nút Gửi lại mã: chỉ gửi cho tài khoản có thật (verify: còn chưa xác minh); không thì im lặng."""
+    e = (email or "").strip().lower()
+    if not verify_required() or purpose not in _SUBJECT:
+        return
+    with _db() as con:
+        row = con.execute("SELECT verified FROM users WHERE email = ? AND disabled = 0", (e,)).fetchone()
+    if row is not None and (purpose == "reset" or not row[0]):
+        send_code(e, purpose)
+
+
+def request_reset(email: str) -> None:
+    """Quên mật khẩu: gửi mã tới email nếu có tài khoản (không có thì im lặng, không lộ email nào đã đăng ký)."""
+    if not verify_required():
+        raise AuthError("Máy chủ chưa cấu hình gửi mail — nhờ Quản trị đặt lại tài khoản")
+    e = (email or "").strip().lower()
+    with _db() as con:
+        exists = con.execute("SELECT 1 FROM users WHERE email = ? AND disabled = 0", (e,)).fetchone()
+    if exists:
+        send_code(e, "reset")
+
+
+def reset_password(email: str, code: str, password: str) -> tuple[str, dict]:
+    """Mã đặt lại đúng → mật khẩu mới, đăng xuất mọi phiên cũ, mở phiên mới. Đọc được mã = giữ hộp thư → đã xác minh."""
+    e = (email or "").strip().lower()
+    if len(password or "") < MIN_PASSWORD:
+        raise AuthError(f"Mật khẩu tối thiểu {MIN_PASSWORD} ký tự")
+    salt = secrets.token_bytes(16)
+    with _LOCK, _db() as con:
+        _use_code(con, e, "reset", code)
+        con.execute("UPDATE users SET salt = ?, pw = ?, verified = 1 WHERE email = ? AND disabled = 0",
+                    (salt, _hash(password, salt), e))
+        con.execute("DELETE FROM sessions WHERE email = ?", (e,))
+        return _new_session(con, e)
 
 
 def logout(token: str) -> None:

@@ -53,6 +53,9 @@ _HEALTH_LOCK = threading.Lock()
 
 TRY_MAX_BYTES = 64 * 1024
 MAX_BODY = 2 * 1024 * 1024  # byte; request lớn hơn → 413 (không đọc vào RAM)
+# gửi bộ test CLB (base64, có thể là zip): cho lớn hơn, nhưng chỉ đọc sau khi đã kiểm quyền Giảng viên
+UPLOAD_PATHS = ("/api/packages/add", "/api/admin/problems/tests")
+MAX_UPLOAD = 96 * 1024 * 1024
 CODE_MAX_BYTES = 64 * 1024  # như giới hạn mã nguồn của Codeforces
 STATEMENT_MAX_CHARS = 30000  # đề dài hơn chỉ tốn token LLM (brute/gen/hunt đều gửi đề)
 TRY_LIMIT = 20  # số lần thử input mỗi bài (theo tiêu đề) trong một tiến trình server
@@ -95,7 +98,8 @@ class RateLimit:
 AUTH_ON = False
 COOKIE = "doantn_session"
 # endpoint không cần đăng nhập; mọi /api/ khác cần phiên hợp lệ
-PUBLIC_API = {"/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/auth/me"}
+PUBLIC_API = {"/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/auth/me",
+              "/api/auth/verify", "/api/auth/resend", "/api/auth/reset", "/api/auth/reset/confirm"}
 
 LIMITS = {
     "auth": RateLimit(10, 600, "đăng nhập / đăng ký"),
@@ -277,9 +281,9 @@ class Handler(SimpleHTTPRequestHandler):
             traceback.print_exc()
         self._json(code, payload)
 
-    def _read_json(self) -> dict:
+    def _read_json(self, limit: int = MAX_BODY) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
-        if n < 0 or n > MAX_BODY:  # âm: rfile.read(-1) đọc tới khi máy khách đóng kết nối, không giới hạn
+        if n < 0 or n > limit:  # âm: rfile.read(-1) đọc tới khi máy khách đóng kết nối, không giới hạn
             raise BodyTooLarge()
         raw = self.rfile.read(n) if n else b"{}"
         if not raw:
@@ -317,7 +321,7 @@ class Handler(SimpleHTTPRequestHandler):
             self._handle_full(query)
             return
         if path == "/api/auth/me":
-            self._json(200, {"ok": True, "auth": AUTH_ON, "user": self._user()})
+            self._json(200, {"ok": True, "auth": AUTH_ON, "user": self._user(), "verify": auth.verify_required()})
             return
         if path.startswith("/api/admin/"):
             self._handle_admin_get(path, query)
@@ -360,11 +364,16 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         self._me = None
         path = urlparse(self.path).path
+        upload = path in UPLOAD_PATHS
+        if upload and not self._admin("problems"):
+            self.close_connection = True  # không đọc phần thân của người không có quyền
+            return
+        limit = MAX_UPLOAD if upload else MAX_BODY
         try:
-            data = self._read_json()
+            data = self._read_json(limit)
         except BodyTooLarge:
             self.close_connection = True  # phần thân chưa đọc: không dùng lại kết nối
-            self._json(413, {"ok": False, "error": f"Dữ liệu gửi quá lớn (tối đa {MAX_BODY // (1024 * 1024)} MB)"})
+            self._json(413, {"ok": False, "error": f"Dữ liệu gửi quá lớn (tối đa {limit // (1024 * 1024)} MB)"})
             return
         except Exception:
             self._json(400, {"ok": False, "error": "JSON không hợp lệ"})
@@ -441,12 +450,14 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(400, {"ok": False, "error": "Lời giải tham chiếu quá dài"})
             return
         try:
+            tests = api_run.read_tests(data["tests"]) if data.get("tests") else None
             out = api_run.add_package(str(prob.get("title") or ""), str(prob.get("statement") or ""),
-                                      prob.get("samples") or [], str(prob.get("constraints_yaml") or ""), reference)
+                                      prob.get("samples") or [], str(prob.get("constraints_yaml") or ""), reference,
+                                      tests=tests)
         except ValueError as exc:
             self._json(400, {"ok": False, "error": str(exc)})
             return
-        self._log("add_problem", f"{out.get('id')} · {out.get('tests')} test")
+        self._log("add_problem", f"{out.get('id')} · {out.get('tests')} test ({out.get('club_tests') or 0} của CLB)")
         self._json(200, {"ok": True, **out})
 
     def _set_cookie(self, token: str, max_age: int) -> dict:
@@ -458,21 +469,44 @@ class Handler(SimpleHTTPRequestHandler):
             auth.logout(self._token())
             self._json(200, {"ok": True}, self._set_cookie("", 0))
             return
-        if path not in ("/api/auth/login", "/api/auth/register"):
+        if path not in ("/api/auth/login", "/api/auth/register", "/api/auth/verify", "/api/auth/resend",
+                        "/api/auth/reset", "/api/auth/reset/confirm"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
             return
-        if self._limited("auth"):
+        if self._limited("auth"):  # cũng chặn dò mã xác minh: 10 lượt / 10 phút / IP, mỗi mã sai tối đa 5 lần
             return
         email, password = str(data.get("email") or ""), str(data.get("password") or "")
+        code = str(data.get("code") or "")
         try:
+            if path == "/api/auth/resend":
+                auth.resend_code(email, str(data.get("purpose") or "verify"))
+                self._json(200, {"ok": True})
+                return
+            if path == "/api/auth/reset":
+                auth.request_reset(email)
+                self._json(200, {"ok": True, "email": email.strip().lower()})
+                return
             if path == "/api/auth/register":
-                auth.register(email, password, str(data.get("name") or ""))
-            token, user = auth.login(email, password)
+                user = auth.register(email, password, str(data.get("name") or ""))
+                if not user["verified"]:
+                    auth.log_activity(user["email"], "register")
+                    self._json(200, {"ok": True, "need_verify": True, "email": user["email"]})
+                    return
+            if path == "/api/auth/verify":
+                token, user = auth.verify_email(email, code)
+            elif path == "/api/auth/reset/confirm":
+                token, user = auth.reset_password(email, code, password)
+            else:
+                token, user = auth.login(email, password)
+        except auth.NeedVerify as exc:
+            self._json(200, {"ok": True, "need_verify": True, "email": email.strip().lower(), "message": str(exc)})
+            return
         except auth.AuthError as exc:
             self._json(400, {"ok": False, "error": str(exc)})
             return
         LIMITS["auth"].undo(self._ip())  # đăng nhập đúng không tính vào giới hạn thử mật khẩu
-        auth.log_activity(user["email"], "register" if path.endswith("register") else "login")
+        act = {"/api/auth/register": "register", "/api/auth/verify": "verify", "/api/auth/reset/confirm": "reset"}
+        auth.log_activity(user["email"], act.get(path, "login"))
         self._json(200, {"ok": True, "user": user}, self._set_cookie(token, auth.SESSION_S))
 
     def _handle_admin_get(self, path: str, query: dict) -> None:
@@ -549,6 +583,15 @@ class Handler(SimpleHTTPRequestHandler):
             cfg = llm_client.save_pool_settings(enabled, models)
             self._log("llm", "bật " + (", ".join(cfg["enabled"]) or "mặc định"))
             self._json(200, {"ok": True, "config": cfg})
+        elif path == "/api/admin/problems/tests":  # quyền đã kiểm trước khi đọc phần thân (UPLOAD_PATHS)
+            pid = str(data.get("id") or "")
+            try:
+                out = api_run.add_tests(pid, api_run.read_tests(data.get("tests") or []))
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            self._log("add_tests", f"{pid} · +{out['added']} test")
+            self._json(200, {"ok": True, **out})
         elif path == "/api/admin/problems/delete":
             if not self._admin("problems"):
                 return
