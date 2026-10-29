@@ -634,6 +634,17 @@ Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`, g
 - **Nhật ký**: 300 việc gần nhất (đăng nhập, chấm bài kèm verdict, hỏi đáp, thêm/xóa đề, đổi quyền) với token và thời
   gian, lọc theo người hoặc việc.
 
+Kiểm tra máy chủ gọi LLM được và mọi tính năng dùng LLM chạy đúng (lời gọi thật, khoảng 20–30 lượt):
+
+```bash
+python scripts/kiem_tra_llm.py
+```
+
+Script đọc `.env`, chạy bài mẫu `examples/bai_mau_clb` không kèm lời giải và in OK / LỖI cho bảy mục: kết nối, oracle
+đồng thuận (LLM viết lời giải để có đáp án, bài sai biên phải ra WA), bài đúng không bị kết luận sai, giải thích lỗi,
+hỏi đáp, sinh test khó, dịch đề. Mục 1 lỗi `APIConnectionError` nghĩa là máy chủ không ra được mạng tới nhà cung cấp
+(tường lửa, proxy) hoặc sai `base_url`; thoát mã 1 khi có mục lỗi.
+
 Token theo người lấy từ bảng `llm_calls`: mỗi lượt gọi API thật từ web ghi người gọi, máy, model, việc, token, thời
 gian, lỗi (`src/auth.py`, `src/llm/client.py`). Lượt chạy bằng script và câu trả lời lấy từ cache không ghi.
 

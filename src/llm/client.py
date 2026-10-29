@@ -266,7 +266,10 @@ def cache_key(model: str, system: str | None, prompt: str, temperature: float, s
 
 
 def _model() -> str:
-    """Tên model ghi vào key. Replay không có provider → DOANTN_MODEL hoặc deepseek-chat."""
+    """Tên model ghi vào key. Replay không gọi API nên giữ đúng DOANTN_MODEL người dùng đặt (vd nhãn agent-replay
+    của cache thực nghiệm), kể cả khi máy có key của một bên mà provider() coi tên đó là model của hãng khác."""
+    if mode() == "replay" and os.environ.get("DOANTN_MODEL"):
+        return os.environ["DOANTN_MODEL"]
     prov = provider()
     return (prov["model"] if prov else None) or os.environ.get("DOANTN_MODEL") or "deepseek-chat"
 

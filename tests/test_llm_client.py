@@ -217,6 +217,16 @@ class ReplayTests(_EnvCase):
         self.assertEqual(rows[1]["key"], llm.cache_key("deepseek-chat", "s", "p2", 0.2))
         self.assertLessEqual({"key", "purpose", "model", "system", "prompt"}, set(rows[1]))
 
+    def test_replay_keeps_model_label_even_with_a_provider_key(self):
+        """Cache thực nghiệm ghi nhãn model agent-replay (docs/thuc_nghiem.md mục 8). Máy có DEEPSEEK_API_KEY từng coi
+        nhãn đó là model của hãng khác, đổi sang deepseek-chat → mọi lời gọi trượt cache."""
+        self.set_env(DOANTN_MODEL="agent-replay")
+        key = llm.cache_key("agent-replay", None, "p", 0.2)
+        llm.write_cache(key, {"text": "đã ghi", "tokens": 3})
+        out = llm.chat("p", purpose="explain")
+        self.cls.assert_not_called()
+        self.assertEqual((out["text"], out["cached"], out["missing"]), ("đã ghi", True, False))
+
     def test_parallel_processes_write_each_pending_key_once(self):
         """Worker thực nghiệm chạy song song (--jobs N): cùng prompt replay-miss ở nhiều tiến trình →
         pending.jsonl chỉ một dòng mỗi key (khóa file, không chỉ khóa thread)."""
