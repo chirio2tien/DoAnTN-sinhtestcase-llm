@@ -32,9 +32,9 @@ docker compose -f docker/docker-compose.yml build      # tương đương
 ```
 
 Kiểm tra: `docker run --rm doantn-sandbox version` hoặc `python scripts/docker_status.py` (tự build nếu thiếu image).
-**Build lại sau mỗi lần `entrypoint.sh` hoặc `Dockerfile` thay đổi** — image cũ thiếu các lệnh mới (`run-python`,
-`run-py`, `run-prof`, `lcov`, `coverage-json`); lệnh lạ rơi vào nhánh `help` (mã 0), nên bài Python chấm trên image cũ
-nhận output là trang trợ giúp. Thêm thư viện và PyPy làm image tăng từ 967 MB lên 1,22 GB (`docker images`).
+**Build lại khi `Dockerfile` thay đổi.** `entrypoint.sh` thì không cần: `runner.py` chép bản của repo (bỏ `\r` nếu
+checkout trên Windows) ra một thư mục tạm và gắn chỉ đọc đè lên `/opt/doantn/entrypoint.sh`, nên container luôn chạy
+đúng bản đi cùng code và code trong container không sửa được nó. Thêm thư viện và PyPy làm image tăng từ 967 MB lên 1,22 GB (`docker images`).
 
 ## Pipeline dùng container thế nào
 
@@ -45,12 +45,14 @@ container dài hạn rồi gửi từng lệnh bằng `docker exec`:
 docker run -d --rm --name doantn-<id> \
   --network=none --memory=512m --cpus=1 --pids-limit=128 \
   --cap-drop ALL --security-opt no-new-privileges:true \
+  --user <uid>:<gid của tiến trình máy chủ> \
   --tmpfs /tmp:rw,noexec,nosuid,size=64m \
-  -v <thư mục tạm>:/work -w /work \
+  -v <thư mục tạm>:/work -v <bản chép entrypoint.sh>:/opt/doantn/entrypoint.sh:ro -w /work \
   -e ASAN_OPTIONS=... -e UBSAN_OPTIONS=... \
   --entrypoint sleep doantn-sandbox infinity
 
-docker exec -i <container> /opt/doantn/entrypoint.sh <lệnh> ...
+docker exec -i <container> /opt/doantn/entrypoint.sh compile ...                     # tin cậy: uid máy chủ
+docker exec -i --user 65534:65534 <container> /opt/doantn/entrypoint.sh run ...      # code không tin cậy: nobody
 ```
 
 Container bị xóa khi tiến trình Python thoát. Khởi động một container cho mỗi test sẽ tốn hàng trăm ms mỗi lần; một lượt
@@ -66,6 +68,8 @@ chạy có hàng chục tới hàng trăm lần biên dịch/chạy nên dùng c
 | `--security-opt no-new-privileges:true` | Không leo thang quyền | — |
 | `--tmpfs /tmp:rw,noexec,nosuid,size=64m` | Thư mục tạm trong RAM, không thực thi được | — |
 | `-v <thư mục tạm>:/work` | Chỉ gắn thư mục làm việc của lượt chạy | — |
+| `--user <uid>:<gid>` | Lệnh tin cậy chạy bằng chủ thư mục làm việc (root bỏ hết capability không vào được thư mục `0700` của user khác) | — |
+| `docker exec --user 65534:65534` | Code không tin cậy (bài nộp, code LLM viết, trình chấm tự viết) chạy bằng nobody: đọc tệp công khai trong `/work`, chỉ ghi được `/work/out` và `/tmp` | — |
 
 Các biến khác: `DOANTN_USE_DOCKER` (`1`; `0` = chạy local, không cô lập), `DOANTN_SANDBOX_IMAGE` (`doantn-sandbox`),
 `DOANTN_DOCKER_COMPILE_TIMEOUT` (`90` giây). Các biến này được đọc khi import `runner.py`.
@@ -74,14 +78,14 @@ Các biến khác: `DOANTN_USE_DOCKER` (`1`; `0` = chạy local, không cô lậ
 
 | Lệnh | Tác dụng |
 |---|---|
-| `compile <src.cpp> <out> [--asan\|--cov]` | Không cờ: `g++ -O2 -std=gnu++17 -pipe`. `--asan`: `clang++ -O1 -g -std=c++17 -pipe -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping`. `--cov`: `clang++ -O1 -g -std=c++17 -pipe` + hai cờ coverage |
-| `run <binary> [timeout_s=2]` | Chạy với stdin; quá TL: `timeout -k 1` gửi TERM, sau 1 s KILL, mã thoát **124** = TLE. Profile ghi vào `/work/default_%p.profraw` |
-| `batch-run <binary> <tests.txt> <results.txt> [timeout_s=2]` | Nhiều test trong một lần `exec`, TL áp cho **từng** test. Profile: `/work/batch_%p_%m.profraw` |
+| `compile <src.cpp> <out> [--asan\|--cov]` | Không cờ: `g++ -O2 -std=gnu++17 -pipe`. `--asan`: `clang++ -O1 -g -std=c++17 -pipe -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping`. `--cov`: `clang++ -O1 -g -std=c++17 -pipe` + hai cờ coverage. Biến `DOANTN_PRIVATE=1` (lời giải chuẩn của gói Bộ đề CLB): `umask 077`, bản chạy `0700`, nobody không đọc được |
+| `run <binary> [timeout_s=2]` | Chạy với stdin; quá TL: `timeout -k 1` gửi TERM, sau 1 s KILL, mã thoát **124** = TLE. Profile ghi vào `/work/out/default_%p.profraw` |
+| `batch-run <binary> <tests.txt> <results.txt> [timeout_s=2]` | Nhiều test trong một lần `exec`, TL áp cho **từng** test. Profile: `/work/out/batch_%p_%m.profraw`; `results.txt` nằm trong `/work/out` (người chạy là nobody) |
 | `run-python <python3\|pypy3> <script.py> [timeout_s=2]` | Bài nộp Python: chạy bằng trình thông dịch đã chọn (trình khác → mã 2), stdin là input. TL tính bằng **thời gian CPU** (user + sys, lệnh `times` của bash), không phải giờ thực: `--cpus` của container và đĩa nguội làm `import numpy` chờ vài giây dù chương trình không chậm. Vòng lặp vô hạn bị `ulimit -t` cắt ở ⌈TL⌉+1 giây CPU; chương trình ngủ hoặc chờ stdin bị cắt ở 3×TL+1 giây thực. Quá TL → mã **124** |
 | `run-py <script.py> [timeout_s=5] [max_bytes]` | Chạy `python3 -I` (cô lập khỏi biến môi trường Python), quá giờ → 124, stdout cắt ở `max_bytes` (mặc định 4194305) |
-| `run-prof <binary> <profraw> [timeout_s=2]` | Chạy một test với file profile riêng (coverage từng test cho SBFL); quá giờ → KILL |
-| `lcov <binary> <profraw>` | Coverage dòng (định dạng lcov) của đúng một profile; profile rỗng (tiến trình bị kill) → `EMPTY_PROFRAW`, mã 2 |
-| `coverage <binary>` | Gộp mọi `/work/*.profraw` → `llvm-cov report` (pipeline lấy % nhánh ở dòng TOTAL); không có profile → `NO_PROFRAW`, mã 2 |
+| `run-prof <binary> <profraw> [timeout_s=2]` | Chạy một test với file profile riêng (coverage từng test cho SBFL; runner đặt `/work/out/t<i>.ptraw`, đuôi khác `.profraw` nên không lẫn vào bản tích lũy); quá giờ → KILL |
+| `lcov <binary> <profraw> [profdata=/work/_lcov.profdata]` | Coverage dòng (định dạng lcov) của đúng một profile; profile rỗng (tiến trình bị kill) → `EMPTY_PROFRAW`, mã 2. Tệp gộp ghi vào `/work`, không cạnh profile trong `/work/out` |
+| `coverage <binary> [merged=/work/merged.profdata] [profdir=/work/out]` | Gộp mọi `<profdir>/*.profraw` → `llvm-cov report` (pipeline lấy % nhánh ở dòng TOTAL); không có profile → `NO_PROFRAW`, mã 2 |
 | `coverage-json <binary>` | Như trên nhưng `llvm-cov export` JSON (số lần chạy từng phía nhánh, từng dòng) cho vòng LLM và tô CFG |
 | `version` | In phiên bản clang++, llvm-cov, python3, pypy3 |
 

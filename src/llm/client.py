@@ -35,7 +35,10 @@ không ghi file usage (thực nghiệm không đổi).
 
 Nhóm máy LLM (web, trang quản trị): <DOANTN_DATA_DIR>/llm.json = {"enabled": [tên bên], "models": {tên: model}}
 bật nhiều bên có key cùng lúc; mỗi lượt gọi chọn bên đang ít lượt chạy nhất (xoay vòng khi bằng nhau), bên lỗi
-nghỉ 60 giây và lượt đó chuyển sang bên kế tiếp. Không có file → chỉ một bên như trên (thực nghiệm không đổi).
+nghỉ 60 giây và lượt đó chuyển sang bên kế tiếp; mọi bên đang nghỉ → RuntimeError("LLM_COOLDOWN") ngay, các module
+dùng nhánh offline thay vì chờ một bên vừa treo / vừa lỗi. Mỗi lời gọi API chờ trả lời tối đa API_TIMEOUT_S giây
+(hỏi đáp: QA_TIMEOUT_S; Ollama: LOCAL_TIMEOUT_S).
+Không có file → chỉ một bên như trên (thực nghiệm không đổi).
 Mỗi lượt gọi API thật từ web (đã set_user) được ghi vào bảng llm_calls (src/auth.py): người gọi, bên, model, mục
 đích, token, thời gian, lỗi.
 
@@ -69,6 +72,16 @@ _STATS: contextvars.ContextVar[dict | None] = contextvars.ContextVar("doantn_llm
 # người dùng web đang gọi (email) → nhật ký llm_calls
 _USER: contextvars.ContextVar[str | None] = contextvars.ContextVar("doantn_llm_user", default=None)
 COOLDOWN_S = 60.0
+# Trần thời gian một lời gọi API: thư viện openai mặc định chờ 600 giây và thử lại 2 lần, máy LLM treo sẽ giữ một lượt
+# chấm (worker) ~30 phút. 120 giây đủ cho câu trả lời dài nhất (lời giải brute).
+API_TIMEOUT_S = 120.0
+# Hỏi đáp: người học đang chờ trên trang, câu trả lời giới hạn ~80 từ. Trạng thái "nghỉ" tính riêng từng tiến trình nên
+# câu hỏi đầu tiên ở tiến trình web sau khi máy LLM treo vẫn chờ hết trần (đo với 120 giây: 2 × 120 = 240 giây);
+# 2 × 25 giây còn dưới mức chờ 60 giây mặc định của nginx khi web đặt sau reverse proxy.
+QA_TIMEOUT_S = 25.0
+# Ollama chạy model trên máy local (có thể chỉ có CPU), tốc độ tùy phần cứng: giữ trần mặc định của thư viện openai.
+LOCAL_TIMEOUT_S = 600.0
+API_RETRIES = 1
 _INFLIGHT: dict[str, int] = {}
 _COOLDOWN: dict[str, float] = {}
 _RR = itertools.count()
@@ -199,7 +212,8 @@ def pool_status() -> list[dict]:
 
 
 def _call_pool(system: str | None, prompt: str, temperature: float, purpose: str) -> tuple[str, int]:
-    """Gọi bên ít tải nhất; lỗi → bên đó nghỉ COOLDOWN_S, thử bên kế. Hết bên → ném lỗi cuối cùng."""
+    """Gọi bên ít tải nhất; lỗi → bên đó nghỉ COOLDOWN_S, thử bên kế. Hết bên → ném lỗi cuối cùng; mọi bên đang nghỉ →
+    RuntimeError("LLM_COOLDOWN") không gọi."""
     from src import auth
 
     cands = [p for p in pool() if p.get("model")]
@@ -207,16 +221,20 @@ def _call_pool(system: str | None, prompt: str, temperature: float, purpose: str
         raise RuntimeError("NO_API_KEY")
     now, turn = time.time(), next(_RR)
     with _LOCK:
-        order = sorted(range(len(cands)), key=lambda i: (_COOLDOWN.get(cands[i]["name"], 0) > now,
-                                                          _INFLIGHT.get(cands[i]["name"], 0), (i - turn) % len(cands)))
+        ready = [i for i in range(len(cands)) if _COOLDOWN.get(cands[i]["name"], 0) <= now]
+        order = sorted(ready, key=lambda i: (_INFLIGHT.get(cands[i]["name"], 0), (i - turn) % len(cands)))
+        rest = min(_COOLDOWN.get(p["name"], 0) for p in cands) - now
+    if not order:
+        raise RuntimeError(f"LLM_COOLDOWN: máy LLM vừa lỗi, nghỉ thêm {max(1, round(rest))} giây")
     last: Exception | None = None
     for prov in (cands[i] for i in order):
         name = prov["name"]
         with _LOCK:
             _INFLIGHT[name] = _INFLIGHT.get(name, 0) + 1
         t0 = time.time()
+        timeout = LOCAL_TIMEOUT_S if name == "ollama" else QA_TIMEOUT_S if purpose == "qa" else API_TIMEOUT_S
         try:
-            text, tokens = _call_api(prov, system, prompt, temperature)
+            text, tokens = _call_api(prov, system, prompt, temperature, timeout)
         except Exception as exc:
             last = exc
             with _LOCK:
@@ -347,11 +365,11 @@ def _spend(tokens: int) -> None:
         os.replace(tmp, path)
 
 
-def _call_api(prov: dict, system: str | None, prompt: str, temperature: float) -> tuple[str, int]:
+def _call_api(prov: dict, system: str | None, prompt: str, temperature: float, timeout: float) -> tuple[str, int]:
     from openai import OpenAI
 
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
-    client = OpenAI(api_key=prov["api_key"], base_url=prov["base_url"])
+    client = OpenAI(api_key=prov["api_key"], base_url=prov["base_url"], timeout=timeout, max_retries=API_RETRIES)
     extra = {"max_tokens": 4096} if prov["name"] == "anthropic" else {}  # Claude bắt buộc giới hạn độ dài trả lời
     resp = client.chat.completions.create(model=prov["model"], messages=messages, temperature=temperature, **extra)
     usage = getattr(resp, "usage", None)
@@ -384,6 +402,7 @@ def chat(
     tokens của câu trả lời lấy từ cache là số token lúc sinh ra nó (để số liệu live/replay khớp).
     Chưa cấu hình provider (live) → RuntimeError("NO_API_KEY"); mode off → RuntimeError("LLM_OFF");
     hết ngân sách DOANTN_LLM_DAILY_TOKENS → RuntimeError("LLM_BUDGET");
+    mọi bên LLM vừa lỗi, đang nghỉ → RuntimeError("LLM_COOLDOWN");
     mục đích bị DOANTN_LLM_PURPOSES chặn → RuntimeError("LLM_PURPOSE_OFF") (không ghi pending/stats).
     """
     cur = mode()

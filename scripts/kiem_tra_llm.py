@@ -9,6 +9,7 @@ lời giải, bỏ phiếu) tạo ra. In OK / LỖI từng mục kèm số lư�
 """
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 import time
@@ -109,4 +110,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(description=__doc__.split("\n")[0]).parse_args()  # --help: in hướng dẫn, không gọi LLM
     sys.exit(main())

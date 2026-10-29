@@ -40,6 +40,59 @@ class PastedSamplesTests(unittest.TestCase):
     def test_no_example_heading_means_no_samples(self):
         self.assertEqual(parse_pasted(STATEMENT).samples, [])
 
+    def test_themis_file_names_vertical_and_two_column_table(self):
+        """Đề kiểu Themis / HSG: ví dụ ghi tên tệp CHIA.INP / CHIA.OUT thay cho Input / Output — xếp dọc, hoặc thành
+        bảng 2 cột (dán từ Word: hai ô cách nhau bởi tab; markdown: dấu |). Câu mô tả nhắc tên tệp không phải ví dụ."""
+        desc = "Dữ liệu vào: tệp CHIA.INP gồm T + 1 dòng.\nKết quả: ghi ra tệp CHIA.OUT.\n"
+        self.check(f"{desc}Ví dụ:\nCHIA.INP\n{SAMPLE_IN}\nCHIA.OUT\n{SAMPLE_OUT}\n")
+        self.check(f"{desc}CHIA.INP\n{SAMPLE_IN}\nCHIA.OUT\n{SAMPLE_OUT}\n")  # không có dòng "Ví dụ"
+        ins, outs = SAMPLE_IN.split("\n"), SAMPLE_OUT.split("\n")
+        rows = [(i, outs[k] if k < len(outs) else "") for k, i in enumerate(ins)]
+        tab = "\n".join(f"{i}\t{o}" for i, o in rows)
+        self.check(f"{desc}Ví dụ\nCHIA.INP\tCHIA.OUT\n{tab}\n\nGhi chú\nxâu đầu chia được 3 khúc.\n")
+        md = "\n".join(f"| {i} | {o} |" for i, o in rows)
+        self.check(f"{desc}Ví dụ\n| CHIA.INP | CHIA.OUT |\n|---|---|\n{md}\n")
+        two = parse_pasted(STATEMENT + f"Ví dụ\nCHIA.INP\tCHIA.OUT\n1\t1\na\t\n\nCHIA.INP\tCHIA.OUT\n{tab}\n")
+        self.assertEqual([(s.input_text, s.output_text) for s in two.samples], [("1\na", "1"), (SAMPLE_IN, SAMPLE_OUT)])
+
+    def test_themis_header_table_is_not_a_sample(self):
+        """Đề HSG dán từ Word hay mở đầu bằng bảng Tên bài / File dữ liệu / File kết quả, mỗi ô một dòng: CHIA.INP rồi
+        CHIA.OUT liền nhau là tiêu đề, không phải ví dụ. Trước đây (đề không có dòng "Ví dụ", hoặc ghi "Ví dụ mẫu") nó
+        thành một ví dụ input rỗng, output là cả phần đề; problem.md của gói còn bị cắt mất phần đề."""
+        from src.problem_ingest.ingest import strip_samples
+
+        hdr = "Tên bài\nFile dữ liệu\nFile kết quả\nThời gian\nChia xâu\nCHIA.INP\nCHIA.OUT\n1 giây\n\n"
+        for head in ("Ví dụ mẫu\n", "VÍ DỤ MẪU:\n", ""):
+            p = parse_pasted(hdr + STATEMENT + head + f"CHIA.INP\n{SAMPLE_IN}\nCHIA.OUT\n{SAMPLE_OUT}\n")
+            self.assertEqual([(s.input_text, s.output_text) for s in p.samples], [(SAMPLE_IN, SAMPLE_OUT)], head)
+            body = strip_samples(p.statement)
+            self.assertIn("Chia s thành nhiều khúc", body, head)
+            self.assertNotIn(SAMPLE_OUT, body, head)
+
+    def test_package_problem_md_round_trip_keeps_samples(self):
+        """Thêm đề vào Bộ đề CLB ghi problem.md = đề (bỏ mục ví dụ) + ví dụ theo định dạng chuẩn, rồi đọc lại phải ra
+        đúng số ví dụ. Trước đây chỉ cắt được mục ví dụ có tiêu đề markdown (## Samples): đề dán "Ví dụ" / "Sample 1"
+        rồi Input: / Output: bị đọc lại thành 2 ví dụ và bị từ chối ("Không tách được ví dụ khỏi đề")."""
+        from src.api_run import _problem_md
+
+        tail = {"Ví dụ + dấu hai chấm": f"Ví dụ\nInput:\n{SAMPLE_IN}\nOutput:\n{SAMPLE_OUT}\n",
+                "Sample 1 + dấu hai chấm": f"Sample 1\nInput:\n{SAMPLE_IN}\nOutput:\n{SAMPLE_OUT}\n",
+                "Codeforces": f"Examples\nInputCopy\n{SAMPLE_IN}\nOutputCopy\n{SAMPLE_OUT}\n",
+                "markdown": f"## Samples\nInput:\n{SAMPLE_IN}\nOutput:\n{SAMPLE_OUT}\n",
+                "Sample Input 1": f"Sample Input 1\n{SAMPLE_IN}\nSample Output 1\n{SAMPLE_OUT}\n",
+                "Themis dọc": f"CHIA.INP\n{SAMPLE_IN}\nCHIA.OUT\n{SAMPLE_OUT}\n"}
+        for name, examples in tail.items():
+            p = parse_pasted(STATEMENT + examples)
+            samples = [{"input": s.input_text, "output": s.output_text} for s in p.samples]
+            back = parse_pasted(_problem_md(p.title, p.statement, samples)).samples
+            self.assertEqual([(s.input_text, s.output_text) for s in back], [(SAMPLE_IN, SAMPLE_OUT)], name)
+
+    def test_description_with_colon_headings_is_not_a_sample(self):
+        """Mục mô tả viết "Input: …" / "Output: …" nằm trên tiêu đề Ví dụ không bị đọc thành một ví dụ giả."""
+        p = parse_pasted("Chia xâu\nInput: dòng đầu chứa T (1 ≤ T ≤ 10), sau đó T xâu.\nOutput: số khúc của mỗi xâu.\n"
+                         f"Ví dụ\nInput:\n{SAMPLE_IN}\nOutput:\n{SAMPLE_OUT}\n")
+        self.assertEqual([(s.input_text, s.output_text) for s in p.samples], [(SAMPLE_IN, SAMPLE_OUT)])
+
 
 class TexExponentTests(unittest.TestCase):
     def test_exponents_kept_footnotes_dropped(self):

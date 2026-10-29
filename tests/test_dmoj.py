@@ -57,6 +57,32 @@ class BuildPackageTests(unittest.TestCase):
                 dmoj.build_package(Path(d), "x", ["1\n"], [])
 
 
+class MakePackageLlmTests(unittest.TestCase):
+    def test_llm_option_spends_calls_only_on_tests(self):
+        """--llm chạy pipeline trên lời giải tham chiếu chỉ để lấy input của vòng LLM. Trình chấm tự sinh và nhận xét
+        code (scorer) của lần chạy đó bị bỏ đi, nhưng trước đây vẫn gọi LLM: đo ở chế độ replay trên p005, 4 trong 6
+        prompt chờ trả lời là 3 prompt trình chấm và 1 prompt scorer."""
+        import importlib.util
+        import os
+        from unittest import mock
+
+        spec = importlib.util.spec_from_file_location("make_package", ROOT / "scripts" / "make_package.py")
+        mp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mp)
+        seen = {}
+
+        def fake_run(path, llm_loop):
+            seen["purposes"] = os.environ.get("DOANTN_LLM_PURPOSES")
+            return {"llm_branch": {"added_inputs": ["5\n"]}}
+
+        bench = ROOT / "benchmarks" / "p001_example"
+        with mock.patch.dict(os.environ, {"DOANTN_LLM_PURPOSES": "qa"}), \
+                mock.patch("src.orchestrator.run_pipeline", fake_run):
+            out = mp.llm_inputs(bench, bench / "reference.cpp")
+            self.assertEqual(os.environ["DOANTN_LLM_PURPOSES"], "qa")  # trả lại như cũ sau khi chạy
+        self.assertEqual((out, seen["purposes"]), (["5\n"], "llm_branch"))
+
+
 @unittest.skipUnless(dmoj.available(), "cần dmoj-cli (pip install dmoj; Linux + libseccomp)")
 class DmojJudgeTests(unittest.TestCase):
     def test_buggy_watermelon_is_wa_on_w2_and_reference_ac(self):

@@ -68,6 +68,11 @@
 
   function $(id) { return document.getElementById(id); }
 
+  // Không có code lời giải để mở: chưa có lời giải đã kiểm chứng, hoặc đề Bộ đề CLB chưa AC (máy chủ giữ lời giải chuẩn)
+  function noSolution() {
+    return st.gate.solution_available === false || st.gate.solution_locked;
+  }
+
   function hasBug(r) {
     const icpc = r.icpc || {};
     return (r.bugs || []).length > 0 || !!r.compile_error || icpc.verdict === 'CE';
@@ -136,7 +141,7 @@
     const sol = $('f-hints-sol');
     sol.hidden = k < MAX || st.solutionShown;
     sol.disabled = st.busy;
-    sol.textContent = st.gate.solution_available === false ? 'Mở khóa hỏi đáp…' : 'Xem lời giải…';
+    sol.textContent = noSolution() ? 'Mở khóa hỏi đáp…' : 'Xem lời giải…';
     $('f-hints-src').hidden = sol.hidden || !st.gate.solution_source;
     // ô giả thuyết: hiện khi bậc tiếp theo (2–4 hoặc lời giải) cần nó
     $('f-hints-hyp').hidden = k < 1 || st.solutionShown;
@@ -205,9 +210,10 @@
 
   function confirmSolution() {
     const dlg = $('dlg-confirm');
-    const noSol = st.gate.solution_available === false;
+    const noSol = noSolution();
     const title = noSol ? 'Mở khóa hỏi đáp đầy đủ?' : 'Xem lời giải tham chiếu?';
-    const text = (noSol ? 'Chưa có lời giải tham chiếu. ' : 'Hiện toàn bộ code lời giải. ') +
+    const why = st.gate.solution_locked ? 'Lời giải chuẩn của Bộ đề CLB chỉ mở khi bài đạt AC. ' : 'Chưa có lời giải tham chiếu. ';
+    const text = (noSol ? why : 'Hiện toàn bộ code lời giải. ') +
       'Trợ giảng sẽ được đưa code sửa. Thử chạy tay phản ví dụ thêm một lần trước?';
     const ok = noSol ? 'Mở khóa hỏi đáp' : 'Xem lời giải';
     const cancel = 'Để mình thử tiếp';
@@ -277,7 +283,8 @@
       const gate = r.answer_gate || {};
       st = {
         runId: ctx.run_id,
-        gate: { solution_available: gate.solution_available, solution_source: gate.solution_source || '' },
+        gate: { solution_available: gate.solution_available, solution_source: gate.solution_source || '',
+          solution_locked: !!gate.solution_locked },
         level: 0,
         hyp: loadHyp(ctx.run_id),
         lastEmitted: '',

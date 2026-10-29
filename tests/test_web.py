@@ -165,6 +165,12 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(headers.get("Cache-Control"), "no-store")
 
+    def test_no_directory_listing(self):
+        status, _, body = request("/features/")
+        self.assertEqual(status, 404)
+        self.assertNotIn(b"hints.js", body)
+        self.assertEqual(request("/features/hints.js")[0], 200)  # tệp vẫn tải được
+
 
 class WebViewTests(unittest.TestCase):
     def test_strips_oracle_and_solution_and_truncates(self):
@@ -239,7 +245,7 @@ class HintTests(unittest.TestCase):
                 self.assertNotIn(EXPECTED, h["text"])
         texts = [h["text"] for h in data["hints"]]
         self.assertIn("đồng hạng", texts[1])  # tie_size 2: không khẳng định một dòng lỗi
-        self.assertIn("dòng 8", texts[3])
+        self.assertIn("đoạn dòng 5–8", texts[3])  # đồng hạng: chạy tay cả nhóm, không chọn một dòng
         # bậc 1..4 không mở khóa hỏi đáp
         self.assertFalse(api_run.ask("hint-1", "tại sao sai")["evidence"]["gate"]["unlocked"])
 
@@ -252,6 +258,47 @@ class HintTests(unittest.TestCase):
         self.assertEqual(len(data["hints"]), 4)
         self.assertTrue(api_run.ask("hint-1", "tại sao sai")["evidence"]["gate"]["unlocked"])
         api_run._RUNS.pop("hint-1", None)  # lượt sau dựng lại bản còn khóa
+
+    def test_club_package_solution_opens_only_after_ac(self):
+        """Bộ đề CLB: lời giải chuẩn là của CLB, dùng để chấm. Chưa AC thì "Xem lời giải", nút so sánh và code trâu
+        trong kit không đưa code đó (bấm xem lời giải chỉ mở khóa hỏi đáp); AC rồi thì xem được như đọc lời giải sau
+        khi giải xong. "Thử input" vẫn dùng nó để tính kết quả đúng."""
+        import io
+        import zipfile
+
+        from src import kit
+
+        wa = synthetic_run(package="p_clb", dmoj={"available": True, "verdict": "WA"})
+        remember("hint-pkg", wa)
+        self.assertTrue(api_run.web_view(wa)["answer_gate"]["solution_locked"])
+        self.assertTrue(api_run.solution_available(api_run.get_run("hint-pkg")))  # /api/try vẫn có kết quả đúng
+        status, data = call("/api/hint", {"run_id": "hint-pkg", "want_solution": True})
+        self.assertEqual((status, data["solution"], data["unlocked"]), (200, None, True))
+        self.assertIn("AC", data["reason"])
+        z = zipfile.ZipFile(io.BytesIO(kit.build_kit(api_run.get_run("hint-pkg"), unlocked=True)[1]))
+        self.assertFalse([n for n in z.namelist() if ORACLE_LINE in z.read(n).decode("utf-8")])
+        ac = synthetic_run(package="p_clb", bugs=[], dmoj={"available": True, "verdict": "AC"})
+        remember("hint-pkg-ac", ac)
+        self.assertFalse(api_run.web_view(ac)["answer_gate"]["solution_locked"])
+        self.assertEqual(call("/api/hint", {"run_id": "hint-pkg-ac", "want_solution": True})[1]["solution"], ORACLE)
+        no_dmoj = synthetic_run(package="p_clb", dmoj={"available": False}, icpc={"verdict": "WA"})
+        self.assertTrue(api_run.web_view(no_dmoj)["answer_gate"]["solution_locked"])  # máy không có DMOJ
+
+    def test_tied_group_question_does_not_single_out_a_line(self):
+        """Bài mẫu CLB sai biên: lỗi ở dòng 8 (best = 0); code chạy thẳng nên SBFL xếp 13 dòng đồng hạng, điều kiện
+        vòng lặp dòng 9 đứng đầu nhóm. Gợi ý 4 không bảo "chạy tay dòng 9" như thể đó là dòng lỗi."""
+        src = (ROOT / "examples" / "bai_mau_clb" / "bai_sai_1_bien.cpp").read_text(encoding="utf-8")
+        run = synthetic_run(
+            bugs=[{"input": "1\n-1\n", "kind": "logic_mismatch", "user": "0", "brute": EXPECTED, "line": 9}],
+            localization={"method": "sbfl-ochiai", "line": 9, "tie_size": 13,
+                          "tied_lines": [9, 6, 7, 8, 10, 11, 12, 13, 15, 5, 14, 16, 17],
+                          "spectrum": [[n, 1, 22] for n in range(5, 18)], "failed_total": 1, "passed_total": 22},
+            coverage_llvm={"branch_percent": 100.0, "branches": [{"line": 9, "col": 21, "true_count": 531,
+                                                                  "false_count": 58}]})
+        remember("hint-tie", run, source=src)
+        texts = [h["text"] for h in call("/api/hint", {"run_id": "hint-tie", "level": 4})[1]["hints"]]
+        self.assertIn("Chạy tay đoạn dòng 6–15", texts[3])
+        self.assertNotIn("Chạy tay dòng 9", texts[3])
 
     def test_unknown_run_and_bad_level(self):
         status, data = call("/api/hint", {"run_id": "khong-co", "level": 1})
@@ -323,10 +370,12 @@ class TryTests(unittest.TestCase):
         self.assertFalse(Path(work).exists())
 
     def test_invalid_input_rejected(self):
-        for inp in ("abc", "101", "0", "2 3"):
+        reasons = {"abc": "Cần một số nguyên", "101": "w: lớn hơn cận trên", "0": "w: nhỏ hơn cận dưới",
+                   "2 3": "Thừa dữ liệu ở cuối input"}  # lý do bằng tiếng Việt cho người học
+        for inp, why in reasons.items():
             status, data = self.post("try-1", inp)
             self.assertEqual(status, 400, inp)
-            self.assertTrue(data["error"].startswith("Input không đúng ràng buộc"), data["error"])
+            self.assertEqual(data["error"], f"Input không đúng ràng buộc: {why}")
         status, data = self.post("try-1", "   ")
         self.assertEqual(status, 400)
         status, data = self.post("try-1", "1" * (64 * 1024 + 1))
@@ -350,7 +399,7 @@ class TryTests(unittest.TestCase):
 
     def test_cap_per_problem(self):
         remember("try-cap", title="Try Cap")
-        web._TRIES["try cap"] = web.TRY_LIMIT - 1
+        web._TRIES[("127.0.0.1", "try cap")] = web.TRY_LIMIT - 1
         status, data = self.post("try-cap", "4")
         self.assertEqual((status, data["tries_left"]), (200, 0))
         status, data = self.post("try-cap", "4")
@@ -645,7 +694,7 @@ class BusyTests(unittest.TestCase):
         try:
             status, data = call("/api/try", {"run_id": "busy-1", "input": "2"})
             self.assertEqual((status, data["busy"]), (409, True))
-            self.assertNotIn("busy", web._TRIES)  # lượt bị từ chối không trừ quỹ thử
+            self.assertNotIn(("127.0.0.1", "busy"), web._TRIES)  # lượt bị từ chối không trừ quỹ thử
         finally:
             web.jobs.SANDBOX_LOCK.release()
 

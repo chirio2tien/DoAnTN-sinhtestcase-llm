@@ -312,21 +312,38 @@ def parse_codeforces_html(html: str, source_url: str | None = None) -> Problem:
     return problem
 
 
-_EXAMPLE_HEAD = re.compile(r"(?im)^[ \t]*(?:#+[ \t]*)?(?:examples?|samples?(?:[ \t]+tests?)?|ví[ \t]*dụ)(?:[ \t]*\d+)?[ \t]*:?[ \t]*$")
+_EXAMPLE_HEAD = re.compile(r"(?im)^[ \t]*(?:#+[ \t]*)?(?:examples?|samples?(?:[ \t]+tests?)?|ví[ \t]*dụ(?:[ \t]+mẫu)?)"
+                           r"(?:[ \t]*\d+)?[ \t]*:?[ \t]*$")
 _SAMPLE_IO_HEAD = re.compile(r"(?im)^[ \t]*(?:#+[ \t]*)?sample[ \t]+input")
 _NOTE_HEAD = re.compile(r"(?im)^[ \t]*(?:#+[ \t]*)?(?:notes?|ghi[ \t]*chú|giải[ \t]*thích)[ \t]*:?[ \t]*$")
 _IO_LINE = re.compile(r"(?i)^[ \t]*(?:#+[ \t]*)?(?:sample[ \t]+)?(input|output|đầu[ \t]*vào|đầu[ \t]*ra)"
                       r"(?:[ \t]*copy)?(?:[ \t]*\d+)?[ \t]*:?[ \t]*$")
+# Đề kiểu Themis / HSG: ví dụ ghi tên tệp (CHIA.INP / CHIA.OUT) thay cho Input / Output — một dòng chỉ có tên tệp, hoặc
+# dòng đầu của bảng 2 cột (dán từ Word: hai ô cách nhau bởi tab; markdown: | CHIA.INP | CHIA.OUT |)
+_FILE_LINE = re.compile(r"(?im)^[ \t]*(?:#+[ \t]*)?[\w-]+\.(inp|in|out|ans)[ \t]*:?[ \t]*$")
+_FILE_TABLE = re.compile(r"(?im)^[ \t]*\|?[ \t]*[\w-]+\.(?:inp|in)[ \t]*[\t|][ \t]*[\w-]+\.(?:out|ans)[ \t]*\|?[ \t]*$")
+
+
+def _first_file_sample(text: str) -> re.Match | None:
+    """Dòng tên tệp input mở đầu ví dụ kiểu Themis. Bảng đầu đề HSG dán từ Word (Tên bài / File dữ liệu / File kết quả,
+    mỗi ô một dòng) có CHIA.INP rồi ngay sau là CHIA.OUT: đó là tiêu đề, ví dụ còn ở phía sau."""
+    for m in _FILE_LINE.finditer(text):
+        if m.group(1).lower() in ("inp", "in"):
+            nxt = next((line for line in text[m.end():].splitlines() if line.strip()), "")
+            if not _FILE_LINE.match(nxt):
+                return m
+    return None
 
 
 def _heading_samples(text: str) -> list[SampleTest]:
     """Ví dụ có tiêu đề Input/Output không kèm dấu ':' — chép từ trang Codeforces (Examples / InputCopy /
-    OutputCopy), Sample Input 1 / Sample Output 1, Ví dụ / Đầu vào / Đầu ra. Chỉ đọc từ tiêu đề ví dụ trở đi để
-    không nhầm với mục mô tả Input/Output của đề; dừng ở Note / Ghi chú."""
+    OutputCopy), Sample Input 1 / Sample Output 1, Ví dụ / Đầu vào / Đầu ra, tên tệp kiểu Themis (CHIA.INP /
+    CHIA.OUT, dọc hoặc bảng 2 cột). Chỉ đọc từ tiêu đề ví dụ trở đi để không nhầm với mục mô tả Input/Output của
+    đề; dừng ở Note / Ghi chú."""
     m = _EXAMPLE_HEAD.search(text)
     start = m.end() if m else None
     if start is None:
-        m = _SAMPLE_IO_HEAD.search(text)
+        m = _SAMPLE_IO_HEAD.search(text) or _first_file_sample(text) or _FILE_TABLE.search(text)
         start = m.start() if m else None
     if start is None:
         return []
@@ -336,11 +353,27 @@ def _heading_samples(text: str) -> list[SampleTest]:
         body = body[: note.start()]
     pairs: list[dict] = []
     block: dict[str, list[str]] = {}
-    cur = None
+    cur, table = None, False
     for line in body.splitlines():
-        io = _IO_LINE.match(line)
+        if _FILE_TABLE.match(line):  # bảng 2 cột: mỗi dòng sau = ô input | ô output, hết bảng ở dòng trống
+            if "output" in block:
+                pairs.append(block)
+            block, cur, table = {"input": [], "output": []}, None, True
+            continue
+        if table:
+            if not line.strip():
+                table = False
+                continue
+            cells = [c.strip() for c in (line.strip().strip("|").split("|") if "|" in line else line.split("\t"))]
+            if all(set(c) <= set("-: ") for c in cells):
+                continue  # dòng kẻ |---|---| của bảng markdown
+            for side, cell in zip(("input", "output"), cells):
+                if cell:
+                    block[side].append(cell)
+            continue
+        io = _IO_LINE.match(line) or _FILE_LINE.match(line)
         if io:
-            cur = "output" if re.match(r"(?i)output|đầu[ \t]*ra", io.group(1)) else "input"
+            cur = "output" if re.match(r"(?i)out|ans|đầu[ \t]*ra", io.group(1)) else "input"
             if cur == "input" and "output" in block:
                 pairs.append(block)
                 block = {}
@@ -351,6 +384,21 @@ def _heading_samples(text: str) -> list[SampleTest]:
         pairs.append(block)
     return [SampleTest("\n".join(b["input"]).strip(), "\n".join(b["output"]).strip())
             for b in pairs if "input" in b]
+
+
+_COLON_INPUT = re.compile(r"(?im)^[ \t]*(?:#+[ \t]*)?(?:sample\s*\d*\s*)?input\s*:")
+
+
+def strip_samples(text: str) -> str:
+    """Phần đề đứng trước mục ví dụ, tìm theo cùng thứ tự parse_pasted tìm ví dụ (tiêu đề Ví dụ / Examples / Sample n,
+    "Sample Input", tên tệp Themis, rồi dấu "Input:"). Dùng khi ghi đề kèm ví dụ theo định dạng chuẩn (problem.md của
+    gói Bộ đề CLB) để ví dụ không xuất hiện hai lần."""
+    for find in (_EXAMPLE_HEAD.search, _SAMPLE_IO_HEAD.search, _first_file_sample, _FILE_TABLE.search,
+                 _COLON_INPUT.search):
+        m = find(text or "")
+        if m:
+            return text[: m.start()]
+    return text or ""
 
 
 def parse_pasted(text: str) -> Problem:
@@ -375,7 +423,8 @@ def parse_pasted(text: str) -> Problem:
         return s.strip()
 
     samples: list[SampleTest] = []
-    parts = re.split(r"(?i)(?:###\s*)?(?:sample\s*\d*\s*)?\binput\s*:", text)
+    head = _EXAMPLE_HEAD.search(text)  # có tiêu đề Ví dụ: "Input: …" của phần mô tả phía trên không phải ví dụ
+    parts = re.split(r"(?i)(?:###\s*)?(?:sample\s*\d*\s*)?\binput\s*:", text[head.end():] if head else text)
     for part in parts[1:]:
         out_split = re.split(r"(?i)(?:###\s*)?\boutput\s*:", part, maxsplit=1)
         if len(out_split) == 2:

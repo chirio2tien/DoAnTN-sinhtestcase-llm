@@ -145,21 +145,29 @@ def _setup_checker(spec: dict | None, problem, work: Path, log):
 
 
 def _reference_oracle(reference_source: str, problem, work: Path, log, match=None,
-                      failed: dict | None = None) -> BruteForceResult | None:
+                      failed: dict | None = None, private: bool = False) -> BruteForceResult | None:
     """Oracle = bản cài đặt tham chiếu (DOANTN_ORACLE=reference hoặc code tham chiếu từ UI).
 
     Biên dịch như contest (g++ -O2) và phải khớp mọi sample đề; không đạt → None để pipeline
     quay về oracle auto thay vì chấm theo một bản tham chiếu sai. failed["why"] = reference_ce | reference_wrong.
+    private (lời giải chuẩn của gói CLB): nguồn và bản chạy chỉ uid máy chủ đọc được, nguồn xóa ngay sau khi biên
+    dịch — code nộp chạy bằng nobody trong cùng /work không đọc được (src/sandbox/runner.py UNTRUSTED_USER).
     """
     failed = failed if failed is not None else {}
     src = work / "reference.cpp"
-    src.write_text(reference_source, encoding="utf-8")
+    if private:
+        sandbox.write_private(src, reference_source)
+    else:
+        src.write_text(reference_source, encoding="utf-8")
     try:
-        binary = sandbox.compile_program(str(src), work_dir=str(work))
+        binary = sandbox.compile_program(str(src), work_dir=str(work), private=private)
     except Exception as exc:
         log("solver", f"reference: biên dịch lỗi — dùng oracle auto ({str(exc)[:160]})")
         failed.update(why="reference_ce", detail=str(exc)[:200])
         return None
+    finally:
+        if private:
+            src.unlink(missing_ok=True)
     if not _verify_samples(binary, problem.samples, match=match or getattr(problem, "output_match", None)):
         log("solver", "reference: sai sample đề — dùng oracle auto")
         failed.update(why="reference_wrong", detail="")
@@ -489,8 +497,11 @@ def run_pipeline(
     subtasks: bool = False,
     consensus: bool = False,
     official_tests: list[tuple[str, str]] | None = None,
+    reference_private: bool = False,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
+    reference_private: reference_source là lời giải chuẩn của gói Bộ đề CLB → code nộp không được đọc (xem
+    _reference_oracle).
     official_tests: test có đáp án chính thức (gói Bộ đề CLB: test CLB, test của gói) → output là ground truth như
     ví dụ, chạy trước test sinh trong nhóm theo cỡ (nhỏ / lớn / cận trên); bắt được lỗi cả khi không có oracle.
     Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
@@ -561,6 +572,7 @@ def run_pipeline(
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
             checker=checker, subtasks=subtasks, consensus=consensus, official_tests=official_tests,
+            reference_private=reference_private,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -572,7 +584,7 @@ def _run(
     reference_source: str | None = None, t0: float | None = None, llm_loop: bool | None = None,
     test_paths: bool = False, llm_staged: bool = False, fail_fast: bool = False, test_bank: bool = False,
     checker: dict | None = None, subtasks: bool = False, consensus: bool = False,
-    official_tests: list[tuple[str, str]] | None = None,
+    official_tests: list[tuple[str, str]] | None = None, reference_private: bool = False,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -712,7 +724,8 @@ def _run(
         problem.user_checker = True  # không sinh thêm checker bằng LLM
         result["checker"] = {"mode": checker.get("mode"), "eps": checker.get("eps"), "label": checkers.describe(checker)}
     ref_failed: dict = {}
-    oracle = (_reference_oracle(reference_source, problem, work, log, match=match, failed=ref_failed)
+    oracle = (_reference_oracle(reference_source, problem, work, log, match=match, failed=ref_failed,
+                                private=reference_private)
               if reference_source else None)
     if oracle is None:
         oracle_mode = result["config"]["oracle_mode"] = "auto"

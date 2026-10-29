@@ -335,7 +335,16 @@ def _questions(result: dict, bug: dict, lines: list[str], focus: int | None) -> 
     at = f"dòng {focus}" if focus else "chỗ nghi ngờ"
     with_inp = f" với input `{inp}`" if inp else " với phản ví dụ"
     if kind == "logic_mismatch":
-        qs = [f"Chạy tay {at}{with_inp}: điều kiện/phép tính ở đó cho kết quả gì? Đề yêu cầu gì với giá trị này?",
+        loc = result.get("localization") or {}
+        group = sorted(n for n in loc.get("tied_lines") or [] if not _trivial(lines, n))
+        if (loc.get("tie_size") or 0) > 1 and len(group) > 1:
+            # SBFL đồng hạng: một dòng trong nhóm không phải "dòng lỗi" (vd best = 0 ở dòng 8 nhưng điều kiện vòng lặp
+            # dòng 9 đứng đầu nhóm) → chạy tay cả đoạn theo thứ tự trong code
+            first = (f"Chạy tay đoạn dòng {group[0]}–{group[-1]}{with_inp}, ghi giá trị các biến sau từng dòng: "
+                     "từ dòng nào giá trị bắt đầu khác điều đề yêu cầu?")
+        else:
+            first = f"Chạy tay {at}{with_inp}: điều kiện/phép tính ở đó cho kết quả gì? Đề yêu cầu gì với giá trị này?"
+        qs = [first,
               f"Phản ví dụ{(' `' + inp + '`') if inp else ''} khác gì các input code bạn trả lời đúng — có phải giá trị "
               "nhỏ nhất, lớn nhất hay một trường hợp đặc biệt của đề?",
               "Còn input nào gần giống phản ví dụ mà code cũng có thể trả lời sai?"]

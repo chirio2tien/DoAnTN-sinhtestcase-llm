@@ -503,10 +503,15 @@ class CfgCoverageTests(unittest.TestCase):
 
 
 def _fake_docker_exec(work: str):
-    """Giả lập `docker exec`: chạy entrypoint.sh thật trên máy, /work → work."""
-    def run(cid, args, *, input_text=None, timeout=30):
-        args = [work + a[len("/work"):] if a.startswith("/work") else a for a in args]
-        env = dict(os.environ, LLVM_PROFILE_FILE=os.path.join(work, "batch_%p_%m.profraw"))
+    """Giả lập `docker exec`: chạy entrypoint.sh thật trên máy, /work → work (cả trong tham số lẫn biến môi trường).
+    Không tách người chạy (untrusted bị bỏ qua); /work/out do _start_session tạo nên tạo ở đây."""
+    os.makedirs(os.path.join(work, "out"), exist_ok=True)
+
+    def run(cid, args, *, input_text=None, timeout=30, env=None, untrusted=False):
+        to_host = lambda a: work + a[len("/work"):] if a.startswith("/work") else a  # noqa: E731
+        args = [to_host(a) for a in args]
+        env = dict(os.environ, LLVM_PROFILE_FILE=os.path.join(work, "out", "batch_%p_%m.profraw"),
+                   **{k: to_host(v) for k, v in (env or {}).items()})
         r = subprocess.run(["bash", str(ENTRYPOINT), *args], input=(input_text or "").encode(),
                            capture_output=True, timeout=timeout, env=env)
         return subprocess.CompletedProcess(r.args, r.returncode, stdout=r.stdout.decode(errors="replace"),

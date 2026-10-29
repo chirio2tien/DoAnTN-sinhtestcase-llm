@@ -49,6 +49,85 @@ PY_INTERPRETERS = {"python": "python3", "pypy": "pypy3"}
 
 _SESSION: dict | None = None
 _SECRET_VAR = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH", re.I)
+# Ai chạy gì trong container. Container chạy bằng uid:gid của tiến trình máy chủ (chủ thư mục làm việc): biên dịch, gộp
+# coverage và chạy chương trình riêng tư (lời giải chuẩn của gói CLB, chỉ chủ đọc được: 0700). Mọi chương trình còn lại
+# — code nộp, code LLM viết (lời giải brute, bộ sinh, trình chấm), trình chấm người dùng tự viết — chạy bằng nobody: đọc
+# được tệp công khai trong /work nhưng không tạo hay sửa được gì ở đó, chỉ ghi được /work/out và /tmp của container.
+# Nhờ vậy code nộp không cắm được symlink để tiến trình máy chủ ghi / đọc theo nó ra ngoài container, và không đọc được
+# lời giải chuẩn. Máy chủ chỉ đọc /work/out qua _read_out (không theo symlink, chỉ nhận tệp thường).
+UNTRUSTED_USER = "65534:65534"
+OUT_DIR = "out"
+OUT_READ_CAP = 64 << 20
+
+
+def _owner() -> str | None:
+    """uid:gid của tiến trình máy chủ; None trên Windows (Docker Desktop tự cấp quyền thư mục gắn vào)."""
+    return f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else None
+
+
+def _public(path: Path) -> bool:
+    """Người khác đọc / chạy được tệp → chạy bằng nobody. Tệp riêng tư (0700) là của máy chủ → chạy bằng chủ."""
+    try:
+        return bool(path.stat().st_mode & 0o005)
+    except OSError:
+        return True
+
+
+def write_private(path: Path, text: str) -> None:
+    """Ghi tệp chỉ chủ đọc được ngay từ lúc tạo (0600), cho lời giải chuẩn của gói CLB. compile_program(private=True)
+    biên dịch với umask 077: bản chạy cũng chỉ chủ chạy được và chạy bằng uid máy chủ (_public)."""
+    path.unlink(missing_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def _prepare_work(work: Path) -> None:
+    """/work: nobody đi qua được (mở tệp công khai theo tên) nhưng không liệt kê, không tạo tệp; /work/out: nơi duy
+    nhất code không tin cậy ghi được (sticky: không xóa / đổi tên tệp của người khác)."""
+    os.chmod(work, 0o711)
+    out = work / OUT_DIR
+    out.mkdir(exist_ok=True)
+    os.chmod(out, 0o1777)
+
+
+def _read_out(work: Path, name: str) -> str | None:
+    """Đọc work/out/<name> do code không tin cậy ghi: symlink, FIFO, thiết bị → None (không theo, không treo)."""
+    import stat
+
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(work / OUT_DIR / name, flags)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            return f.read(OUT_READ_CAP).decode("utf-8", errors="replace")
+    finally:
+        os.close(fd)
+
+
+_ENTRY: dict = {}
+
+
+def _entrypoint_file() -> str:
+    """entrypoint.sh của repo (bỏ \\r khi checkout trên Windows) chép vào thư mục tạm riêng của tiến trình, gắn chỉ đọc
+    vào container: container luôn chạy đúng bản đi cùng code mà không cần build lại image, và code trong container
+    không sửa được nó."""
+    if "path" not in _ENTRY:
+        text = (Path(__file__).resolve().parents[2] / "docker" / "entrypoint.sh").read_bytes().replace(b"\r\n", b"\n")
+        d = Path(tempfile.mkdtemp(prefix="doantn_entry_"))
+        path = d / "entrypoint.sh"
+        path.write_bytes(text)
+        os.chmod(path, 0o755)
+        os.chmod(d, 0o755)
+        atexit.register(shutil.rmtree, d, True)
+        _ENTRY["path"] = str(path)
+    return _ENTRY["path"]
+
+
 _DOCKER_CACHE: dict = {"ok": None, "ts": 0.0}
 
 
@@ -132,6 +211,8 @@ def _start_session(work_dir: Path) -> str:
         return _SESSION["id"]
 
     _stop_session()
+    _prepare_work(work_dir)
+    owner = _owner()
     name = f"doantn-{uuid.uuid4().hex[:10]}"
     cmd = [
         "docker", "run", "-d", "--rm",
@@ -142,8 +223,10 @@ def _start_session(work_dir: Path) -> str:
         f"--pids-limit={PIDS}",
         "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges:true",
+        *(["--user", owner] if owner else []),  # root bị bỏ mọi capability không vào được thư mục 0700 của user khác
         "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
         "-v", f"{work_dir}:/work",
+        "-v", f"{_entrypoint_file()}:/opt/doantn/entrypoint.sh:ro",
         "-w", "/work",
         "-e", f"ASAN_OPTIONS={ASAN_OPTIONS}",
         "-e", f"UBSAN_OPTIONS={UBSAN_OPTIONS}",
@@ -165,12 +248,14 @@ def _exec(
     input_text: str | None = None,
     timeout: float = 30,
     env: dict | None = None,
+    untrusted: bool = False,
 ) -> subprocess.CompletedProcess:
     # input dạng bytes (không text=True): subprocess với text=True tự dịch \n -> \r\n
     # khi ghi stdin trên Windows (universal newlines), phá input của chương trình con
     # (vd. checker so sánh string == "marker" bằng getline sẽ không bao giờ khớp).
     # env: biến môi trường thêm cho lệnh này (docker exec -e), vd DOANTN_BV_OUT của bản đo biên
-    flags = [f"--env={k}={v}" for k, v in (env or {}).items()]
+    # untrusted: chạy bằng nobody (xem UNTRUSTED_USER)
+    flags = [f"--env={k}={v}" for k, v in (env or {}).items()] + (["--user", UNTRUSTED_USER] if untrusted else [])
     r = subprocess.run(
         ["docker", "exec", *flags, "-i", cid, "/opt/doantn/entrypoint.sh", *args],
         input=input_text.encode("utf-8") if input_text is not None else None,
@@ -280,10 +365,13 @@ def compile_program(
     instrumented: bool = False,
     work_dir: str | None = None,
     mode: str | None = None,
+    private: bool = False,
 ) -> str:
     """
     mode: None | "cov" | "asan"
     instrumented=True giữ tương thích cũ → asan.
+    private: nguồn ghi bằng write_private (lời giải chuẩn của gói CLB) → bản chạy 0700, chạy bằng uid máy chủ. Báo
+    tường minh, không suy từ bit quyền của tệp: máy chủ chạy với umask 027 / 077 thì bài nộp cũng là 0640 / 0600.
     """
     if mode is None and instrumented:
         mode = "asan"
@@ -304,14 +392,17 @@ def compile_program(
             # cùng tên file trong thư mục con: coverage/sanitizer lọc theo tên file nên vẫn khớp
             work_src = out_dir / "clang" / src.name
             work_src.parent.mkdir(exist_ok=True)
-            work_src.write_text(fixed, encoding="utf-8")
+            if private:
+                write_private(work_src, fixed)
+            else:
+                work_src.write_text(fixed, encoding="utf-8")
 
     if _docker_available():
         cid = _start_session(out_dir)
         args = ["compile", f"/work/{work_src.relative_to(out_dir).as_posix()}", f"/work/{binary.name}"]
         if flag:
             args.append(flag)
-        r = _exec(cid, args, timeout=COMPILE_TIMEOUT)
+        r = _exec(cid, args, timeout=COMPILE_TIMEOUT, env={"DOANTN_PRIVATE": "1"} if private else None)
         if r.returncode != 0:
             err = (r.stderr or r.stdout or "").strip()
             raise CompileError(
@@ -374,6 +465,7 @@ def run_with_input(
                 cid, ["run", f"/work/{bin_path.name}", str(timeout_s)],
                 input_text=inp,
                 timeout=max(timeout_s + 1.0, timeout_s * 1.2),
+                untrusted=_public(bin_path),
             )
         except subprocess.TimeoutExpired:
             return _timeout_result(t0, "docker")
@@ -418,9 +510,10 @@ def _run_python(path: Path, inp: str, timeout_s: float, language: str, t0: float
     mã 124 = quá TL); local → trình thông dịch của máy chủ, không cô lập."""
     if _docker_available():
         cid = _start_session(path.parent)
+        os.chmod(path, 0o644)  # nobody phải đọc được script (máy chủ đặt umask 077 thì tệp mới là 0600)
         try:
             r = _exec(cid, ["run-python", PY_INTERPRETERS[language], f"/work/{path.name}", str(timeout_s)],
-                      input_text=inp, timeout=3 * timeout_s + 3.0)  # run-python chặn giờ thực ở 3×TL+1
+                      input_text=inp, timeout=3 * timeout_s + 3.0, untrusted=True)  # chặn giờ thực ở 3×TL+1
         except subprocess.TimeoutExpired:
             return _timeout_result(t0, "docker")
         if r.returncode == 124:
@@ -458,29 +551,32 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> li
         return [run_with_input(str(bin_path), t, timeout_s=timeout_s) for t in inputs]
 
     tests_file = work / "_batch_tests.txt"
-    results_file = work / "_batch_results.txt"
     parts = []
     for t in inputs:
         block = t if t.endswith("\n") else t + "\n"
         parts.append(block.rstrip("\n") + "\n---\n")
     tests_file.write_text("".join(parts), encoding="utf-8")
+    os.chmod(tests_file, 0o644)
 
     cid = _start_session(work)
+    (work / OUT_DIR / "_batch_results.txt").unlink(missing_ok=True)  # unlink không theo symlink
     try:
         # Mỗi test bị chặn timeout_s trong container → tổng thời gian của lô có chặn trên
         r = _exec(
             cid,
-            ["batch-run", f"/work/{bin_path.name}", "/work/_batch_tests.txt", "/work/_batch_results.txt",
+            ["batch-run", f"/work/{bin_path.name}", "/work/_batch_tests.txt", f"/work/{OUT_DIR}/_batch_results.txt",
              str(timeout_s)],
             timeout=10 + len(inputs) * (timeout_s + 2),
+            untrusted=_public(bin_path),
         )
     except subprocess.TimeoutExpired:
         r = None  # image cũ (không có TL từng test) gặp test treo → chạy lại từng test
-    if r is None or (r.returncode != 0 and not results_file.exists()):
+    text = _read_out(work, "_batch_results.txt") if r is not None else None
+    if r is None or (r.returncode != 0 and text is None):
         # fallback từng cái
         return [run_with_input(str(bin_path), t, timeout_s=timeout_s) for t in inputs]
 
-    lines = results_file.read_text(encoding="utf-8", errors="replace").splitlines()
+    lines = (text or "").splitlines()
     out: list[dict] = []
     for i, line in enumerate(lines):
         try:
@@ -519,15 +615,21 @@ def boundary_events(binary_path: str, inputs: list[str], timeout_s: float = 2.0)
     out = work / "_bv_events.txt"
     out.unlink(missing_ok=True)
     if _docker_available():
-        (work / "_bv_tests.txt").write_text(
+        tests = work / "_bv_tests.txt"
+        tests.write_text(
             "".join((t if t.endswith("\n") else t + "\n").rstrip("\n") + "\n---\n" for t in inputs), encoding="utf-8")
+        os.chmod(tests, 0o644)
         cid = _start_session(work)
+        (work / OUT_DIR / out.name).unlink(missing_ok=True)
         try:
-            _exec(cid, ["batch-run", f"/work/{bin_path.name}", "/work/_bv_tests.txt", "/work/_bv_results.txt",
-                        str(timeout_s)], timeout=10 + len(inputs) * (timeout_s + 2),
-                  env={"DOANTN_BV_OUT": f"/work/{out.name}"})
+            _exec(cid, ["batch-run", f"/work/{bin_path.name}", "/work/_bv_tests.txt",
+                        f"/work/{OUT_DIR}/_bv_results.txt", str(timeout_s)], timeout=10 + len(inputs) * (timeout_s + 2),
+                  env={"DOANTN_BV_OUT": f"/work/{OUT_DIR}/{out.name}"}, untrusted=_public(bin_path))
         except subprocess.TimeoutExpired:
             pass
+        text = _read_out(work, out.name)
+        (work / OUT_DIR / out.name).unlink(missing_ok=True)
+        return text.splitlines() if text is not None else []
     else:
         env = safe_env(DOANTN_BV_OUT=str(out))
         for t in inputs:
@@ -558,10 +660,11 @@ def run_generator(code: str, work_dir: str, timeout_s: float = 5.0, cap_bytes: i
     if _docker_available():
         script = Path(work_dir) / "_gen.py"
         script.write_text(code, encoding="utf-8")
+        os.chmod(script, 0o644)
         cid = _start_session(Path(work_dir))
         try:
             r = _exec(cid, ["run-py", f"/work/{script.name}", str(timeout_s), str(cap_bytes + 1)],
-                      input_text="", timeout=timeout_s + 5)
+                      input_text="", timeout=timeout_s + 5, untrusted=True)
         except subprocess.TimeoutExpired:
             return {"stdout": None, "error": f"quá {timeout_s}s", "elapsed_s": time.time() - t0}
         out, err, code_rc = r.stdout or "", r.stderr or "", r.returncode
@@ -603,11 +706,11 @@ def measure_coverage(profraw_glob_dir: str, binary_path: str) -> dict:
     bin_path = Path(binary_path).resolve()
     if _docker_available():
         cid = _start_session(work)
-        r = _exec(cid, ["coverage", f"/work/{bin_path.name}"], timeout=45)
+        r = _exec(cid, ["coverage", f"/work/{bin_path.name}", "/work/merged.profdata", f"/work/{OUT_DIR}"], timeout=45)
         return {
             "branch_percent": _parse_llvm_cov_total(r.stdout or ""),
             "report": r.stdout,
-            "raw_files": len(list(work.glob("*.profraw"))),
+            "raw_files": len(list((work / OUT_DIR).glob("*.profraw"))),
             "via": "docker",
         }
     local = branch_coverage(profraw_glob_dir, binary_path)
@@ -654,7 +757,8 @@ def branch_coverage(work_dir: str, binary_path: str, source_name: str = "user.cp
     empty = {"branches": [], "functions": [], "lines": {}, "percent": None, "via": "none"}
     if _docker_available():
         cid = _start_session(work)
-        r = _exec(cid, ["coverage-json", f"/work/{bin_path.name}"], timeout=45)
+        r = _exec(cid, ["coverage-json", f"/work/{bin_path.name}", "/work/merged.profdata", f"/work/{OUT_DIR}"],
+                  timeout=45)
         text, via = (r.stdout if r.returncode == 0 else ""), "docker"
     else:
         profs = [str(p) for p in work.glob("*.profraw")]
@@ -710,19 +814,21 @@ def line_coverage_per_test(
     """
     work = Path(work_dir)
     bin_path = Path(binary_path).resolve()
-    sub = work / "pertest"
-    sub.mkdir(parents=True, exist_ok=True)
     docker = _docker_available()
     if not docker and not (shutil.which("llvm-profdata") and shutil.which("llvm-cov")):
         return [{} for _ in inputs]
     cid = _start_session(work) if docker else None
+    # Docker: profile từng test do code nộp (nobody) ghi trong /work/out, đuôi .ptraw để không lẫn vào *.profraw
+    # tích lũy
+    sub = work / OUT_DIR if docker else work / "pertest"
+    sub.mkdir(parents=True, exist_ok=True)
     out: list[dict[int, int]] = []
     for i, inp in enumerate(inputs):
-        prof = sub / f"t{i}.profraw"
-        prof.unlink(missing_ok=True)  # profile cũ không được tính cho test crash lần này
+        prof = sub / (f"t{i}.ptraw" if docker else f"t{i}.profraw")
+        prof.unlink(missing_ok=True)  # profile cũ không được tính cho test crash lần này (unlink không theo symlink)
         inp = inp if inp.endswith("\n") else inp + "\n"
         if cid:
-            text = _pertest_lcov_docker(cid, bin_path, inp, f"/work/pertest/{prof.name}", timeout_s)
+            text = _pertest_lcov_docker(cid, bin_path, inp, f"/work/{OUT_DIR}/{prof.name}", timeout_s)
         else:
             text = _pertest_lcov_local(bin_path, inp, prof, timeout_s)
         out.append(_parse_lcov(text, source_name))
@@ -753,10 +859,10 @@ def _pertest_lcov_local(bin_path: Path, inp: str, prof: Path, timeout_s: float) 
 def _pertest_lcov_docker(cid: str, bin_path: Path, inp: str, prof: str, timeout_s: float) -> str:
     try:
         _exec(cid, ["run-prof", f"/work/{bin_path.name}", prof, str(timeout_s)], input_text=inp,
-              timeout=max(timeout_s + 1.0, timeout_s * 1.2))
+              timeout=max(timeout_s + 1.0, timeout_s * 1.2), untrusted=_public(bin_path))
     except subprocess.TimeoutExpired:
         return ""
-    r = _exec(cid, ["lcov", f"/work/{bin_path.name}", prof], timeout=45)
+    r = _exec(cid, ["lcov", f"/work/{bin_path.name}", prof, "/work/_lcov.profdata"], timeout=45)
     return (r.stdout or "") if r.returncode == 0 else ""
 
 

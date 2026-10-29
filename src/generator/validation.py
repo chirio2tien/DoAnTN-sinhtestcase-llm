@@ -12,26 +12,26 @@ class InputValidationError(ValueError):
 def fields(constraints: dict) -> tuple[dict | None, list[dict]]:
     fmt = constraints.get("input_format") or []
     if not fmt or _structure(constraints) == "raw_lines":
-        raise InputValidationError("Unsupported or missing input schema")
+        raise InputValidationError("Chưa có hoặc không hỗ trợ dạng input này")
     multi = _structure(constraints).startswith("multi_test_")
     count = next((f for f in fmt if f.get("role") == "test_count" or f.get("name") == "t"), None) if multi else None
     if multi and count is None:
-        raise InputValidationError("Multi-test schema requires test_count")
+        raise InputValidationError("Dạng nhiều test cần trường test_count")
     return count, [f for f in fmt if f is not count]
 
 
 def _bound(value: int, field: dict) -> None:
     if "min" in field and value < int(field["min"]):
-        raise InputValidationError(f"{field.get('name')}: below min")
+        raise InputValidationError(f"{field.get('name')}: nhỏ hơn cận dưới")
     if "max" in field and value > int(field["max"]):
-        raise InputValidationError(f"{field.get('name')}: above max")
+        raise InputValidationError(f"{field.get('name')}: lớn hơn cận trên")
 
 
 def _size(field: dict, key: str, block: dict, default: str) -> int:
     ref = field.get(key, default)
     value = block.get(ref) if isinstance(ref, str) else ref
     if not isinstance(value, int) or value < 0:
-        raise InputValidationError(f"Invalid size reference: {ref}")
+        raise InputValidationError(f"Tham chiếu kích thước không hợp lệ: {ref}")
     return value
 
 
@@ -48,17 +48,17 @@ def parse_input(text: str, constraints: dict) -> list[dict]:
         try:
             return next(tokens)
         except StopIteration:
-            raise InputValidationError("Missing input tokens") from None
+            raise InputValidationError("Thiếu dữ liệu so với ràng buộc (input kết thúc sớm)") from None
 
     def integer() -> int:
         try:
             return int(take())
         except ValueError as exc:
-            raise InputValidationError("Expected integer") from exc
+            raise InputValidationError("Cần một số nguyên") from exc
 
     ntests = integer() if count else 1
     if ntests < 0:
-        raise InputValidationError("Negative test count")
+        raise InputValidationError("Số test âm")
     if count:
         _bound(ntests, count)
     blocks = []
@@ -72,39 +72,39 @@ def parse_input(text: str, constraints: dict) -> list[dict]:
             elif typ in ("string", "char"):
                 value = take()
                 if any(c not in _alphabet(field) for c in value):
-                    raise InputValidationError(f"{name}: invalid character")
+                    raise InputValidationError(f"{name}: có ký tự không hợp lệ")
                 lo = field.get("min_len", 1)
                 hi = field.get("max_len", len(value))
                 if typ == "char":
                     lo = hi = 1
                 if not int(lo) <= len(value) <= int(hi):
-                    raise InputValidationError(f"{name}: invalid length")
+                    raise InputValidationError(f"{name}: độ dài không hợp lệ")
                 has_length = field.get("length_from") or _structure(constraints) in ("n_string", "multi_test_n_string")
                 if has_length and len(value) != _size(field, "length_from", block, "n"):
-                    raise InputValidationError(f"{name}: length mismatch")
+                    raise InputValidationError(f"{name}: độ dài không khớp")
             elif typ == "int_array":
                 n = _size(field, "length_from", block, "n")
                 value = [integer() for _ in range(n)]
                 for v in value:
                     _bound(v, field)
                 if field.get("distinct") and len(set(value)) != n:
-                    raise InputValidationError(f"{name}: duplicate values")
+                    raise InputValidationError(f"{name}: có giá trị trùng")
                 if field.get("permutation") and sorted(value) != list(range(1, n + 1)):
-                    raise InputValidationError(f"{name}: not a permutation")
+                    raise InputValidationError(f"{name}: không phải hoán vị")
                 if field.get("sorted") and value != sorted(value):
-                    raise InputValidationError(f"{name}: not sorted")
+                    raise InputValidationError(f"{name}: chưa được sắp xếp")
             elif typ == "char_grid":
                 n = _size(field, "rows_from", block, "n")
                 m = _size(field, "cols_from", block, "m" if "m" in block else "n")
                 value = [take() for _ in range(n)]
                 if any(len(row) != m or any(c not in _alphabet(field) for c in row) for row in value):
-                    raise InputValidationError(f"{name}: invalid grid")
+                    raise InputValidationError(f"{name}: lưới không hợp lệ")
             elif typ == "edge_list":
                 n = block.get("n", 0)
                 m = _size(field, "count_from", block, "m")
                 arity = int(field.get("arity", 2))
                 if arity not in (2, 3):
-                    raise InputValidationError("Unsupported edge arity")
+                    raise InputValidationError("Dạng cạnh không hỗ trợ")
                 value = [tuple(integer() for _ in range(arity)) for _ in range(m)]
                 pairs = set()
                 parent = {}
@@ -120,12 +120,12 @@ def parse_input(text: str, constraints: dict) -> list[dict]:
                 for edge in value:
                     u, v = edge[:2]
                     if not 1 <= u <= n or not 1 <= v <= n:
-                        raise InputValidationError("Edge endpoint outside graph")
+                        raise InputValidationError("Đầu mút cạnh nằm ngoài đồ thị")
                     if (field.get("tree") or not field.get("allow_self_loops", True)) and u == v:
-                        raise InputValidationError("Self loop")
+                        raise InputValidationError("Có cạnh nối một đỉnh với chính nó")
                     pair = (u, v) if field.get("directed") else tuple(sorted((u, v)))
                     if (field.get("tree") or not field.get("allow_multi_edges", True)) and pair in pairs:
-                        raise InputValidationError("Duplicate edge")
+                        raise InputValidationError("Cạnh bị lặp")
                     pairs.add(pair)
                     a, b = root(u), root(v)
                     cycle |= a == b
@@ -133,12 +133,12 @@ def parse_input(text: str, constraints: dict) -> list[dict]:
                     if arity == 3:
                         _bound(edge[2], {"name": "weight", **field.get("weight", {})})
                 if field.get("tree") and (m != n - 1 or cycle):
-                    raise InputValidationError("Not a tree")
+                    raise InputValidationError("Không phải cây")
                 connected = n == 1 or (len(parent) == n and len({root(i) for i in parent}) == 1)
                 if (field.get("connected") or field.get("tree")) and (n < 1 or not connected):
-                    raise InputValidationError("Disconnected graph")
+                    raise InputValidationError("Đồ thị không liên thông")
             else:
-                raise InputValidationError(f"Unsupported field type: {typ}")
+                raise InputValidationError(f"Kiểu trường không hỗ trợ: {typ}")
             block[name] = value
         for relation in constraints.get("relations", []):
             left = block[relation["left"]]
@@ -147,13 +147,13 @@ def parse_input(text: str, constraints: dict) -> list[dict]:
             checks = {"<=": lambda: left <= right, "<": lambda: left < right, "==": lambda: left == right,
                       ">=": lambda: left >= right, ">": lambda: left > right, "!=": lambda: left != right}
             if op not in checks or not checks[op]():
-                raise InputValidationError(f"Unsatisfied relation: {relation}")
+                raise InputValidationError(f"Không thỏa quan hệ: {relation}")
         blocks.append(block)
     if next(tokens, None) is not None:
-        raise InputValidationError("Extra input tokens")
+        raise InputValidationError("Thừa dữ liệu ở cuối input")
     for name, limit in constraints.get("sum_limits", {}).items():
         if sum(b[name] if isinstance(b[name], int) else len(b[name]) for b in blocks) > int(limit):
-            raise InputValidationError(f"sum({name}) exceeds limit")
+            raise InputValidationError(f"Tổng {name} vượt giới hạn")
     return blocks
 
 

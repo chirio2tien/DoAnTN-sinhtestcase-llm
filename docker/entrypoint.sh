@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Sandbox entrypoint: compile | run | run-python | run-py | batch-run | run-prof | lcov | coverage | version
+# Người chạy (src/sandbox/runner.py): compile, lcov, coverage chạy bằng uid của máy chủ; run, run-python, run-py,
+# batch-run, run-prof chạy code không tin cậy bằng nobody — chỉ ghi được /work/out và /tmp, nên profile coverage và
+# file kết quả của các lệnh đó nằm trong /work/out; lệnh tin cậy chỉ ghi vào /work.
 set -euo pipefail
 
 cmd="${1:-help}"
@@ -10,6 +13,8 @@ case "$cmd" in
     src="${1:?src required}"
     out="${2:?out required}"
     mode="${3:-}"
+    # Nguồn riêng tư (lời giải chuẩn của gói CLB): bản chạy chỉ chủ đọc / chạy được ngay từ lúc tạo
+    if [[ "${DOANTN_PRIVATE:-}" == 1 ]]; then umask 077; fi
     # Contest (như Codeforces): g++ -O2 -std=gnu++17
     # ASan/cov vẫn dùng clang++; -g để báo cáo sanitizer/coverage có file:dòng
     if [[ "$mode" == "--asan" ]]; then
@@ -31,7 +36,7 @@ case "$cmd" in
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
     export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
     # LLVM profile khi binary có instrumentation
-    export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/default_%p.profraw}"
+    export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/out/default_%p.profraw}"
     # Quá TL ($2 giây): TERM (timeout trả 124 = TLE), còn chạy sau 1 s thì KILL — không để tiến
     # trình treo chiếm CPU của container dùng chung (kill docker CLI không dừng được nó)
     exec timeout -k 1 "${2:-2}" "$bin"
@@ -79,7 +84,7 @@ case "$cmd" in
     tl="${4:-2}"
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
     export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
-    export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/batch_%p_%m.profraw}"
+    export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/out/batch_%p_%m.profraw}"
     : > "$out"
     block=""
     idx=0
@@ -111,7 +116,7 @@ case "$cmd" in
     ;;
 
   run-prof)
-    # Chạy 1 test với profile riêng (coverage từng test cho SBFL, không lẫn /work/*.profraw);
+    # Chạy 1 test với profile riêng (coverage từng test cho SBFL, đuôi khác .profraw nên không lẫn vào bản tích lũy);
     # quá giờ thì KILL như nhánh local (không để tiến trình treo trong container dùng chung)
     bin="${1:?binary required}"
     export LLVM_PROFILE_FILE="${2:?profraw path required}"
@@ -124,7 +129,7 @@ case "$cmd" in
     # Coverage dòng (lcov: SF/DA) của đúng 1 profraw
     bin="${1:?binary required}"
     prof="${2:?profraw required}"
-    data="${prof%.profraw}.profdata"
+    data="${3:-/work/_lcov.profdata}"  # ghi vào /work (code không tin cậy không tạo được gì ở đây), không cạnh profile
     # profraw rỗng = tiến trình bị kill/crash trước khi ghi profile → không có dữ liệu
     if [[ ! -s "$prof" ]]; then
       echo "EMPTY_PROFRAW" >&2
@@ -138,7 +143,7 @@ case "$cmd" in
     bin="${1:?binary required}"
     merged="${2:-/work/merged.profdata}"
     shopt -s nullglob
-    profs=(/work/*.profraw)
+    profs=("${3:-/work/out}"/*.profraw)  # profile của code không tin cậy (runner: /work/out)
     if (( ${#profs[@]} == 0 )); then
       echo "NO_PROFRAW" >&2
       exit 2
@@ -152,7 +157,7 @@ case "$cmd" in
     bin="${1:?binary required}"
     merged="${2:-/work/merged.profdata}"
     shopt -s nullglob
-    profs=(/work/*.profraw)
+    profs=("${3:-/work/out}"/*.profraw)  # profile của code không tin cậy (runner: /work/out)
     if (( ${#profs[@]} == 0 )); then
       echo "NO_PROFRAW" >&2
       exit 2
@@ -178,9 +183,9 @@ DoAnTN sandbox:
   run-py <script.py> [timeout_s] [max_bytes]
   batch-run <binary> <tests.txt> <results.txt> [timeout_s]
   run-prof <binary> <profraw> [timeout_s]
-  lcov <binary> <profraw>
-  coverage <binary>
-  coverage-json <binary>
+  lcov <binary> <profraw> [profdata]
+  coverage <binary> [merged] [profdir]
+  coverage-json <binary> [merged] [profdir]
   version
 EOF
     ;;

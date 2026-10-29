@@ -26,6 +26,8 @@ from pathlib import Path
 
 import yaml
 
+from src.api_run import solution_locked as _locked
+
 ROOT = Path(__file__).resolve().parents[1]
 MAX_TESTS = 40
 MAX_TEST_BYTES = 64 * 1024
@@ -326,7 +328,8 @@ def build_kit(entry: dict, unlocked: bool) -> tuple[str, bytes]:
     sol_ext = "py" if py else "cpp"
     spec = entry.get("checker") or {"mode": "exact"}
     oracle_code = (entry.get("oracle_code") or "").strip()
-    give_trau = unlocked and bool(oracle_code) and entry.get("oracle_verified")
+    # Bộ đề CLB chưa AC: lời giải chuẩn của CLB không vào kit (api_run.solution_locked)
+    give_trau = unlocked and bool(oracle_code) and entry.get("oracle_verified") and not _locked(entry["result"])
     tests = _tests(entry, unlocked)
 
     buf = io.BytesIO()

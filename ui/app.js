@@ -709,8 +709,12 @@
       const data = await api('/api/ingest/url', { url });
       setProblem(normalizeProblem(data.problem || {}, { source: 'cf', url: (data.problem && data.problem.source_url) || url }), 'Codeforces');
     } catch (e) {
-      showIngestError('Codeforces chặn tải tự động — hãy dán đề.',
-        e.message, [{ label: 'Mở ô dán đề', run: openPasteBox }, { label: 'Ví dụ mẫu', run: loadDemo }]);
+      // tiêu đề theo nguyên nhân: link sai, máy chủ không ra được mạng, hay Codeforces chặn / đổi HTML
+      const msg = e.message || '';
+      const head = /Chỉ hỗ trợ URL|URL trống/.test(msg) ? 'Link này không phải bài trên codeforces.com.'
+        : /Không kết nối được/.test(msg) ? 'Máy chủ không tải được Codeforces — hãy dán đề.'
+          : 'Codeforces chặn tải tự động — hãy dán đề.';
+      showIngestError(head, msg, [{ label: 'Mở ô dán đề', run: openPasteBox }, { label: 'Ví dụ mẫu', run: loadDemo }]);
     } finally {
       btn.disabled = false;
       btn.textContent = 'Tải đề';
@@ -1471,7 +1475,7 @@
     $('verdict-body').innerHTML = body;
 
     const gate = r.answer_gate || {};
-    const canCompare = (V.ac || (dm && r.dmoj.verdict === 'AC')) && gate.solution_available !== false;
+    const canCompare = (V.ac || (dm && r.dmoj.verdict === 'AC')) && gate.solution_available !== false && !gate.solution_locked;
     $('btn-compare').hidden = !canCompare;
     $('compare-out').hidden = true;
     $('compare-out').innerHTML = '';

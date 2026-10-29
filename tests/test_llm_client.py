@@ -1,5 +1,5 @@
 """Client LLM chung: chọn provider, cache đĩa, replay + pending.jsonl, import câu trả lời, thống kê.
-Lớp OpenAI luôn bị thay bằng mock — không gọi mạng."""
+Lớp OpenAI bị thay bằng mock, hoặc gọi máy chủ giả trên 127.0.0.1 — không gọi mạng ngoài."""
 import contextlib
 import hashlib
 import importlib.util
@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -52,6 +53,7 @@ class _EnvCase(unittest.TestCase):
         self.env.stop()
         self.tmp.cleanup()
         llm.reset_stats()
+        llm._COOLDOWN.clear()  # bên LLM "nghỉ" sau lỗi giả lập không kéo sang test sau
 
     def set_env(self, **kv):
         os.environ.update(kv)
@@ -69,7 +71,8 @@ class ProviderTests(_EnvCase):
         self.set_env(OPENAI_API_KEY="sk-o")
         _, cls = _fake_openai()
         llm.chat("hi")
-        cls.assert_called_once_with(api_key="sk-o", base_url="https://api.openai.com/v1")
+        cls.assert_called_once_with(api_key="sk-o", base_url="https://api.openai.com/v1", timeout=llm.API_TIMEOUT_S,
+                                    max_retries=llm.API_RETRIES)
         kwargs = cls.return_value.chat.completions.create.call_args.kwargs
         self.assertEqual(kwargs["model"], "gpt-4o-mini")
         self.assertEqual(kwargs["messages"], [{"role": "user", "content": "hi"}])
@@ -85,6 +88,11 @@ class ProviderTests(_EnvCase):
         self.assertEqual(prov, {"name": "ollama", "api_key": "ollama",
                                 "base_url": "http://localhost:11434/v1", "model": "deepseek-coder:6.7b"})
         self.assertTrue(llm.available())
+        # model chạy trên máy local (có thể chỉ có CPU): không áp trần thời gian của API từ xa, kể cả hỏi đáp
+        _, cls = _fake_openai()
+        for purpose in ("llm_branch", "qa"):
+            llm.chat(f"hi {purpose}", purpose=purpose)
+            self.assertEqual(cls.call_args.kwargs["timeout"], llm.LOCAL_TIMEOUT_S, purpose)
 
     def test_other_providers_and_forced_choice(self):
         self.set_env(ANTHROPIC_API_KEY="sk-a")
@@ -93,7 +101,8 @@ class ProviderTests(_EnvCase):
                          ("anthropic", "https://api.anthropic.com/v1/", "claude-sonnet-5-5"))
         _, cls = _fake_openai()
         llm.chat("hi")
-        cls.assert_called_once_with(api_key="sk-a", base_url="https://api.anthropic.com/v1/")
+        cls.assert_called_once_with(api_key="sk-a", base_url="https://api.anthropic.com/v1/", timeout=llm.API_TIMEOUT_S,
+                                    max_retries=llm.API_RETRIES)
         self.assertEqual(cls.return_value.chat.completions.create.call_args.kwargs["max_tokens"], 4096)
         # Nhiều key: DOANTN_LLM_PROVIDER chọn hẳn một bên (so sánh hai model trên cùng máy)
         self.set_env(DEEPSEEK_API_KEY="sk-d", OPENROUTER_API_KEY="sk-r", DOANTN_LLM_PROVIDER="openrouter")
@@ -290,6 +299,15 @@ class ReplayTests(_EnvCase):
         self.assertIn("1 prompt chờ trả lời", r.stdout)
         self.assertIn("explain", r.stdout)
 
+    def test_llm_check_script_help_makes_no_call(self):
+        """kiem_tra_llm.py tự đặt chế độ live và tốn 20–30 lời gọi LLM thật: trước đây `--help` cũng chạy luôn."""
+        env = {**os.environ, "PATH": os.defpath + os.pathsep + os.path.dirname(sys.executable)}
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "kiem_tra_llm.py"), "--help"], capture_output=True,
+                           text=True, env=env, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("usage", r.stdout)
+        self.assertNotIn("Bên LLM", r.stdout)
+
 
 class StatsTests(_EnvCase):
     def test_stats_by_purpose(self):
@@ -393,6 +411,68 @@ class CallerTests(_EnvCase):
         with self.assertRaisesRegex(RuntimeError, "LLM_REPLAY_MISSING"):
             brute._call_llm_for_brute(problem)
         self.assertEqual(len(llm.read_pending()), 1)
+
+
+class HangTests(_EnvCase):
+    """Thư viện openai mặc định chờ trả lời 600 giây và thử lại 2 lần: máy LLM treo giữ một lượt chấm (worker) tới
+    ~30 phút mỗi lời gọi, vài lượt như vậy là hàng đợi đầy, mọi người nhận 503."""
+
+    def setUp(self):
+        super().setUp()
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        self.hits = 0
+        case = self
+
+        class Slow(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):  # noqa: N802
+                case.hits += 1
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                time.sleep(5)
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        self.httpd.daemon_threads = True
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.set_env(DOANTN_LLM_MODE="live", DEEPSEEK_API_KEY="k",
+                     DEEPSEEK_BASE_URL=f"http://127.0.0.1:{self.httpd.server_address[1]}")
+        llm._COOLDOWN.clear()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        llm._COOLDOWN.clear()
+        super().tearDown()
+
+    def test_hanging_provider_times_out_then_rests(self):
+        import openai
+
+        with patch.object(llm, "API_TIMEOUT_S", 0.5):
+            t0 = time.time()
+            with self.assertRaises(openai.APITimeoutError):
+                llm.chat("treo", purpose="llm_branch")
+            self.assertLess(time.time() - t0, 4)  # 0.5 s × (1 lần + 1 lần thử lại), không phải 600 s × 3
+            first = self.hits
+            t0 = time.time()
+            with self.assertRaisesRegex(RuntimeError, "LLM_COOLDOWN"):
+                llm.chat("lượt sau", purpose="llm_branch")  # bên vừa lỗi đang nghỉ: không chờ thêm lần nữa
+            self.assertLess(time.time() - t0, 0.5)
+        self.assertEqual(self.hits, first)
+
+    def test_qa_has_a_shorter_bound(self):
+        """Hỏi đáp: người học đang chờ trên trang. Trạng thái "đang nghỉ" tính riêng từng tiến trình (lượt chấm chạy ở
+        worker, hỏi đáp ở tiến trình web), nên câu hỏi đầu tiên sau khi máy LLM treo vẫn chờ hết trần: trần đó phải
+        ngắn hơn trần của việc viết code (lời giải brute, bộ sinh) — đo trên web: 2 × 120 s = 240 s cho một câu hỏi."""
+        import openai
+
+        with patch.object(llm, "API_TIMEOUT_S", 30), patch.object(llm, "QA_TIMEOUT_S", 0.5):
+            t0 = time.time()
+            with self.assertRaises(openai.APITimeoutError):
+                llm.chat("treo", purpose="qa")
+            self.assertLess(time.time() - t0, 4)
 
 
 if __name__ == "__main__":

@@ -87,25 +87,59 @@ class VerifyTests(DataDirCase):
             auth.login(sv, "12345678")  # vừa gửi trong 60 giây: không gửi thêm
         self.assertEqual(len(self.sent), 1)
         with self.assertRaisesRegex(auth.AuthError, "còn 4 lần"):
-            auth.verify_email(sv, "000000" if self.code(sv) != "000000" else "111111")
-        token, user = auth.verify_email(sv, self.code(sv))
+            auth.verify_email(sv, "000000" if self.code(sv) != "000000" else "111111", "12345678")
+        token, user = auth.verify_email(sv, self.code(sv), "12345678")
         self.assertTrue(user["verified"])
         self.assertEqual(auth.user_of(token)["email"], sv)
         with self.assertRaisesRegex(auth.AuthError, "hết hạn"):
-            auth.verify_email(sv, self.code(sv))  # mã dùng một lần
+            auth.verify_email(sv, self.code(sv), "12345678")  # mã dùng một lần
         self.assertEqual(auth.login(sv, "12345678")[1]["email"], sv)
+
+    def test_five_wrong_codes_kill_the_code(self):
+        """Mỗi mã chỉ được nhập sai 5 lần. Với SQLite (mặc định), db.connect chỉ commit khi khối with kết thúc bình
+        thường: lần tăng `tries` bị bỏ vì ngay sau đó AuthError được ném, nên trước đây lần sai nào cũng báo "còn 4 lần
+        thử" và sau 5 lần sai mã đúng vẫn dùng được (dò mã chỉ còn bị giới hạn lượt theo IP chặn)."""
+        sv = "sv@student.tdmu.edu.vn"
+        auth.register(sv, "12345678")
+        right = self.code(sv)
+        wrong = [f"{(int(right) + k) % 1000000:06d}" for k in range(1, 6)]
+        errors = []
+        for w in wrong:
+            with self.assertRaises(auth.AuthError) as ctx:
+                auth.verify_email(sv, w, "12345678")
+            errors.append(str(ctx.exception))
+        self.assertEqual(errors[:4], [f"Sai mã (còn {n} lần thử)" for n in (4, 3, 2, 1)])
+        self.assertIn("Gửi lại mã", errors[4])
+        with self.assertRaisesRegex(auth.AuthError, "hết hạn"):
+            auth.verify_email(sv, right, "12345678")
 
     def test_unverified_email_can_be_reclaimed_and_squatter_is_not_admin(self):
         gv = "gv@tdmu.edu.vn"
         self.assertEqual(auth.register("gia.mao@tdmu.edu.vn", "matkhau-ke-gia")["role"], "admin")
         auth.register(gv, "ke-gia-mao")  # ai đó đăng ký trước bằng email của giảng viên
         auth.register(gv, "mat-khau-that")  # chủ hộp thư đăng ký lại → ghi đè, mã mới
-        token, user = auth.verify_email(gv, self.code(gv))
+        token, user = auth.verify_email(gv, self.code(gv), "mat-khau-that")
         self.assertEqual(user["role"], "admin")  # admin chưa xác minh không chiếm suất admin đầu tiên
         with self.assertRaises(auth.AuthError):
             auth.login(gv, "ke-gia-mao")
         with self.assertRaisesRegex(auth.AuthError, "đã đăng ký"):
             auth.register(gv, "12345678")
+
+    def test_re_registering_cannot_hijack_the_owners_verification(self):
+        """Chủ hộp thư đăng ký (mật khẩu A); trước khi chủ nhập mã, người khác đăng ký lại cùng email (mật khẩu B) — mã
+        mới vẫn tới hộp thư của chủ. Chủ nhập mã đó kèm mật khẩu A: không được xác minh tài khoản đang mang mật khẩu B,
+        nếu không người kia đăng nhập bằng B vào tài khoản đã xác minh của chủ."""
+        gv = "gv@tdmu.edu.vn"
+        auth.register(gv, "mat-khau-chu")
+        auth.register(gv, "mat-khau-nguoi-la")
+        with self.assertRaisesRegex(auth.AuthError, "đăng ký lại"):
+            auth.verify_email(gv, self.code(gv), "mat-khau-chu")
+        self.assertFalse(auth.list_users()[0]["verified"])
+        auth.register(gv, "mat-khau-chu")  # chủ đăng ký lại: mật khẩu của chủ, mã mới
+        token, user = auth.verify_email(gv, self.code(gv), "mat-khau-chu")
+        self.assertTrue(user["verified"])
+        with self.assertRaisesRegex(auth.AuthError, "Sai email hoặc mật khẩu"):
+            auth.login(gv, "mat-khau-nguoi-la")
 
     def test_mail_failure_rolls_back_registration(self):
         with mock.patch.object(auth, "send_mail", side_effect=OSError("SMTP từ chối")):
@@ -116,7 +150,7 @@ class VerifyTests(DataDirCase):
     def test_password_reset(self):
         sv = "sv@student.tdmu.edu.vn"
         auth.register(sv, "12345678")
-        old_token, _ = auth.verify_email(sv, self.code(sv))
+        old_token, _ = auth.verify_email(sv, self.code(sv), "12345678")
         auth.request_reset("khong.co@student.tdmu.edu.vn")  # không lộ email nào đã đăng ký
         self.assertNotIn("khong.co@student.tdmu.edu.vn", [t for t, _ in self.sent])
         auth.request_reset(sv)
@@ -145,7 +179,7 @@ class PoolTests(DataDirCase):
     def test_default_single_provider_then_pool_with_failover(self):
         calls = []
 
-        def fake(prov, system, prompt, temperature):
+        def fake(prov, system, prompt, temperature, timeout=None):
             calls.append(prov["name"])
             if prov["name"] == "deepseek":
                 raise RuntimeError("503 quá tải")
@@ -240,7 +274,11 @@ class ServerAuthTests(DataDirCase):
             code, data = self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
             self.assertEqual((code, data.get("need_verify")), (200, True))
             self.assertEqual(self.call(sv, "/api/problems")[0], 401)  # chưa có phiên
-            code, data = self.call(sv, "/api/auth/verify", {"email": "sv@student.tdmu.edu.vn", "code": sent[-1][-6:]})
+            code, data = self.call(sv, "/api/auth/verify", {"email": "sv@student.tdmu.edu.vn", "code": sent[-1][-6:],
+                                                             "password": "sai-mat-khau"})
+            self.assertEqual(code, 400)  # mã đúng nhưng mật khẩu không phải của lần đăng ký này
+            code, data = self.call(sv, "/api/auth/verify", {"email": "sv@student.tdmu.edu.vn", "code": sent[-1][-6:],
+                                                             "password": "12345678"})
             self.assertEqual((code, data["user"]["verified"]), (200, True))
             self.assertEqual(self.call(sv, "/api/problems")[0], 200)
 
@@ -296,6 +334,57 @@ class ServerAuthTests(DataDirCase):
         self.assertEqual(self.call(sv, "/api/admin/submissions")[0], 403)
         code, data = self.call(gv, "/api/admin/submissions?email=sv@student.tdmu.edu.vn")
         self.assertEqual((code, len(data["submissions"]), data["problems"][0]["people"]), (200, 1, 1))
+
+    def test_try_quota_is_per_user(self):
+        """Quỹ 20 lần "Thử input" mỗi bài tính riêng từng người: một sinh viên dùng hết không khóa cả lớp."""
+        from src import api_run
+
+        a, b = self.client(), self.client()
+        self.call(a, "/api/auth/register", {"email": "a@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(b, "/api/auth/register", {"email": "b@student.tdmu.edu.vn", "password": "12345678"})
+        api_run.remember_run("try-quota", {"problem": "Bài chung"}, "int main(){}", title="Bài chung")
+        body = {"run_id": "try-quota", "input": "1"}
+        with mock.patch.object(api_run, "try_input", return_value={"verdict": "RUN"}):
+            for _ in range(self.web.TRY_LIMIT):
+                self.assertEqual(self.call(a, "/api/try", body)[0], 200)
+            self.assertEqual(self.call(a, "/api/try", body)[0], 429)
+            code, data = self.call(b, "/api/try", body)
+        self.assertEqual((code, data["tries_left"]), (200, self.web.TRY_LIMIT - 1))
+
+    def test_rate_limits_are_per_account_not_per_ip(self):
+        """Cả phòng máy ra Internet qua một IP (NAT): quỹ nộp bài tính theo tài khoản, đăng nhập sai tính theo IP +
+        email. Một người nộp hết lượt hay gõ sai mật khẩu nhiều lần không chặn cả lớp."""
+        from src import api_run
+
+        for lim in self.web.LIMITS.values():
+            lim._hits.clear()
+        a, b, c = self.client(), self.client(), self.client()
+        self.call(a, "/api/auth/register", {"email": "a@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(b, "/api/auth/register", {"email": "b@student.tdmu.edu.vn", "password": "12345678"})
+        fake = {"problem": "x", "bugs": [], "oracle": {}, "answer_gate": {}, "config": {}, "icpc": {"verdict": "AC"}}
+        body = {"problem": {"title": "T", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}
+        with mock.patch.dict(os.environ, {"DOANTN_RATE_LIMIT": "1"}), \
+                mock.patch.object(api_run, "run_pipeline", return_value=fake):
+            codes = [self.call(a, "/api/run", body)[0] for _ in range(self.web.LIMITS["run"].limit + 1)]
+            self.assertEqual(codes[-1], 429)
+            self.assertEqual(self.call(b, "/api/run", body)[0], 200)
+            for _ in range(self.web.LIMITS["auth"].limit):
+                self.call(c, "/api/auth/login", {"email": "a@student.tdmu.edu.vn", "password": "sai-mat-khau"})
+            login = [self.call(c, "/api/auth/login", {"email": f"{u}@student.tdmu.edu.vn", "password": "12345678"})[0]
+                     for u in ("a", "b")]
+            self.assertEqual(login, [429, 200])  # a bị chặn (kể cả mật khẩu đúng), b cùng IP vẫn vào được
+        for lim in self.web.LIMITS.values():
+            lim._hits.clear()
+
+    def test_activity_limit_is_clamped(self):
+        gv = self.client()
+        self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678"})
+        for i in range(3):
+            auth.log_activity("gv@tdmu.edu.vn", "run", str(i))
+        self.assertEqual(len(self.call(gv, "/api/admin/activity?limit=2")[1]["activity"]), 2)
+        self.assertEqual(len(self.call(gv, "/api/admin/activity?limit=-1")[1]["activity"]), 1)  # LIMIT -1 = mọi dòng
+        code, data = self.call(gv, "/api/admin/activity?limit=abc")
+        self.assertEqual((code, len(data["activity"])), (200, 4))  # mặc định 100, không lỗi 500
 
 
 if __name__ == "__main__":

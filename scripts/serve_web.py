@@ -58,39 +58,40 @@ UPLOAD_PATHS = ("/api/packages/add", "/api/admin/problems/tests")
 MAX_UPLOAD = 96 * 1024 * 1024
 CODE_MAX_BYTES = 64 * 1024  # như giới hạn mã nguồn của Codeforces
 STATEMENT_MAX_CHARS = 30000  # đề dài hơn chỉ tốn token LLM (brute/gen/hunt đều gửi đề)
-TRY_LIMIT = 20  # số lần thử input mỗi bài (theo tiêu đề) trong một tiến trình server
-_TRIES: dict[str, int] = {}
+TRY_LIMIT = 20  # lần thử input mỗi người (email; chưa đăng nhập: IP) mỗi bài (theo tiêu đề), trong một tiến trình
+_TRIES: dict[tuple[str, str], int] = {}
 _TRIES_LOCK = threading.Lock()
 
 
 class RateLimit:
-    """Cửa sổ trượt theo IP: tối đa `limit` lượt trong `window` giây. Chặn một máy dùng hết token LLM / CPU
-    của mọi người (server không có đăng nhập). DOANTN_RATE_LIMIT=0 tắt (đo hiệu năng, test)."""
+    """Cửa sổ trượt theo khóa (tài khoản; IP khi tắt đăng nhập; IP + email cho đăng nhập): tối đa `limit` lượt trong
+    `window` giây. Chặn một người dùng hết token LLM / CPU của mọi người. DOANTN_RATE_LIMIT=0 tắt (đo hiệu năng,
+    test)."""
 
     def __init__(self, limit: int, window: float, label: str) -> None:
         self.limit, self.window, self.label = limit, window, label
         self._hits: dict[str, list[float]] = {}
         self._lock = threading.Lock()
 
-    def hit(self, ip: str) -> int:
+    def hit(self, key: str) -> int:
         """Ghi một lượt; 0 = được phép, ngược lại số giây phải chờ (lượt bị từ chối không được ghi)."""
         if os.environ.get("DOANTN_RATE_LIMIT") == "0":
             return 0
         now = time.time()
         with self._lock:
-            if len(self._hits) > 10000:  # dọn IP đã hết cửa sổ, RAM không tăng mãi
+            if len(self._hits) > 10000:  # dọn khóa đã hết cửa sổ, RAM không tăng mãi
                 self._hits = {k: v for k, v in self._hits.items() if v and v[-1] > now - self.window}
-            hits = [t for t in self._hits.get(ip, []) if t > now - self.window]
+            hits = [t for t in self._hits.get(key, []) if t > now - self.window]
             if len(hits) >= self.limit:
-                self._hits[ip] = hits
+                self._hits[key] = hits
                 return max(1, int(hits[0] + self.window - now) + 1)
-            self._hits[ip] = hits + [now]
+            self._hits[key] = hits + [now]
             return 0
 
-    def undo(self, ip: str) -> None:
+    def undo(self, key: str) -> None:
         with self._lock:
-            if self._hits.get(ip):
-                self._hits[ip].pop()
+            if self._hits.get(key):
+                self._hits[key].pop()
 
 
 # Đăng nhập bắt buộc (email TDMU, src/auth.py). main() bật theo DOANTN_AUTH (mặc định 1); import để test thì tắt,
@@ -188,6 +189,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def list_directory(self, path):  # thư mục trong ui/ (/features/, /vendor/…): không liệt kê tệp
+        self.send_error(404, "Not Found")
+        return None
+
     def _json(self, code: int, payload: dict, headers: dict | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -206,11 +211,16 @@ class Handler(SimpleHTTPRequestHandler):
             return fwd.split(",")[-1].strip()
         return self.client_address[0]
 
-    def _limited(self, kind: str) -> bool:
-        """Ghi một lượt `kind` cho IP này; quá giới hạn → trả 429 và True."""
-        wait = LIMITS[kind].hit(self._ip())
+    def _rate_key(self) -> str:
+        """Khóa của giới hạn lượt: email của phiên — cả phòng máy ra Internet qua một IP (NAT) không dùng chung một quỹ;
+        chưa đăng nhập / tắt đăng nhập thì IP."""
+        return self._email() or self._ip()
+
+    def _limited(self, kind: str, key: str | None = None) -> bool:
+        """Ghi một lượt `kind` cho `key` (mặc định _rate_key); quá giới hạn → trả 429 và True."""
+        wait = LIMITS[kind].hit(key or self._rate_key())
         if wait:
-            body = {"ok": False, "error": f"Quá nhiều lượt {LIMITS[kind].label} từ máy bạn — thử lại sau {wait} giây.",
+            body = {"ok": False, "error": f"Quá nhiều lượt {LIMITS[kind].label} — thử lại sau {wait} giây.",
                     "retry_after": wait}
             self._json(429, body, {"Retry-After": str(wait)})
         return bool(wait)
@@ -473,9 +483,12 @@ class Handler(SimpleHTTPRequestHandler):
                         "/api/auth/reset", "/api/auth/reset/confirm"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
             return
-        if self._limited("auth"):  # cũng chặn dò mã xác minh: 10 lượt / 10 phút / IP, mỗi mã sai tối đa 5 lần
-            return
         email, password = str(data.get("email") or ""), str(data.get("password") or "")
+        # dò mật khẩu / mã xác minh: 10 lượt / 10 phút theo IP + email (mỗi mã sai tối đa 5 lần); người khác chung IP
+        # (cả phòng máy qua NAT) không bị khóa theo
+        key = f"{self._ip()}|{email.strip().lower()}"
+        if self._limited("auth", key):
+            return
         code = str(data.get("code") or "")
         try:
             if path == "/api/auth/resend":
@@ -493,7 +506,7 @@ class Handler(SimpleHTTPRequestHandler):
                     self._json(200, {"ok": True, "need_verify": True, "email": user["email"]})
                     return
             if path == "/api/auth/verify":
-                token, user = auth.verify_email(email, code)
+                token, user = auth.verify_email(email, code, password)
             elif path == "/api/auth/reset/confirm":
                 token, user = auth.reset_password(email, code, password)
             else:
@@ -504,7 +517,7 @@ class Handler(SimpleHTTPRequestHandler):
         except auth.AuthError as exc:
             self._json(400, {"ok": False, "error": str(exc)})
             return
-        LIMITS["auth"].undo(self._ip())  # đăng nhập đúng không tính vào giới hạn thử mật khẩu
+        LIMITS["auth"].undo(key)  # đăng nhập đúng không tính vào giới hạn thử mật khẩu
         act = {"/api/auth/register": "register", "/api/auth/verify": "verify", "/api/auth/reset/confirm": "reset"}
         auth.log_activity(user["email"], act.get(path, "login"))
         self._json(200, {"ok": True, "user": user}, self._set_cookie(token, auth.SESSION_S))
@@ -517,7 +530,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, **auth.overview(), "jobs": POOL.status(),
                              "problems": len(api_run.list_packages())})
         elif path == "/api/admin/activity" and self._admin("stats"):
-            limit = min(500, int((query.get("limit") or ["100"])[0] or 100))
+            raw = (query.get("limit") or [""])[0]
+            limit = max(1, min(500, int(raw))) if raw.lstrip("-").isdigit() else 100  # SQLite: LIMIT âm = mọi dòng
             self._json(200, {"ok": True, "activity": auth.recent_activity(limit)})
         elif path == "/api/admin/submissions" and self._admin("stats"):
             email = ((query.get("email") or [""])[0] or "").strip().lower() or None
@@ -629,7 +643,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self._limited("run"):
             return
         if llm_tests and self._limited("llm"):
-            LIMITS["run"].undo(self._ip())
+            LIMITS["run"].undo(self._rate_key())
             return
         try:
             result, memo = POOL.run(
@@ -647,9 +661,9 @@ class Handler(SimpleHTTPRequestHandler):
                 user=self._email(),
             )
         except jobs.QueueFull as full:
-            LIMITS["run"].undo(self._ip())  # máy đầy không phải lỗi của người nộp: không tính lượt
+            LIMITS["run"].undo(self._rate_key())  # máy đầy không phải lỗi của người nộp: không tính lượt
             if llm_tests:
-                LIMITS["llm"].undo(self._ip())
+                LIMITS["llm"].undo(self._rate_key())
             status = full.args[0]
             self._json(503, {"ok": False, "error": FULL_MSG.format(**status), "busy": True, "jobs": status})
             return
@@ -748,11 +762,13 @@ class Handler(SimpleHTTPRequestHandler):
         if want:
             gate = evaluate_gate(all_tests_passed=False, user_requested_hint=True, rating_hint=1600)
             api_run.mark_hint_unlocked(run_id)
+            locked = api_run.solution_locked(entry["result"])
             payload.update(
                 unlocked=True,
-                solution=entry["oracle_code"] if gate.can_show_solution and available else None,
+                solution=entry["oracle_code"] if gate.can_show_solution and available and not locked else None,
                 solution_source=api_run.solution_source(entry["result"].get("oracle") or {}),
-                reason=gate.reason,
+                reason="Lời giải chuẩn của Bộ đề CLB chỉ mở khi bài đạt AC — hỏi đáp đã mở khóa để bạn hỏi tiếp."
+                if locked else gate.reason,
             )
         self._json(200, payload)
 
@@ -778,7 +794,8 @@ class Handler(SimpleHTTPRequestHandler):
         if reason:
             self._json(400, {"ok": False, "error": f"Input không đúng ràng buộc: {reason}"})
             return
-        key = (entry.get("title") or entry["result"].get("problem") or "").strip().lower()
+        title = (entry.get("title") or entry["result"].get("problem") or "").strip().lower()
+        key = (self._email() or self._ip(), title)  # quỹ riêng từng người: một người dùng hết không khóa cả lớp
         if not jobs.SANDBOX_LOCK.acquire(blocking=False):
             self._json(409, {"ok": False, "error": BUSY_MSG, "busy": True})
             return

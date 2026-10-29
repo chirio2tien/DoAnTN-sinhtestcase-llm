@@ -122,9 +122,10 @@ python scripts/docker_status.py            # daemon_up, image_present, active
 ```
 
 `scripts/docker_status.py` tự build image nếu daemon đang chạy mà chưa có image. Tên image đổi được bằng
-`DOANTN_SANDBOX_IMAGE`. **Sau khi `docker/entrypoint.sh` thay đổi (vd khi cập nhật repo), phải build lại image** — image
-cũ thiếu các lệnh mới (`run-py`, `run-python`, `coverage-json`, `run-prof`, `lcov`). Chi tiết lệnh của container:
-[`docker/README.md`](../docker/README.md).
+`DOANTN_SANDBOX_IMAGE`. Chỉ phải build lại image khi `docker/Dockerfile` thay đổi; `docker/entrypoint.sh` được gắn chỉ
+đọc vào container lúc chạy nên luôn là bản mới nhất của repo. Container chạy bằng uid của tiến trình server, còn bài
+nộp và code LLM viết chạy bằng `nobody`, không ghi được thư mục làm việc trên máy chủ (`docs/kien_truc.md` mục 8.4).
+Chi tiết lệnh của container: [`docker/README.md`](../docker/README.md).
 
 ---
 
@@ -186,7 +187,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_SMTP_USER`, `DOANTN_SMTP_PASSWORD` | trống | Tài khoản gửi mail (Gmail: mật khẩu ứng dụng); chỉ để trong `.env` |
 | `DOANTN_SMTP_FROM` | `DOANTN_SMTP_USER` | Địa chỉ người gửi hiện trong mail |
 | `DOANTN_SMTP_TLS` | trống | `0`: không mã hóa (máy chủ mail nội bộ) |
-| `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt theo IP (đo hiệu năng). Giới hạn trong 10 phút: 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi, 20 lần tải bộ tự kiểm tra |
+| `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt (đo hiệu năng). Giới hạn trong 10 phút, tính theo tài khoản (tắt đăng nhập thì theo IP): 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi, 20 lần tải bộ tự kiểm tra; đăng nhập / nhập mã sai: 10 lần theo IP + email |
 | `DOANTN_DEBUG` | trống | `1` gửi kèm traceback trong phản hồi lỗi; mặc định chỉ in ra log server |
 | `DOANTN_ALLOW_LOCAL_SANDBOX` | trống | `1` cho phép mở địa chỉ khác `127.0.0.1` khi không có Docker (code người dùng chạy thẳng trên máy chủ) |
 
@@ -309,15 +310,19 @@ Chọn nguồn đề bằng công tắc trên cùng:
   `ui/app.js` kèm code C++ có lỗi (giống `benchmarks/p001_example/buggy.cpp`), không cần mạng.
 - **Đề tự ra** (không có link): dán vào ô **Dán đề** như trên. Ví dụ được nhận ở các dạng `Input:` / `Output:`;
   `Examples` rồi `Input` / `Output` không dấu hai chấm (chép từ trang Codeforces, kể cả `InputCopy`); `Sample Input 1` /
-  `Sample Output 1`; `Ví dụ` rồi `Đầu vào` / `Đầu ra`. Dạng không dấu hai chấm chỉ được đọc sau tiêu đề ví dụ, nên mục
-  mô tả Input/Output của đề không bị lấy nhầm. Không có ví dụ nào thì không chạy được. Đề tự ra chưa có lời giải trên
+  `Sample Output 1`; `Ví dụ` rồi `Đầu vào` / `Đầu ra`; kiểu Themis ghi tên tệp `TÊN.INP` / `TÊN.OUT` xếp dọc, hoặc bảng
+  hai cột `TÊN.INP | TÊN.OUT` dán từ Word (hai ô cách nhau bởi tab) hay bảng markdown. Bảng Tên bài / File dữ liệu /
+  File kết quả ở đầu đề HSG không bị đọc thành ví dụ. Đề có tiêu đề ví dụ (`Ví dụ`, `Ví dụ mẫu`, `Examples`…) thì mọi
+  dạng chỉ được đọc sau tiêu đề đó, nên mục mô tả viết `Input:` / `Output:` không bị lấy nhầm thành ví dụ. Không có ví
+  dụ nào thì không chạy được. Đề tự ra chưa có lời giải trên
   mạng, nên nên dán thêm **Lời giải tham chiếu**: khi tắt LLM, chỉ có cách này mới so được test sinh ra với đáp án đúng.
 
 Sau khi có đề, cột phải hiện bảng ví dụ và mục **Ràng buộc đầu vào (YAML)**. Đây là schema mà bộ sinh test và validator
 dùng; trích tự động từ đề có thể thiếu, cần kiểm tra và sửa tay. Cận trên giữ đúng như đề ghi (vd `1 ≤ |s| ≤ 10^6` cho
 `max_len: 1000000`); bộ sinh tự giới hạn kích thước khi sinh (test nhỏ ≤ 30, test lớn: n, m ≤ 300, xâu ≤ 10⁵ ký tự). Để trống thì trang cảnh báo "Chưa có ràng buộc: chỉ chấm
 ví dụ trong đề" và hệ thống không sinh được test. Tab **Tiếng Việt** dịch đề (LLM nếu có, không thì dịch vụ MyMemory;
-bản dịch gắn nhãn "Bản dịch máy").
+bản dịch gắn nhãn "Bản dịch máy"); LLM lỗi hoặc treo thì cũng chuyển sang MyMemory. Đề đã viết bằng tiếng Việt thì
+không có hai tab này.
 
 Với đề có link Codeforces (kể cả Ví dụ mẫu), mục **Verdict trên Codeforces** cho nhập handle rồi bấm **Lấy verdict**:
 server gọi API `user.status` của Codeforces, tìm lần nộp mới nhất cho đúng bài trong 50 lần nộp gần nhất của handle và
@@ -390,7 +395,7 @@ test nhỏ sinh tự động, dừng ở test sai đầu tiên. Chỉ cần Pyth
 | File | Nội dung |
 |---|---|
 | `sol.cpp` / `sol.py` | code đã nộp |
-| `trau.*` | lời giải tham chiếu nếu đáp án lượt này đã mở; chưa mở thì là khung trống để tự viết code trâu |
+| `trau.*` | lời giải tham chiếu nếu đáp án lượt này đã mở (đề Bộ đề CLB: chỉ khi lượt này đã AC); chưa mở thì là khung trống để tự viết code trâu |
 | `gen.py`, `sinh_test_lib.py`, `constraints.json` | `python gen.py <seed> [small\|random\|edge\|special]` in một test hợp lệ; cùng seed ra cùng test |
 | `cham.py`, `trinh_cham_lib.py`, `cham_rieng.*` | so output theo cách chấm của đề (kể cả trình chấm tự viết) |
 | `chay_stress.py` | chạy test trong `tests/`, rồi lặp sinh test → chạy `sol` và `trau` → chấm; gặp test sai thì lưu `test_sai.in/.out/.ans` |
@@ -505,11 +510,11 @@ Tám tính năng nằm trong `ui/features/*.js`, mỗi tệp tự gắn vào m�
 | Tính năng | Tệp | Cách dùng |
 |---|---|---|
 | Đoán trước rồi xem | `predict.js` | Trong thẻ Phản ví dụ, trước khi xem kết quả đúng: lỗi sai kết quả thì gõ output đúng cho phản ví dụ; lỗi khi chạy có sanitizer (với Python: traceback `IndexError`, `ZeroDivisionError`, `RecursionError`) thì chọn loại lỗi (chỉ số ngoài mảng, tràn số, chia 0, đệ quy sâu, khác); TLE thì đoán thời gian chạy ở n lớn nhất. Bấm "Kiểm tra" để so, hoặc "Bỏ qua". Tới lúc đó trang che kết quả đúng ở mọi thẻ, chỗ sanitizer dừng và dòng nóng TLE; câu hỏi gửi trợ giảng được giữ lại và trả lời sau khi mở |
-| Gợi ý theo bậc | `hints.js` | Bấm "Gợi ý 1/4" … "Gợi ý 4/4"; bốn bậc là Hiểu kết luận, Vùng nghi ngờ, Cơ chế, Câu hỏi gợi mở (lượt AC: Hiểu kết luận, Phạm vi đã kiểm tra, Giới hạn của kiểm thử, So sánh với lời giải tham chiếu). Từ bậc 2 phải viết giả thuyết "Mình nghĩ lỗi là…" dài ít nhất 15 ký tự. Sau bậc 4 có nút "Xem lời giải…", mở qua hộp xác nhận; chưa có lời giải đã kiểm chứng thì nút thành "Mở khóa hỏi đáp…" |
+| Gợi ý theo bậc | `hints.js` | Bấm "Gợi ý 1/4" … "Gợi ý 4/4"; bốn bậc là Hiểu kết luận, Vùng nghi ngờ, Cơ chế, Câu hỏi gợi mở (lượt AC: Hiểu kết luận, Phạm vi đã kiểm tra, Giới hạn của kiểm thử, So sánh với lời giải tham chiếu). Từ bậc 2 phải viết giả thuyết "Mình nghĩ lỗi là…" dài ít nhất 15 ký tự. Sau bậc 4 có nút "Xem lời giải…", mở qua hộp xác nhận; chưa có lời giải đã kiểm chứng, hoặc đề trong Bộ đề CLB mà lượt này chưa AC (mục 7.7), thì nút thành "Mở khóa hỏi đáp…" |
 | Dòng nghi ngờ | `heatmap.js` | Tô code theo điểm Ochiai, hiện cả nhóm dòng đồng hạng thay vì chọn một dòng, kèm dòng sanitizer, dòng nóng TLE và số lần mỗi điều kiện đúng/sai; nút "Hỏi" gửi câu hỏi về một dòng cho trợ giảng |
 | Biên trong code | `boundary.js` | Liệt kê các phép so sánh và phép chia đã đo biên (`result.boundary.details`), xếp mỗi điểm vào một trong bốn nhóm: đã chạm, chỉ lệch 1, chưa chạm, chưa chạy tới; mỗi điểm kèm gợi ý thiết kế test (vd "Thử thêm lệch 1 về mỗi phía"), không kết luận dòng đó có lỗi |
 | Độ phức tạp | `complexity.js` | Chọn bậc bạn nghĩ code đạt (O(1) … O(2^n)) rồi bấm "Xem số đo": đồ thị log-log, hệ số k, R², bảng ngân sách phép tính ở n lớn nhất. TLE có thêm khối "Vì sao chậm" và hướng nhanh hơn, chỉ nêu tên kỹ thuật và bậc cần đạt; chip "Có cách nhanh hơn không?" hỏi trợ giảng |
-| Thử input | `try.js` | Nhập input (≤ 64 KB, phải đúng ràng buộc), có thể bấm "Dùng phản ví dụ", ghi dự đoán output rồi bấm "Chạy". Kết quả đúng chỉ hiện khi đã ghi dự đoán và oracle đã kiểm chứng. Mỗi bài 20 lần thử trong một tiến trình server (`TRY_LIMIT`, `scripts/serve_web.py`) |
+| Thử input | `try.js` | Nhập input (≤ 64 KB, phải đúng ràng buộc), có thể bấm "Dùng phản ví dụ", ghi dự đoán output rồi bấm "Chạy". Kết quả đúng chỉ hiện khi đã ghi dự đoán và oracle đã kiểm chứng. Mỗi người 20 lần thử cho mỗi bài (theo email; tắt đăng nhập thì theo IP) trong một tiến trình server (`TRY_LIMIT`, `scripts/serve_web.py`), nên một người dùng hết không khóa người khác |
 | Lịch sử nộp | `history.js` | Lưu trong `localStorage` của trình duyệt, tối đa 30 lần mỗi bài: dòng thời gian, so với lần trước (diff theo dòng, ghi chỗ sửa có chạm vùng nghi ngờ lần trước không), sổ lỗi đếm theo loại, nút "Xóa lịch sử" |
 | Thuật ngữ | `glossary.js` | Nhãn verdict, loại lỗi sanitizer, ngoại lệ Python (`IndexError`, `ZeroDivisionError`, `RecursionError`)… thành nút mở định nghĩa tại chỗ; nút "Thuật ngữ" ở header mở toàn bộ danh sách |
 
@@ -521,7 +526,10 @@ từng bậc → sửa code → "Kiểm tra" lại → so lần nộp trong Lị
 Bộ đề CLB là kho gói đề định dạng DMOJ (`src/judge/dmoj.py`). Mỗi gói `<kho>/<id>/` gồm `init.yml`, `1.in`/`1.out`,
 `2.in`/`2.out`…, `problem.md`, `constraints.yaml`, `validator.py` (nếu đề có), `reference.cpp` và `report.json`. Kho
 mặc định là `packages/` ở gốc repo (trong `.gitignore`), đổi bằng biến `DOANTN_PACKAGES`. Server chỉ gửi đề, ví dụ và
-ràng buộc (đã bỏ khóa `notes`) xuống trình duyệt, không gửi `reference.cpp` hay file `.out`.
+ràng buộc (đã bỏ khóa `notes`) xuống trình duyệt, không gửi `reference.cpp` hay file `.out`. Lời giải chuẩn của gói
+chỉ mở cho người nộp (nút So sánh, "Xem lời giải…") sau khi lượt của họ AC trên DMOJ (máy không có DMOJ: AC ở phần
+phân tích). Trước đó bậc gợi ý cuối chỉ mở khóa hỏi đáp và kit tải về có khung code trâu để tự viết; "Thử input" vẫn
+chạy lời giải chuẩn trên máy chủ để tính kết quả đúng, không gửi code.
 
 Cài máy chấm (chỉ Linux, vì DMOJ cô lập bài nộp bằng seccomp + ptrace):
 
@@ -596,7 +604,8 @@ thì danh sách đề báo "DMOJ chưa chạy: không có verdict chính thức"
 Mở web là gặp khung đăng nhập nhỏ; chưa đăng nhập thì mọi API trừ `/api/health` và `/api/auth/*` trả HTTP 401. Chỉ
 đăng ký được bằng email `@student.tdmu.edu.vn` hoặc `@tdmu.edu.vn` (kiểm cả ở trình duyệt lẫn máy chủ). Mật khẩu tối
 thiểu 8 ký tự, băm PBKDF2-SHA256 200.000 vòng với muối riêng; phiên là cookie `HttpOnly`, `SameSite=Lax`, hết hạn sau
-7 ngày. Đăng nhập/đăng ký sai quá 10 lần trong 10 phút từ một IP thì bị chặn tạm.
+7 ngày. Đăng nhập/đăng ký sai quá 10 lần trong 10 phút với cùng một email từ một IP thì email đó bị chặn tạm trên IP
+đó; người khác dùng chung IP (cả phòng máy ra Internet qua một địa chỉ) vẫn đăng nhập được.
 
 Đuôi email chỉ cho biết người đăng ký gõ một địa chỉ TDMU, chưa chứng minh họ giữ hộp thư đó. Muốn chắc email là thật,
 cấu hình gửi mail (`DOANTN_SMTP_*`, mục 5). Khi đó:
@@ -604,7 +613,10 @@ cấu hình gửi mail (`DOANTN_SMTP_*`, mục 5). Khi đó:
 1. Đăng ký xong, máy chủ gửi mã 6 số tới email; tài khoản chỉ đăng nhập được sau khi nhập đúng mã. Mã hết hạn sau
    15 phút, sai 5 lần thì hủy, "Gửi lại mã" cách nhau ít nhất 60 giây; máy chủ chỉ lưu bản băm của mã.
 2. Email đã đăng ký nhưng chưa xác minh thì đăng ký lại được (ghi đè mật khẩu, gửi mã mới), nên người gõ trước email
-   của người khác không giữ được email đó. Suất "giảng viên đầu tiên thành Quản trị" chỉ tính tài khoản đã xác minh.
+   của người khác không giữ được email đó. Bước nhập mã kiểm cả mật khẩu của lần đăng ký gần nhất: người lạ đăng ký đè
+   lúc chủ hộp thư chưa nhập mã thì mã mới (vẫn tới hộp thư của chủ) không xác minh được tài khoản đang mang mật khẩu
+   của người lạ. Khi đó trang báo "Mật khẩu không khớp lần đăng ký gần nhất…", chủ hộp thư đăng ký lại rồi nhập mã
+   mới. Suất "giảng viên đầu tiên thành Quản trị" chỉ tính tài khoản đã xác minh.
 3. "Quên mật khẩu?" gửi mã đặt lại tới email; đặt mật khẩu mới thì mọi phiên cũ bị đăng xuất. Email chưa đăng ký
    cũng nhận câu trả lời như email đã đăng ký, để không lộ ai đã có tài khoản.
 4. Gửi mail lỗi thì tài khoản mới không được tạo. Tài khoản có từ trước khi bật SMTP phải nhập mã ở lần đăng nhập kế
@@ -626,8 +638,10 @@ Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`, g
   hàng đợi chấm, số đề; ai dùng nhiều token nhất và token theo việc (viết lời giải, sinh test, giải thích…).
 - **Máy LLM**: mỗi bên có API key trong `.env` là một máy (DeepSeek, OpenAI, Claude…). Bật nhiều máy thì mỗi lượt gọi
   chọn máy đang ít lượt chạy nhất, máy lỗi nghỉ 60 giây và lượt đó chuyển sang máy kế tiếp, nên một máy quá tải hay
-  hết hạn mức không làm hỏng lượt chấm. Bảng hiện lượt gọi, lỗi, token, thời gian trung bình của từng máy hôm nay; sửa
-  được tên model. Key chỉ nằm trong `.env`, trang không hiện và không nhận key.
+  hết hạn mức không làm hỏng lượt chấm. Mỗi lời gọi chờ trả lời tối đa 120 giây, câu hỏi trong hỏi đáp 25 giây, rồi
+  thử lại một lần (Ollama chạy trên máy local giữ 600 giây). Mọi máy đều đang nghỉ thì lượt gọi đó dùng ngay nhánh không
+  LLM (giải thích, hỏi đáp tự động) thay vì chờ một máy vừa treo. Bảng hiện lượt gọi, lỗi, token, thời gian trung bình
+  của từng máy hôm nay; sửa được tên model. Key chỉ nằm trong `.env`, trang không hiện và không nhận key.
 - **Người dùng**: tìm, đổi vai trò, khóa (khóa là mất phiên ngay); số lượt chấm và token của từng người. Không tự hạ
   quyền hay tự khóa chính mình.
 - **Bộ đề CLB**: danh sách, xóa, thêm đề (dán cả đề + lời giải đúng), tạo bộ đề mẫu.
@@ -852,7 +866,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Hết phiên — hãy nộp lại bài" (gợi ý, thử input) / "Không tìm thấy run_id" (hỏi đáp) | Server đã khởi động lại, hoặc lượt đó đã bị đẩy khỏi 20 lượt gần nhất giữ trong RAM (`MAX_RUNS`) | Bấm "Kiểm tra" lại |
 | Web: chip trạng thái "Mất kết nối máy chủ" | Mở `ui/index.html` trực tiếp thay vì qua server, hoặc server đã tắt | Chạy `python scripts/serve_web.py` và mở `http://127.0.0.1:8765/` |
 | Web: "Máy chủ đang đầy" (HTTP 503) | Đủ `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chấm hoặc chờ | Đợi rồi nộp lại; trên máy nhiều CPU/RAM hơn tăng `DOANTN_WORKERS` |
-| Web: "Quá nhiều lượt … từ máy bạn — thử lại sau N giây" (HTTP 429) | Một IP vượt giới hạn trong 10 phút (mục 5, `DOANTN_RATE_LIMIT`) | Đợi N giây. Sau reverse proxy mà mọi người cùng bị chặn: đặt `DOANTN_TRUST_PROXY=1` (nếu không, mọi yêu cầu mang IP của proxy) |
+| Web: "Quá nhiều lượt … — thử lại sau N giây" (HTTP 429) | Tài khoản (tắt đăng nhập: IP) vượt giới hạn trong 10 phút (mục 5, `DOANTN_RATE_LIMIT`) | Đợi N giây. Tắt đăng nhập, sau reverse proxy mà mọi người cùng bị chặn: đặt `DOANTN_TRUST_PROXY=1` (nếu không, mọi yêu cầu mang IP của proxy) |
 | Web: "Dữ liệu gửi quá lớn" (413), "Code quá dài" (400) | Request > 2 MB, code > 64 KB, đề > 30 000 ký tự | Rút gọn; giới hạn code giống Codeforces |
 | `serve_web.py` thoát với "Từ chối mở …: sandbox Docker không chạy" | `DOANTN_HOST` khác `127.0.0.1` mà Docker hoặc image chưa sẵn sàng | Dựng image (mục 4); chỉ đặt `DOANTN_ALLOW_LOCAL_SANDBOX=1` khi máy chỉ mình bạn dùng |
 | Tính năng LLM đột ngột trả lời kiểu offline, log có `LLM_BUDGET` | Hết `DOANTN_LLM_DAILY_TOKENS` của ngày | Đợi sang ngày; xem `llm.used_today` ở `/api/health`; tăng trần nếu cần |

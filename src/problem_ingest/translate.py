@@ -19,7 +19,7 @@ def _via_llm(text: str) -> str | None:
     prompt = prompts.get("translate.instruction") + fence("ĐỀ", text)
     try:
         reply = llm.chat(prompt, temperature=0.2, purpose="translate")
-    except (ImportError, RuntimeError):  # chưa cài openai / hết ngân sách token → MyMemory
+    except Exception:  # chưa cài openai, hết ngân sách token, máy LLM lỗi / mất mạng (lỗi của openai) → MyMemory
         return None
     out = strip_fence_marks(reply["text"]).strip()  # LLM chép lại dấu rào
     return out or None
@@ -93,6 +93,10 @@ def translate_statement_vi(text: str) -> dict:
         return {"text": llm, "via": "llm"}
 
     parts = []
-    for ch in _chunk_paragraphs(text):
-        parts.append(_via_mymemory(ch))
+    try:
+        for ch in _chunk_paragraphs(text):
+            parts.append(_via_mymemory(ch))
+    except OSError as exc:  # mất mạng, bị chặn, quá giờ (URLError, HTTPError, timeout đều là OSError)
+        raise RuntimeError("Máy LLM lỗi hoặc chưa bật, và máy chủ không kết nối được MyMemory (dịch vụ dịch miễn phí). "
+                           "Thử lại sau hoặc đọc đề gốc.") from exc
     return {"text": "\n\n".join(parts).strip(), "via": "mymemory"}

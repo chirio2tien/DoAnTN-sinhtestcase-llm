@@ -132,6 +132,17 @@ def solution_available(entry: dict) -> bool:
     return bool(entry.get("oracle_verified") and (entry.get("oracle_code") or "").strip())
 
 
+def solution_locked(result: dict) -> bool:
+    """Bộ đề CLB: lời giải chuẩn là của CLB, dùng để chấm (và tính kết quả đúng cho "Thử input"); chỉ đưa code cho
+    người nộp (xem lời giải, so sánh, code trâu trong kit) khi lượt này đã AC — theo DMOJ, máy không có DMOJ thì theo
+    phần phân tích."""
+    if not result.get("package"):
+        return False
+    dm = result.get("dmoj") or {}
+    verdict = dm.get("verdict") if dm.get("available") else (result.get("icpc") or {}).get("verdict")
+    return verdict != "AC"
+
+
 _SOURCE_LABEL = {
     "package": "lời giải chuẩn của bộ đề",
     "reference": "lời giải tham chiếu bạn dán",
@@ -180,6 +191,7 @@ def web_view(result: dict) -> dict:
     gate = {k: v for k, v in (result.get("answer_gate") or {}).items() if k != "solution"}
     gate["solution_available"] = bool(oracle.get("verified") and ((result.get("oracle") or {}).get("code") or "").strip())
     gate["solution_source"] = solution_source(oracle)
+    gate["solution_locked"] = solution_locked(result)
     view["answer_gate"] = gate
     cut: list[dict] = []
     for key in TRUNC_KEYS:
@@ -261,11 +273,18 @@ def _oracle_program(entry: dict) -> tuple[str, str] | None:
         entry["oracle_bin"] = str(path)
     else:
         src = work / "oracle.cpp"
-        src.write_text(entry["oracle_code"], encoding="utf-8")
+        private = bool(entry["result"].get("package"))  # lời giải chuẩn của gói: code nộp không đọc được
+        if private:
+            sandbox.write_private(src, entry["oracle_code"])
+        else:
+            src.write_text(entry["oracle_code"], encoding="utf-8")
         try:
-            entry["oracle_bin"] = sandbox.compile_program(str(src), work_dir=str(work))
+            entry["oracle_bin"] = sandbox.compile_program(str(src), work_dir=str(work), private=private)
         except Exception:
             return None
+        finally:
+            if private:
+                src.unlink(missing_ok=True)
         entry["oracle_runtime"] = "cpp"
     return entry["oracle_bin"], entry["oracle_runtime"]
 
@@ -558,8 +577,9 @@ def seed_packages() -> dict:
 def _problem_md(title: str, statement: str, samples: list[dict]) -> str:
     """problem.md theo định dạng benchmarks/ (parse_pasted đọc lại được). Phần ví dụ có sẵn trong đề (đề mở từ
     bộ đề / dán kèm ví dụ) bị cắt để ví dụ không lặp hai lần."""
-    statement = re.split(r"(?im)^#{1,3}\s*(?:samples?|examples?|ví dụ)\s*$", statement, maxsplit=1)[0]
-    parts = [f"# {title.strip()}\n\n{statement.strip()}\n\n## Samples"]
+    from src.problem_ingest.ingest import strip_samples
+
+    parts = [f"# {title.strip()}\n\n{strip_samples(statement).strip()}\n\n## Samples"]
     for i, s in enumerate(samples, 1):
         parts.append(f"### Sample {i}\nInput:\n```\n{s['input'].strip()}\n```\nOutput:\n```\n{s['output'].strip()}\n```")
     return "\n\n".join(parts) + "\n"
@@ -702,7 +722,8 @@ def add_package(title: str, statement: str, samples: list[dict], constraints_yam
     if not title or not (statement or "").strip():
         raise ValueError("Thiếu tiêu đề hoặc đề bài")
     if not samples:
-        raise ValueError("Đề cần ít nhất một ví dụ (input + output) để kiểm lời giải tham chiếu")
+        raise ValueError("Không đọc được ví dụ nào trong đề — cần mục Ví dụ gồm Input / Output "
+                         "(hoặc TÊN.INP / TÊN.OUT kiểu Themis)")
     if not reference.strip() and not tests:
         raise ValueError("Cần lời giải tham chiếu (C++) hoặc bộ test có sẵn của CLB — đáp án của test lấy từ đó")
     if reference.strip() and "main" not in reference:
@@ -921,6 +942,7 @@ def compute_live(
                 subtasks=True,  # thêm nhóm test chạm cận trên của đề, chấm theo subtask kiểu olympic
                 consensus=True,  # oracle auto: nhiều lời giải LLM + sửa theo ví dụ + đáp án theo đa số
                 official_tests=official,  # gói Bộ đề CLB: test CLB / test của gói có đáp án chính thức
+                reference_private=bool(package),  # lời giải chuẩn của gói: code nộp không đọc được
             )
         if lang == "pypy":
             if result.get("submission"):

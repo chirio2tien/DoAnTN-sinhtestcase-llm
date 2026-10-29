@@ -193,8 +193,9 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
 
 - **Hiện thực.** `src/sandbox/runner.py` `_start_session`: một container dài hạn
   `docker run -d --rm --network=none --memory=512m --cpus=1 --pids-limit=128 --cap-drop ALL
-  --security-opt no-new-privileges:true --tmpfs /tmp:rw,noexec,nosuid,size=64m -v <thư mục làm việc>:/work …`, mọi lệnh
-  gửi qua `docker exec … entrypoint.sh`; TL áp **trong** container (`timeout -k 1`). Image: `docker/Dockerfile`
+  --security-opt no-new-privileges:true --user <uid máy chủ> --tmpfs /tmp:rw,noexec,nosuid,size=64m
+  -v <thư mục làm việc>:/work …`, mọi lệnh gửi qua `docker exec … entrypoint.sh`; bài nộp và code LLM viết chạy bằng
+  `docker exec --user 65534:65534` (nobody, chỉ ghi được `/work/out`); TL áp **trong** container (`timeout -k 1`). Image: `docker/Dockerfile`
   (Ubuntu 22.04, g++, clang-14/llvm-14, python3 kèm numpy và sortedcontainers, pypy3). Chương trình sinh input do LLM
   viết (`perf`) chạy bằng `run-py`, bài nộp Python/PyPy bằng `run-python` trong cùng container.
 - **Kiểm chứng (test).** `tests.test_localize.DockerEntrypointPathTests.test_compile_batch_run_and_per_test_coverage`,
@@ -205,6 +206,9 @@ Tài liệu liên quan: nội dung đề cương và thiết kế tổng quát �
   `NetworkMode=none`, `PidsLimit=128`, `CapDrop=[ALL]`, `no-new-privileges`, `/tmp` gắn `noexec`, RAM 512 MB;
   `test_network_pids_and_memory_limits_hold` chạy một chương trình thăm dò trong sandbox: kết nối mạng bị chặn, số tiến
   trình con dừng ở 125 (dưới giới hạn 128), cấp phát dừng trước 512 MB và tiến trình bị OOM killer dừng (mã 137).
+  `tests.test_security.DockerSandboxTests` (thêm ngày 29/10/2026): bài nộp không tạo được symlink, thư mục hay tệp
+  trong `/work`, không ghi được `/etc`, không đọc được lời giải chuẩn riêng tư, `/api/try` không ghi ra ngoài
+  container, server chạy bằng uid 1000 vẫn biên dịch và chạy được.
   Ngày 08/10/2026, Docker 29.6.2: image `doantn-sandbox` build từ `docker/Dockerfile`; `scripts/docker_status.py` báo
   `active: true`; `scripts/run_one.py benchmarks/p001_example` với `DOANTN_USE_DOCKER=1` cho cùng kết luận như chạy local
   (logic_mismatch ở input `2`, 15/16 test đúng); toàn bộ 252 test của repo chạy lại với `DOANTN_USE_DOCKER=1` đều qua

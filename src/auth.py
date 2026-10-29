@@ -158,6 +158,7 @@ def _use_code(con, email: str, purpose: str, code: str) -> None:
         raise AuthError("Mã đã hết hạn hoặc chưa được gửi — bấm Gửi lại mã")
     if not hmac.compare_digest(bytes(row[0]), _code_hash(email, purpose, re.sub(r"\s", "", code or ""))):
         con.execute("UPDATE email_codes SET tries = tries + 1 WHERE email = ? AND purpose = ?", (email, purpose))
+        con.commit()  # AuthError ném ngay sau: db.connect (SQLite) chỉ commit khi khối with kết thúc bình thường
         left = CODE_TRIES - row[2] - 1
         raise AuthError(f"Sai mã (còn {left} lần thử)" if left else "Sai mã — bấm Gửi lại mã để nhận mã mới")
     con.execute("DELETE FROM email_codes WHERE email = ? AND purpose = ?", (email, purpose))
@@ -264,15 +265,20 @@ def login(email: str, password: str) -> tuple[str, dict]:
     raise NeedVerify(msg)
 
 
-def verify_email(email: str, code: str) -> tuple[str, dict]:
-    """Mã đúng → đánh dấu đã xác minh và mở phiên (như đăng nhập)."""
+def verify_email(email: str, code: str, password: str) -> tuple[str, dict]:
+    """Mã đúng → đánh dấu đã xác minh và mở phiên (như đăng nhập). Phải kèm mật khẩu của lần đăng ký gần nhất: email
+    chưa xác minh thì ai cũng đăng ký đè được, mã mới vẫn tới hộp thư của chủ; không kiểm mật khẩu thì chủ nhập mã sẽ
+    xác minh tài khoản mang mật khẩu của người đăng ký đè, người đó đăng nhập được vào tài khoản của chủ."""
     e = (email or "").strip().lower()
     with _LOCK, _db() as con:
-        row = con.execute("SELECT disabled FROM users WHERE email = ?", (e,)).fetchone()
+        row = con.execute("SELECT disabled, salt, pw FROM users WHERE email = ?", (e,)).fetchone()
         if row is None:
             raise AuthError("Mã đã hết hạn hoặc chưa được gửi — bấm Gửi lại mã")
         if row[0]:
             raise AuthError("Tài khoản đã bị khóa — liên hệ quản trị")
+        if not hmac.compare_digest(bytes(row[2]), _hash(password or "", bytes(row[1]))):
+            raise AuthError("Mật khẩu không khớp lần đăng ký gần nhất của email này (có thể ai đó vừa đăng ký đè) — "
+                            "hãy đăng ký lại")
         _use_code(con, e, "verify", code)
         con.execute("UPDATE users SET verified = 1 WHERE email = ?", (e,))
         return _new_session(con, e)

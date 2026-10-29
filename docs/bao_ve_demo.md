@@ -404,7 +404,11 @@ không khẳng định điều chưa đo.
 
 **D1. Docker cô lập những gì?**
 - `--network=none`, RAM 512 MB, 1 CPU, 128 tiến trình, bỏ mọi capability, `no-new-privileges`, `/tmp` không thực thi
-  được, chỉ gắn thư mục làm việc của lượt chạy, TL áp trong container. Không cấu hình thêm hồ sơ seccomp/AppArmor
+  được, chỉ gắn thư mục làm việc của lượt chạy, TL áp trong container.
+- Bài nộp và code LLM viết chạy bằng `nobody`: đọc được tệp công khai trong thư mục làm việc nhưng không tạo, sửa được
+  gì ở đó (chỉ `/work/out`), không đọc được lời giải chuẩn của gói CLB (`0600`/`0700`). Đợt kiểm thử 29/10/2026 tìm ra
+  bản trước chạy chúng bằng root: bài nộp cắm được symlink để máy chủ ghi tệp ra ngoài container và đọc được
+  `reference.cpp`; đã sửa, kèm test `tests.test_security.DockerSandboxTests`. Không cấu hình thêm hồ sơ seccomp/AppArmor
   riêng ngoài mặc định của Docker.
 - Bài nộp Python/PyPy và oracle Python dự phòng cũng chạy trong container (lệnh `run-python`, `run-py`). Không có
   Docker thì mọi thứ chạy local, không cô lập, chỉ dành cho mã tin cậy.

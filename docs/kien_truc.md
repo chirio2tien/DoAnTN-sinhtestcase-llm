@@ -540,6 +540,9 @@ image) được cache 60 s để không gọi `docker info` cho mỗi test.
 | `--security-opt no-new-privileges:true` | — | Không leo thang quyền (setuid) | cố định |
 | `--tmpfs /tmp` | `rw,noexec,nosuid,size=64m` | Thư mục tạm trong RAM, không thực thi được | cố định |
 | `-v <thư mục làm việc>:/work` | — | Chỉ thư mục tạm của lượt chạy được gắn vào | cố định |
+| `--user <uid>:<gid>` | uid của tiến trình máy chủ | Lệnh tin cậy (biên dịch, gộp coverage) chạy bằng chủ thư mục làm việc. Root đã bỏ mọi capability không vào được thư mục `0700` của user khác, nên trước đây server chạy bằng user thường thì mọi lượt biên dịch lỗi `Permission denied` | cố định |
+| `docker exec --user 65534:65534` | nobody | Code không tin cậy (bài nộp, code LLM viết, trình chấm người dùng tự viết) chỉ ghi được `/work/out` và `/tmp` của container | cố định |
+| `-v <entrypoint.sh của repo>:/opt/doantn/entrypoint.sh:ro` | — | Container luôn chạy đúng bản entrypoint đi cùng code (không cần build lại image), code trong container không sửa được | cố định |
 | `-e ASAN_OPTIONS`, `UBSAN_OPTIONS` | `detect_leaks=0:abort_on_error=0:halt_on_error=0`, `print_stacktrace=1` | Báo cáo sanitizer đầy đủ, có stack | cố định |
 
 ### 8.3. Giới hạn thời gian
@@ -557,6 +560,37 @@ image) được cache 60 s để không gọi `docker info` cho mỗi test.
 
 TL được truyền **vào** container: nếu chỉ kill tiến trình `docker` phía host thì chương trình trong container vẫn
 chạy và chiếm CPU của container dùng chung.
+
+### 8.4. Tách quyền giữa máy chủ và code không tin cậy
+
+`/work` là thư mục thật trên máy chủ. Bản trước chạy mọi lệnh trong container bằng root, nên code nộp ghi được vào
+`/work`. Đợt kiểm thử ngày 29/10/2026 khai thác được hai lỗ hổng từ đó. (1) Chương trình nộp tạo symlink
+`/work/oracle.cpp` trỏ tới một tệp trên máy chủ; `/api/try` sau đó ghi lời giải tham chiếu vào `oracle.cpp` và tiến
+trình máy chủ đi theo symlink, ghi ra ngoài container. Với đề dán tay, lời giải tham chiếu do chính người nộp dán, nên
+cả nội dung lẫn đích ghi đều do họ chọn. (2) Chương trình nộp đọc `/work/reference.cpp` (lời giải chuẩn của gói Bộ đề
+CLB) và in ra; trang kết quả hiện nó ở mục "Bạn in ra".
+
+Cách tách quyền hiện tại (`src/sandbox/runner.py`, `UNTRUSTED_USER`):
+
+| Ai | Chạy bằng | Đọc | Ghi |
+|---|---|---|---|
+| Biên dịch, `lcov`, `coverage`, `coverage-json`; chương trình riêng tư (lời giải chuẩn của gói) | uid của máy chủ | mọi tệp trong `/work` | `/work` |
+| `run`, `run-python`, `run-py`, `batch-run`, `run-prof`: bài nộp, lời giải / bộ sinh / trình chấm do LLM viết, trình chấm người dùng tự viết | nobody (65534) | tệp công khai trong `/work` (mở theo tên; `/work` là `0711`, không liệt kê được) | chỉ `/work/out` (`1777`) và `/tmp` |
+
+Profile coverage, kết quả `batch-run` và sự kiện đo biên của code không tin cậy nằm trong `/work/out`; máy chủ đọc
+chúng bằng `_read_out` (`O_NOFOLLOW`, chỉ nhận tệp thường, tối đa 64 MB), nên một symlink hay FIFO đặt ở đó không làm
+máy chủ đọc tệp khác hoặc treo. Lời giải chuẩn của gói được ghi với quyền `0600` ngay từ lúc tạo (`write_private`),
+biên dịch bằng `compile_program(private=True)` với `umask 077` (bản chạy `0700`, chạy bằng uid máy chủ) rồi xóa nguồn
+(`_reference_oracle(private=True)`, `api_run._oracle_program`). Cờ `private` truyền tường minh, không suy từ bit quyền
+của tệp nguồn: máy chủ chạy với umask 027 hay 077 thì `user.cpp` của bài nộp cũng là `0640` / `0600`. Kiểm chứng:
+`tests.test_security.DockerSandboxTests` (tạo symlink / thư mục / tệp trong `/work` và ghi `/etc` đều thất bại, chỉ
+`/work/out` ghi được; `/api/try` không ghi ra ngoài; tệp riêng tư không đọc được; máy chủ chạy với umask 077 thì bài
+nộp vẫn chạy bằng nobody; server chạy bằng uid 1000 vẫn biên dịch và chạy được).
+
+Còn hở: lúc biên dịch, trình biên dịch chạy bằng uid máy chủ, nên một bài nộp viết `asm(".incbin …")` vẫn nhúng được
+bản chạy `0700` của lời giải chuẩn vào chương trình của mình. Muốn kín cả đường này phải biên dịch bài nộp bằng nobody
+(đầu ra ghi vào `/work/out`), chưa làm. Máy chấm DMOJ chạy riêng trên máy chủ, không thấy `/work`, nên verdict chính
+thức của Bộ đề CLB không bị ảnh hưởng.
 
 ### 8.4. Giao thức `batch-run`
 
@@ -784,17 +818,18 @@ vụ tĩnh thư mục `ui/` và các endpoint JSON. Mọi phản hồi, kể c�
 | `GET /api/problems` | — | `{ok, dmoj, problems: [{id, title, tests, samples}]}`: các gói trong kho `DOANTN_PACKAGES` (mặc định `<repo>/packages`), bỏ gói thiếu `init.yml` hoặc `problem.md`; `dmoj` = có `dmoj-cli` |
 | `GET /api/problem?id=<id>` | `id` khớp `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` | `{ok, problem: {id, title, statement, samples, constraints_yaml}}`; `constraints_yaml` đã bỏ khóa `notes`; không bao giờ kèm `reference.cpp` hay file `.out`; 404 nếu không có gói |
 | `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python"\|"pypy", reference?, package?, llm_tests?, checker?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. `checker` = `{mode: exact\|tokens\|nocase\|float\|unordered\|custom, eps?, code?, language?}` (mục "Trình chấm" bên dưới); cấu hình sai → 400. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ, code trống hoặc ngôn ngữ lạ (`language` không phân biệt hoa thường); 503 khi hàng đợi chấm đầy |
-| `GET /api/kit?run_id=…` | `run_id` còn trong RAM | zip bộ tự kiểm tra (`src/kit.py`): code đã nộp, `gen.py` + `sinh_test_lib.py` (chép `src/generator/generator.py`), `cham.py` + `trinh_cham_lib.py` (chép `src/oracle/checkers.py`), `chay_stress.py`, `tests/`. `trau.*` = lời giải tham chiếu chỉ khi `answer_gate.unlocked`; chưa mở → khung có dấu `TODO_TU_VIET_CODE_TRAU`, và `.ans` của test bài làm sai bị bỏ. 404 hết phiên |
+| `GET /api/kit?run_id=…` | `run_id` còn trong RAM | zip bộ tự kiểm tra (`src/kit.py`): code đã nộp, `gen.py` + `sinh_test_lib.py` (chép `src/generator/generator.py`), `cham.py` + `trinh_cham_lib.py` (chép `src/oracle/checkers.py`), `chay_stress.py`, `tests/`. `trau.*` = lời giải tham chiếu chỉ khi `answer_gate.unlocked` (gói Bộ đề CLB: thêm điều kiện lượt đã AC, `api_run.solution_locked`); chưa mở → khung có dấu `TODO_TU_VIET_CODE_TRAU`, và `.ans` của test bài làm sai bị bỏ. 404 hết phiên |
 | `GET /api/checkers` | — | `{ok, modes: [{id, label}], templates: {cpp, python}}`: kiểu chấm và khung trình chấm tự viết |
 | `GET /api/full?run_id=…&path=…` | `path` dạng chấm, vd `bugs.0.input`, bắt đầu bằng một khóa có thể bị cắt | `text/plain` tải về (`Content-Disposition: attachment`): chuỗi đầy đủ; 404 cho `oracle.*`, `answer_gate.*`, đường dẫn không trỏ tới chuỗi |
 | `POST /api/hint` | `{run_id, level: 1..4}` hoặc `{run_id, want_solution: true}` | `{ok, level, max_level: 4, hints: [{level, title, text}], solution_available}`; với `want_solution` thêm `{unlocked: true, solution, solution_source, reason}` và mở khóa hỏi đáp cho lượt đó. Level ngoài 1..4 → 400 |
-| `POST /api/try` | `{run_id, input, predicted?}` | `{ok, verdict: "AC"\|"WA"\|"RE"\|"TLE"\|"RUN", user: {stdout, exit_code, timed_out, stderr_tail}, expected, expected_available, predicted_match, user_match_expected, tries_left, note}`. Chạy code đã nộp của lượt đó, TL 2 s; `expected` chỉ có khi `predicted` khác rỗng và oracle đã kiểm chứng. Input ≤ 64 KB và phải qua validator theo `constraints_yaml` của lượt (400 nếu không); 20 lần mỗi bài trong một tiến trình server (`TRY_LIMIT`), hết lượt → 429; 409 khi bận |
+| `POST /api/try` | `{run_id, input, predicted?}` | `{ok, verdict: "AC"\|"WA"\|"RE"\|"TLE"\|"RUN", user: {stdout, exit_code, timed_out, stderr_tail}, expected, expected_available, predicted_match, user_match_expected, tries_left, note}`. Chạy code đã nộp của lượt đó, TL 2 s; `expected` chỉ có khi `predicted` khác rỗng và oracle đã kiểm chứng. Input ≤ 64 KB và phải qua validator theo `constraints_yaml` của lượt (400 nếu không); 20 lần mỗi người (email, tắt đăng nhập thì IP) mỗi bài trong một tiến trình server (`TRY_LIMIT`), hết lượt → 429; 409 khi bận |
 | `POST /api/ask` | `{run_id, question, notes?}` | `{ok, intent, answer, evidence, llm, focus_lines}`. Lịch sử hỏi đáp lấy ở server; `notes` (tối đa 3 chuỗi, mỗi chuỗi 600 ký tự) là giả thuyết của người học thêm vào như lượt người học; trường `history` cũ bị bỏ qua. 400 nếu câu hỏi trống hoặc dài hơn 1000 ký tự, 404 nếu `run_id` không còn, 429 khi quá giới hạn lượt |
 | `GET /api/cf_status?handle=<h>&problem=<4A>` | handle Codeforces, mã bài dạng số cuộc thi + chỉ số | `{ok, verdict, cf_verdict, passed_tests, submission_id, when, problem_name}`: lần nộp mới nhất cho bài đó trong 50 lần nộp gần nhất (API `user.status`, timeout 6 s). 400 tham số sai hoặc Codeforces từ chối; 404 không thấy lần nộp; 502 khi máy chủ không ra được `codeforces.com` |
 
 **`result` gửi trình duyệt** là `web_view(result)` (`src/api_run.py`), khác file `*_last.json` ở mục 11 ba điểm: không
-có `oracle.code` và `answer_gate.solution`; `answer_gate` thêm `solution_available` và `solution_source` (vd "lời giải
-dựng sẵn cho đề mẫu", "lời giải chuẩn của bộ đề"); chuỗi dài hơn 4000 ký tự (`TRUNC_LIMIT`) dưới `bugs`, `tests`,
+có `oracle.code` và `answer_gate.solution`; `answer_gate` thêm `solution_available`, `solution_source` (vd "lời giải
+dựng sẵn cho đề mẫu", "lời giải chuẩn của bộ đề") và `solution_locked` (gói Bộ đề CLB mà lượt chưa AC: `/api/hint`
+không trả code lời giải chuẩn, kit không kèm nó; `/api/try` vẫn dùng nó trên máy chủ); chuỗi dài hơn 4000 ký tự (`TRUNC_LIMIT`) dưới `bugs`, `tests`,
 `icpc`, `stress_tests`, `explanation`, `judge`, `tle_profile`, `scorecard`, `dmoj` bị cắt và ghi vào `truncated`
 (`[{path, chars}]`), bản đầy đủ lấy qua `/api/full`. Các khóa web cần thêm: `test_paths` (đường đi từng test cho đồ thị
 kiểm thử, `run_pipeline(test_paths=True)`), `confidence: {checked_tests, enough}`, `llm_tests: {requested, active,
@@ -822,6 +857,8 @@ không có `TURSO_DATABASE_URL` thì SQLite `<DOANTN_DATA_DIR>/doantn.db`; có t
 đang chạy trên backend nào. Mỗi câu tự commit; ghi đồng thời trong tiến trình đã qua `auth._LOCK`. Lược đồ chỉ gửi một
 lần mỗi tiến trình, kèm migration (`ALTER TABLE users ADD COLUMN verified`) cho database của bản trước. Bảng
 `email_codes` giữ mã xác minh / đặt lại mật khẩu (băm SHA-256 cùng email và mục đích, hạn 15 phút, tối đa 5 lần thử);
+`verify_email` đòi thêm mật khẩu của lần đăng ký gần nhất, để người đăng ký đè một email chưa xác minh không chiếm được
+tài khoản khi chủ hộp thư nhập mã;
 `auth.send_mail` gửi qua SMTP khi có `DOANTN_SMTP_HOST`, endpoint `POST /api/auth/verify | resend | reset |
 reset/confirm`. Test (`tests/test_db.py`) chạy lại toàn bộ luồng đăng nhập, phân quyền và bài nộp trên một máy chủ
 Hrana giả dựng bằng `sqlite3`, không gọi cloud. Mỗi yêu cầu web đọc người dùng của phiên một lần (`Handler._me`), không
@@ -832,6 +869,10 @@ overview | activity | submissions | users | llm`, `POST /api/admin/users | llm |
 `GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats). Nhóm máy LLM (`client.pool()`):
 `llm.json` liệt kê các bên bật; `_call_pool` chọn bên ít lượt đang chạy nhất (xoay vòng khi bằng), lỗi thì bên đó nghỉ
 `COOLDOWN_S` = 60 giây và thử bên kế; không có `llm.json` thì chỉ `provider()` như trước, cache và thực nghiệm không đổi.
+Mỗi lời gọi có trần thời gian và thử lại 1 lần: `API_TIMEOUT_S` = 120 giây, hỏi đáp `QA_TIMEOUT_S` = 25 giây (người học
+đang chờ trên trang), Ollama `LOCAL_TIMEOUT_S` = 600 giây (model local, tốc độ tùy phần cứng). Mọi bên đang nghỉ →
+`LLM_COOLDOWN` ngay, module dùng nhánh không LLM. Trạng thái nghỉ nằm trong bộ nhớ từng tiến trình (web, mỗi worker
+chấm), nên lượt gọi đầu tiên của một tiến trình sau khi máy LLM treo vẫn chờ hết trần.
 
 Lỗi xử lý POST → HTTP 400 `{ok: false, error, hint}`; lỗi GET → 500; traceback (`detail`) chỉ gửi kèm khi
 `DOANTN_DEBUG=1`, ngược lại in ra log server. Endpoint lạ → 404; body không phải JSON object → 400; `Content-Length`
@@ -857,7 +898,9 @@ giải đúng (phần `ANSWER` rỗng): test đó tính vào `confidence.checked
 `tests/test_checkers.py` chạy pipeline thật trên đề "in a, b dương có a + b = n" và đề chia số thực: so chuỗi báo sai
 oan, có trình chấm thì AC, bài sai thật vẫn bị bắt kèm lý do.
 
-Giới hạn lượt theo IP (cửa sổ trượt 10 phút, `RateLimit` trong `scripts/serve_web.py`): `/api/run` 20 lượt;
+Giới hạn lượt (cửa sổ trượt 10 phút, `RateLimit` trong `scripts/serve_web.py`) tính theo email của phiên, tắt đăng
+nhập thì theo IP (`Handler._rate_key`): cả phòng máy ra Internet qua một IP (NAT) không dùng chung quỹ. Đăng nhập, đăng
+ký, nhập mã tính theo IP + email. `/api/run` 20 lượt;
 `/api/run` có `llm_tests` và `/api/translate/vi` cùng chung 6 lượt; `/api/ask` 30 lượt; `/api/kit` 20 lượt. Quá giới hạn → 429
 `{error, retry_after}` kèm header `Retry-After`. Lượt bị 503 (máy đầy) không bị tính. IP lấy từ kết nối TCP; sau reverse
 proxy đặt `DOANTN_TRUST_PROXY=1` để lấy mục cuối của `X-Forwarded-For` (mục do proxy thêm, các mục trước máy khách tự

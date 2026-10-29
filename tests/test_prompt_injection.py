@@ -387,6 +387,35 @@ class TranslateOutputTests(unittest.TestCase):
                 mock.patch.object(llm, "chat", return_value={"text": echoed, "missing": False}):
             self.assertEqual(translate.translate_statement_vi("Given n numbers.")["text"], "Cho n số.")
 
+    def test_api_error_falls_back_to_mymemory(self):
+        """Máy LLM lỗi (500, sai key, mất kết nối, trả HTML thay JSON) ném lỗi của thư viện openai / json, không phải
+        RuntimeError → vẫn dịch bằng MyMemory như khi chưa có LLM, không báo lỗi thô cho người dùng."""
+        import json
+
+        import httpx
+        import openai
+
+        errors = (openai.APIConnectionError(request=httpx.Request("POST", "http://127.0.0.1/v1")),
+                  json.JSONDecodeError("Expecting value", "<html>", 0))
+        for exc in errors:
+            with mock.patch.object(llm, "available", return_value=True), \
+                    mock.patch.object(llm, "chat", side_effect=exc), \
+                    mock.patch.object(translate, "_via_mymemory", return_value="Cho n số."):
+                self.assertEqual(translate.translate_statement_vi("Given n numbers."),
+                                 {"text": "Cho n số.", "via": "mymemory"}, type(exc).__name__)
+
+    def test_no_network_gives_a_readable_error(self):
+        """Máy LLM lỗi và máy chủ không ra được Internet (MyMemory bị chặn / mất mạng): trước đây trang hiện nguyên
+        "<urlopen error [Errno 111] Connection refused>" dưới dòng "Không dịch được đề sang tiếng Việt."."""
+        import urllib.error
+
+        with mock.patch.object(llm, "available", return_value=False), \
+                mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError(ConnectionRefusedError(111))):
+            with self.assertRaises(RuntimeError) as ctx:
+                translate.translate_statement_vi("Given n numbers.")
+        self.assertNotIn("urlopen", str(ctx.exception))
+        self.assertIn("MyMemory", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

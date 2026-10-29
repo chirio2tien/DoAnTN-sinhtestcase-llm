@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Bảo mật quanh LLM khi chạy server công khai: API key không lọt sang code nộp, ngân sách token/ngày, giới hạn
-lượt theo IP, giới hạn kích thước request, không lộ traceback, URL đề chỉ tới codeforces.com.
+"""Bảo mật khi chạy server công khai: API key không lọt sang code nộp, ngân sách token/ngày, giới hạn lượt theo IP,
+giới hạn kích thước request, không lộ traceback, URL đề chỉ tới codeforces.com; sandbox Docker: code nộp chạy bằng
+nobody, không tạo được gì trong thư mục làm việc của máy chủ, không đọc được lời giải chuẩn riêng tư.
 Không gọi LLM thật (OpenAI bị mock)."""
 
 import http.client
@@ -205,6 +206,85 @@ class ServerLimitTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"DOANTN_DEBUG": "1"}):
             _, _, data = self.post("/api/ingest/url", {"url": "http://169.254.169.254/?codeforces.com"})
         self.assertIn("Traceback", data["detail"])
+
+
+@unittest.skipUnless(runner._docker_available(), "cần Docker + image sandbox")
+class DockerSandboxTests(unittest.TestCase):
+    """Code nộp (và code LLM viết) chạy bằng nobody trong container. /work là thư mục thật của máy chủ: trước đây code
+    nộp chạy bằng root, cắm symlink /work/oracle.cpp → một tệp trên máy chủ, rồi /api/try ghi lời giải tham chiếu theo
+    symlink đó ra ngoài container; nó cũng đọc được /work/reference.cpp (lời giải chuẩn của gói CLB) và in ra."""
+
+    def setUp(self):
+        self.work = Path(tempfile.mkdtemp(prefix="doantn_sbx_"))
+        self.addCleanup(shutil.rmtree, self.work, True)
+        self.addCleanup(runner._stop_session)
+        self.outside = self.work.parent / f"{self.work.name}_ngoai.txt"  # tệp trên máy chủ, ngoài /work
+        self.addCleanup(self.outside.unlink, missing_ok=True)
+
+    def build(self, src, name="user.cpp"):
+        (self.work / name).write_text(src, encoding="utf-8")
+        return runner.compile_program(str(self.work / name), work_dir=str(self.work))
+
+    def test_submission_cannot_create_anything_in_work(self):
+        src = ('#include <cstdio>\n#include <unistd.h>\n#include <sys/stat.h>\nint main(){\n'
+               f'  printf("%d %d %d %d %d\\n", symlink("{self.outside}", "/work/oracle.cpp"), mkdir("/work/d", 0777),'
+               ' fopen("/work/x", "w") != 0, fopen("/etc/x", "w") != 0, fopen("/work/out/ok", "w") != 0);\n}\n')
+        r = runner.run_with_input(self.build(src), "", timeout_s=5)
+        self.assertEqual(r["stdout"], "-1 -1 0 0 1")  # chỉ /work/out (và /tmp của container) ghi được
+        self.assertFalse((self.work / "oracle.cpp").is_symlink())
+
+    def test_try_never_writes_through_a_planted_symlink(self):
+        from src import api_run
+
+        evil = ('#include <cstdio>\n#include <unistd.h>\nint main(){int n; scanf("%d", &n);\n'
+                f'  if (n == 7) symlink("{self.outside}", "/work/oracle.cpp");\n  printf("%d\\n", n);\n}}\n')
+        ref = '#include <cstdio>\nint main(){int n; scanf("%d", &n); printf("%d\\n", n);}\n'
+        api_run.remember_run("sbx-try", {"problem": "Lặp lại"}, evil, oracle_code=ref, oracle_runtime="cpp",
+                             oracle_verified=True, title="Lặp lại")
+        self.addCleanup(api_run._RUNS.pop, "sbx-try", None)
+        out = api_run.try_input(api_run.get_run("sbx-try"), "7\n", "7")
+        self.assertEqual((out["user"]["stdout"].strip(), str(out["expected"]).strip()), ("7", "7"))
+        self.assertFalse(self.outside.exists())
+
+    def test_private_reference_unreadable_but_runs(self):
+        runner.write_private(self.work / "reference.cpp", '#include <cstdio>\nint main(){puts("BI_MAT");}\n')
+        ref = runner.compile_program(str(self.work / "reference.cpp"), work_dir=str(self.work), private=True)
+        self.assertEqual(os.stat(ref).st_mode & 0o777, 0o700)
+        self.assertEqual(runner.run_with_input(ref, "", timeout_s=5)["stdout"], "BI_MAT")  # chạy bằng uid máy chủ
+        spy = self.build('#include <cstdio>\nint main(){ FILE* f = fopen("/work/reference.cpp", "r");'
+                         ' FILE* g = fopen("/work/reference.bin", "r"); printf("%d %d\\n", f != 0, g != 0); }\n',
+                         "spy.cpp")
+        self.assertEqual(runner.run_with_input(spy, "", timeout_s=5)["stdout"], "0 0")
+
+    def test_strict_server_umask_still_runs_submission_as_nobody(self):
+        """Máy chủ chạy với umask 027 / 077 (UMask= của systemd khi gia cố) thì user.cpp mới ghi ra là 0640 / 0600.
+        Trước đây "riêng tư" suy từ bit quyền của tệp nguồn, nên bài nộp bị coi như lời giải chuẩn: biên dịch 0700, chạy
+        bằng uid máy chủ và ghi được /work."""
+        old = os.umask(0o077)
+        try:
+            binary = self.build('#include <cstdio>\n#include <unistd.h>\nint main(){ printf("%d", (int)getuid()); }\n')
+        finally:
+            os.umask(old)
+        self.assertEqual(runner.run_with_input(binary, "", timeout_s=5)["stdout"], "65534")
+
+    def test_batch_results_symlink_is_not_followed(self):
+        self.outside.write_text("0|QklfTUFU|0||0\n", encoding="utf-8")  # dòng kết quả hợp lệ: stdout "BI_MAT"
+        src = ('#include <cstdio>\n#include <unistd.h>\nint main(){ unlink("/work/out/_batch_results.txt");\n'
+               f'  symlink("{self.outside}", "/work/out/_batch_results.txt"); puts("1"); }}\n')
+        self.assertEqual(runner.batch_run(self.build(src), ["1"], timeout_s=5)[0]["stdout"], "1")
+        self.assertEqual(self.outside.read_text(encoding="utf-8"), "0|QklfTUFU|0||0\n")
+
+    @unittest.skipUnless(hasattr(os, "getuid") and os.getuid() == 0, "cần root để giả lập server chạy bằng uid 1000")
+    def test_server_running_as_normal_user(self):
+        """Hướng dẫn cài đặt cho server chạy bằng user thường: thư mục làm việc 0700 của uid 1000. Container phải chạy
+        bằng uid đó — root đã bị bỏ mọi capability thì không vào được thư mục, mọi lượt biên dịch đều lỗi."""
+        (self.work / "user.cpp").write_text('#include <cstdio>\nint main(){int n; scanf("%d", &n); printf("%d", n);}\n',
+                                            encoding="utf-8")
+        for p in (self.work, self.work / "user.cpp"):
+            os.chown(p, 1000, 1000)
+        with mock.patch.object(runner, "_owner", return_value="1000:1000"):
+            binary = runner.compile_program(str(self.work / "user.cpp"), work_dir=str(self.work))
+            self.assertEqual(runner.run_with_input(binary, "5\n", timeout_s=5)["stdout"], "5")
 
 
 if __name__ == "__main__":

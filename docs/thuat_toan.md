@@ -1187,7 +1187,8 @@ Mã nguồn: `src/sandbox/runner.py`, `docker/entrypoint.sh`, `docker/Dockerfile
 
 **Sandbox Docker** (`runner._start_session`): một container mỗi phiên với `--network=none`,
 `--memory=512m` (`DOANTN_MEMORY`), `--cpus=1`, `--pids-limit=128`, `--cap-drop ALL`,
-`no-new-privileges`, `/tmp` là tmpfs `noexec`. Mỗi lần chạy dùng `timeout -k 1 <TL>`: quá giờ ⇒ mã 124
+`no-new-privileges`, `/tmp` là tmpfs `noexec`. Biên dịch chạy bằng uid của máy chủ; bài nộp và code LLM viết chạy
+bằng nobody, chỉ ghi được `/work/out` (`docs/kien_truc.md` mục 8.4). Mỗi lần chạy dùng `timeout -k 1 <TL>`: quá giờ ⇒ mã 124
 ⇒ TLE, còn chạy sau 1 s thì bị KILL. `ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0`,
 `UBSAN_OPTIONS=print_stacktrace=1`. Nhiều test chạy trong một `docker exec` (`batch-run`) với TL riêng
 từng test.

@@ -57,8 +57,9 @@ def llm_inputs(problem_dir: Path, reference: Path) -> list[str]:
             shutil.copy2(problem_dir / name, Path(tmp) / name)
         shutil.copy2(reference, Path(tmp) / "buggy.cpp")
         shutil.copy2(reference, Path(tmp) / "reference.cpp")
-        old = {k: os.environ.get(k) for k in ("DOANTN_ORACLE", "DOANTN_REPORT_DIR")}
-        os.environ.update(DOANTN_ORACLE="reference", DOANTN_REPORT_DIR=tmp)
+        old = {k: os.environ.get(k) for k in ("DOANTN_ORACLE", "DOANTN_REPORT_DIR", "DOANTN_LLM_PURPOSES")}
+        # chỉ vòng LLM: trình chấm tự sinh và nhận xét code của lần chạy này bị bỏ đi, không đáng một lời gọi
+        os.environ.update(DOANTN_ORACLE="reference", DOANTN_REPORT_DIR=tmp, DOANTN_LLM_PURPOSES="llm_branch")
         try:
             result = run_pipeline(tmp, llm_loop=True)
         finally:
