@@ -585,7 +585,10 @@ python scripts/judge_dmoj.py packages p001_example sol.py --lang pypy     # PyPy
 
 Lệnh in JSON `{verdict, compile_error, tests[], passed, total, first_fail, …}` và thoát mã 0 khi AC. Trên web, chọn
 Bộ đề CLB, chọn bài, dán code rồi bấm **Kiểm tra**: server chấm bằng DMOJ trước (`result.dmoj`, verdict chính thức
-trên toàn bộ test của gói), sau đó chạy pipeline phân tích với oracle là `reference.cpp` của gói. Không có `dmoj-cli`
+trên toàn bộ test của gói), sau đó chạy pipeline phân tích với oracle là `reference.cpp` của gói. Phần phân tích
+cũng chạy tối đa 60 test của gói (luôn gồm test DMOJ báo sai đầu tiên) với đáp án có sẵn, xếp vào nhóm nhỏ / lớn /
+cận trên như test sinh, nên phản ví dụ và dòng nghi lỗi khớp với verdict DMOJ, kể cả gói chỉ có test CLB và không có
+lời giải. Bộ mẫu để thử cả đường đi: `examples/bai_mau_clb/` (đề, lời giải, bốn bài sai, 12 test kiểu Themis). Không có `dmoj-cli`
 thì danh sách đề báo "DMOJ chưa chạy: không có verdict chính thức" và lượt chấm chỉ có phần phân tích.
 
 ### 7.8. Đăng nhập, phân quyền và trang Quản lý

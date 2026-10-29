@@ -16,7 +16,7 @@ from src.answer_gate import evaluate_gate, hint_levels
 from src.explainer.explainer import explain_bug
 from src.generator import llm_branch
 from src.generator.generator import next_params, random_case
-from src.generator.suites import generate_partitioned_suite, is_small_input, _bounded_constraints
+from src.generator.suites import _max_constraints, generate_partitioned_suite, is_small_input, _bounded_constraints
 from src.generator.validation import fields, shrink_candidates, validate_input
 from src.llm import client as llm_client
 from src.localize import sbfl
@@ -488,8 +488,11 @@ def run_pipeline(
     checker: dict | None = None,
     subtasks: bool = False,
     consensus: bool = False,
+    official_tests: list[tuple[str, str]] | None = None,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
+    official_tests: test có đáp án chính thức (gói Bộ đề CLB: test CLB, test của gói) → output là ground truth như
+    ví dụ, chạy trước test sinh trong nhóm theo cỡ (nhỏ / lớn / cận trên); bắt được lỗi cả khi không có oracle.
     Không truyền mà DOANTN_ORACLE=reference → đọc reference.cpp của thư mục benchmark (thực nghiệm).
     Chế độ auto (mặc định) KHÔNG đọc reference.cpp: pipeline không nhìn đáp án.
     llm_loop: bật/tắt vòng LLM sinh thêm test cho riêng lượt chạy này (server web nhiều luồng, không
@@ -557,7 +560,7 @@ def run_pipeline(
             root, problem, constraints, buggy, work, result, log,
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
-            checker=checker, subtasks=subtasks, consensus=consensus,
+            checker=checker, subtasks=subtasks, consensus=consensus, official_tests=official_tests,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -569,6 +572,7 @@ def _run(
     reference_source: str | None = None, t0: float | None = None, llm_loop: bool | None = None,
     test_paths: bool = False, llm_staged: bool = False, fail_fast: bool = False, test_bank: bool = False,
     checker: dict | None = None, subtasks: bool = False, consensus: bool = False,
+    official_tests: list[tuple[str, str]] | None = None,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -658,10 +662,28 @@ def _run(
         sample_tests.append(inp)
         sample_expected[inp.strip()] = (s.output_text or "").replace("\r\n", "\n")
 
+    sample_keys = {t.strip() for t in sample_tests}  # đúng các ví dụ của đề (sample_expected còn có test của gói)
+    # Test chính thức của gói (đáp án có sẵn): như ví dụ, xếp theo cỡ và chạy trước test sinh cùng nhóm
+    off = {"small": [], "large": [], "max": []}
+    max_spec = _max_constraints(constraints)
+    for inp, out in official_tests or []:
+        inp = inp.replace("\r\n", "\n")
+        inp = inp if inp.endswith("\n") else inp + "\n"
+        if not inp.strip() or inp.strip() in sample_expected:
+            continue
+        sample_expected[inp.strip()] = out.replace("\r\n", "\n")
+        tier = ("small" if is_small_input(inp, constraints) else
+                "max" if subtasks and validate_input(inp, max_spec) else "large")
+        off[tier].append(inp)
+    if official_tests:
+        result["official_tests"] = {k: len(v) for k, v in off.items()}
+        log("generator", f"test chính thức của gói: {result['official_tests']}")
+
     # Samples retain official expected output, independent of inferred schema.
-    small_suite = list(dict.fromkeys(sample_tests + partition["small"]))
-    large_suite = [t for t in partition["large"] if t.strip() not in sample_expected]
-    max_suite = [t for t in partition.get("max") or [] if t.strip() not in sample_expected] if subtasks else []
+    small_suite = list(dict.fromkeys(sample_tests + off["small"] + partition["small"]))
+    large_suite = list(dict.fromkeys(off["large"] + [t for t in partition["large"] if t.strip() not in sample_expected]))
+    max_suite = list(dict.fromkeys(off["max"] + [t for t in partition.get("max") or []
+                                                 if t.strip() not in sample_expected])) if subtasks else []
     bank, bank_set = None, set()
     if test_bank:
         bank = testbank.Bank(testbank.problem_key(getattr(problem, "statement", ""), problem.samples,
@@ -931,7 +953,7 @@ def _run(
         key = inp.strip()
         if key not in outcomes:
             # at = giây từ t0 lúc test bị phân loại lỗi lần đầu (trước chạy lại + thu nhỏ phản ví dụ)
-            timeline.append(("sample" if key in sample_expected else phase, kind,
+            timeline.append(("sample" if key in sample_keys else phase, kind,
                              time.time() - t0 if at is None else at))
         # Expected: brute stdout → fallback sample đề
         if brute is None and key in sample_expected:
@@ -1586,7 +1608,7 @@ def _run(
             state = "ok" if kind == "ok" else "unchecked" if kind in _NOT_FAIL else "fail"
             return (state, kind, hit.get("time_ms"))
 
-        rest = [t for t in dict.fromkeys(tests_to_run) if t.strip() not in sample_expected]
+        rest = [t for t in dict.fromkeys(tests_to_run) if t.strip() not in sample_keys]
         result["subtasks"] = _subtasks(
             [("sample", sample_tests), ("small", [t for t in rest if is_small_input(t, constraints)]),
              ("large", [t for t in rest if not is_small_input(t, constraints)] + large_tests), ("max", max_suite)],
@@ -1628,7 +1650,7 @@ def _run(
 
             def src_of(inp: str) -> str:
                 k = inp.strip()
-                return ("sample" if k in sample_expected else "bank" if k in bank_set else "llm" if k in llm_set
+                return ("sample" if k in sample_keys else "bank" if k in bank_set else "llm" if k in llm_set
                         else "large" if k in large_set else "small")
 
             measure = _line_cov if test_paths else None
@@ -1727,7 +1749,7 @@ def _run(
     # Trình chấm tự viết chấm được cả test không có output lời giải đúng → cũng tính là đã so
     checked_tests = 0
     if oracle.verified or custom_judge:
-        checked_tests = sum(1 for k, o in outcomes.items() if k not in sample_expected
+        checked_tests = sum(1 for k, o in outcomes.items() if k not in sample_keys
                             and (o.get("brute") is not None or custom_judge) and o["kind"] in ("ok", "logic_mismatch"))
     if oracle.verified:
         checked_tests += sum(1 for s in stress_results if s["correctness_checked"])

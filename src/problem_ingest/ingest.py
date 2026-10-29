@@ -425,17 +425,25 @@ def _parse_hi(hi: str) -> int:
     return int(hi)
 
 
+_LO = rf"(-?\s*{_NUM})"  # cận dưới có thể âm: -10^9 ≤ a_i, -1000000000 ≤ a_i
+
+
+def _parse_lo(lo: str) -> int:
+    lo = (lo or "").replace(" ", "")
+    return -_parse_hi(lo[1:]) if lo.startswith("-") else _parse_hi(lo)
+
+
 def extract_constraints_from_text(text: str, samples: list | None = None) -> str:
     """Regex bound + suy luận structure stdin từ sample/Input → constraints.yaml."""
     from .structure import merge_constraints_with_structure
 
     text = _clean_tex((text or "").replace("\u2009", " ").replace("\xa0", " "))
-    text = text.replace(r"\cdot", "⋅").replace(r"\times", "*")
+    text = text.replace(r"\cdot", "⋅").replace(r"\times", "*").replace("\u2212", "-")  # dấu trừ Unicode (−)
     vars_found: list[dict] = []
     seen: set[str] = set()
 
     for m in re.finditer(
-        rf"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*({_NUM})",
+        rf"{_LO}\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*({_NUM})",
         text,
     ):
         lo, a, b, hi = m.group(1), m.group(2), m.group(3), m.group(4)
@@ -443,11 +451,11 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
         for name in (a, b):
             if name not in seen:
                 seen.add(name)
-                vars_found.append({"name": name, "type": "int", "min": int(lo), "max": hi_v})
+                vars_found.append({"name": name, "type": "int", "min": _parse_lo(lo), "max": hi_v})
 
     patterns = [
-        rf"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*({_NUM})",
-        rf"(\d+)\s*(?:≤|<=)\s*([a-zA-Z]\w*(?:\s*,\s*[a-zA-Z]\w*)+)\s*(?:≤|<=)\s*({_NUM})",
+        rf"{_LO}\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*({_NUM})",
+        rf"{_LO}\s*(?:≤|<=)\s*([a-zA-Z]\w*(?:\s*,\s*[a-zA-Z]\w*)+)\s*(?:≤|<=)\s*({_NUM})",
     ]
     for pat in patterns:
         for m in re.finditer(pat, text):
@@ -458,15 +466,15 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
                 if not name or name in seen:
                     continue
                 seen.add(name)
-                vars_found.append({"name": name, "type": "int", "min": int(lo), "max": hi_v})
+                vars_found.append({"name": name, "type": "int", "min": _parse_lo(lo), "max": hi_v})
 
     # 1 ≤ a_i ≤ 10^9 / 1 ≤ ai ≤ 1e9
     for m in re.finditer(
-        rf"(\d+)\s*(?:≤|<=)\s*a_?i\s*(?:≤|<=)\s*({_NUM})",
+        rf"{_LO}\s*(?:≤|<=)\s*a_?i\s*(?:≤|<=)\s*({_NUM})",
         text,
         flags=re.I,
     ):
-        lo, hi = int(m.group(1)), _parse_hi(m.group(2))
+        lo, hi = _parse_lo(m.group(1)), _parse_hi(m.group(2))
         if "ai" not in seen:
             seen.add("ai")
             vars_found.append({"name": "ai", "type": "int", "min": lo, "max": hi})

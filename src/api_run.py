@@ -451,6 +451,28 @@ def _test_cases(pkg: Path) -> list[dict]:
     return [c for c in init.get("test_cases") or [] if isinstance(c, dict)]
 
 
+OFFICIAL_MAX = 60  # số test của gói đưa vào phần phân tích (DMOJ vẫn chấm đủ mọi test)
+
+
+def package_tests(problem_id: str, first: int | None = None) -> list[tuple[str, str]]:
+    """(input, output) các test của gói theo thứ tự init.yml; `first` (số thứ tự test DMOJ báo sai đầu tiên) luôn được
+    lấy, rồi tới các test khác cho đủ OFFICIAL_MAX."""
+    pkg = _package_path(problem_id)
+    if pkg is None:
+        return []
+    cases = _test_cases(pkg)
+    order = ([first - 1] if first and 0 < first <= len(cases) else []) + list(range(len(cases)))
+    out, seen = [], set()
+    for i in order:
+        if i in seen or len(out) >= OFFICIAL_MAX:
+            continue
+        seen.add(i)
+        fi, fo = pkg / str(cases[i].get("in") or ""), pkg / str(cases[i].get("out") or "")
+        if fi.parent == pkg and fo.parent == pkg and fi.is_file() and fo.is_file():
+            out.append((fi.read_text(encoding="utf-8", errors="replace"), fo.read_text(encoding="utf-8", errors="replace")))
+    return out
+
+
 def load_package(problem_id: str) -> dict | None:
     """Đề của một gói: {id, title, statement, samples, constraints_yaml} — không bao giờ kèm reference.cpp
     hay file .out (ngoài output của ví dụ trong đề); None nếu không có gói."""
@@ -685,7 +707,11 @@ def add_package(title: str, statement: str, samples: list[dict], constraints_yam
         raise ValueError("Cần lời giải tham chiếu (C++) hoặc bộ test có sẵn của CLB — đáp án của test lấy từ đó")
     if reference.strip() and "main" not in reference:
         raise ValueError("Lời giải tham chiếu phải là chương trình C++ đủ (có hàm main)")
-    base = re.sub(r"[^A-Za-z0-9]+", "_", title.encode("ascii", "ignore").decode()).strip("_").lower()[:40] or "de"
+    import unicodedata
+
+    plain = unicodedata.normalize("NFD", title.replace("Đ", "D").replace("đ", "d"))  # bỏ dấu tiếng Việt
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    base = re.sub(r"[^A-Za-z0-9]+", "_", plain.encode("ascii", "ignore").decode()).strip("_").lower()[:40] or "de"
     pid, k = base, 2
     while (packages_dir() / pid).exists():
         pid, k = f"{base}_{k}", k + 1
@@ -837,7 +863,7 @@ def compute_live(
     lang = language
     if lang == "pypy" and not sandbox.docker_status()["active"]:
         sandbox.python_command("pypy")  # chạy local mà thiếu pypy3 → RuntimeError, báo trước khi chạy pipeline
-    dmoj_result = None
+    dmoj_result, official = None, None
     if package:
         prob = load_package(package)
         if prob is None:
@@ -847,6 +873,7 @@ def compute_live(
         ref = _package_path(package) / "reference.cpp"
         reference = ref.read_text(encoding="utf-8") if ref.is_file() else None
         dmoj_result = judge_package(package, code, lang)
+        official = package_tests(package, (dmoj_result or {}).get("first_fail"))
     if not samples:
         raise ValueError("Chưa có ví dụ — hãy tải hoặc dán đề trước")
 
@@ -893,6 +920,7 @@ def compute_live(
                 checker=checker,  # đề nhiều đáp án / số thực: so output bằng trình chấm (src/oracle/checkers.py)
                 subtasks=True,  # thêm nhóm test chạm cận trên của đề, chấm theo subtask kiểu olympic
                 consensus=True,  # oracle auto: nhiều lời giải LLM + sửa theo ví dụ + đáp án theo đa số
+                official_tests=official,  # gói Bộ đề CLB: test CLB / test của gói có đáp án chính thức
             )
         if lang == "pypy":
             if result.get("submission"):

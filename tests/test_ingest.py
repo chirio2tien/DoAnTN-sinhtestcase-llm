@@ -59,5 +59,19 @@ class InferredBoundsTests(unittest.TestCase):
         self.assertEqual((fmt["s"]["type"], fmt["s"]["max_len"]), ("string", 10**6))
 
 
+
+class NegativeBoundTests(unittest.TestCase):
+    """Cận dưới âm (đề VOI/CF hay có): trước đây mất dấu trừ, |a_i| bị sinh toàn số dương."""
+
+    def test_signed_lower_bounds(self):
+        from src.problem_ingest.ingest import extract_constraints_from_text
+
+        for text in ("(-1000000000 ≤ a_i ≤ 1000000000)", "(−10^9 ≤ a_i ≤ 10^9)", "(-1e9 <= a_i <= 1e9)"):
+            data = yaml.safe_load(extract_constraints_from_text(
+                "Dòng đầu n (1 ≤ n ≤ 100000). Dòng hai n số " + text, samples=[{"input": "3\n1 -2 3\n"}]))
+            arr = next(f for f in data["input_format"] if f["type"] == "int_array")
+            self.assertEqual((arr["min"], arr["max"]), (-10**9, 10**9), text)
+
+
 if __name__ == "__main__":
     unittest.main()

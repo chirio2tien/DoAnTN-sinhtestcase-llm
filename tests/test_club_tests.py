@@ -112,6 +112,28 @@ class ClubPackageTests(StoreCase):
         self.assertEqual(dmoj.judge(self.store, pid, REF)["verdict"], "AC")
 
 
+@unittest.skipUnless(CXX, "cần g++")
+class SampleProblemTests(StoreCase):
+    """examples/bai_mau_clb: gói chỉ có test CLB (không lời giải, LLM tắt) — phần phân tích vẫn dùng đáp án của
+    test CLB nên bài sai biên (dãy toàn số âm) ra WA kèm phản ví dụ, không phải JE."""
+
+    def test_club_only_package_drives_the_analysis(self):
+        from src.problem_ingest.ingest import parse_pasted
+
+        m = Path(__file__).resolve().parents[1] / "examples" / "bai_mau_clb"
+        prob = parse_pasted((m / "de_bai.md").read_text(encoding="utf-8"))
+        tests = api_run.read_tests([f("tests.zip", (m / "tests.zip").read_bytes())])
+        samples = [{"input": s.input_text, "output": s.output_text} for s in prob.samples]
+        out = api_run.add_package(prob.title, prob.statement, samples, prob.constraints_yaml, "", tests=tests)
+        self.assertEqual(out["id"], "doan_con_co_tong_lon_nhat")  # bỏ dấu tiếng Việt
+        r, _ = api_run.compute_live(code=(m / "bai_sai_1_bien.cpp").read_text(encoding="utf-8"), package=out["id"])
+        self.assertGreater(sum((r.get("official_tests") or {}).values()), 5)
+        self.assertEqual((r["bugs"][0]["kind"], r["oracle"]["verified"]), ("logic_mismatch", False))
+        self.assertTrue(all(int(x) < 0 for x in r["bugs"][0]["input"].split()[1:]))
+        small = next(x for x in r["subtasks"]["subtasks"] if x["group"] == "small")
+        self.assertEqual((small["status"], small["earned"]), ("fail", 0))  # test CLB nhỏ (n = 1, -5) tính vào nhóm nhỏ
+
+
 del StoreCase  # tránh chạy lại lớp gốc
 
 if __name__ == "__main__":
