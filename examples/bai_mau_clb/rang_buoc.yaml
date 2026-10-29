@@ -1,0 +1,10 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 100000
+  - name: a
+    type: int_array
+    length_from: n
+    min: -1000000000
+    max: 1000000000
