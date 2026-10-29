@@ -56,9 +56,9 @@ lần trên SQLite. Ba khai thác thử ở mục này đều chạy lại sau k
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
 
-Lượt chạy cuối bắt đầu lúc 20:56 ngày 29/10/2026 trên máy chủ vừa khởi động, dữ liệu sạch. Lỗi 21–23 được sửa sau khi
-lượt này bắt đầu. Kịch bản giới hạn lượt chạy lại trên máy chủ khởi động lại với bản đã sửa lỗi 23. Lỗi 21 và 22 không
-đổi hành vi trong cấu hình của lượt này (máy chủ umask 022, các đề Themis không có bảng đầu đề) và có test riêng.
+Số liệu trong bảng lấy từ lượt chạy trên bản đã commit, 21:46–22:08 ngày 29/10/2026, máy chủ vừa khởi động, dữ liệu
+sạch. Lượt trước đó (bắt đầu 20:56, trước khi sửa lỗi 21–23) cho cùng kết quả ở mọi kịch bản, trừ giới hạn lượt: 6/9,
+ba mục sai chính là lỗi 23.
 
 | Kịch bản | Nội dung | Kết quả |
 |---|---|---|
@@ -68,18 +68,18 @@ lượt này bắt đầu. Kịch bản giới hạn lượt chạy lại trên 
 | Bảo mật (HTTP) | mọi API ngoài nhóm công khai cần đăng nhập, đường dẫn tệp tĩnh và id gói đề, dữ liệu dị dạng (15 kiểu), cookie và CORS, sandbox (mạng ra ngoài, đọc API key, ghi tệp hệ thống, fork bomb, cấp phát 4 GB, in vô hạn, ngủ 100 giây: không thoát, máy chủ vẫn sống) | 50/50 |
 | XSS (Playwright) | tiêu đề đề chứa `<img onerror>` hiện ở trang chấm, lịch sử bài nộp và 5 tab Quản lý | 4/4 |
 | LLM (máy LLM giả) | bình thường; lỗi 500, sai key 401, JSON hỏng; treo | 15/15 |
-| Giới hạn lượt (HTTP, giới hạn bật) | dò mật khẩu, dò mã xác minh, người khác cùng IP | 6/9 trước khi sửa lỗi 23, 9/9 sau khi sửa |
+| Giới hạn lượt (HTTP, giới hạn bật) | dò mật khẩu, dò mã xác minh, người khác cùng IP | 9/9 (6/9 trước khi sửa lỗi 23) |
 | Khai thác symlink (lỗi 1) | bài nộp cắm symlink `/work/oracle.cpp` rồi gọi `/api/try` | thất bại: không có tệp ngoài container; `/api/try` vẫn trả AC với kết quả đúng `7` |
 | Khai thác đọc lời giải chuẩn (lỗi 2) | bài nộp đọc `/work/reference.cpp` rồi in ra | thất bại: trang hiện `KHONG_DOC_DUOC` |
 
 Mục sai duy nhất là đề mẫu Watermelon: máy LLM giả viết sai lời giải brute nên lượt chấm báo JE (mục 4). Phần sinh viên
-có hai kịch bản vì giao diện chặn code trống ngay trên trình duyệt: kịch bản đầu chờ một yêu cầu không bao giờ được gửi,
-hết 10 phút thì dừng ở bước đó, kịch bản thứ hai chạy từ bước đó trở đi.
+có hai kịch bản vì giao diện chặn code trống ngay trên trình duyệt, không gửi yêu cầu nào: kịch bản đầu viết theo hướng
+chờ yêu cầu đó, nên dừng trước bước nhập code trống; kịch bản thứ hai chạy từ bước đó trở đi.
 
 Ở các chế độ lỗi của máy LLM, mỗi lượt chấm dùng code khác nhau và mỗi lần dịch dùng đề khác nhau để lời gọi không trúng
 cache. Lượt kiểm trước dùng cùng code và cùng đề nên trúng cache của lượt "bình thường", không đi qua nhánh dự phòng;
 lỗi 19 nằm đúng ở nhánh đó. Khi máy LLM treo, lượt chấm xong sau 262 giây (2 × 120 giây cho lời gọi LLM đầu tiên của
-worker, các lời gọi sau gặp máy đang nghỉ), câu hỏi đầu tiên trả lời tự động sau 51,5 giây (trước khi sửa lần hai:
+worker, các lời gọi sau gặp máy đang nghỉ), câu hỏi đầu tiên trả lời tự động sau 51,6 giây (trước khi sửa lần hai:
 240,7 giây), câu kế tiếp sau 0,0 giây.
 
 Script dòng lệnh: 23 lệnh, chép đúng cách gọi trong `huong_dan_su_dung.md` và README, chạy với môi trường đã gỡ key LLM
