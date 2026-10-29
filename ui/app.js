@@ -1238,7 +1238,13 @@
           sub: 'JE không phải lỗi của bạn' };
       }
       const hide = !Tram.state.revealed; // đang chờ người học đoán loại lỗi → chưa nói loại lỗi
-      const what = hide ? '' : kind === 'memory_error' ? 'truy cập bộ nhớ sai' : kind === 'undefined_behavior' ? 'hành vi không xác định' : '';
+      if (kind === 'undefined_behavior') {
+        // UBSan (tràn số có dấu, dịch bit…): bản contest vẫn chạy hết, không crash → không gọi là "lỗi khi chạy"
+        return { ...out, code: 'RE', tone: 'danger', icon: '✗',
+          title: `${hide ? 'Bản kiểm tra bắt được lỗi' : 'Hành vi không xác định'}${at}`,
+          sub: hide ? 'Xem thẻ Phản ví dụ' : 'Máy chấm thật thường ra WA, hoặc mỗi máy in một kết quả khác' };
+      }
+      const what = hide ? '' : kind === 'memory_error' ? 'truy cập bộ nhớ sai' : '';
       // loại lỗi + dòng của sanitizer nằm ở thẻ Phản ví dụ, không nhắc lại ở đây
       return { ...out, code: 'RE', tone: 'danger', icon: '✗', title: `Lỗi khi chạy${what ? ` (${what})` : ''}${at}`,
         sub: sanitizerOf(r) ? '' : 'Mã thoát khác 0' };

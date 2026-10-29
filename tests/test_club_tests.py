@@ -134,6 +134,33 @@ class SampleProblemTests(StoreCase):
         self.assertEqual((small["status"], small["earned"]), ("fail", 0))  # test CLB nhỏ (n = 1, -5) tính vào nhóm nhỏ
 
 
+@unittest.skipUnless(CXX, "cần g++")
+class BankKillerTests(StoreCase):
+    """Kho test giữ test từng bắt lỗi (vd `1 / -1000000000` của bài sai biên). Test giá trị lớn đó từng bị xếp vào nhóm
+    nhỏ — nhóm chỉ lấy đáp án cho input nhỏ — nên bài ĐÚNG nộp sau (có lời giải tham chiếu) bị báo JE."""
+
+    def test_correct_submission_after_wrong_ones_is_ac(self):
+        import os
+        import tempfile
+        from unittest import mock
+
+        from src.problem_ingest.ingest import parse_pasted
+
+        bank = tempfile.mkdtemp(prefix="bank_")
+        self.addCleanup(shutil.rmtree, bank, True)
+        m = Path(__file__).resolve().parents[1] / "examples" / "bai_mau_clb"
+        prob = parse_pasted((m / "de_bai.md").read_text(encoding="utf-8"))
+        kw = dict(title=prob.title, statement=prob.statement, constraints_yaml=prob.constraints_yaml, reference=REF_MAU,
+                  samples=[{"input": s.input_text, "output": s.output_text} for s in prob.samples])
+        with mock.patch.dict(os.environ, {"DOANTN_TESTBANK_DIR": bank}):
+            for bad in ("bai_sai_1_bien.cpp", "bai_sai_2_tran_so.cpp"):
+                api_run.compute_live(code=(m / bad).read_text(encoding="utf-8"), **kw)
+            r, _ = api_run.compute_live(code=REF_MAU, **kw)
+        self.assertGreater(r["test_bank"]["killers_loaded"], 0)  # có test từng bắt lỗi chạy lại
+        self.assertEqual((r["icpc"]["verdict"], r["bugs"]), ("AC", []))
+
+
+REF_MAU = (Path(__file__).resolve().parents[1] / "examples" / "bai_mau_clb" / "loi_giai.cpp").read_text(encoding="utf-8")
 del StoreCase  # tránh chạy lại lớp gốc
 
 if __name__ == "__main__":

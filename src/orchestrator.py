@@ -690,9 +690,12 @@ def _run(
                                                   problem.constraints_yaml))
         killers = [k for k in bank.killers() if validate_input(k, constraints)]
         # Test từng làm bài nộp trước sai: chạy ngay sau ví dụ (rẻ, hay bắt lại lỗi phổ biến); test sinh lại trùng
-        # test từng bắt lỗi (kể cả test lớn, chỉ lưu hash) cũng lên đầu nhóm của nó
-        small_suite = list(dict.fromkeys(sample_tests + killers + bank.first_killers(small_suite)))
-        large_suite = bank.first_killers(large_suite)
+        # test từng bắt lỗi (kể cả test lớn, chỉ lưu hash) cũng lên đầu nhóm của nó. Test giá trị lớn vào nhóm lớn:
+        # nhóm nhỏ chỉ lấy đáp án brute cho input nhỏ, để ở đó thì bài đúng cũng bị báo "chưa có kết quả để so" (JE)
+        small_k = [k for k in killers if is_small_input(k, constraints)]
+        big_k = [k for k in killers if not is_small_input(k, constraints)]
+        small_suite = list(dict.fromkeys(sample_tests + small_k + bank.first_killers(small_suite)))
+        large_suite = list(dict.fromkeys(big_k + bank.first_killers(large_suite)))
         bank_set = {t.strip() for t in small_suite + large_suite if bank.is_killer(t)}
         log("generator", f"kho test {bank.key[:8]}: {len(bank_set)} test từng bắt lỗi chạy trước")
     # Trình chấm của đề (nhiều đáp án / số thực) thay phép so chuỗi khi phân loại test
@@ -1041,7 +1044,9 @@ def _run(
     all_pass = True
     if can_batch:
         user_outs = _batch_user(tests_to_run)
-        brute_inputs = [t for t in tests_to_run if t.strip() not in sample_expected and is_small_input(t, constraints)]
+        # bản tham chiếu đủ nhanh cho mọi test (như _safe_brute); brute tự sinh chỉ chạy input nhỏ
+        brute_inputs = [t for t in tests_to_run if t.strip() not in sample_expected
+                        and (oracle_mode == "reference" or is_small_input(t, constraints))]
         brute_map = dict(zip(brute_inputs, sandbox.batch_run(oracle.binary_path, brute_inputs))) if brute_inputs else {}
         brute_outs = [brute_map.get(t, {"timed_out": False, "exit_code": 0, "stdout": None}) for t in tests_to_run]
         for inp, ur, br in zip(tests_to_run, user_outs, brute_outs):
