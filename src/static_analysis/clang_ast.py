@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from functools import lru_cache
@@ -35,6 +36,8 @@ except ImportError:  # chưa cài libclang → analyzer dùng regex
     ci = None
 
 _MAIN = "submission.cpp"
+_ROOT = Path(__file__).resolve().parents[2]
+PROBE_TIMEOUT_S = 60
 _ARGS = ["-x", "c++", "-std=c++17"]
 _FUNC_KINDS = {"FUNCTION_DECL", "CXX_METHOD", "FUNCTION_TEMPLATE", "CONSTRUCTOR", "DESTRUCTOR", "CONVERSION_FUNCTION"}
 _LOOP_KINDS = {"FOR_STMT", "WHILE_STMT", "DO_STMT", "CXX_FOR_RANGE_STMT"}
@@ -102,7 +105,38 @@ def _system_includes() -> tuple[str, ...]:
 _MISSING = re.compile(r"'([^']+)' file not found")
 
 
+_PROBE = ("import sys\nfrom src.static_analysis import clang_ast\n"
+          "clang_ast._parse_tu(sys.stdin.buffer.read().decode('utf-8'), int(sys.argv[1]))\n")
+
+
+@lru_cache(maxsize=8)
+def _crash_reason(source: str, options: int) -> str | None:
+    """Parse thử trong tiến trình con. libclang tràn stack với code lồng quá sâu (vd `x = 1+1+…+1` 15 000 số hạng,
+    ~30 KB, hay macro nở thành chừng ấy tầng) và làm chết luôn tiến trình gọi nó: worker chấm, hoặc server khi hỏi
+    đáp. Tiến trình con chỉ ném lỗi Python (mã 1) thì parse ở đây ném lại đúng lỗi đó."""
+    try:
+        r = subprocess.run([sys.executable, "-c", _PROBE, str(options)], input=source.encode("utf-8"),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PROBE_TIMEOUT_S, cwd=_ROOT)
+    except subprocess.TimeoutExpired:
+        return f"libclang: parse quá {PROBE_TIMEOUT_S} s"
+    if r.returncode not in (0, 1):
+        return f"libclang: tiến trình parse thử dừng đột ngột (mã {r.returncode}), code lồng quá sâu"
+    return None
+
+
+def _refuse_crashing(source: str, options: int = 0) -> None:
+    """Code làm libclang sập tiến trình parse thử → RuntimeError (caller quay về regex)."""
+    reason = _crash_reason(source, options)
+    if reason:
+        raise RuntimeError(reason)
+
+
 def parse_tu(source: str, options: int = 0):
+    _refuse_crashing(source, options)
+    return _parse_tu(source, options)
+
+
+def _parse_tu(source: str, options: int = 0):
     """Parse kèm header chuẩn của máy. Header vẫn không tìm thấy → tạo file rỗng cùng tên rồi parse lại (tối đa
     12 lần): phần code của bài vẫn có AST (tên kiểu của STL thành lỗi thường, không fatal). → (tu, số header thay rỗng).
     Lỗi fatal khác → RuntimeError để caller quay về regex."""
@@ -133,9 +167,10 @@ def parse_tu(source: str, options: int = 0):
 def _parse(source: str):
     """Parse một lần cho mỗi source (analyze_source + backward_slice dùng chung).
     Lỗi fatal (thiếu header…) → RuntimeError để caller quay về regex."""
-    t0 = time.perf_counter()
     source = clang_compat(source) or source  # "main()" không kiểu: Clang bỏ cả hàm main khỏi AST
-    tu, _ = parse_tu(source)
+    _refuse_crashing(source)  # parse thử không tính vào parse_ms
+    t0 = time.perf_counter()
+    tu, _ = _parse_tu(source)
     ms = (time.perf_counter() - t0) * 1000
     return tu, source.encode("utf-8"), ms
 

@@ -382,6 +382,12 @@ Một lượt chạy C++ đầy đủ cần Docker đang chạy với image `doa
 bận, lượt mới chờ trong hàng đợi. Hàng đợi đầy thì nhận HTTP 503 và trang báo "Máy chủ đang đầy (… bài đang chấm, …
 bài chờ)". `/api/try` chạy riêng từng lượt (lượt thứ hai cùng lúc nhận 409).
 
+Tắt server bằng Ctrl+C hoặc SIGTERM (`systemctl stop`, `kill <pid>`): worker thoát, container sandbox và thư mục tạm
+của các lượt chấm bị xóa. Server bị kill -9 thì worker tự thoát theo; container nào còn lại bị xóa ở lần mở sandbox kế
+tiếp của bất kỳ server hay script nào trên cùng máy. Container do bản trước ngày 30/10/2026 để lại không có nhãn chủ
+nên không được dọn tự động; xóa một lần khi không có server hay thực nghiệm nào đang chạy:
+`docker ps -q --filter ancestor=doantn-sandbox | xargs -r docker rm -f`.
+
 Khi có Docker, bài Python chạy trong cùng container: Python là CPython 3.10 của image, có numpy 2.2.6 và
 sortedcontainers 2.4.0; PyPy là gói `pypy3` của Ubuntu 22.04 (PyPy 7.3.9, tương đương Python 3.8), có sortedcontainers
 nhưng không có numpy. Codeforces chấm bằng PyPy 3.10, nên code dùng `match` hay `math.lcm` qua được trên Codeforces
@@ -865,6 +871,8 @@ bỏ qua (`skipUnless`) khi máy không có.
 | `Cannot start sandbox` | `docker run` bị từ chối (giới hạn tài nguyên không hỗ trợ, image hỏng…) | Đọc stderr kèm theo; thử `docker run --rm doantn-sandbox version`; chỉnh `DOANTN_MEMORY`/`DOANTN_CPUS`/`DOANTN_PIDS` |
 | Lỗi lạ sau khi cập nhật repo (thiếu `run-py`, `run-python`, `coverage-json`…) | Image cũ | Build lại image |
 | Log `[static] [regex]`, `boundary.note` "bỏ qua…" | Thiếu libclang hoặc libclang không tìm thấy header (parse lỗi fatal) | `pip install libclang`; cài `clang` (dùng để lấy `-print-resource-dir`); trên Windows dùng WSL |
+| Như dòng trên, kèm lỗi "libclang: tiến trình parse thử dừng đột ngột" | Code lồng quá sâu (biểu thức hàng chục nghìn số hạng, hàng nghìn `if` lồng không ngoặc) làm libclang tràn stack; parse thử trong tiến trình con chết thay cho worker | Không cần làm gì: bài vẫn được chấm, chỉ mất CFG và phân tích biên |
+| Web: "Tiến trình chấm bị dừng đột ngột" | Worker chấm bị hệ điều hành giết (thường do hết RAM) | Nộp lại; xảy ra thường xuyên thì giảm `DOANTN_WORKERS` hoặc thêm RAM |
 | `coverage_source = "pass_rate"`, không có `branch_percent` | Chế độ local thiếu `llvm-profdata`/`llvm-cov` (tên không kèm số phiên bản) | Cài `llvm` hoặc tạo liên kết (mục 2), hoặc dùng Docker |
 | Mọi test (kể cả chương trình đúng) báo `AddressSanitizer:DEADLYSIGNAL` ngay khi chạy | Kinh nghiệm chung: ASan của clang đời cũ (như clang-14) xung đột với ASLR entropy cao trên kernel Linux mới; container dùng chung kernel của máy chủ | Thử `sudo sysctl vm.mmap_rnd_bits=28` trên máy chủ; hoặc tạm `DOANTN_ASAN=0` (mất lớp sanitizer) |
 | `RuntimeError: NO_API_KEY` khi gọi trực tiếp; vòng LLM không chạy (`config.llm_branch=false`) | Không có provider, hoặc `DOANTN_LLM_MODE=off`, hoặc `DOANTN_LLM_PURPOSES` không có `llm_branch` | Kiểm tra `.env`; thứ tự ưu tiên DeepSeek > OpenAI > Anthropic > Gemini > OpenRouter > Groq > `DOANTN_LLM_API_KEY` > Ollama, hoặc chọn hẳn bằng `DOANTN_LLM_PROVIDER` |

@@ -63,12 +63,15 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 35 | thấp | JSON sai kiểu nhận về lỗi Python thô (`'int' object has no attribute 'encode'`) | Kịch bản bảo mật | Lỗi kiểu của Python trả thông báo trung tính, traceback vẫn vào log | `test_wrong_json_types_get_a_plain_error` |
 | 36 | thấp | `summarize_experiments.py --help` báo không thấy `--help/runs.csv`; `oracle_accuracy.py --help` (và đường dẫn sai) in traceback | Chạy `--help` mọi script | In hướng dẫn; đường dẫn sai báo lỗi, mã thoát 2 | `test_help_and_bad_path_are_handled` |
 | 37 | thấp | `kien_truc.md` có hai mục 8.4: lượt sửa đầu chèn mục tách quyền mà không đánh số lại các mục sau | Rà tài liệu | Đánh số lại 8.5–8.7; tham chiếu tới mục "Khi không có Docker" đổi từ 8.6 thành 8.7 | — |
+| 38 | cao | Bài nộp C++ hợp lệ, dưới giới hạn 64 KB (`x = 1+1+…+1` với 15 000 số hạng, khoảng 30 KB; hay 10 000 `if` lồng không ngoặc, khoảng 60 KB) làm libclang tràn stack trong lúc parse: worker chấm chết vì tín hiệu 11, `ProcessPoolExecutor` hỏng hẳn, mọi lượt `/api/run` sau đó của mọi người nhận "the process pool is not usable anymore" tới khi khởi động lại server. Worker chết vì lý do khác (OOM killer) cũng dẫn tới đúng tình trạng này | Thử phân tích tĩnh với code lồng sâu, rồi nộp qua server thật (mục 3) | `parse_tu` parse thử mỗi source trong một tiến trình con; con chết vì tín hiệu hay quá 60 giây thì báo lỗi, phân tích tĩnh quay về regex, bài vẫn được chấm. `JobPool` thay executor mới khi một worker chết và báo lỗi tiếng Việt cho lượt đó | `test_deep_expression_does_not_kill_the_process`, `test_a_dead_worker_is_replaced` |
+| 39 | trung bình | Tắt server bằng SIGTERM (`systemctl stop`, `kill`) không dọn gì: worker của hàng đợi thành tiến trình mồ côi chờ việc mãi, mỗi worker giữ một container chạy `sleep infinity`; thư mục tạm chứa code bài nộp không bị xóa. Tiến trình chết không kịp chạy `atexit` (kill -9, `run_experiments.py` hết giờ) cũng để lại container. Sau các lượt kiểm thử đầu-cuối ở mục 3, máy thử còn 6 worker mồ côi và 7 container | Rà `ps` và `docker ps` sau khi chạy bộ test | Server đổi SIGTERM thành Ctrl+C. Worker có luồng nền chờ tiến trình server, server chết thì worker xóa container của mình rồi thoát. Container mang nhãn pid chủ, mỗi lần mở session runner xóa container có chủ đã chết | `test_sigterm_stops_the_server_like_ctrl_c`, `test_workers_exit_when_their_server_is_killed`, `test_container_of_a_killed_process_is_removed` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
 lần trên SQLite. Lỗi 24–37 tìm ra ở lượt sửa thứ hai, khi xử lý các mục "còn hở" của bản báo cáo trước; lỗi 24, 26 và
-27 cũng là lỗ trong cách tách quyền ở lỗi 1–2. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại
-(mục 3).
+27 cũng là lỗ trong cách tách quyền ở lỗi 1–2. Lỗi 38–39 tìm ra sau khi commit lượt thứ hai: `docker ps` trên máy thử
+còn 7 container của các server đã tắt, lần theo đó tới các worker mồ côi, rồi tới câu hỏi điều gì khác giết được một
+worker. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
 
@@ -124,9 +127,17 @@ tạm, đường dẫn tương đối trỏ sang một cache rỗng và lượt 
 lần với Docker bật trên p017 và p013, cấu hình T và TL: 4 lượt khớp `runs.csv` ở cả 12 cột so sánh (thêm cột các loại
 lỗi bắt được), `mutation_experiment.py` p001, p017 vẫn khớp 12/12 dòng.
 
-Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 536 test, OK, 688 giây. Hai lượt sửa thêm 39 test
-(24 ở lượt đầu, 15 ở lượt thứ hai), trước đó là 497. Một test bị bỏ qua: `DmojPypyTests.test_pypy3_executor`, vì
-executor PYPY3 của DMOJ không chạy được trên máy thử.
+Lỗi 38–39 được kiểm trên server thật với 1 worker (Docker bật, LLM tắt): nộp một bài 40 093 byte có `x = 0+0+…+0`
+20 000 số hạng, nộp ngay một bài thường, rồi gửi SIGTERM cho server. Trên commit `af41daf` (trước khi sửa), bài đầu nhận
+HTTP 400 "A process in the process pool was terminated abruptly…" sau 0,1 giây và worker biến mất; bài thứ hai nhận 400
+"the process pool is not usable anymore"; server thoát với mã -15. Trên bản sửa, bài đầu AC sau 25,3 giây với phân tích
+tĩnh bằng regex, bài thứ hai AC sau 2,0 giây với libclang, cả hai chạy trên cùng một worker; server thoát mã 0, sau đó
+`ps` không còn worker nào và `docker ps` không còn container. Parse thử không chặn nhầm bài nào trong benchmark: cả 48
+source (`buggy.cpp` và `reference.cpp` của 24 bài) đều qua, nên phân tích tĩnh của thực nghiệm không đổi.
+
+Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 541 test, OK, 731 giây. Đợt này thêm 44 test (24 ở
+lượt sửa đầu, 15 ở lượt thứ hai, 5 cho lỗi 38–39), trước đó là 497. Một test bị bỏ qua:
+`DmojPypyTests.test_pypy3_executor`, vì executor PYPY3 của DMOJ không chạy được trên máy thử.
 
 ## 4. Chưa kiểm được hoặc còn hở
 
@@ -147,10 +158,19 @@ hạn của thiết kế, ghi ra để người đọc biết.
   chính bài nộp ấy, nó vẫn sống, nhưng chỉ có quyền của nobody: sửa được kết quả của chính bài nộp, không chạm tới
   oracle.
 - Chống CSRF dựa vào kiểu nội dung JSON, `Sec-Fetch-Site` và cookie `SameSite=Lax`, không có token CSRF riêng.
+- Parse thử tốn thêm một lần parse libclang cho mỗi source: trên `p001/buggy.cpp`, tiến trình con mất 256 ms, parse
+  trong tiến trình 174–253 ms.
+- Một worker chết thì `ProcessPoolExecutor` dừng cả các worker khác, nên lượt của người khác đang chạy cùng lúc cũng
+  nhận lỗi và phải nộp lại. Đường đã biết (libclang) không còn giết được worker; còn lại là hết RAM.
+- Container do bản trước ngày 30/10/2026 để lại không có nhãn chủ, phải xóa tay một lần (lệnh ở
+  `huong_dan_su_dung.md`). Pid của chủ đã chết mà bị tiến trình khác dùng lại thì container ở lại tới khi tiến trình đó
+  thoát. Server bị kill -9 thì worker thoát theo và container được dọn ở lần mở sandbox kế tiếp, nhưng thư mục tạm của
+  các lượt chấm vẫn nằm lại trong thư mục tạm của hệ thống.
 
 ## 5. Tái lập
 
 ```bash
 DOANTN_ASAN=1 python -m unittest discover -s tests          # cần Docker + image doantn-sandbox để chạy đủ
 python -m unittest tests.test_security.DockerSandboxTests   # 10 test cô lập sandbox (Docker)
+python -m unittest tests.test_jobs                          # tắt server, worker chết, container mồ côi (lỗi 38–39)
 ```

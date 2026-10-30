@@ -20,6 +20,7 @@ import concurrent.futures as cf
 import multiprocessing as mp
 import os
 import threading
+from concurrent.futures.process import BrokenProcessPool
 
 # Sandbox của tiến trình server (dùng bởi /api/try, và bởi lượt chấm ở chế độ thread)
 SANDBOX_LOCK = threading.Lock()
@@ -34,6 +35,18 @@ def _warm() -> bool:
     import src.api_run  # noqa: F401
     import src.orchestrator  # noqa: F401
     return True
+
+
+def _exit_with_parent() -> None:
+    """Initializer của worker: server chết không kịp dọn (kill -9, OOM) thì worker mồ côi chờ việc mãi, giữ container
+    sandbox. Luồng nền chờ tiến trình cha thoát rồi xóa container của worker và thoát theo."""
+    def watch():
+        mp.parent_process().join()
+        from src.sandbox import runner
+        runner._stop_session()
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def _locked(fn, kwargs):
@@ -52,9 +65,13 @@ class JobPool:
         self._lock = threading.Lock()
         self._active = 0  # đang chạy + đang chờ; executor chạy tối đa `workers` việc, phần còn lại xếp hàng
         if mode == "process":
-            self._executor = cf.ProcessPoolExecutor(max_workers=self.workers, mp_context=mp.get_context("spawn"))
+            self._executor = self._process_executor()
         else:
             self._executor = cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="doantn-job")
+
+    def _process_executor(self) -> cf.ProcessPoolExecutor:
+        return cf.ProcessPoolExecutor(max_workers=self.workers, mp_context=mp.get_context("spawn"),
+                                      initializer=_exit_with_parent)
 
     @classmethod
     def from_env(cls) -> "JobPool":
@@ -82,10 +99,18 @@ class JobPool:
             raise QueueFull(self.status())
         with self._lock:
             self._active += 1
+        executor = self._executor
         try:
-            future = self._executor.submit(_locked, fn, kwargs) if self.mode == "thread" \
-                else self._executor.submit(fn, **kwargs)
+            future = executor.submit(_locked, fn, kwargs) if self.mode == "thread" else executor.submit(fn, **kwargs)
             return future.result()
+        except BrokenProcessPool as exc:
+            # Một worker chết (OOM killer, lỗi trong thư viện C): executor hỏng hẳn, mọi lượt sau cũng lỗi tới khi
+            # khởi động lại server. Thay executor mới; các lượt đang chạy cùng lúc trên executor cũ cũng nhận lỗi này
+            with self._lock:
+                if self._executor is executor:
+                    self._executor = self._process_executor()
+            raise RuntimeError("Tiến trình chấm bị dừng đột ngột (máy hết RAM hoặc lỗi trong thư viện phân tích "
+                               "code); máy chủ đã thay tiến trình mới, hãy nộp lại.") from exc
         finally:
             with self._lock:
                 self._active -= 1

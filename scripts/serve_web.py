@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import sys
 import threading
 import time
@@ -886,6 +887,8 @@ def main() -> None:
           f"hàng đợi {st['queue']} · đăng nhập {'bật (email TDMU)' if AUTH_ON else 'tắt (DOANTN_AUTH=0)'}")
     print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | "
           "GET /api/full | /api/kit | /api/problems | /api/problem | /api/cf_status | health")
+    # systemctl stop / kill gửi SIGTERM: dọn như Ctrl+C (worker thoát, container sandbox và thư mục tạm bị xóa)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

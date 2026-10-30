@@ -435,6 +435,18 @@ class AnalyzerFallbackTests(unittest.TestCase):
             self.assertEqual(analyzer.analyze_file(self._write(d, text))["static_backend"], "libclang")
 
     @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
+    def test_deep_expression_does_not_kill_the_process(self):
+        # code hợp lệ ~40 KB: AST sâu 20 000 tầng làm libclang tràn stack, chết cả tiến trình gọi nó (worker chấm,
+        # hoặc server khi hỏi đáp) thay vì ném lỗi để rơi về regex
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write(d, "int main() { int x = 0; x = " + "+".join(["1"] * 20000) + "; return x; }\n")
+            code = ("import sys\nfrom src.static_analysis import analyzer\n"
+                    "print(analyzer.analyze_file(sys.argv[1])['static_backend'])\n")
+            r = subprocess.run([sys.executable, "-c", code, path], cwd=ROOT, capture_output=True, text=True,
+                               timeout=300)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "regex"), r.stderr[-500:])
+
+    @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
     def test_libclang_fills_legacy_keys(self):
         with tempfile.TemporaryDirectory() as d:
             r = analyzer.analyze_file(self._write(d, SINGLE_IF))

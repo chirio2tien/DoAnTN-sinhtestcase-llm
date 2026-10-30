@@ -525,8 +525,13 @@ chưa có Expected", gate không mở.
 `src/sandbox/runner.py` khởi động **một container dài hạn cho mỗi thư mục làm việc** (`docker run -d --rm
 --entrypoint sleep doantn-sandbox infinity`) rồi gửi mọi lệnh bằng `docker exec … /opt/doantn/entrypoint.sh <lệnh>`.
 Lý do: khởi động container cho từng test tốn hàng trăm ms, trong khi một lượt chạy có hàng chục tới hàng trăm lần
-biên dịch/chạy. Container bị xóa khi tiến trình Python thoát (`atexit` → `docker rm -f`). Trạng thái Docker (daemon +
-image) được cache 60 s để không gọi `docker info` cho mỗi test.
+biên dịch/chạy. Container bị xóa khi tiến trình Python thoát (`atexit` → `docker rm -f`). Tiến trình chết không kịp
+chạy `atexit` (kill -9, `run_experiments.py` hết giờ, OOM) để lại container chạy `sleep infinity` mãi, nên mỗi
+container mang nhãn `doantn.pid` (pid chủ) và `doantn.host`; mỗi lần mở session, runner xóa các container cùng máy có
+chủ đã chết (`_reap_orphans`, không chạy trên Windows). Server web đổi SIGTERM (`systemctl stop`, `kill`) thành Ctrl+C
+để dọn như thường. Worker của hàng đợi có một luồng nền chờ tiến trình server: server chết thì worker xóa container của
+mình rồi thoát theo (`jobs._exit_with_parent`), không nằm chờ việc mãi. Trạng thái Docker (daemon + image) được cache
+60 s để không gọi `docker info` cho mỗi test.
 
 ### 8.2. Cờ cô lập và giới hạn
 
@@ -961,7 +966,8 @@ chatbot không được bịa test/số liệu và không được lộ đáp á
 | Không có cả Docker lẫn trình biên dịch C++ | **Từ chối** chấm, không đoán: CE `via=no-compiler` | `compile_error.via` |
 | Lỗi cú pháp (lint hoặc g++) | Dừng sớm, verdict CE, không chạy test | `compile_error`, `ce_last.json` |
 | Clang từ chối mã mà g++ nhận | Chỉ chạy bản contest: không sanitizer, không coverage, không vòng LLM | `config.asan=false`, `config.llm_branch=false` |
-| Thiếu libclang hoặc parse lỗi fatal (thiếu header) | Phân tích tĩnh bằng regex; không đo biên; ngữ cảnh LLM = hàm chứa mục tiêu + `main` | `static.backend="regex"`, `boundary.note` |
+| Thiếu libclang, parse lỗi fatal (thiếu header), hoặc code lồng quá sâu làm libclang sập (vd `x = 1+1+…+1` 15 000 số hạng). `parse_tu` parse thử mỗi source trong một tiến trình con trước; con chết vì tín hiệu hay quá 60 s thì không parse trong worker | Phân tích tĩnh bằng regex; không đo biên; ngữ cảnh LLM = hàm chứa mục tiêu + `main` | `static.backend="regex"`, `boundary.note` |
+| Worker chấm chết giữa lượt (OOM killer, lỗi trong thư viện C) | `JobPool` thay executor mới; lượt đó và các lượt đang chạy cùng lúc nhận lỗi "Tiến trình chấm bị dừng đột ngột", lượt sau chạy bình thường | HTTP 400 kèm thông báo đó |
 | Bản đo biên không biên dịch được | Bỏ điểm biên trên các dòng lỗi, thử lại ≤ 3 lần; vẫn lỗi → tắt độ phủ biên | `boundary.skipped_points`, `boundary.note` |
 | Không đo được độ phủ nhánh (chế độ local thiếu `llvm-profdata`/`llvm-cov`, không có profile) | `branch_percent` rỗng, `coverage_estimate` dùng `pass_rate`; loại `branch` không có mục tiêu, các loại khác vẫn chạy | `coverage_source="pass_rate"` |
 | Không có bản build coverage (`DOANTN_ASAN=0` và `DOANTN_COV=0`; với bài Python hai biến này cũng tắt `pytrace`) hoặc lệnh đo coverage lỗi | Bỏ vòng LLM và vòng guided | log `sandbox`; `config.llm_branch=false` (khi không có bản build coverage) |

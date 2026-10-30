@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -211,6 +212,30 @@ def _stop_session() -> None:
 atexit.register(_stop_session)
 
 
+def _reap_orphans() -> None:
+    """`docker run --rm` chỉ xóa container khi `sleep infinity` dừng, nên tiến trình chết không kịp chạy atexit
+    (kill -9, run_experiments hết giờ, OOM) để lại container chạy mãi. Container ghi pid chủ (nhãn doantn.pid, cùng
+    máy theo doantn.host); mở session mới thì xóa container có chủ đã chết."""
+    if os.name != "posix":  # os.kill(pid, 0) trên Windows là TerminateProcess
+        return
+    try:
+        r = subprocess.run(["docker", "ps", "--filter", f"label=doantn.host={socket.gethostname()}",
+                            "--format", '{{.ID}} {{.Label "doantn.pid"}}'], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    dead = []
+    for line in r.stdout.splitlines():
+        cid, _, pid = line.partition(" ")
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            dead.append(cid)
+        except (ValueError, OSError):
+            pass  # PermissionError: chủ còn sống, là user khác
+    if dead:
+        subprocess.run(["docker", "rm", "-f", *dead], capture_output=True, timeout=60)
+
+
 def _start_session(work_dir: Path) -> str:
     global _SESSION
     work_dir = work_dir.resolve()
@@ -219,11 +244,13 @@ def _start_session(work_dir: Path) -> str:
 
     _stop_session()
     _prepare_work(work_dir)
+    _reap_orphans()
     owner = _owner()
     name = f"doantn-{uuid.uuid4().hex[:10]}"
     cmd = [
         "docker", "run", "-d", "--rm",
         "--name", name,
+        "--label", f"doantn.host={socket.gethostname()}", "--label", f"doantn.pid={os.getpid()}",
         "--network=none",
         f"--memory={MEMORY}",
         f"--cpus={CPUS}",
