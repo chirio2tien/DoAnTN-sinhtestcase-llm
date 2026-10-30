@@ -72,7 +72,9 @@ CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);
 
 
 # bảng users của bản trước chưa có cột verified (ALTER chạy một lần mỗi tiến trình; đã có cột thì bỏ qua lỗi)
-_MIGRATIONS = ("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",)
+_MIGRATIONS = ("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",
+               # phiên của bản cũ lưu nguyên token (không phải sha256 hex 64 ký tự): xóa, người dùng đăng nhập lại
+               "DELETE FROM sessions WHERE length(token) <> 64")
 CODE_TTL_S = 15 * 60
 CODE_RESEND_S = 60
 CODE_TRIES = 5
@@ -84,6 +86,11 @@ class AuthError(ValueError):
 
 class NeedVerify(AuthError):
     """Mật khẩu đúng nhưng email chưa xác minh: đã (hoặc vừa) gửi mã, trang hiện ô nhập mã."""
+
+
+class AlreadyRegistered(AuthError):
+    """Bật xác minh, đăng ký email đã có tài khoản: trang trả lời như đăng ký mới (không lộ email nào đã có tài
+    khoản), chủ hộp thư nhận mail báo. args[0] = email."""
 
 
 def _db():
@@ -210,15 +217,18 @@ def register(email: str, password: str, name: str = "") -> dict:
     need = verify_required()
     with _LOCK, _db() as con:
         old = con.execute("SELECT verified FROM users WHERE email = ?", (email,)).fetchone()
-        if old and (old[0] or not need):
+        if old and not need:
             raise AuthError("Email này đã đăng ký — hãy đăng nhập")
-        if old:
+        if old and not old[0]:
             con.execute("UPDATE users SET name = ?, salt = ?, pw = ? WHERE email = ?",
                         (name, salt, _hash(password, salt), email))
-        else:
+        elif not old:
             con.execute("INSERT INTO users (email, name, role, salt, pw, created, verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (email, name, _default_role(con, email), salt, _hash(password, salt), time.time(), int(not need)))
         user = _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
+    if old and old[0]:  # đã xác minh: không đổi gì, báo cho chủ hộp thư
+        _notify_registered(email)
+        raise AlreadyRegistered(email)
     if need:
         with _LOCK, _db() as con:  # đăng ký lại: mã cũ (nếu có) bỏ, không chờ 60 giây
             con.execute("DELETE FROM email_codes WHERE email = ? AND purpose = 'verify'", (email,))
@@ -232,13 +242,39 @@ def register(email: str, password: str, name: str = "") -> dict:
     return user
 
 
+def _notify_registered(email: str) -> None:
+    """Mail báo "email này đã có tài khoản", tối đa một lần mỗi CODE_RESEND_S giây cho mỗi email (giờ gửi lưu ở
+    email_codes, mục đích "notice", không có mã)."""
+    now = time.time()
+    with _LOCK, _db() as con:
+        row = con.execute("SELECT sent FROM email_codes WHERE email = ? AND purpose = 'notice'", (email,)).fetchone()
+        if row and now - row[0] < CODE_RESEND_S:
+            return
+        con.execute("DELETE FROM email_codes WHERE email = ? AND purpose = 'notice'", (email,))
+        con.execute("INSERT INTO email_codes (email, purpose, code, expires, sent) VALUES (?, 'notice', ?, ?, ?)",
+                    (email, b"", now, now))
+    try:
+        send_mail(email, "Email của bạn đã có tài khoản",
+                  "Vừa có người đăng ký tài khoản Trạm kiểm thử thuật toán (CLB Sáng tạo số, TDMU) bằng email này, "
+                  "nhưng email đã có tài khoản. Nếu là bạn: đăng nhập, hoặc dùng \"Quên mật khẩu\". Không phải bạn thì "
+                  "bỏ qua mail này, tài khoản không bị thay đổi.\n")
+    except (OSError, smtplib.SMTPException, KeyError) as exc:
+        raise AuthError(f"Không gửi được mail tới {email}: {str(exc)[:120]}") from exc
+
+
+def _token_key(token: str) -> str:
+    """Database chỉ giữ sha256 của token phiên: ai đọc được database (vd lộ token Turso) cũng không dùng lại được
+    phiên của người khác."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 def _new_session(con, email: str) -> tuple[str, dict]:
     if email in _admins():
         con.execute("UPDATE users SET role = 'admin' WHERE email = ?", (email,))
     token = secrets.token_urlsafe(32)
     now = time.time()
     con.execute("DELETE FROM sessions WHERE expires < ?", (now,))
-    con.execute("INSERT INTO sessions VALUES (?, ?, ?)", (token, email, now + SESSION_S))
+    con.execute("INSERT INTO sessions VALUES (?, ?, ?)", (_token_key(token), email, now + SESSION_S))
     con.execute("UPDATE users SET last_login = ? WHERE email = ?", (now, email))
     return token, _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
 
@@ -292,7 +328,17 @@ def resend_code(email: str, purpose: str = "verify") -> None:
     with _db() as con:
         row = con.execute("SELECT verified FROM users WHERE email = ? AND disabled = 0", (e,)).fetchone()
     if row is not None and (purpose == "reset" or not row[0]):
-        send_code(e, purpose)
+        _send_quietly(e, purpose)
+
+
+def _send_quietly(email: str, purpose: str) -> None:
+    """send_code cho email có tài khoản mà không báo "mã vừa được gửi" (email không có tài khoản thì im lặng, báo
+    khác nhau là lộ email nào đã đăng ký); mã cũ còn dùng được. Lỗi gửi mail vẫn báo."""
+    try:
+        send_code(email, purpose)
+    except AuthError as exc:
+        if "Không gửi được" in str(exc):
+            raise
 
 
 def request_reset(email: str) -> None:
@@ -303,7 +349,7 @@ def request_reset(email: str) -> None:
     with _db() as con:
         exists = con.execute("SELECT 1 FROM users WHERE email = ? AND disabled = 0", (e,)).fetchone()
     if exists:
-        send_code(e, "reset")
+        _send_quietly(e, "reset")
 
 
 def reset_password(email: str, code: str, password: str) -> tuple[str, dict]:
@@ -322,7 +368,7 @@ def reset_password(email: str, code: str, password: str) -> tuple[str, dict]:
 
 def logout(token: str) -> None:
     with _LOCK, _db() as con:
-        con.execute("DELETE FROM sessions WHERE token = ?", (token or "",))
+        con.execute("DELETE FROM sessions WHERE token = ?", (_token_key(token or ""),))
 
 
 def user_of(token: str | None) -> dict | None:
@@ -330,7 +376,7 @@ def user_of(token: str | None) -> dict | None:
         return None
     with _db() as con:
         row = con.execute("SELECT u.* FROM sessions s JOIN users u ON u.email = s.email "
-                          "WHERE s.token = ? AND s.expires > ?", (token, time.time())).fetchone()
+                          "WHERE s.token = ? AND s.expires > ?", (_token_key(token), time.time())).fetchone()
     return _public(row) if row and not row["disabled"] else None
 
 

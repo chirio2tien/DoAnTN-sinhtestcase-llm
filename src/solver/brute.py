@@ -121,6 +121,23 @@ def _offline_python_for_problem(problem: Problem) -> str | None:
     return pair[1] if pair else None
 
 
+def _offline_result(problem: Problem, work: Path, note: str) -> BruteForceResult | None:
+    """Đáp án dựng sẵn cho vài đề demo (khớp tiêu đề / đề), biên dịch và qua mọi ví dụ; không có → None."""
+    offline_cpp = _offline_brute_for_problem(problem)
+    if not offline_cpp:
+        return None
+    src = work / "brute_offline.cpp"
+    src.write_text(offline_cpp, encoding="utf-8")
+    try:
+        binary = sandbox.compile_program(str(src), work_dir=str(work))
+    except Exception:
+        return None
+    if not _verify_samples(binary, problem.samples, language="cpp", match=getattr(problem, "output_match", None)):
+        return None
+    return BruteForceResult(code=offline_cpp, language="cpp", verified=True, attempts=1, binary_path=binary,
+                            note=note, runtime="cpp", source="offline")
+
+
 def _have_api(purpose: str | None = None) -> bool:
     return llm.available(purpose)
 
@@ -362,26 +379,10 @@ def generate_brute(
     # Đáp án dựng sẵn cho vài đề demo (khớp tiêu đề) — CHỈ khi không có LLM sinh brute; note ghi rõ
     # là đáp án có sẵn (registry), không phải oracle do hệ thống tự sinh
     registry = not _have_api("brute")
-    offline_cpp = _offline_brute_for_problem(problem) if registry else None
-    if offline_cpp and have_cxx:
-        src = work / "brute_offline.cpp"
-        src.write_text(offline_cpp, encoding="utf-8")
-        try:
-            binary = sandbox.compile_program(str(src), work_dir=str(work))
-            if _verify_samples(binary, problem.samples, language="cpp", match=getattr(problem, "output_match", None)):
-                return BruteForceResult(
-                    code=offline_cpp,
-                    language="cpp",
-                    verified=True,
-                    attempts=1,
-                    binary_path=binary,
-                    note="oracle = đáp án dựng sẵn cho đề demo (offline registry C++, không phải oracle "
-                         "tự sinh) — verified on samples",
-                    runtime="cpp",
-                    source="offline",
-                )
-        except Exception:
-            pass
+    r = _offline_result(problem, work, "oracle = đáp án dựng sẵn cho đề demo (offline registry C++, không phải oracle "
+                        "tự sinh) — verified on samples") if registry and have_cxx else None
+    if r:
+        return r
     r = _python_oracle_result(problem, work, 1, "oracle = đáp án dựng sẵn cho đề demo (offline registry "
                               "python, không phải oracle tự sinh) — verified on samples") if registry else None
     if r:
@@ -658,6 +659,15 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
     if not good:
         r = generate_brute(problem, work_dir=str(work), max_retries=1, sample_base=100)
         r.attempts += calls
+        if not r.verified:
+            # LLM yếu (model nhỏ, máy LLM giả) viết sai mọi bản: đề demo có đáp án dựng sẵn thì dùng, ghi rõ nguồn.
+            # Chỉ web qua đây; generate_brute của thực nghiệm vẫn chỉ dùng đáp án dựng sẵn khi không có LLM
+            offline = _offline_result(problem, work, f"LLM không viết được lời giải qua ví dụ ({r.attempts} lần thử) → "
+                                      "oracle = đáp án dựng sẵn cho đề demo (offline registry C++, không phải oracle "
+                                      "tự sinh) — verified on samples")
+            if offline:
+                offline.attempts += r.attempts
+                return offline
         if r.why == "unverified":  # đếm cả các lần thử của vòng đồng thuận
             r.why_detail = re.sub(r"^\d+ lần thử", f"{r.attempts} lần thử", r.why_detail or "")
         return r

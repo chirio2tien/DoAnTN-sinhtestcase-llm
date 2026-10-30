@@ -399,12 +399,12 @@ class TryTests(unittest.TestCase):
 
     def test_cap_per_problem(self):
         remember("try-cap", title="Try Cap")
-        web._TRIES[("127.0.0.1", "try cap")] = web.TRY_LIMIT - 1
+        web._TRIES[("127.0.0.1", "try cap", time.strftime("%Y-%m-%d"))] = web.TRY_LIMIT - 1
         status, data = self.post("try-cap", "4")
         self.assertEqual((status, data["tries_left"]), (200, 0))
         status, data = self.post("try-cap", "4")
         self.assertEqual(status, 429)
-        self.assertEqual(data["error"], "Đã dùng hết 20 lần thử cho bài này")
+        self.assertEqual(data["error"], "Đã dùng hết 20 lần thử cho bài này hôm nay")
         # cùng tiêu đề, khác hoa/thường → cùng quỹ lượt thử
         remember("try-cap-2", title="TRY CAP")
         self.assertEqual(self.post("try-cap-2", "4")[0], 429)
@@ -834,6 +834,47 @@ class RunP001Tests(unittest.TestCase):
         status, data = call("/api/try", {"run_id": self.wa["run_id"], "input": "2", "predicted": "NO"})
         self.assertEqual(status, 200, data)
         self.assertEqual((data["verdict"], data["expected"], data["user"]["stdout"]), ("WA", "NO", "YES"))
+
+
+
+class MalformedTypeTests(unittest.TestCase):
+    def test_wrong_json_types_get_a_plain_error(self):
+        """JSON đúng cú pháp nhưng sai kiểu (code là số, text là danh sách): trước đây trả nguyên lỗi Python
+        ("'int' object has no attribute 'encode'"), lộ chi tiết bên trong máy chủ."""
+        bad = (("/api/run", {"problem": {"title": "T", "samples": [{"input": "1", "output": "1"}]}, "code": 123}),
+               ("/api/translate/vi", {"text": ["a"]}), ("/api/ingest/paste", {"text": 5}))
+        for path, payload in bad:
+            status, data = call(path, payload)
+            self.assertEqual(status, 400, path)
+            self.assertNotRegex(data["error"], r"object|attribute|NoneType|Traceback", path)
+            self.assertIn("không đúng định dạng", data["error"], path)
+
+
+@unittest.skipUnless(CXX, "cần g++ hoặc clang++")
+class ServerLogTests(unittest.TestCase):
+    def test_web_run_does_not_print_solution_code(self):
+        """Lượt chấm từ web in nhật ký từng giai đoạn ra log máy chủ. JSON tóm tắt cuối (kèm code oracle, lời giải khi
+        đã mở) chỉ dành cho script dòng lệnh; trước đây nó cũng vào log, kèm nguyên code lời giải tham chiếu."""
+        import contextlib
+        import io
+        from unittest import mock
+
+        tmp = tempfile.mkdtemp(prefix="doantn_log_")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        ref = ('#include <cstdio>\n// MA_LOI_GIAI_TRONG_LOG\n'
+               'int main(){int a, b; scanf("%d %d", &a, &b); printf("%d\\n", a + b);}\n')
+        code = '#include <cstdio>\nint main(){int a, b; scanf("%d %d", &a, &b); printf("%d\\n", a + b);}\n'
+        cons = ("input_format:\n- {name: a, type: int, min: 1, max: 9}\n- {name: b, type: int, min: 1, max: 9}\n"
+                "structure: single_line\n")
+        buf = io.StringIO()
+        env = {"DOANTN_USE_DOCKER": "0", "DOANTN_LLM_MODE": "off", "DOANTN_TESTBANK_DIR": tmp, "DOANTN_REPORT_DIR": tmp}
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(buf):
+            result, _ = api_run.compute_live(title="Tổng", statement="Cho a, b. In a + b.",
+                                             samples=[{"input": "1 2", "output": "3"}], constraints_yaml=cons,
+                                             code=code, reference=ref)
+        self.assertEqual(result["icpc"]["verdict"], "AC")
+        self.assertIn("[judge]", buf.getvalue())  # nhật ký giai đoạn vẫn còn
+        self.assertNotIn("MA_LOI_GIAI_TRONG_LOG", buf.getvalue())
 
 
 if __name__ == "__main__":

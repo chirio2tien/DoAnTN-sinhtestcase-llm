@@ -51,8 +51,9 @@ docker run -d --rm --name doantn-<id> \
   -e ASAN_OPTIONS=... -e UBSAN_OPTIONS=... \
   --entrypoint sleep doantn-sandbox infinity
 
-docker exec -i <container> /opt/doantn/entrypoint.sh compile ...                     # tin cậy: uid máy chủ
-docker exec -i --user 65534:65534 <container> /opt/doantn/entrypoint.sh run ...      # code không tin cậy: nobody
+docker exec -i -e DOANTN_PRIVATE=1 <container> /opt/doantn/entrypoint.sh compile ...  # lời giải chuẩn: uid máy chủ
+docker exec -i --user 65534:65534 <container> /opt/doantn/entrypoint.sh compile ...  # code không tin cậy: nobody
+docker exec -i --user 65534:65534 <container> /opt/doantn/entrypoint.sh run ...      # chạy code không tin cậy
 ```
 
 Container bị xóa khi tiến trình Python thoát. Khởi động một container cho mỗi test sẽ tốn hàng trăm ms mỗi lần; một lượt
@@ -69,7 +70,7 @@ chạy có hàng chục tới hàng trăm lần biên dịch/chạy nên dùng c
 | `--tmpfs /tmp:rw,noexec,nosuid,size=64m` | Thư mục tạm trong RAM, không thực thi được | — |
 | `-v <thư mục tạm>:/work` | Chỉ gắn thư mục làm việc của lượt chạy | — |
 | `--user <uid>:<gid>` | Lệnh tin cậy chạy bằng chủ thư mục làm việc (root bỏ hết capability không vào được thư mục `0700` của user khác) | — |
-| `docker exec --user 65534:65534` | Code không tin cậy (bài nộp, code LLM viết, trình chấm tự viết) chạy bằng nobody: đọc tệp công khai trong `/work`, chỉ ghi được `/work/out` và `/tmp` | — |
+| `docker exec --user 65534:65534` | Code không tin cậy (bài nộp, code LLM viết, trình chấm tự viết) biên dịch và chạy bằng nobody: đọc tệp công khai trong `/work`, chỉ ghi được `/work/out` và `/tmp`; bản chạy ghi vào `/work/out`, máy chủ chép sang `/work` dưới quyền của mình | — |
 
 Các biến khác: `DOANTN_USE_DOCKER` (`1`; `0` = chạy local, không cô lập), `DOANTN_SANDBOX_IMAGE` (`doantn-sandbox`),
 `DOANTN_DOCKER_COMPILE_TIMEOUT` (`90` giây). Các biến này được đọc khi import `runner.py`.
@@ -78,9 +79,9 @@ Các biến khác: `DOANTN_USE_DOCKER` (`1`; `0` = chạy local, không cô lậ
 
 | Lệnh | Tác dụng |
 |---|---|
-| `compile <src.cpp> <out> [--asan\|--cov]` | Không cờ: `g++ -O2 -std=gnu++17 -pipe`. `--asan`: `clang++ -O1 -g -std=c++17 -pipe -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping`. `--cov`: `clang++ -O1 -g -std=c++17 -pipe` + hai cờ coverage. Biến `DOANTN_PRIVATE=1` (lời giải chuẩn của gói Bộ đề CLB): `umask 077`, bản chạy `0700`, nobody không đọc được |
+| `compile <src.cpp> <out> [--asan\|--cov]` | Không cờ: `g++ -O2 -std=gnu++17 -pipe`. `--asan`: `clang++ -O1 -g -std=c++17 -pipe -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fprofile-instr-generate -fcoverage-mapping`. `--cov`: `clang++ -O1 -g -std=c++17 -pipe` + hai cờ coverage. Mọi lệnh chạy với `umask 022` (tiến trình `docker exec` nhận umask của dockerd, có máy là 0 → tệp `0666`/`0777`); `DOANTN_PRIVATE=1` (lời giải chuẩn của gói Bộ đề CLB): `umask 077`, bản chạy `0700`, nobody không đọc được |
 | `run <binary> [timeout_s=2]` | Chạy với stdin; quá TL: `timeout -k 1` gửi TERM, sau 1 s KILL, mã thoát **124** = TLE. Profile ghi vào `/work/out/default_%p.profraw` |
-| `batch-run <binary> <tests.txt> <results.txt> [timeout_s=2]` | Nhiều test trong một lần `exec`, TL áp cho **từng** test. Profile: `/work/out/batch_%p_%m.profraw`; `results.txt` nằm trong `/work/out` (người chạy là nobody) |
+| `batch-run <binary> <tests.txt> <results.txt> [timeout_s=2]` | Nhiều test trong một lần `exec`, TL áp cho **từng** test. Profile: `/work/out/batch_%p_%m.profraw`; `results.txt` nằm trong `/work/out` (người chạy là nobody), máy chủ xóa ngay sau khi đọc; stderr từng test ghi vào tệp `mktemp` riêng của lần chạy |
 | `run-python <python3\|pypy3> <script.py> [timeout_s=2]` | Bài nộp Python: chạy bằng trình thông dịch đã chọn (trình khác → mã 2), stdin là input. TL tính bằng **thời gian CPU** (user + sys, lệnh `times` của bash), không phải giờ thực: `--cpus` của container và đĩa nguội làm `import numpy` chờ vài giây dù chương trình không chậm. Vòng lặp vô hạn bị `ulimit -t` cắt ở ⌈TL⌉+1 giây CPU; chương trình ngủ hoặc chờ stdin bị cắt ở 3×TL+1 giây thực. Quá TL → mã **124** |
 | `run-py <script.py> [timeout_s=5] [max_bytes]` | Chạy `python3 -I` (cô lập khỏi biến môi trường Python), quá giờ → 124, stdout cắt ở `max_bytes` (mặc định 4194305) |
 | `run-prof <binary> <profraw> [timeout_s=2]` | Chạy một test với file profile riêng (coverage từng test cho SBFL; runner đặt `/work/out/t<i>.ptraw`, đuôi khác `.profraw` nên không lẫn vào bản tích lũy); quá giờ → KILL |

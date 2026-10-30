@@ -79,7 +79,7 @@ flowchart LR
 
 Ranh giới tin cậy: **mã bài nộp** và **mã do LLM viết** (brute, checker, chương trình sinh input của mục tiêu `perf`)
 là mã không tin cậy, được biên dịch/chạy trong container Docker (mục 8) khi Docker sẵn sàng, kể cả bài nộp Python/PyPy
-và oracle Python; không có Docker thì mọi thứ chạy trên máy chủ (mục 8.6). Mọi lời gọi LLM đi qua một client duy nhất
+và oracle Python; không có Docker thì mọi thứ chạy trên máy chủ (mục 8.7). Mọi lời gọi LLM đi qua một client duy nhất
 có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà không cần mạng.
 
 ---
@@ -574,8 +574,8 @@ Cách tách quyền hiện tại (`src/sandbox/runner.py`, `UNTRUSTED_USER`):
 
 | Ai | Chạy bằng | Đọc | Ghi |
 |---|---|---|---|
-| Biên dịch, `lcov`, `coverage`, `coverage-json`; chương trình riêng tư (lời giải chuẩn của gói) | uid của máy chủ | mọi tệp trong `/work` | `/work` |
-| `run`, `run-python`, `run-py`, `batch-run`, `run-prof`: bài nộp, lời giải / bộ sinh / trình chấm do LLM viết, trình chấm người dùng tự viết | nobody (65534) | tệp công khai trong `/work` (mở theo tên; `/work` là `0711`, không liệt kê được) | chỉ `/work/out` (`1777`) và `/tmp` |
+| `lcov`, `coverage`, `coverage-json`; biên dịch và chạy chương trình riêng tư (lời giải chuẩn của gói) | uid của máy chủ | mọi tệp trong `/work` | `/work` |
+| Biên dịch code không tin cậy; `run`, `run-python`, `run-py`, `batch-run`, `run-prof`: bài nộp, lời giải / bộ sinh / trình chấm do LLM viết, trình chấm người dùng tự viết | nobody (65534) | tệp công khai trong `/work` (mở theo tên; `/work` là `0711`, không liệt kê được) | chỉ `/work/out` (`1777`) và `/tmp` |
 
 Profile coverage, kết quả `batch-run` và sự kiện đo biên của code không tin cậy nằm trong `/work/out`; máy chủ đọc
 chúng bằng `_read_out` (`O_NOFOLLOW`, chỉ nhận tệp thường, tối đa 64 MB), nên một symlink hay FIFO đặt ở đó không làm
@@ -584,22 +584,29 @@ biên dịch bằng `compile_program(private=True)` với `umask 077` (bản ch�
 (`_reference_oracle(private=True)`, `api_run._oracle_program`). Cờ `private` truyền tường minh, không suy từ bit quyền
 của tệp nguồn: máy chủ chạy với umask 027 hay 077 thì `user.cpp` của bài nộp cũng là `0640` / `0600`. Kiểm chứng:
 `tests.test_security.DockerSandboxTests` (tạo symlink / thư mục / tệp trong `/work` và ghi `/etc` đều thất bại, chỉ
-`/work/out` ghi được; `/api/try` không ghi ra ngoài; tệp riêng tư không đọc được; máy chủ chạy với umask 077 thì bài
-nộp vẫn chạy bằng nobody; server chạy bằng uid 1000 vẫn biên dịch và chạy được).
+`/work/out` ghi được; `/api/try` không ghi ra ngoài; tệp riêng tư không đọc được, kể cả lúc biên dịch; bản chạy của
+chương trình khác không ghi đè được; tệp đáp án của lô không còn lại; máy chủ chạy với umask 077 thì bài nộp vẫn chạy
+bằng nobody; server chạy bằng uid 1000 vẫn biên dịch và chạy được).
 
-Còn hở: lúc biên dịch, trình biên dịch chạy bằng uid máy chủ, nên một bài nộp viết `asm(".incbin …")` vẫn nhúng được
-bản chạy `0700` của lời giải chuẩn vào chương trình của mình. Muốn kín cả đường này phải biên dịch bài nộp bằng nobody
-(đầu ra ghi vào `/work/out`), chưa làm. Máy chấm DMOJ chạy riêng trên máy chủ, không thấy `/work`, nên verdict chính
-thức của Bộ đề CLB không bị ảnh hưởng.
+Trình biên dịch đọc được mọi tệp mà người chạy nó đọc được, nên code không tin cậy cũng biên dịch bằng nobody:
+`#include` hay `asm(".incbin …")` không nhúng được lời giải chuẩn riêng tư. Bản chạy ghi vào `/work/out`, máy chủ đọc
+bằng `_read_out_bytes` rồi ghi sang `/work` dưới quyền của mình (`0755`), nên chương trình chạy sau, cũng là nobody,
+không sửa được bản chạy của oracle. `entrypoint.sh` tự đặt `umask 022` (lời giải chuẩn riêng tư: `077`): tiến trình
+`docker exec` nhận umask của dockerd, có máy là 0, khi đó tệp tạo trong container thành `0666` / `0777`. Lời giải
+chuẩn chạy theo lô với `DOANTN_PRIVATE=1`, tệp kết quả (đáp án đúng của mọi test) bị xóa ngay sau khi máy chủ đọc;
+stderr từng test ghi vào tệp `mktemp` riêng của lần chạy. Lệnh chạy bằng nobody giết mọi tiến trình nobody còn sót
+trước khi bắt đầu, nên tiến trình nền mà code nộp để lại (fork rồi `setsid`) không sửa được kết quả của chương trình
+chạy sau. Server không được chạy bằng uid 65534: khi đó nó và code nộp cùng một uid. Máy chấm DMOJ chạy riêng trên máy
+chủ, không thấy `/work`.
 
-### 8.4. Giao thức `batch-run`
+### 8.5. Giao thức `batch-run`
 
 Host ghi các test vào `/work/_batch_tests.txt`, mỗi test kết thúc bằng dòng `---`. Container ghi mỗi test một dòng
-`exit_code|base64(stdout)|cờ_sanitizer|base64(stderr khi có sanitizer)|cờ_quá_TL` vào `/work/_batch_results.txt`.
+`exit_code|base64(stdout)|cờ_sanitizer|base64(stderr khi có sanitizer)|cờ_quá_TL` vào `/work/out/_batch_results.txt`.
 Base64 tránh mọi vấn đề ký tự phân cách/xuống dòng; parse lỗi ở dòng nào thì chạy lại riêng test đó. Image cũ chỉ có
 3–4 cột vẫn đọc được.
 
-### 8.5. Image `doantn-sandbox`
+### 8.6. Image `doantn-sandbox`
 
 Ubuntu 22.04 + `g++` (chấm như Codeforces) + `clang-14`, `llvm-14` (ASan/UBSan, `llvm-profdata`, `llvm-cov`,
 `llvm-symbolizer`) + `python3` 3.10 kèm `numpy==2.2.6`, `sortedcontainers==2.4.0` (chương trình sinh input, đo
@@ -607,7 +614,7 @@ Ubuntu 22.04 + `g++` (chấm như Codeforces) + `clang-14`, `llvm-14` (ASan/UBSa
 Hai trình thông dịch và thư viện làm image tăng từ 967 MB lên 1,22 GB. Chi tiết lệnh entrypoint:
 [`docker/README.md`](../docker/README.md).
 
-### 8.6. Khi không có Docker
+### 8.7. Khi không có Docker
 
 `DOANTN_USE_DOCKER=0` hoặc daemon/image không sẵn sàng → biên dịch và chạy **trực tiếp trên máy chủ** bằng
 g++/clang++/llvm-cov local, **không có cô lập** (không giới hạn mạng/RAM/PID). Chế độ này chỉ dành cho mã tin cậy (ví
@@ -847,7 +854,8 @@ lỗi). Lượt AC mà `confidence.checked_tests = 0` (không test sinh nào đ�
 (`tests.test_web.RunP001Tests.test_samples_only_run_is_not_ac_unlocked`).
 
 Đăng nhập (`src/auth.py`, database qua `src/db.py`): bảng `users` (email TDMU, vai trò student | staff |
-admin, mật khẩu PBKDF2), `sessions` (cookie `doantn_session`, 7 ngày), `activity` (việc của từng người), `llm_calls`
+admin, mật khẩu PBKDF2), `sessions` (cookie `doantn_session`, 7 ngày; cột `token` là sha256 của chuỗi trong cookie,
+`auth._token_key`), `activity` (việc của từng người), `llm_calls`
 (mỗi lượt gọi API thật từ web: người, máy, model, việc, token, ms, lỗi), `submissions` (mỗi lượt chấm của người đã đăng
 nhập: code, verdict, số test qua, điểm subtask, bảng subtask dạng JSON) và `settings`. `src/db.py` chọn nơi lưu:
 không có `TURSO_DATABASE_URL` thì SQLite `<DOANTN_DATA_DIR>/doantn.db`; có thì `TursoConnection` gửi từng câu SQL tới
@@ -871,12 +879,17 @@ overview | activity | submissions | users | llm`, `POST /api/admin/users | llm |
 `COOLDOWN_S` = 60 giây và thử bên kế; không có `llm.json` thì chỉ `provider()` như trước, cache và thực nghiệm không đổi.
 Mỗi lời gọi có trần thời gian và thử lại 1 lần: `API_TIMEOUT_S` = 120 giây, hỏi đáp `QA_TIMEOUT_S` = 25 giây (người học
 đang chờ trên trang), Ollama `LOCAL_TIMEOUT_S` = 600 giây (model local, tốc độ tùy phần cứng). Mọi bên đang nghỉ →
-`LLM_COOLDOWN` ngay, module dùng nhánh không LLM. Trạng thái nghỉ nằm trong bộ nhớ từng tiến trình (web, mỗi worker
-chấm), nên lượt gọi đầu tiên của một tiến trình sau khi máy LLM treo vẫn chờ hết trần.
+`LLM_COOLDOWN` ngay, module dùng nhánh không LLM. Trạng thái nghỉ ghi cả ra `<cache>/cooldown.json` (khóa flock):
+một worker chấm gặp máy LLM treo thì tiến trình web và các worker khác bỏ qua máy đó ngay (`client._resting`, `_rest`).
 
 Lỗi xử lý POST → HTTP 400 `{ok: false, error, hint}`; lỗi GET → 500; traceback (`detail`) chỉ gửi kèm khi
-`DOANTN_DEBUG=1`, ngược lại in ra log server. Endpoint lạ → 404; body không phải JSON object → 400; `Content-Length`
-lớn hơn 2 MB hoặc âm → 413 mà không đọc phần thân. `/api/run` từ chối (400) code lớn hơn 64 KB và đề dài hơn 30 000 ký tự.
+`DOANTN_DEBUG=1`, ngược lại in ra log server. Lỗi kiểu của Python (`TypeError`, `AttributeError`, `KeyError`,
+`IndexError`: JSON sai kiểu hoặc lỗi trong máy chủ) không đưa nguyên văn ra trang. Endpoint lạ → 404; body không phải
+JSON object → 400; `Content-Length` lớn hơn 2 MB hoặc âm → 413 mà không đọc phần thân. Chống CSRF
+(`Handler._cross_site`): POST không phải `application/json` → 415, `Sec-Fetch-Site` khác `same-origin` → 403; máy chủ
+không trả lời preflight CORS (`OPTIONS`). Lượt chấm từ web gọi `run_pipeline(print_summary=False)`: log máy chủ chỉ có
+nhật ký từng giai đoạn, không có JSON tóm tắt kèm code lời giải. `/api/run` từ chối (400) code lớn hơn 64 KB và đề
+dài hơn 30 000 ký tự.
 
 **Trình chấm** (`src/oracle/checkers.py`, chỉ thư viện chuẩn để chép nguyên vào bộ kit). `run_pipeline(checker=…)`
 dựng `judge(input, output, answer) → (đúng?, lý do)` (`orchestrator._setup_checker`):

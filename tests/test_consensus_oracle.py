@@ -85,6 +85,20 @@ class ConsensusPipelineTests(unittest.TestCase):
         self.assertGreaterEqual(r["oracle"]["consensus"]["fixed"], 1)
         self.assertIn(r["icpc"]["verdict"], ("WA", "PARTIAL"))
 
+    def test_wrong_llm_on_demo_problem_uses_built_in_solution(self):
+        """Đề mẫu (Watermelon) có lời giải dựng sẵn. LLM yếu (model nhỏ qua Ollama, máy LLM giả) viết sai mọi bản thì
+        trước đây lượt chấm đề mẫu ra JE. Giờ oracle đồng thuận (chỉ web dùng) rơi về lời giải dựng sẵn, ghi rõ nguồn;
+        generate_brute của thực nghiệm không đổi: lời giải dựng sẵn ở đó chỉ dùng khi không có LLM."""
+        import collections
+
+        with mock.patch.object(brute, "_offline_brute_for_problem",
+                               side_effect=lambda p: (brute._offline_pair(p) or (None,))[0]):
+            r = self.run_live(collections.defaultdict(lambda: BROKEN), lambda prompt, k: BROKEN)
+        self.assertEqual((r["oracle"]["status"], r["oracle"]["source"]), ("verified", "offline"))
+        self.assertIn("dựng sẵn", r["oracle"]["note"])
+        self.assertIn(r["icpc"]["verdict"], ("WA", "PARTIAL"))  # lỗi w = 2 của bài nộp vẫn bị bắt
+        self.assertTrue(any(b["input"].strip() == "2" for b in r["bugs"]))
+
     def test_experiment_path_unchanged(self):
         from src import orchestrator
 

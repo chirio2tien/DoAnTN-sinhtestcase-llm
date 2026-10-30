@@ -35,7 +35,8 @@ không ghi file usage (thực nghiệm không đổi).
 
 Nhóm máy LLM (web, trang quản trị): <DOANTN_DATA_DIR>/llm.json = {"enabled": [tên bên], "models": {tên: model}}
 bật nhiều bên có key cùng lúc; mỗi lượt gọi chọn bên đang ít lượt chạy nhất (xoay vòng khi bằng nhau), bên lỗi
-nghỉ 60 giây và lượt đó chuyển sang bên kế tiếp; mọi bên đang nghỉ → RuntimeError("LLM_COOLDOWN") ngay, các module
+nghỉ 60 giây (ghi cả ra <cache>/cooldown.json cho các tiến trình khác) và lượt đó chuyển sang bên kế tiếp; mọi bên
+đang nghỉ → RuntimeError("LLM_COOLDOWN") ngay, các module
 dùng nhánh offline thay vì chờ một bên vừa treo / vừa lỗi. Mỗi lời gọi API chờ trả lời tối đa API_TIMEOUT_S giây
 (hỏi đáp: QA_TIMEOUT_S; Ollama: LOCAL_TIMEOUT_S).
 Không có file → chỉ một bên như trên (thực nghiệm không đổi).
@@ -204,11 +205,47 @@ def pool() -> list[dict]:
     return [prov] if prov else []
 
 
+def _cooldown_path() -> Path:
+    return cache_dir() / "cooldown.json"
+
+
+def _resting() -> dict[str, float]:
+    """{bên: hết nghỉ lúc} gộp từ tiến trình này và <cache>/cooldown.json (web và các worker chấm dùng chung: một
+    tiến trình gặp máy LLM treo thì tiến trình khác không phải tự chờ hết trần một lần nữa)."""
+    try:
+        shared = {str(k): float(v) for k, v in json.loads(_cooldown_path().read_text(encoding="utf-8")).items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        shared = {}
+    with _LOCK:
+        return {k: max(shared.get(k, 0), _COOLDOWN.get(k, 0)) for k in {*shared, *_COOLDOWN}}
+
+
+def _rest(name: str) -> None:
+    """Bên `name` vừa lỗi: nghỉ COOLDOWN_S giây, ghi cả cho các tiến trình khác (khóa flock)."""
+    until = time.time() + COOLDOWN_S
+    with _LOCK:
+        _COOLDOWN[name] = until
+    path = _cooldown_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path.with_suffix(".lock"), "w") as lock:
+            if fcntl is not None:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            now = time.time()
+            data = {k: v for k, v in _resting().items() if v > now}
+            tmp = path.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            os.replace(tmp, path)
+    except OSError:
+        pass  # cache chỉ đọc: vẫn nghỉ trong tiến trình này
+
+
 def pool_status() -> list[dict]:
     now = time.time()
+    resting = _resting()
     with _LOCK:
         return [{"name": p["name"], "model": p["model"], "inflight": _INFLIGHT.get(p["name"], 0),
-                 "cooldown_s": max(0, round(_COOLDOWN.get(p["name"], 0) - now))} for p in pool()]
+                 "cooldown_s": max(0, round(resting.get(p["name"], 0) - now))} for p in pool()]
 
 
 def _call_pool(system: str | None, prompt: str, temperature: float, purpose: str) -> tuple[str, int]:
@@ -219,11 +256,11 @@ def _call_pool(system: str | None, prompt: str, temperature: float, purpose: str
     cands = [p for p in pool() if p.get("model")]
     if not cands:
         raise RuntimeError("NO_API_KEY")
-    now, turn = time.time(), next(_RR)
+    now, turn, resting = time.time(), next(_RR), _resting()
     with _LOCK:
-        ready = [i for i in range(len(cands)) if _COOLDOWN.get(cands[i]["name"], 0) <= now]
+        ready = [i for i in range(len(cands)) if resting.get(cands[i]["name"], 0) <= now]
         order = sorted(ready, key=lambda i: (_INFLIGHT.get(cands[i]["name"], 0), (i - turn) % len(cands)))
-        rest = min(_COOLDOWN.get(p["name"], 0) for p in cands) - now
+        rest = min(resting.get(p["name"], 0) for p in cands) - now
     if not order:
         raise RuntimeError(f"LLM_COOLDOWN: máy LLM vừa lỗi, nghỉ thêm {max(1, round(rest))} giây")
     last: Exception | None = None
@@ -237,8 +274,7 @@ def _call_pool(system: str | None, prompt: str, temperature: float, purpose: str
             text, tokens = _call_api(prov, system, prompt, temperature, timeout)
         except Exception as exc:
             last = exc
-            with _LOCK:
-                _COOLDOWN[name] = time.time() + COOLDOWN_S
+            _rest(name)
             if _USER.get():
                 auth.log_llm_call(_USER.get(), name, prov["model"], purpose, 0, round((time.time() - t0) * 1000),
                                   False, f"{type(exc).__name__}: {exc}")

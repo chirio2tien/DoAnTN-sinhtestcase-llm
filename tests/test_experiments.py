@@ -302,6 +302,23 @@ class SummarizeTests(unittest.TestCase):
                       "100.0 (n=1) | 100.0 |", text)
 
 
+class ScriptHelpTests(unittest.TestCase):
+    def test_help_and_bad_path_are_handled(self):
+        """Trước đây `--help` bị hiểu là đường dẫn: summarize_experiments.py báo không thấy --help/runs.csv, còn
+        oracle_accuracy.py (và mọi đường dẫn sai) in traceback FileNotFoundError."""
+        def run(*args):
+            return subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True, timeout=120,
+                                  env={**os.environ, "DOANTN_LLM_MODE": "off"})
+
+        for script in ("scripts/summarize_experiments.py", "scripts/oracle_accuracy.py"):
+            r = run(script, "--help")
+            self.assertEqual(r.returncode, 0, r.stderr[-300:])
+            self.assertNotIn("Traceback", r.stdout + r.stderr)
+        r = run("scripts/oracle_accuracy.py", "khong/co/de")
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("Traceback", r.stderr)
+
+
 class MutationRowsTests(unittest.TestCase):
     def test_scores_use_union_as_non_equivalent(self):
         mut = _load("mutation_experiment")

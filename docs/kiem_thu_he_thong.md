@@ -1,4 +1,4 @@
-# Kiểm thử toàn hệ thống ngày 29/10/2026
+# Kiểm thử toàn hệ thống ngày 29–30/10/2026
 
 Đợt kiểm thử này chạy lại mọi tính năng của web và pipeline trên một máy chủ thật, lần lượt theo vai sinh viên, giảng
 viên, quản trị và người cố tình phá. Câu hỏi đặt ra cho từng tính năng: nó có làm đúng việc tài liệu hứa không, có làm
@@ -26,7 +26,7 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 
 | # | Mức | Lỗi | Phát hiện | Sửa | Test hồi quy |
 |---|---|---|---|---|---|
-| 1 | nghiêm trọng | Code nộp chạy bằng root trong container và ghi được `/work`, vốn là thư mục thật trên máy chủ. Nó cắm symlink `/work/oracle.cpp` trỏ ra một tệp của máy chủ; `/api/try` sau đó ghi lời giải tham chiếu theo symlink, ra ngoài container. Với đề dán tay, "lời giải tham chiếu" do chính người nộp dán, nên họ chọn được cả nội dung lẫn chỗ ghi | Khai thác thử: tệp ngoài container xuất hiện với nội dung lời giải | Code không tin cậy (bài nộp, code LLM viết, trình chấm tự viết) chạy bằng `nobody`; `/work` để `0711`, chỉ `/work/out` ghi được; máy chủ đọc `/work/out` không theo symlink (`docs/kien_truc.md` mục 8.4) | `tests.test_security.DockerSandboxTests` (6 test) |
+| 1 | nghiêm trọng | Code nộp chạy bằng root trong container và ghi được `/work`, vốn là thư mục thật trên máy chủ. Nó cắm symlink `/work/oracle.cpp` trỏ ra một tệp của máy chủ; `/api/try` sau đó ghi lời giải tham chiếu theo symlink, ra ngoài container. Với đề dán tay, "lời giải tham chiếu" do chính người nộp dán, nên họ chọn được cả nội dung lẫn chỗ ghi | Khai thác thử: tệp ngoài container xuất hiện với nội dung lời giải | Code không tin cậy (bài nộp, code LLM viết, trình chấm tự viết) chạy bằng `nobody`; `/work` để `0711`, chỉ `/work/out` ghi được; máy chủ đọc `/work/out` không theo symlink (`docs/kien_truc.md` mục 8.4) | `tests.test_security.DockerSandboxTests` (6 test của lượt sửa đầu) |
 | 2 | nghiêm trọng | Code nộp đọc được `/work/reference.cpp`, tức lời giải chuẩn của gói Bộ đề CLB, và in ra; trang kết quả hiện nguyên văn ở mục "Bạn in ra" | Khai thác thử trên đề "Đoạn con có tổng lớn nhất" | Lời giải chuẩn ghi `0600` ngay từ lúc tạo, biên dịch với `umask 077`, xóa nguồn sau khi biên dịch, bản chạy `0700` chạy bằng uid máy chủ | `test_private_reference_unreadable_but_runs` |
 | 3 | nghiêm trọng | Server chạy bằng user thường (đúng như hướng dẫn cài đặt trên Linux) thì root trong container, đã bị bỏ mọi capability, không vào được thư mục làm việc `0700` của user đó: mọi lượt biên dịch lỗi `Permission denied`. Bộ test vẫn xanh vì máy thử chạy bằng root | Chạy container với thư mục của uid 1000 | Container chạy bằng uid:gid của tiến trình server | `test_server_running_as_normal_user` |
 | 4 | nghiêm trọng | Chiếm tài khoản: email chưa xác minh thì ai cũng đăng ký đè được (đổi mật khẩu, mã mới vẫn tới hộp thư của chủ). Chủ nhập mã mới nhất là xác minh luôn tài khoản đang mang mật khẩu của người kia, và người kia đăng nhập được. Với email giảng viên đầu tiên, đó là tài khoản Quản trị | Khai thác thử: người lạ đăng nhập vào `thay.a@tdmu.edu.vn`, vai trò Quản trị, tên đổi thành tên người lạ | Bước nhập mã kiểm cả mật khẩu của lần đăng ký gần nhất; sai thì báo "Mật khẩu không khớp lần đăng ký gần nhất… hãy đăng ký lại" | `VerifyTests.test_re_registering_cannot_hijack_the_owners_verification`, `test_verify_flow_over_http` |
@@ -49,38 +49,57 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 21 | cao | Lỗi trong chính bản sửa lỗi 1–2, tìm ra khi tự rà lại diff: `compile_program` coi tệp nguồn không có quyền đọc cho người khác là lời giải chuẩn riêng tư. Máy chủ chạy với umask 027 hay 077 (đặt `UMask=` khi gia cố dịch vụ systemd) thì `user.cpp` của bài nộp cũng là `0640` / `0600`: bài nộp được biên dịch `0700` và chạy bằng uid máy chủ, ghi được `/work`, tức mở lại lỗi 1 | Rà diff, test với umask 077: chương trình in `getuid()` ra `0` thay vì `65534` | Cờ `private` truyền tường minh từ hai chỗ ghi lời giải chuẩn, không suy từ bit quyền | `test_strict_server_umask_still_runs_submission_as_nobody` |
 | 22 | trung bình | Lỗi trong bản sửa lỗi 10, tìm ra khi rà diff: đề HSG dán từ Word hay mở đầu bằng bảng Tên bài / File dữ liệu / File kết quả, mỗi ô một dòng. Đề không có dòng "Ví dụ" (hoặc ghi "Ví dụ mẫu") thì cặp dòng `CHIA.INP`, `CHIA.OUT` của bảng này thành một ví dụ: input rỗng, output là cả phần đề, nên bài đúng cũng sai ví dụ 1; `problem.md` của gói còn mất phần đề | Rà diff, thử bảng đầu đề | Dòng tên tệp input mà ngay sau là dòng tên tệp output được coi là tiêu đề bảng; nhận thêm tiêu đề "Ví dụ mẫu". 50 đề có trong repo (26 tệp đề dán, 24 thư mục benchmark) đọc ra y như bản trước | `test_themis_header_table_is_not_a_sample` |
 | 23 | cao | Mỗi mã xác minh hay mã đặt lại mật khẩu chỉ được nhập sai 5 lần, nhưng với SQLite (backend mặc định) giới hạn này không chạy: `_use_code` tăng số lần sai rồi ném lỗi trong cùng transaction, còn `db.connect` chỉ commit khi khối `with` kết thúc bình thường, nên lần tăng bị bỏ. Lần sai nào cũng báo "còn 4 lần thử", sau 5 lần sai mã đúng vẫn dùng được; dò mã 6 số chỉ còn bị giới hạn lượt theo IP + email chặn, ai đổi được nhiều IP thì dò tiếp trong 15 phút mã còn hạn. Turso tự commit từng câu nên không bị, hai backend chạy khác nhau | Kịch bản giới hạn lượt (dò mã) | Commit lần tăng trước khi ném lỗi | `test_five_wrong_codes_kill_the_code` |
+| 24 | cao | Tệp do container tạo mang quyền theo umask của tiến trình `docker exec`, tức umask của dockerd (0 trên máy thử): bản chạy `0777`, tệp `0666`. Bài nộp chạy bằng nobody ghi đè được bản chạy của oracle trong cùng lượt để kết quả nào cũng "đúng", đọc được stderr của lời giải chuẩn (`/tmp/doantn_err` dùng chung) và ghi được tệp kết quả lô của nó | Rà lại luồng sandbox khi sửa lỗi 25: bài nộp mở được `/work/oracle.bin` để ghi | `entrypoint.sh` tự đặt `umask 022` (lời giải chuẩn: `077`); stderr từng test ghi vào tệp `mktemp` riêng của lần chạy | `test_submission_cannot_overwrite_other_programs` |
+| 25 | cao | Bài nộp biên dịch bằng uid máy chủ nên `asm(".incbin …")` nhúng được bản chạy riêng tư của lời giải chuẩn vào chương trình của mình rồi in ra (mục "còn hở" của bản báo cáo trước) | Khai thác thử: chương trình in `LEAK` | Code không tin cậy biên dịch bằng nobody vào `/work/out`, máy chủ chép bản chạy sang `/work` dưới quyền của mình | `test_submission_cannot_embed_private_binary_at_compile_time` |
+| 26 | cao | Tệp kết quả lô của lời giải chuẩn (đáp án đúng của mọi test) còn lại trong `/work/out` sau khi chạy, bài nộp chạy sau đọc được. Máy không có DMOJ thì in đúng đáp án là đạt AC ở phần phân tích, rồi mở được lời giải chuẩn | Khai thác thử: đọc được 20 byte đáp án | Lô của lời giải chuẩn chạy với `DOANTN_PRIVATE=1` (tệp `0600`); máy chủ xóa tệp kết quả ngay sau khi đọc | `test_private_batch_results_do_not_outlive_the_run` |
+| 27 | cao | Bài nộp fork rồi `setsid`: tiến trình nền sống tiếp sau khi lượt chạy kết thúc, cùng uid nobody với lời giải và bộ sinh do LLM viết chạy sau, nên sửa được tệp kết quả của chúng ngay trước khi máy chủ đọc | Thử thực tế khi viết mục 4: `/work/user.bin` còn chạy sau lượt chấm | Lệnh chạy bằng nobody giết mọi tiến trình nobody còn sót trước khi bắt đầu | `test_leftover_background_process_is_killed` |
+| 28 | trung bình | Token phiên lưu nguyên văn trong database: ai đọc được database (vd lộ token Turso) dùng được mọi phiên còn hạn | Mục 4 của bản báo cáo trước | Chỉ lưu SHA-256 của token; phiên dạng cũ bị xóa khi khởi động, người dùng đăng nhập lại một lần | `test_session_tokens_are_stored_hashed` |
+| 29 | trung bình | Lộ email nào đã có tài khoản: đăng ký báo "Email này đã đăng ký"; "Quên mật khẩu" và "Gửi lại mã" bấm lại trong 60 giây báo "Mã vừa được gửi" chỉ với email có thật | Bản báo cáo trước (đăng ký); đọc mã (quên mật khẩu, gửi lại mã) | Bật xác minh thì trả lời như với email mới; chủ hộp thư nhận mail báo "đã có tài khoản"; không báo "mã vừa được gửi" | `test_register_and_reset_do_not_reveal_existing_accounts`, `test_verify_flow_over_http` |
+| 30 | trung bình | Chống CSRF chỉ dựa vào `SameSite=Lax`: máy chủ nhận POST mọi kiểu nội dung (form `text/plain` của trang khác gửi được thân giống JSON) và duyệt preflight CORS của mọi trang (`Access-Control-Allow-Origin: *`, phần còn sót từ bản đầu, không tính năng nào dùng) | Bản báo cáo trước; đọc mã | POST phải là `application/json` (415); `Sec-Fetch-Site` khác `same-origin` → 403; bỏ handler `OPTIONS` | `test_cross_site_posts_are_refused` |
+| 31 | trung bình | Trạng thái nghỉ của máy LLM tách theo tiến trình: worker chấm gặp máy treo thì tiến trình web và các worker khác vẫn tự chờ hết trần | Bản báo cáo trước | Ghi ra `<cache>/cooldown.json` (khóa flock), mọi tiến trình cùng đọc | `test_rest_is_shared_between_processes` |
+| 32 | trung bình | Đề mẫu Watermelon báo JE khi máy LLM viết sai mọi lời giải (model nhỏ, máy LLM giả), dù có lời giải dựng sẵn | Kiểm thử đầu-cuối | Oracle đồng thuận (chỉ web dùng) rơi về lời giải dựng sẵn, ghi rõ nguồn; `generate_brute` của thực nghiệm không đổi | `test_wrong_llm_on_demo_problem_uses_built_in_solution` |
+| 33 | thấp | Quỹ "Thử input" không bao giờ đặt lại, tính tới khi server khởi động lại | Bản báo cáo trước | Đặt lại mỗi ngày, dọn lượt của ngày cũ | `test_try_quota_resets_each_day` |
+| 34 | thấp | Log máy chủ chứa code lời giải: JSON tóm tắt cuối mỗi lượt chấm, kèm lời giải khi đã mở | Bản báo cáo trước | Lượt chấm từ web không in JSON tóm tắt; script dòng lệnh vẫn in | `test_web_run_does_not_print_solution_code` |
+| 35 | thấp | JSON sai kiểu nhận về lỗi Python thô (`'int' object has no attribute 'encode'`) | Kịch bản bảo mật | Lỗi kiểu của Python trả thông báo trung tính, traceback vẫn vào log | `test_wrong_json_types_get_a_plain_error` |
+| 36 | thấp | `summarize_experiments.py --help` báo không thấy `--help/runs.csv`; `oracle_accuracy.py --help` (và đường dẫn sai) in traceback | Chạy `--help` mọi script | In hướng dẫn; đường dẫn sai báo lỗi, mã thoát 2 | `test_help_and_bad_path_are_handled` |
+| 37 | thấp | `kien_truc.md` có hai mục 8.4: lượt sửa đầu chèn mục tách quyền mà không đánh số lại các mục sau | Rà tài liệu | Đánh số lại 8.5–8.7; tham chiếu tới mục "Khi không có Docker" đổi từ 8.6 thành 8.7 | — |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
-lần trên SQLite. Ba khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
+lần trên SQLite. Lỗi 24–37 tìm ra ở lượt sửa thứ hai, khi xử lý các mục "còn hở" của bản báo cáo trước; lỗi 24, 26 và
+27 cũng là lỗ trong cách tách quyền ở lỗi 1–2. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại
+(mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
 
-Số liệu trong bảng lấy từ lượt chạy trên bản đã commit, 21:46–22:08 ngày 29/10/2026, máy chủ vừa khởi động, dữ liệu
-sạch. Lượt trước đó (bắt đầu 20:56, trước khi sửa lỗi 21–23) cho cùng kết quả ở mọi kịch bản, trừ giới hạn lượt: 6/9,
-ba mục sai chính là lỗi 23.
+Số liệu trong bảng lấy từ lượt chạy trên bản cuối, 07:29–07:50 ngày 30/10/2026, máy chủ vừa khởi động, dữ liệu sạch;
+riêng kịch bản bảo mật chạy lại lúc 07:51–07:54 sau khi sửa kịch bản (xem dưới bảng). Hai lượt trước, trên bản trước
+khi sửa lỗi 21–23 và 24–37, cho cùng kết quả ở các mục chung; khác biệt là giới hạn lượt (6/9, ba mục sai chính là lỗi
+23) và đề mẫu Watermelon (8/9, lỗi 32).
 
 | Kịch bản | Nội dung | Kết quả |
 |---|---|---|
-| Tài khoản và Quản lý (Playwright) | đăng ký, mã xác minh qua hộp thư giả, đăng ký đè, đăng nhập, quên mật khẩu, khóa, đổi vai trò, mọi tab của trang Quản lý, nhật ký | 46/46; chạy lại khi bật giới hạn lượt: 46/46 |
+| Tài khoản và Quản lý (Playwright) | đăng ký, mã xác minh qua hộp thư giả, đăng ký đè, đăng ký lại email đã có tài khoản, đăng nhập, quên mật khẩu, khóa, đổi vai trò, mọi tab của trang Quản lý, nhật ký | 49/49; chạy lại khi bật giới hạn lượt: 49/49 |
 | Sinh viên (Playwright, 2 kịch bản) | Bộ đề CLB, kết quả, gợi ý 4 bậc, hỏi đáp, thử input, kit, lịch sử, so sánh, sinh test khó; dán đề Themis, dịch đề, oracle đồng thuận; lỗi nhập liệu, tải đề Codeforces khi mất mạng; giao diện tối, màn hình điện thoại | 35/35 và 10/10 |
-| Phần thêm (Playwright) | đề mẫu, trình chấm đặc biệt (so số thực tự nhận từ đề; nhiều đáp án với trình chấm tự viết), chế độ trình chiếu | 8/9 |
-| Bảo mật (HTTP) | mọi API ngoài nhóm công khai cần đăng nhập, đường dẫn tệp tĩnh và id gói đề, dữ liệu dị dạng (15 kiểu), cookie và CORS, sandbox (mạng ra ngoài, đọc API key, ghi tệp hệ thống, fork bomb, cấp phát 4 GB, in vô hạn, ngủ 100 giây: không thoát, máy chủ vẫn sống) | 50/50 |
+| Phần thêm (Playwright) | đề mẫu (bắt lỗi w = 2 dù máy LLM giả viết sai lời giải), trình chấm đặc biệt (so số thực tự nhận từ đề; nhiều đáp án với trình chấm tự viết), chế độ trình chiếu | 9/9 |
+| Bảo mật (HTTP) | mọi API ngoài nhóm công khai cần đăng nhập, đường dẫn tệp tĩnh và id gói đề, dữ liệu dị dạng (15 kiểu), cookie, CORS và CSRF (form `text/plain`, `Sec-Fetch-Site: cross-site`, preflight), sandbox (mạng ra ngoài, đọc API key, ghi tệp hệ thống, fork bomb, cấp phát 4 GB, in vô hạn, ngủ 100 giây: không thoát, máy chủ vẫn sống) | 52/52 |
 | XSS (Playwright) | tiêu đề đề chứa `<img onerror>` hiện ở trang chấm, lịch sử bài nộp và 5 tab Quản lý | 4/4 |
 | LLM (máy LLM giả) | bình thường; lỗi 500, sai key 401, JSON hỏng; treo | 15/15 |
-| Giới hạn lượt (HTTP, giới hạn bật) | dò mật khẩu, dò mã xác minh, người khác cùng IP | 9/9 (6/9 trước khi sửa lỗi 23) |
+| Giới hạn lượt (HTTP, giới hạn bật) | dò mật khẩu, dò mã xác minh, người khác cùng IP | 9/9 |
 | Khai thác symlink (lỗi 1) | bài nộp cắm symlink `/work/oracle.cpp` rồi gọi `/api/try` | thất bại: không có tệp ngoài container; `/api/try` vẫn trả AC với kết quả đúng `7` |
 | Khai thác đọc lời giải chuẩn (lỗi 2) | bài nộp đọc `/work/reference.cpp` rồi in ra | thất bại: trang hiện `KHONG_DOC_DUOC` |
 
-Mục sai duy nhất là đề mẫu Watermelon: máy LLM giả viết sai lời giải brute nên lượt chấm báo JE (mục 4). Phần sinh viên
-có hai kịch bản vì giao diện chặn code trống ngay trên trình duyệt, không gửi yêu cầu nào: kịch bản đầu viết theo hướng
-chờ yêu cầu đó, nên dừng trước bước nhập code trống; kịch bản thứ hai chạy từ bước đó trở đi.
+Lượt 07:29 có 2 mục bảo mật sai, đều do kịch bản: hai yêu cầu thử `Content-Length` âm và không phải số không gửi
+`Content-Type`, nên từ lỗi 30 trở đi máy chủ từ chối sớm bằng 415 (vẫn không đọc phần thân, không treo). Kịch bản được
+sửa để gửi kiểu JSON và kiểm đúng nhánh `Content-Length`, chạy lại: 413 và 400 như mong đợi. Phần sinh viên có hai kịch
+bản vì giao diện chặn code trống ngay trên trình duyệt, không gửi yêu cầu nào: kịch bản đầu viết theo hướng chờ yêu cầu
+đó, nên dừng trước bước nhập code trống; kịch bản thứ hai chạy từ bước đó trở đi.
 
 Ở các chế độ lỗi của máy LLM, mỗi lượt chấm dùng code khác nhau và mỗi lần dịch dùng đề khác nhau để lời gọi không trúng
-cache. Lượt kiểm trước dùng cùng code và cùng đề nên trúng cache của lượt "bình thường", không đi qua nhánh dự phòng;
+cache. Lượt kiểm đầu tiên dùng cùng code và cùng đề nên trúng cache của lượt "bình thường", không đi qua nhánh dự phòng;
 lỗi 19 nằm đúng ở nhánh đó. Khi máy LLM treo, lượt chấm xong sau 262 giây (2 × 120 giây cho lời gọi LLM đầu tiên của
-worker, các lời gọi sau gặp máy đang nghỉ), câu hỏi đầu tiên trả lời tự động sau 51,6 giây (trước khi sửa lần hai:
-240,7 giây), câu kế tiếp sau 0,0 giây.
+worker, các lời gọi sau gặp máy đang nghỉ). Câu hỏi ngay sau đó trả lời tự động sau 1,0 giây vì tiến trình web đọc được
+trạng thái nghỉ do worker ghi (lỗi 31); trước khi sửa lỗi 31 là 51,6 giây, trước khi sửa lỗi 6 lần hai là 240,7 giây.
 
 Script dòng lệnh: 23 lệnh, chép đúng cách gọi trong `huong_dan_su_dung.md` và README, chạy với môi trường đã gỡ key LLM
 thật, đầu ra trỏ vào thư mục tạm.
@@ -101,40 +120,37 @@ thật, đầu ra trỏ vào thư mục tạm.
 Phát lại phải đặt `DOANTN_LLM_CACHE` bằng đường dẫn tuyệt đối như tài liệu đã ghi: worker thực nghiệm chạy trong thư mục
 tạm, đường dẫn tương đối trỏ sang một cache rỗng và lượt TL báo thiếu 2 câu trả lời.
 
-Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 521 test, OK, 665 giây. Đợt này thêm 24 test, trước đó
-là 497. Một test bị bỏ qua: `DmojPypyTests.test_pypy3_executor`, vì executor PYPY3 của DMOJ không chạy được trên máy
-thử.
+Đường biên dịch đổi ở lỗi 25 (code không tin cậy biên dịch bằng nobody rồi chép sang), nên phát lại được chạy thêm một
+lần với Docker bật trên p017 và p013, cấu hình T và TL: 4 lượt khớp `runs.csv` ở cả 12 cột so sánh (thêm cột các loại
+lỗi bắt được), `mutation_experiment.py` p001, p017 vẫn khớp 12/12 dòng.
+
+Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 536 test, OK, 688 giây. Hai lượt sửa thêm 39 test
+(24 ở lượt đầu, 15 ở lượt thứ hai), trước đó là 497. Một test bị bỏ qua: `DmojPypyTests.test_pypy3_executor`, vì
+executor PYPY3 của DMOJ không chạy được trên máy thử.
 
 ## 4. Chưa kiểm được hoặc còn hở
+
+Mọi mục "còn hở" của bản báo cáo trước đã được sửa (lỗi 25, 28–35), trừ mục đầu dưới đây. Các mục còn lại là giới
+hạn của thiết kế, ghi ra để người đọc biết.
 
 - Chưa gọi được LLM thật: mạng của máy thử chặn DeepSeek. Phần đã kiểm là đường gọi API qua thư viện `openai` tới máy
   LLM giả (trả lời, lỗi, treo), các nhánh dự phòng khi LLM lỗi, bộ lọc đáp án khi LLM trả cả chương trình, và phát lại
   cache câu trả lời của đợt thực nghiệm (mục 3; nhãn model `agent-replay`, do tác tử AI trong Claude Code trả lời theo
   [`thuc_nghiem.md`](thuc_nghiem.md) mục 1, không phải một mô hình gọi qua API). Chất lượng câu trả lời của mô hình
   thật trên web cần chạy `python scripts/kiem_tra_llm.py` ở máy có mạng.
-- Lúc biên dịch, trình biên dịch chạy bằng uid máy chủ, nên một bài nộp viết `asm(".incbin …")` vẫn nhúng được bản chạy
-  `0700` của lời giải chuẩn vào chương trình của mình. Muốn kín đường này phải biên dịch bài nộp bằng `nobody`, chưa
-  làm. Verdict chính thức của Bộ đề CLB do DMOJ chấm riêng, không thấy `/work`, nên không bị ảnh hưởng.
-- Lời giải dựng sẵn của đề mẫu Watermelon chỉ dùng khi không có LLM. Máy LLM giả trả lời sai bài nên lượt chấm đề mẫu
-  báo JE kèm lý do, không ra WA; với mô hình thật, lời giải brute cho đề này qua được ví dụ.
-- Phiên đăng nhập lưu dạng rõ trong database: ai đọc được database (vd lộ token Turso) là dùng được mọi phiên còn hạn
-  7 ngày. Nên lưu bản băm của token.
-- Trang đăng ký cho biết một email đã có tài khoản ("Email này đã đăng ký"), trong khi đăng nhập cố ý không cho biết.
-- Quỹ "Thử input" tính trong một tiến trình server và không đặt lại theo ngày: server chạy nhiều tuần thì người đã
-  dùng hết 20 lần cho một bài phải chờ server khởi động lại.
-- Trạng thái "nghỉ" của máy LLM nằm trong bộ nhớ từng tiến trình. Sau khi máy LLM treo, lời gọi đầu tiên của mỗi worker
-  chấm vẫn chờ tới 2 × 120 giây. Dịch đề giữ trần 120 giây vì đề dài cần thời gian sinh, nên lượt dịch đầu tiên ở tiến
-  trình web chờ tới 240 giây rồi mới chuyển sang MyMemory.
-- Nhật ký của server in toàn bộ JSON kết quả, gồm cả code lời giải tham chiếu. Chỉ người quản trị máy chủ đọc được tệp
-  nhật ký, nhưng nên tắt khi chạy công khai.
-- Gửi JSON sai kiểu (vd `code` là số) thì máy chủ trả 400 kèm thông báo lỗi Python thô (`'int' object has no attribute
-  'encode'`). Giao diện luôn gửi chuỗi nên người dùng không gặp; chỉ lộ chi tiết khi gọi API trực tiếp.
-- Chống CSRF dựa vào cookie `SameSite=Lax`, không có token riêng. Trình duyệt hiện nay không gửi cookie Lax trong yêu
-  cầu POST từ trang khác nên chưa khai thác được; trình duyệt cũ không áp dụng Lax thì còn rủi ro.
+- Máy LLM treo lâu: sau mỗi 60 giây nghỉ, lời gọi đầu tiên (ở bất kỳ tiến trình nào) lại chờ hết trần (120 giây, hỏi
+  đáp 25 giây, thử lại một lần) rồi máy mới bị đánh dấu nghỉ tiếp.
+- Với đề không thuộc Bộ đề CLB, mã nguồn lời giải brute do LLM viết là tệp công khai trong `/work`, nên code nộp đọc và
+  in ra được. Người học cũng mở được lời giải này ở bậc gợi ý cuối, nên đường này không lộ thêm điều gì; lời giải chuẩn
+  của Bộ đề CLB thì riêng tư (lỗi 2, 25, 26).
+- Tiến trình nền của code nộp bị dọn khi lệnh chạy bằng nobody kế tiếp bắt đầu. Trước đó, lúc máy chủ đọc kết quả của
+  chính bài nộp ấy, nó vẫn sống, nhưng chỉ có quyền của nobody: sửa được kết quả của chính bài nộp, không chạm tới
+  oracle.
+- Chống CSRF dựa vào kiểu nội dung JSON, `Sec-Fetch-Site` và cookie `SameSite=Lax`, không có token CSRF riêng.
 
 ## 5. Tái lập
 
 ```bash
 DOANTN_ASAN=1 python -m unittest discover -s tests          # cần Docker + image doantn-sandbox để chạy đủ
-python -m unittest tests.test_security.DockerSandboxTests   # sáu test cô lập sandbox (Docker)
+python -m unittest tests.test_security.DockerSandboxTests   # 10 test cô lập sandbox (Docker)
 ```

@@ -256,6 +256,65 @@ class DockerSandboxTests(unittest.TestCase):
                          "spy.cpp")
         self.assertEqual(runner.run_with_input(spy, "", timeout_s=5)["stdout"], "0 0")
 
+    def test_leftover_background_process_is_killed(self):
+        """Code nộp fork rồi setsid: tiến trình nền sống tiếp sau khi lượt chạy hết giờ, cùng uid nobody với chương
+        trình chạy sau (lời giải / bộ sinh do LLM viết) nên sửa được tệp kết quả của chúng trong /work/out ngay trước khi
+        máy chủ đọc. Lệnh chạy bằng nobody kế tiếp phải dọn nó."""
+        daemon = self.build('#include <cstdio>\n#include <unistd.h>\nint main(){ if (fork() == 0) { setsid();'
+                            ' if (fork() == 0) { sleep(60); return 0; } return 0; } puts("1"); }\n')
+        self.assertEqual(runner.run_with_input(daemon, "", timeout_s=5)["stdout"], "1")
+        probe = self.build(
+            '#include <cstdio>\n#include <cstdlib>\n#include <cstring>\n#include <dirent.h>\n#include <unistd.h>\n'
+            'int main(){ int n = 0; DIR* d = opendir("/proc"); struct dirent* e;\n'
+            '  while ((e = readdir(d))) { int pid = atoi(e->d_name); if (pid <= 1 || pid == getpid() || pid == getppid())'
+            ' continue;\n'
+            '    char p[64], line[256]; snprintf(p, sizeof p, "/proc/%d/status", pid); FILE* f = fopen(p, "r");'
+            ' if (!f) continue;\n'
+            '    int nobody = 0, zombie = 0; while (fgets(line, sizeof line, f)) {'
+            ' if (!strncmp(line, "State:", 6) && strchr(line, \'Z\')) zombie = 1;'
+            ' if (!strncmp(line, "Uid:", 4) && strstr(line, "65534")) nobody = 1; }\n'
+            '    fclose(f); n += nobody && !zombie; }\n  printf("%d", n); }\n', "probe.cpp")
+        self.assertEqual(runner.run_with_input(probe, "", timeout_s=5)["stdout"], "0")
+
+    def test_submission_cannot_overwrite_other_programs(self):
+        """Tệp tạo trong container theo umask của tiến trình docker (0 khi dockerd chạy với umask 0): bản chạy của oracle
+        là 0777, bài nộp (nobody) mở ghi được rồi thay oracle bằng chương trình của mình để kết quả nào cũng "đúng"."""
+        oracle = self.build('#include <cstdio>\nint main(){puts("ORACLE");}\n', "oracle.cpp")
+        spy = self.build('#include <cstdio>\nint main(){ FILE* f = fopen("/work/oracle.bin", "r+b");'
+                         ' printf("%s", f ? "GHI_DUOC" : "KHONG"); }\n', "spy.cpp")
+        self.assertEqual(runner.run_with_input(spy, "", timeout_s=5)["stdout"], "KHONG")
+        self.assertEqual(os.stat(oracle).st_mode & 0o022, 0)  # ngoài chủ (máy chủ) không ai ghi được
+
+    def test_submission_cannot_embed_private_binary_at_compile_time(self):
+        """Trình biên dịch đọc được mọi tệp mà người chạy nó đọc được: biên dịch bài nộp bằng uid máy chủ thì
+        `asm(".incbin …")` nhúng được bản chạy 0700 của lời giải chuẩn vào chương trình nộp, rồi in ra."""
+        runner.write_private(self.work / "reference.cpp", '#include <cstdio>\nint main(){puts("BI_MAT_123");}\n')
+        runner.compile_program(str(self.work / "reference.cpp"), work_dir=str(self.work), private=True)
+        spy = ('#include <cstdio>\n#include <cstring>\n'
+               'asm(".section .rodata\\n.global blob\\nblob:\\n.incbin \\"/work/reference.bin\\"\\n'
+               '.global blob_end\\nblob_end:\\n.previous");\n'
+               'extern const char blob[], blob_end[];\n'
+               'int main(){ const char k[] = {66,73,95,77,65,84,95,49,50,51,0}; size_t n = blob_end - blob, m = strlen(k);\n'
+               '  for (size_t i = 0; i + m <= n; i++) if (!memcmp(blob + i, k, m)) { puts("LEAK"); return 0; }\n'
+               '  puts("NO"); }\n')
+        try:
+            out = runner.run_with_input(self.build(spy, "spy.cpp"), "", timeout_s=5)["stdout"]
+        except runner.CompileError as exc:
+            self.assertIn("reference.bin", str(exc))  # nobody không mở được tệp 0700
+            return
+        self.assertNotEqual(out, "LEAK")
+
+    def test_private_batch_results_do_not_outlive_the_run(self):
+        """Lời giải chuẩn chạy theo lô (tính đáp án đúng của mọi test) ghi kết quả vào /work/out; tệp đó (0644) còn lại
+        sau lượt chạy thì bài nộp chạy sau, hay tiến trình nền nó để lại, đọc được đáp án đúng."""
+        runner.write_private(self.work / "reference.cpp",
+                             '#include <cstdio>\nint main(){int n; scanf("%d", &n); printf("DAP_AN_%d\\n", n * 7);}\n')
+        ref = runner.compile_program(str(self.work / "reference.cpp"), work_dir=str(self.work), private=True)
+        self.assertEqual(runner.batch_run(ref, ["6"], timeout_s=5)[0]["stdout"].strip(), "DAP_AN_42")
+        spy = self.build('#include <cstdio>\nint main(){ FILE* f = fopen("/work/out/_batch_results.txt", "r");'
+                         ' int c, n = 0; while (f && (c = fgetc(f)) != EOF) n++; printf("%d", n); }\n', "spy.cpp")
+        self.assertEqual(runner.run_with_input(spy, "", timeout_s=5)["stdout"], "0")
+
     def test_strict_server_umask_still_runs_submission_as_nobody(self):
         """Máy chủ chạy với umask 027 / 077 (UMask= của systemd khi gia cố) thì user.cpp mới ghi ra là 0640 / 0600.
         Trước đây "riêng tư" suy từ bit quyền của tệp nguồn, nên bài nộp bị coi như lời giải chuẩn: biên dịch 0700, chạy

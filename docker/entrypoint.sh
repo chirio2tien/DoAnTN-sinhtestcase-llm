@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
 # Sandbox entrypoint: compile | run | run-python | run-py | batch-run | run-prof | lcov | coverage | version
-# Người chạy (src/sandbox/runner.py): compile, lcov, coverage chạy bằng uid của máy chủ; run, run-python, run-py,
-# batch-run, run-prof chạy code không tin cậy bằng nobody — chỉ ghi được /work/out và /tmp, nên profile coverage và
-# file kết quả của các lệnh đó nằm trong /work/out; lệnh tin cậy chỉ ghi vào /work.
+# Người chạy (src/sandbox/runner.py): lcov, coverage và biên dịch lời giải chuẩn riêng tư chạy bằng uid của máy chủ;
+# biên dịch code không tin cậy (ghi bản chạy vào /work/out, máy chủ chép sang /work), run, run-python, run-py,
+# batch-run, run-prof chạy bằng nobody — chỉ ghi được /work/out và /tmp, nên profile coverage và file kết quả của
+# các lệnh đó nằm trong /work/out; lệnh tin cậy chỉ ghi vào /work.
 set -euo pipefail
+# Tiến trình docker exec nhận umask của dockerd, có máy là 0: bản chạy thành 0777 và code nộp (nobody) ghi đè được bản
+# chạy của oracle. Tệp tạo ở đây chỉ chủ ghi được; lời giải chuẩn riêng tư (DOANTN_PRIVATE=1) thì chỉ chủ đọc được.
+umask 022
+if [[ "${DOANTN_PRIVATE:-}" == 1 ]]; then umask 077; fi
+# Code không tin cậy có thể fork rồi setsid để sống tiếp sau khi lệnh của nó hết giờ, rồi sửa tệp kết quả của chương
+# trình chạy sau (cũng là nobody) trước khi máy chủ đọc. Lệnh chạy bằng nobody giết mọi tiến trình nobody còn sót trước
+# khi bắt đầu (trên Linux kill -1 không gửi cho chính tiến trình gọi); lệnh của máy chủ không làm.
+if (( EUID == 65534 )); then kill -9 -1 2>/dev/null || true; fi
 
 cmd="${1:-help}"
 shift || true
@@ -13,8 +22,6 @@ case "$cmd" in
     src="${1:?src required}"
     out="${2:?out required}"
     mode="${3:-}"
-    # Nguồn riêng tư (lời giải chuẩn của gói CLB): bản chạy chỉ chủ đọc / chạy được ngay từ lúc tạo
-    if [[ "${DOANTN_PRIVATE:-}" == 1 ]]; then umask 077; fi
     # Contest (như Codeforces): g++ -O2 -std=gnu++17
     # ASan/cov vẫn dùng clang++; -g để báo cáo sanitizer/coverage có file:dòng
     if [[ "$mode" == "--asan" ]]; then
@@ -86,16 +93,17 @@ case "$cmd" in
     export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
     export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-/work/out/batch_%p_%m.profraw}"
     : > "$out"
+    errf=$(mktemp)  # stderr từng test: tệp riêng của lần chạy này (nobody và chủ không dùng chung một tệp)
     block=""
     idx=0
     while IFS= read -r line || [[ -n "$line" ]]; do
       if [[ "$line" == "---" ]]; then
         set +e
         # TL từng test như lệnh run: quá giờ → 124 → cờ quá TL (cột 5)
-        result=$(printf '%s' "$block" | timeout -k 1 "$tl" "$bin" 2>/tmp/doantn_err)
+        result=$(printf '%s' "$block" | timeout -k 1 "$tl" "$bin" 2>"$errf")
         ec=$?
         set -e
-        err=$(cat /tmp/doantn_err 2>/dev/null || true)
+        err=$(cat "$errf" 2>/dev/null || true)
         # Cờ sanitizer: ASan hoặc UBSan ("runtime error:"); kèm stderr (base64) để định vị dòng
         asan=0
         [[ "$err" == *AddressSanitizer* || "$err" == *"runtime error:"* ]] && asan=1
@@ -113,6 +121,7 @@ case "$cmd" in
         block+="$line"$'\n'
       fi
     done < "$tests"
+    rm -f "$errf"
     ;;
 
   run-prof)

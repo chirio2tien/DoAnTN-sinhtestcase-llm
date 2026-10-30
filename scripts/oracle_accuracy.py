@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import shutil
 import sys
 import tempfile
@@ -86,4 +87,9 @@ def main(bench: str):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "benchmarks/p001_example")
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("benchmark", nargs="?", default="benchmarks/p001_example", help="thư mục bài (có problem.md)")
+    bench = ap.parse_args().benchmark
+    if not (Path(bench) / "problem.md").is_file():
+        ap.error(f"không thấy {Path(bench) / 'problem.md'}")
+    main(bench)

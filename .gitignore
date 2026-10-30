@@ -43,6 +43,8 @@ graft/
 # Cache câu trả lời LLM (DOANTN_LLM_CACHE) + pending.jsonl của chế độ replay
 .cache/
 experiments/llm_cache/pending.jsonl
+experiments/llm_cache/cooldown.*
+experiments/llm_cache/usage/
 packages/
 
 # Tài khoản, phiên, nhật ký sử dụng, cấu hình nhóm máy LLM của web (src/auth.py)

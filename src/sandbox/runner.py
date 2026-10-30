@@ -91,8 +91,9 @@ def _prepare_work(work: Path) -> None:
     os.chmod(out, 0o1777)
 
 
-def _read_out(work: Path, name: str) -> str | None:
-    """Đọc work/out/<name> do code không tin cậy ghi: symlink, FIFO, thiết bị → None (không theo, không treo)."""
+def _read_out_bytes(work: Path, name: str) -> bytes | None:
+    """Đọc work/out/<name> do code không tin cậy ghi: symlink, FIFO, thiết bị, tệp quá OUT_READ_CAP → None (không
+    theo, không treo, không cắt cụt)."""
     import stat
 
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -101,12 +102,18 @@ def _read_out(work: Path, name: str) -> str | None:
     except OSError:
         return None
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > OUT_READ_CAP:
             return None
         with os.fdopen(fd, "rb", closefd=False) as f:
-            return f.read(OUT_READ_CAP).decode("utf-8", errors="replace")
+            return f.read(OUT_READ_CAP)
     finally:
         os.close(fd)
+
+
+def _read_out(work: Path, name: str) -> str | None:
+    data = _read_out_bytes(work, name)
+    return None if data is None else data.decode("utf-8", errors="replace")
 
 
 _ENTRY: dict = {}
@@ -399,10 +406,26 @@ def compile_program(
 
     if _docker_available():
         cid = _start_session(out_dir)
-        args = ["compile", f"/work/{work_src.relative_to(out_dir).as_posix()}", f"/work/{binary.name}"]
-        if flag:
-            args.append(flag)
-        r = _exec(cid, args, timeout=COMPILE_TIMEOUT, env={"DOANTN_PRIVATE": "1"} if private else None)
+        src_arg = f"/work/{work_src.relative_to(out_dir).as_posix()}"
+        if private:  # lời giải chuẩn: uid máy chủ, umask 077 → bản chạy 0700
+            r = _exec(cid, ["compile", src_arg, f"/work/{binary.name}", *([flag] if flag else [])],
+                      timeout=COMPILE_TIMEOUT, env={"DOANTN_PRIVATE": "1"})
+        else:
+            # Code không tin cậy biên dịch bằng nobody: #include / asm(".incbin") không đọc được tệp riêng tư (lời giải
+            # chuẩn 0600, bản chạy 0700). Bản chạy ghi vào /work/out rồi máy chủ chép sang /work: chủ là máy chủ, nên
+            # chương trình chạy sau (cũng là nobody) không sửa được bản chạy của chương trình khác
+            os.chmod(work_src, 0o644)
+            if work_src.parent != out_dir:
+                os.chmod(work_src.parent, 0o755)
+            tmp = f"{binary.name}.{uuid.uuid4().hex[:8]}"
+            binary.unlink(missing_ok=True)  # không đọc lại được bản mới thì báo lỗi, không dùng bản chạy cũ
+            r = _exec(cid, ["compile", src_arg, f"/work/{OUT_DIR}/{tmp}", *([flag] if flag else [])],
+                      timeout=COMPILE_TIMEOUT, untrusted=True)
+            data = _read_out_bytes(out_dir, tmp) if r.returncode == 0 else None
+            (out_dir / OUT_DIR / tmp).unlink(missing_ok=True)
+            if data is not None:
+                binary.write_bytes(data)
+                os.chmod(binary, 0o755)
         if r.returncode != 0:
             err = (r.stderr or r.stdout or "").strip()
             raise CompileError(
@@ -559,7 +582,9 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> li
     os.chmod(tests_file, 0o644)
 
     cid = _start_session(work)
-    (work / OUT_DIR / "_batch_results.txt").unlink(missing_ok=True)  # unlink không theo symlink
+    results = work / OUT_DIR / "_batch_results.txt"
+    results.unlink(missing_ok=True)  # unlink không theo symlink
+    public = _public(bin_path)
     try:
         # Mỗi test bị chặn timeout_s trong container → tổng thời gian của lô có chặn trên
         r = _exec(
@@ -567,11 +592,14 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> li
             ["batch-run", f"/work/{bin_path.name}", "/work/_batch_tests.txt", f"/work/{OUT_DIR}/_batch_results.txt",
              str(timeout_s)],
             timeout=10 + len(inputs) * (timeout_s + 2),
-            untrusted=_public(bin_path),
+            # lời giải chuẩn riêng tư: tệp kết quả (đáp án đúng của mọi test) chỉ chủ đọc được
+            env=None if public else {"DOANTN_PRIVATE": "1"},
+            untrusted=public,
         )
     except subprocess.TimeoutExpired:
         r = None  # image cũ (không có TL từng test) gặp test treo → chạy lại từng test
     text = _read_out(work, "_batch_results.txt") if r is not None else None
+    results.unlink(missing_ok=True)  # không để lại cho chương trình chạy sau trong cùng /work
     if r is None or (r.returncode != 0 and text is None):
         # fallback từng cái
         return [run_with_input(str(bin_path), t, timeout_s=timeout_s) for t in inputs]

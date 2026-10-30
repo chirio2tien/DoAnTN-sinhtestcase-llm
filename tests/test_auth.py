@@ -61,6 +61,22 @@ class AccountTests(DataDirCase):
             auth.set_user("gv@tdmu.edu.vn", role="student", by="gv@tdmu.edu.vn")
 
 
+    def test_session_tokens_are_stored_hashed(self):
+        """Database (SQLite hay Turso) chỉ giữ bản băm của token phiên: lộ database (vd lộ token Turso) không cho ai
+        dùng lại phiên của người khác. Trước đây cột token là chính chuỗi trong cookie."""
+        from src import db
+
+        auth.register("sv@student.tdmu.edu.vn", "12345678")
+        token, _ = auth.login("sv@student.tdmu.edu.vn", "12345678")
+        with db.connect(auth._SCHEMA, auth._MIGRATIONS) as con:
+            stored = [r[0] for r in con.execute("SELECT token FROM sessions").fetchall()]
+        self.assertNotIn(token, stored)
+        self.assertIsNone(auth.user_of(stored[0]))  # chuỗi trong database không dùng làm cookie được
+        self.assertEqual(auth.user_of(token)["email"], "sv@student.tdmu.edu.vn")
+        auth.logout(token)
+        self.assertIsNone(auth.user_of(token))
+
+
 class VerifyTests(DataDirCase):
     """Có SMTP: phải nhập mã 6 số gửi tới email (chứng minh giữ hộp thư TDMU thật); quên mật khẩu dùng cùng cơ chế."""
 
@@ -113,6 +129,23 @@ class VerifyTests(DataDirCase):
         with self.assertRaisesRegex(auth.AuthError, "hết hạn"):
             auth.verify_email(sv, right, "12345678")
 
+    def test_register_and_reset_do_not_reveal_existing_accounts(self):
+        """Bật xác minh: đăng ký email đã có tài khoản trước đây báo "Email này đã đăng ký"; quên mật khẩu bấm hai lần
+        trong 60 giây báo "Mã vừa được gửi" chỉ với email có thật. Giờ cả hai trả lời như với email chưa có tài khoản;
+        tài khoản không đổi, chủ hộp thư nhận mail báo."""
+        sv = "sv@student.tdmu.edu.vn"
+        auth.register(sv, "12345678")
+        auth.verify_email(sv, self.code(sv), "12345678")
+        with self.assertRaises(auth.AlreadyRegistered):
+            auth.register(sv, "mat-khau-khac")
+        self.assertEqual(auth.login(sv, "12345678")[1]["email"], sv)  # mật khẩu không đổi
+        self.assertEqual(self.sent[-1][0], sv)
+        self.assertIn("đã có tài khoản", self.sent[-1][1])
+        for e in (sv, "khong.co@student.tdmu.edu.vn"):
+            auth.request_reset(e)
+            auth.request_reset(e)  # lần hai trong 60 giây: im lặng như email không có tài khoản
+            auth.resend_code(e, "reset")
+
     def test_unverified_email_can_be_reclaimed_and_squatter_is_not_admin(self):
         gv = "gv@tdmu.edu.vn"
         self.assertEqual(auth.register("gia.mao@tdmu.edu.vn", "matkhau-ke-gia")["role"], "admin")
@@ -122,8 +155,9 @@ class VerifyTests(DataDirCase):
         self.assertEqual(user["role"], "admin")  # admin chưa xác minh không chiếm suất admin đầu tiên
         with self.assertRaises(auth.AuthError):
             auth.login(gv, "ke-gia-mao")
-        with self.assertRaisesRegex(auth.AuthError, "đã đăng ký"):
+        with self.assertRaises(auth.AlreadyRegistered):  # đã xác minh: không ghi đè được nữa
             auth.register(gv, "12345678")
+        self.assertEqual(auth.login(gv, "mat-khau-that")[1]["email"], gv)
 
     def test_re_registering_cannot_hijack_the_owners_verification(self):
         """Chủ hộp thư đăng ký (mật khẩu A); trước khi chủ nhập mã, người khác đăng ký lại cùng email (mật khẩu B) — mã
@@ -159,9 +193,10 @@ class VerifyTests(DataDirCase):
         token, _ = auth.reset_password(sv, self.code(sv), "mat-khau-moi")
         self.assertIsNone(auth.user_of(old_token))  # phiên cũ bị đăng xuất
         self.assertEqual(auth.login(sv, "mat-khau-moi")[1]["email"], sv)
-        with self.assertRaisesRegex(auth.AuthError, "đợi"):
-            auth.request_reset(sv)
-            auth.request_reset(sv)
+        n = len(self.sent)
+        auth.request_reset(sv)
+        auth.request_reset(sv)  # lần hai trong 60 giây: không gửi thêm, không báo "đợi" (báo là lộ email có thật)
+        self.assertEqual(len(self.sent), n + 1)
 
     def test_without_smtp_domain_only_as_before(self):
         with mock.patch.dict(os.environ, {"DOANTN_SMTP_HOST": ""}):
@@ -281,6 +316,10 @@ class ServerAuthTests(DataDirCase):
                                                              "password": "12345678"})
             self.assertEqual((code, data["user"]["verified"]), (200, True))
             self.assertEqual(self.call(sv, "/api/problems")[0], 200)
+            # đăng ký email đã có tài khoản: trả lời y như đăng ký email mới (không lộ email nào đã có tài khoản)
+            old = self.call(self.client(), "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "abcdefgh"})
+            new = self.call(self.client(), "/api/auth/register", {"email": "sv2@student.tdmu.edu.vn", "password": "abcdefgh"})
+            self.assertEqual((old[0], {**old[1], "email": "x"}), (new[0], {**new[1], "email": "x"}))
 
     def test_test_upload_needs_staff_before_body_is_read(self):
         import base64
@@ -335,6 +374,40 @@ class ServerAuthTests(DataDirCase):
         code, data = self.call(gv, "/api/admin/submissions?email=sv@student.tdmu.edu.vn")
         self.assertEqual((code, len(data["submissions"]), data["problems"][0]["people"]), (200, 1, 1))
 
+    def test_cross_site_posts_are_refused(self):
+        """Chống CSRF ngoài cookie SameSite=Lax: form của trang khác (enctype text/plain gửi được thân giống JSON) và
+        yêu cầu trình duyệt đánh dấu Sec-Fetch-Site: cross-site đều bị từ chối trước khi chạm tới dữ liệu."""
+        body = json.dumps({"email": "a@student.tdmu.edu.vn", "password": "12345678"}).encode()
+
+        def post(headers):
+            req = urllib.request.Request(self.base + "/api/auth/register", data=body, method="POST", headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        self.assertEqual(post({"Content-Type": "text/plain"}), 415)
+        self.assertEqual(post({"Content-Type": "application/x-www-form-urlencoded"}), 415)
+        self.assertEqual(post({"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"}), 403)
+        self.assertEqual(post({"Content-Type": "application/json", "Sec-Fetch-Site": "same-site"}), 403)
+        self.assertEqual(auth.user_of(None), None)
+        with self.assertRaises(auth.AuthError):  # chưa yêu cầu nào ở trên tạo tài khoản
+            auth.login("a@student.tdmu.edu.vn", "12345678")
+        self.assertEqual(post({"Content-Type": "application/json; charset=utf-8", "Sec-Fetch-Site": "same-origin"}),
+                         200)
+        # preflight CORS của trang khác không được duyệt: trình duyệt cũ (không gửi Sec-Fetch-Site) cũng không gửi
+        # được POST JSON từ trang khác
+        req = urllib.request.Request(self.base + "/api/auth/register", method="OPTIONS",
+                                     headers={"Origin": "https://trang-la.example", "Access-Control-Request-Method": "POST",
+                                              "Access-Control-Request-Headers": "content-type"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                allow = r.headers.get("Access-Control-Allow-Origin")
+        except urllib.error.HTTPError as e:
+            allow = e.headers.get("Access-Control-Allow-Origin")
+        self.assertIsNone(allow)
+
     def test_try_quota_is_per_user(self):
         """Quỹ 20 lần "Thử input" mỗi bài tính riêng từng người: một sinh viên dùng hết không khóa cả lớp."""
         from src import api_run
@@ -350,6 +423,26 @@ class ServerAuthTests(DataDirCase):
             self.assertEqual(self.call(a, "/api/try", body)[0], 429)
             code, data = self.call(b, "/api/try", body)
         self.assertEqual((code, data["tries_left"]), (200, self.web.TRY_LIMIT - 1))
+
+    def test_try_quota_resets_each_day(self):
+        """Quỹ "Thử input" đặt lại mỗi ngày. Trước đây nó tính tới khi server khởi động lại: server chạy nhiều tuần thì
+        người đã dùng hết 20 lần cho một bài phải chờ. Lượt của ngày cũ được dọn khỏi bộ nhớ."""
+        from src import api_run
+
+        a = self.client()
+        self.call(a, "/api/auth/register", {"email": "a@student.tdmu.edu.vn", "password": "12345678"})
+        api_run.remember_run("try-day", {"problem": "Bài ngày"}, "int main(){}", title="Bài ngày")
+        body = {"run_id": "try-day", "input": "1"}
+        with mock.patch.object(api_run, "try_input", return_value={"verdict": "RUN"}):
+            for _ in range(self.web.TRY_LIMIT):
+                self.call(a, "/api/try", body)
+            self.assertEqual(self.call(a, "/api/try", body)[0], 429)
+            with self.web._TRIES_LOCK:  # sang ngày hôm sau
+                for k in list(self.web._TRIES):
+                    self.web._TRIES[(k[0], k[1], "2000-01-01")] = self.web._TRIES.pop(k)
+            code, data = self.call(a, "/api/try", body)
+        self.assertEqual((code, data["tries_left"]), (200, self.web.TRY_LIMIT - 1))
+        self.assertFalse([k for k in self.web._TRIES if k[2] == "2000-01-01"])
 
     def test_rate_limits_are_per_account_not_per_ip(self):
         """Cả phòng máy ra Internet qua một IP (NAT): quỹ nộp bài tính theo tài khoản, đăng nhập sai tính theo IP +

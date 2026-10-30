@@ -125,7 +125,8 @@ python scripts/docker_status.py            # daemon_up, image_present, active
 `DOANTN_SANDBOX_IMAGE`. Chỉ phải build lại image khi `docker/Dockerfile` thay đổi; `docker/entrypoint.sh` được gắn chỉ
 đọc vào container lúc chạy nên luôn là bản mới nhất của repo. Container chạy bằng uid của tiến trình server, còn bài
 nộp và code LLM viết chạy bằng `nobody`, không ghi được thư mục làm việc trên máy chủ (`docs/kien_truc.md` mục 8.4).
-Chi tiết lệnh của container: [`docker/README.md`](../docker/README.md).
+Vì vậy đừng chạy server bằng chính user `nobody` (uid 65534): khi đó server và code nộp cùng một uid, tách quyền mất
+tác dụng. Chi tiết lệnh của container: [`docker/README.md`](../docker/README.md).
 
 ---
 
@@ -307,7 +308,9 @@ Chọn nguồn đề bằng công tắc trên cùng:
 - **Codeforces / dán đề**: dán link (vd `https://codeforces.com/problemset/problem/4/A`) rồi bấm **Tải đề**. Codeforces
   chặn tải tự động thì trang báo "Codeforces chặn tải tự động — hãy dán đề" kèm hai nút "Mở ô dán đề" và "Ví dụ mẫu". Mở **Dán
   đề**, chép cả đề (tiêu đề, Input, Output, các ví dụ) rồi bấm **Dùng đề này**. Nút **Ví dụ mẫu** nạp đề 4A Watermelon nhúng sẵn trong
-  `ui/app.js` kèm code C++ có lỗi (giống `benchmarks/p001_example/buggy.cpp`), không cần mạng.
+  `ui/app.js` kèm code C++ có lỗi (giống `benchmarks/p001_example/buggy.cpp`), không cần mạng. Đề mẫu có lời giải dựng
+  sẵn: máy LLM viết sai mọi lời giải (model nhỏ qua Ollama chẳng hạn) thì lượt chấm dùng lời giải đó thay vì báo JE,
+  thẻ oracle ghi rõ nguồn.
 - **Đề tự ra** (không có link): dán vào ô **Dán đề** như trên. Ví dụ được nhận ở các dạng `Input:` / `Output:`;
   `Examples` rồi `Input` / `Output` không dấu hai chấm (chép từ trang Codeforces, kể cả `InputCopy`); `Sample Input 1` /
   `Sample Output 1`; `Ví dụ` rồi `Đầu vào` / `Đầu ra`; kiểu Themis ghi tên tệp `TÊN.INP` / `TÊN.OUT` xếp dọc, hoặc bảng
@@ -514,7 +517,7 @@ Tám tính năng nằm trong `ui/features/*.js`, mỗi tệp tự gắn vào m�
 | Dòng nghi ngờ | `heatmap.js` | Tô code theo điểm Ochiai, hiện cả nhóm dòng đồng hạng thay vì chọn một dòng, kèm dòng sanitizer, dòng nóng TLE và số lần mỗi điều kiện đúng/sai; nút "Hỏi" gửi câu hỏi về một dòng cho trợ giảng |
 | Biên trong code | `boundary.js` | Liệt kê các phép so sánh và phép chia đã đo biên (`result.boundary.details`), xếp mỗi điểm vào một trong bốn nhóm: đã chạm, chỉ lệch 1, chưa chạm, chưa chạy tới; mỗi điểm kèm gợi ý thiết kế test (vd "Thử thêm lệch 1 về mỗi phía"), không kết luận dòng đó có lỗi |
 | Độ phức tạp | `complexity.js` | Chọn bậc bạn nghĩ code đạt (O(1) … O(2^n)) rồi bấm "Xem số đo": đồ thị log-log, hệ số k, R², bảng ngân sách phép tính ở n lớn nhất. TLE có thêm khối "Vì sao chậm" và hướng nhanh hơn, chỉ nêu tên kỹ thuật và bậc cần đạt; chip "Có cách nhanh hơn không?" hỏi trợ giảng |
-| Thử input | `try.js` | Nhập input (≤ 64 KB, phải đúng ràng buộc), có thể bấm "Dùng phản ví dụ", ghi dự đoán output rồi bấm "Chạy". Kết quả đúng chỉ hiện khi đã ghi dự đoán và oracle đã kiểm chứng. Mỗi người 20 lần thử cho mỗi bài (theo email; tắt đăng nhập thì theo IP) trong một tiến trình server (`TRY_LIMIT`, `scripts/serve_web.py`), nên một người dùng hết không khóa người khác |
+| Thử input | `try.js` | Nhập input (≤ 64 KB, phải đúng ràng buộc), có thể bấm "Dùng phản ví dụ", ghi dự đoán output rồi bấm "Chạy". Kết quả đúng chỉ hiện khi đã ghi dự đoán và oracle đã kiểm chứng. Mỗi người 20 lần thử cho mỗi bài mỗi ngày (theo email; tắt đăng nhập thì theo IP; `TRY_LIMIT`, `scripts/serve_web.py`), nên một người dùng hết không khóa người khác |
 | Lịch sử nộp | `history.js` | Lưu trong `localStorage` của trình duyệt, tối đa 30 lần mỗi bài: dòng thời gian, so với lần trước (diff theo dòng, ghi chỗ sửa có chạm vùng nghi ngờ lần trước không), sổ lỗi đếm theo loại, nút "Xóa lịch sử" |
 | Thuật ngữ | `glossary.js` | Nhãn verdict, loại lỗi sanitizer, ngoại lệ Python (`IndexError`, `ZeroDivisionError`, `RecursionError`)… thành nút mở định nghĩa tại chỗ; nút "Thuật ngữ" ở header mở toàn bộ danh sách |
 
@@ -604,8 +607,11 @@ thì danh sách đề báo "DMOJ chưa chạy: không có verdict chính thức"
 Mở web là gặp khung đăng nhập nhỏ; chưa đăng nhập thì mọi API trừ `/api/health` và `/api/auth/*` trả HTTP 401. Chỉ
 đăng ký được bằng email `@student.tdmu.edu.vn` hoặc `@tdmu.edu.vn` (kiểm cả ở trình duyệt lẫn máy chủ). Mật khẩu tối
 thiểu 8 ký tự, băm PBKDF2-SHA256 200.000 vòng với muối riêng; phiên là cookie `HttpOnly`, `SameSite=Lax`, hết hạn sau
-7 ngày. Đăng nhập/đăng ký sai quá 10 lần trong 10 phút với cùng một email từ một IP thì email đó bị chặn tạm trên IP
-đó; người khác dùng chung IP (cả phòng máy ra Internet qua một địa chỉ) vẫn đăng nhập được.
+7 ngày, database chỉ giữ bản băm SHA-256 của token phiên. Đăng nhập/đăng ký sai quá 10 lần trong 10 phút với cùng một
+email từ một IP thì email đó bị chặn tạm trên IP đó; người khác dùng chung IP (cả phòng máy ra Internet qua một địa chỉ)
+vẫn đăng nhập được. Mọi yêu cầu POST phải gửi `Content-Type: application/json` (khác thì HTTP 415), yêu cầu trình
+duyệt đánh dấu là từ trang khác (`Sec-Fetch-Site`) bị từ chối (HTTP 403): trang lạ không gửi được yêu cầu thay người
+đang đăng nhập.
 
 Đuôi email chỉ cho biết người đăng ký gõ một địa chỉ TDMU, chưa chứng minh họ giữ hộp thư đó. Muốn chắc email là thật,
 cấu hình gửi mail (`DOANTN_SMTP_*`, mục 5). Khi đó:
@@ -617,9 +623,13 @@ cấu hình gửi mail (`DOANTN_SMTP_*`, mục 5). Khi đó:
    lúc chủ hộp thư chưa nhập mã thì mã mới (vẫn tới hộp thư của chủ) không xác minh được tài khoản đang mang mật khẩu
    của người lạ. Khi đó trang báo "Mật khẩu không khớp lần đăng ký gần nhất…", chủ hộp thư đăng ký lại rồi nhập mã
    mới. Suất "giảng viên đầu tiên thành Quản trị" chỉ tính tài khoản đã xác minh.
-3. "Quên mật khẩu?" gửi mã đặt lại tới email; đặt mật khẩu mới thì mọi phiên cũ bị đăng xuất. Email chưa đăng ký
-   cũng nhận câu trả lời như email đã đăng ký, để không lộ ai đã có tài khoản.
-4. Gửi mail lỗi thì tài khoản mới không được tạo. Tài khoản có từ trước khi bật SMTP phải nhập mã ở lần đăng nhập kế
+3. Đăng ký email đã có tài khoản (đã xác minh) nhận câu trả lời y như đăng ký email mới; tài khoản không đổi, chủ hộp
+   thư nhận mail "Email của bạn đã có tài khoản" (tối đa một mail mỗi 60 giây) nhắc đăng nhập hoặc dùng "Quên mật
+   khẩu?".
+4. "Quên mật khẩu?" gửi mã đặt lại tới email; đặt mật khẩu mới thì mọi phiên cũ bị đăng xuất. Email chưa đăng ký
+   cũng nhận câu trả lời như email đã đăng ký, kể cả khi bấm lại trong 60 giây (không gửi thêm, mã cũ vẫn dùng được),
+   để không lộ ai đã có tài khoản.
+5. Gửi mail lỗi thì tài khoản mới không được tạo. Tài khoản có từ trước khi bật SMTP phải nhập mã ở lần đăng nhập kế
    tiếp; tab Người dùng đánh dấu "chưa xác minh".
 
 Gmail hoặc Google Workspace: `DOANTN_SMTP_HOST=smtp.gmail.com`, cổng 587, mật khẩu là mật khẩu ứng dụng (tạo trong
@@ -637,11 +647,12 @@ Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`, g
 - **Tổng quan**: số người dùng theo vai trò, số người hoạt động, lượt chấm và câu hỏi hôm nay, token hôm nay và 7 ngày,
   hàng đợi chấm, số đề; ai dùng nhiều token nhất và token theo việc (viết lời giải, sinh test, giải thích…).
 - **Máy LLM**: mỗi bên có API key trong `.env` là một máy (DeepSeek, OpenAI, Claude…). Bật nhiều máy thì mỗi lượt gọi
-  chọn máy đang ít lượt chạy nhất, máy lỗi nghỉ 60 giây và lượt đó chuyển sang máy kế tiếp, nên một máy quá tải hay
-  hết hạn mức không làm hỏng lượt chấm. Mỗi lời gọi chờ trả lời tối đa 120 giây, câu hỏi trong hỏi đáp 25 giây, rồi
-  thử lại một lần (Ollama chạy trên máy local giữ 600 giây). Mọi máy đều đang nghỉ thì lượt gọi đó dùng ngay nhánh không
-  LLM (giải thích, hỏi đáp tự động) thay vì chờ một máy vừa treo. Bảng hiện lượt gọi, lỗi, token, thời gian trung bình
-  của từng máy hôm nay; sửa được tên model. Key chỉ nằm trong `.env`, trang không hiện và không nhận key.
+  chọn máy đang ít lượt chạy nhất, máy lỗi nghỉ 60 giây (mọi tiến trình của máy chủ cùng biết) và lượt đó chuyển
+  sang máy kế tiếp, nên một máy quá tải hay hết hạn mức không làm hỏng lượt chấm. Mỗi lời gọi chờ trả lời tối đa
+  120 giây, câu hỏi trong hỏi đáp 25 giây, rồi thử lại một lần (Ollama chạy trên máy local giữ 600 giây). Mọi máy
+  đều đang nghỉ thì lượt gọi đó dùng ngay nhánh không LLM (giải thích, hỏi đáp tự động) thay vì chờ một máy vừa treo.
+  Bảng hiện lượt gọi, lỗi, token, thời gian trung bình của từng máy hôm nay; sửa được tên model. Key chỉ nằm trong
+  `.env`, trang không hiện và không nhận key.
 - **Người dùng**: tìm, đổi vai trò, khóa (khóa là mất phiên ngay); số lượt chấm và token của từng người. Không tự hạ
   quyền hay tự khóa chính mình.
 - **Bộ đề CLB**: danh sách, xóa, thêm đề (dán cả đề + lời giải đúng), tạo bộ đề mẫu.

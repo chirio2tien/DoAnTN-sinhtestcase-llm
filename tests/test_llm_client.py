@@ -462,6 +462,22 @@ class HangTests(_EnvCase):
             self.assertLess(time.time() - t0, 0.5)
         self.assertEqual(self.hits, first)
 
+    def test_rest_is_shared_between_processes(self):
+        """Trạng thái nghỉ ghi ra <cache>/cooldown.json: một worker chấm gặp máy LLM treo thì tiến trình web (hỏi đáp,
+        dịch đề) và các worker khác bỏ qua máy đó ngay. Trước đây mỗi tiến trình tự chờ hết trần một lần."""
+        code = ("from src.llm import client as llm\nllm.API_TIMEOUT_S = 0.5\n"
+                "try:\n    llm.chat('treo', purpose='llm_branch')\nexcept Exception as exc:\n    print(type(exc).__name__)\n")
+        r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=os.environ.copy(), capture_output=True,
+                           text=True, timeout=120)
+        self.assertEqual(r.stdout.strip(), "APITimeoutError", r.stderr[-400:])
+        first = self.hits
+        with patch.object(llm, "QA_TIMEOUT_S", 0.5):
+            t0 = time.time()
+            with self.assertRaisesRegex(RuntimeError, "LLM_COOLDOWN"):
+                llm.chat("hỏi ngay sau đó", purpose="qa")
+            self.assertLess(time.time() - t0, 0.5)
+        self.assertEqual(self.hits, first)
+
     def test_qa_has_a_shorter_bound(self):
         """Hỏi đáp: người học đang chờ trên trang. Trạng thái "đang nghỉ" tính riêng từng tiến trình (lượt chấm chạy ở
         worker, hỏi đáp ở tiến trình web), nên câu hỏi đầu tiên sau khi máy LLM treo vẫn chờ hết trần: trần đó phải

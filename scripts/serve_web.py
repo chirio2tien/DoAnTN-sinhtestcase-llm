@@ -58,8 +58,8 @@ UPLOAD_PATHS = ("/api/packages/add", "/api/admin/problems/tests")
 MAX_UPLOAD = 96 * 1024 * 1024
 CODE_MAX_BYTES = 64 * 1024  # như giới hạn mã nguồn của Codeforces
 STATEMENT_MAX_CHARS = 30000  # đề dài hơn chỉ tốn token LLM (brute/gen/hunt đều gửi đề)
-TRY_LIMIT = 20  # lần thử input mỗi người (email; chưa đăng nhập: IP) mỗi bài (theo tiêu đề), trong một tiến trình
-_TRIES: dict[tuple[str, str], int] = {}
+TRY_LIMIT = 20  # lần thử input mỗi người (email; chưa đăng nhập: IP) mỗi bài (theo tiêu đề) mỗi ngày
+_TRIES: dict[tuple[str, str, str], int] = {}
 _TRIES_LOCK = threading.Lock()
 
 
@@ -283,9 +283,14 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     def _error(self, code: int, exc: Exception, **extra) -> None:
-        """Lỗi không lường trước: traceback (đường dẫn, tên file trên máy chủ) chỉ gửi khi DOANTN_DEBUG=1."""
-        payload = {"ok": False, "error": str(exc), **extra}
-        if os.environ.get("DOANTN_DEBUG") == "1":
+        """Lỗi không lường trước: traceback (đường dẫn, tên file trên máy chủ) chỉ gửi khi DOANTN_DEBUG=1. Lỗi kiểu của
+        Python (dữ liệu gửi lên sai kiểu, hoặc lỗi trong máy chủ) không đưa nguyên văn ra trang."""
+        debug = os.environ.get("DOANTN_DEBUG") == "1"
+        error = str(exc)
+        if isinstance(exc, (TypeError, AttributeError, KeyError, IndexError)) and not debug:
+            error = "Dữ liệu gửi lên không đúng định dạng, hoặc máy chủ gặp lỗi (chi tiết ghi trong log máy chủ)"
+        payload = {"ok": False, "error": error, **extra}
+        if debug:
             payload["detail"] = traceback.format_exc(limit=3)
         else:
             traceback.print_exc()
@@ -299,13 +304,6 @@ class Handler(SimpleHTTPRequestHandler):
         if not raw:
             return {}
         return json.loads(raw.decode("utf-8"))
-
-    def do_OPTIONS(self) -> None:  # noqa: N802
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
         self._me = None
@@ -371,9 +369,26 @@ class Handler(SimpleHTTPRequestHandler):
             return
         self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
+    def _cross_site(self) -> bool:
+        """Chống CSRF, thêm cho cookie SameSite=Lax. POST phải gửi JSON: form của trang khác chỉ gửi được urlencoded,
+        multipart, text/plain; fetch JSON từ trang khác phải qua preflight CORS (OPTIONS), mà máy chủ không trả lời
+        preflight. Trình duyệt mới gửi kèm Sec-Fetch-Site: không cùng nguồn thì chặn luôn (không so Origin với Host:
+        reverse proxy hay đổi Host)."""
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            self._json(415, {"ok": False, "error": "Yêu cầu phải gửi JSON (Content-Type: application/json)"})
+            return True
+        if (self.headers.get("Sec-Fetch-Site") or "same-origin").lower() not in ("same-origin", "none"):
+            self._json(403, {"ok": False, "error": "Yêu cầu từ trang khác bị chặn"})
+            return True
+        return False
+
     def do_POST(self) -> None:  # noqa: N802
         self._me = None
         path = urlparse(self.path).path
+        if self._cross_site():
+            self.close_connection = True  # phần thân chưa đọc: không dùng lại kết nối
+            return
         upload = path in UPLOAD_PATHS
         if upload and not self._admin("problems"):
             self.close_connection = True  # không đọc phần thân của người không có quyền
@@ -511,6 +526,9 @@ class Handler(SimpleHTTPRequestHandler):
                 token, user = auth.reset_password(email, code, password)
             else:
                 token, user = auth.login(email, password)
+        except auth.AlreadyRegistered as exc:  # y như đăng ký mới: không lộ email nào đã có tài khoản
+            self._json(200, {"ok": True, "need_verify": True, "email": exc.args[0]})
+            return
         except auth.NeedVerify as exc:
             self._json(200, {"ok": True, "need_verify": True, "email": email.strip().lower(), "message": str(exc)})
             return
@@ -795,15 +813,18 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(400, {"ok": False, "error": f"Input không đúng ràng buộc: {reason}"})
             return
         title = (entry.get("title") or entry["result"].get("problem") or "").strip().lower()
-        key = (self._email() or self._ip(), title)  # quỹ riêng từng người: một người dùng hết không khóa cả lớp
+        day = time.strftime("%Y-%m-%d")
+        key = (self._email() or self._ip(), title, day)  # quỹ riêng từng người: một người dùng hết không khóa cả lớp
         if not jobs.SANDBOX_LOCK.acquire(blocking=False):
             self._json(409, {"ok": False, "error": BUSY_MSG, "busy": True})
             return
         try:
             with _TRIES_LOCK:
+                for old in [k for k in _TRIES if k[2] != day]:  # sang ngày mới: quỹ đặt lại, dọn ngày cũ
+                    del _TRIES[old]
                 used = _TRIES.get(key, 0)
                 if used >= TRY_LIMIT:
-                    self._json(429, {"ok": False, "error": f"Đã dùng hết {TRY_LIMIT} lần thử cho bài này",
+                    self._json(429, {"ok": False, "error": f"Đã dùng hết {TRY_LIMIT} lần thử cho bài này hôm nay",
                                      "tries_left": 0})
                     return
                 _TRIES[key] = used + 1

@@ -634,6 +634,9 @@ def summarize(results: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
+    if args in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
     if len(args) != 1:
         print(__doc__, file=sys.stderr)
         return 2

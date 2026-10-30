@@ -498,6 +498,7 @@ def run_pipeline(
     consensus: bool = False,
     official_tests: list[tuple[str, str]] | None = None,
     reference_private: bool = False,
+    print_summary: bool = True,
 ) -> dict:
     """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
     reference_private: reference_source là lời giải chuẩn của gói Bộ đề CLB → code nộp không được đọc (xem
@@ -522,7 +523,9 @@ def run_pipeline(
     theo bốn subtask kiểu olympic (result["subtasks"]). Nhóm test vừa và nhóm cận trên vẫn chạy khi đã có test sai
     (fail_fast), nhưng chỉ bản contest và mỗi nhóm dừng ở test sai đầu tiên. False (thực nghiệm) → không đổi.
     consensus (web): oracle auto = nhiều lời giải LLM, sửa bản sai ví dụ theo lỗi, đáp án theo đa số trên từng test
-    (brute.generate_consensus_oracle; tốn token hơn). False (thực nghiệm) → generate_brute_pair như cũ."""
+    (brute.generate_consensus_oracle; tốn token hơn). False (thực nghiệm) → generate_brute_pair như cũ.
+    print_summary: in JSON tóm tắt cuối (có code oracle, lời giải khi đã mở) cho script dòng lệnh; web tắt để log máy
+    chủ không chứa code lời giải. Nhật ký từng giai đoạn vẫn in."""
     t0 = time.time()
     llm_client.reset_stats()  # đếm lời gọi/token LLM của riêng lượt chạy này
     root = Path(benchmark_dir).resolve()
@@ -572,7 +575,7 @@ def run_pipeline(
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
             checker=checker, subtasks=subtasks, consensus=consensus, official_tests=official_tests,
-            reference_private=reference_private,
+            reference_private=reference_private, print_summary=print_summary,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -585,6 +588,7 @@ def _run(
     test_paths: bool = False, llm_staged: bool = False, fail_fast: bool = False, test_bank: bool = False,
     checker: dict | None = None, subtasks: bool = False, consensus: bool = False,
     official_tests: list[tuple[str, str]] | None = None, reference_private: bool = False,
+    print_summary: bool = True,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -1862,6 +1866,8 @@ def _run(
     write_markdown(result, out_md)
     # Giữ code oracle nội bộ cho API unlock (không đưa vào answer_gate khi khóa)
     result["oracle"]["code"] = oracle.code if oracle.verified else None
+    if not print_summary:
+        return result
     summary = {k: result[k] for k in ("problem", "coverage_estimate", "oracle", "answer_gate") if k in result}
     try:
         print(json.dumps(summary, ensure_ascii=False, indent=2))

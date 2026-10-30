@@ -943,6 +943,7 @@ def compute_live(
                 consensus=True,  # oracle auto: nhiều lời giải LLM + sửa theo ví dụ + đáp án theo đa số
                 official_tests=official,  # gói Bộ đề CLB: test CLB / test của gói có đáp án chính thức
                 reference_private=bool(package),  # lời giải chuẩn của gói: code nộp không đọc được
+                print_summary=False,  # log máy chủ không chứa code lời giải (nhật ký từng giai đoạn vẫn in)
             )
         if lang == "pypy":
             if result.get("submission"):
