@@ -100,6 +100,67 @@ const [base, mode, cf] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Hai cuộc đua giữa tải đề và chấm. load: bấm Kiểm tra khi đề 231A còn đang tải (máy chủ chờ Codeforces tới 20 giây).
+# run: đang chấm đề CLB thì tải xong đề 231A, rồi lượt chấm cũ mới trả về. In JSON: mọi payload gửi tới /api/run,
+# thông báo ở ô lỗi chấm sau lần bấm đầu, ô kết quả có hiện không.
+RACE = r"""
+const { chromium } = require('playwright');
+const [base, mode, cf] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  let openFetch, openRun;
+  const fetchGate = new Promise((r) => { openFetch = r; });
+  const runGate = new Promise((r) => { openRun = r; });
+  await page.route('**/api/ingest/url', async (route) => {
+    if (mode === 'load') await fetchGate;
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, problem: JSON.parse(cf) }) });
+  });
+  const payloads = [];
+  await page.route('**/api/run', async (route) => {
+    payloads.push(JSON.parse(route.request().postData() || '{}'));
+    if (mode === 'run' && payloads.length === 1) {
+      await runGate;
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, run_id: 'r1', result: {} }) });
+    } else {
+      route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'chặn trong test' }) });
+    }
+  });
+  const runError = () => page.evaluate(() => document.getElementById('run-error').hidden ? '' : document.getElementById('run-error').innerText);
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('label[for="src-cf-radio"]');
+  await page.fill('#cf-url', 'https://codeforces.com/contest/231/problem/A');
+  let first = '';
+  if (mode === 'load') {
+    await page.click('#btn-fetch');   // phản hồi bị giữ: đề mới chưa về
+    await page.click('#btn-run');
+    await page.waitForFunction(() => !document.getElementById('run-error').hidden);
+    first = await runError();
+    openFetch();
+  } else {
+    await page.click('#btn-run');     // lượt chấm đề CLB bị giữ ở máy chủ
+    for (let i = 0; i < 100 && !payloads.length; i++) await page.waitForTimeout(50);
+    await page.click('#btn-fetch');
+  }
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === '231A — Team');
+  if (mode === 'run') {
+    openRun();
+    await page.waitForFunction(() => document.getElementById('run-busy').hidden);  // lượt chấm cũ đã trả về
+    await page.waitForTimeout(300);
+    first = await runError();
+  }
+  const resultsShown = await page.evaluate(() => !document.getElementById('panel-results').hidden);
+  console.log(JSON.stringify({ payloads, first, results_shown: resultsShown, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
@@ -117,6 +178,8 @@ class ProblemSwitchTests(unittest.TestCase):
         (pkg / "init.yml").write_text("test_cases:\n- in: 1.in\n  out: 1.out\n  points: 1\n", encoding="utf-8")
         cls.script = cls.tmp / "switch.js"
         cls.script.write_text(SCRIPT, encoding="utf-8")
+        cls.race = cls.tmp / "race.js"
+        cls.race.write_text(RACE, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -139,8 +202,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.server.wait(30)
         shutil.rmtree(cls.tmp, True)
 
-    def switch(self, mode: str) -> dict:
-        r = subprocess.run([NODE, str(self.script), self.base, mode, json.dumps(CF_231A, ensure_ascii=False)],
+    def switch(self, mode: str, script: Path | None = None) -> dict:
+        r = subprocess.run([NODE, str(script or self.script), self.base, mode, json.dumps(CF_231A, ensure_ascii=False)],
                            cwd=ROOT, capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
@@ -161,6 +224,17 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("231A — Team", out["after"]["run_target"] or "")  # cạnh nút Kiểm tra ghi đề sẽ chấm
         self.assertNotIn("package", out["payload"])
         self.assertEqual(out["payload"]["problem"]["title"], "231A — Team")
+
+    def test_run_clicked_while_a_problem_loads_waits_for_it(self):
+        out = self.switch("load", self.race)
+        self.assertEqual(out["payloads"], [], out["payloads"])  # không gửi đề CLB đi chấm khi 231A còn đang tải
+        self.assertIn("Đang tải đề", out["first"])
+
+    def test_result_of_the_previous_problem_is_not_shown_under_the_new_one(self):
+        out = self.switch("run", self.race)
+        self.assertEqual(out["payloads"][0].get("package"), "dem_o_tuong")  # lượt chấm bắt đầu khi đề CLB đang mở
+        self.assertFalse(out["results_shown"])  # trả về sau khi đã sang 231A: không hiện dưới tên 231A
+        self.assertIn("Đề đã đổi trong lúc chấm", out["first"])
 
 
 if __name__ == "__main__":

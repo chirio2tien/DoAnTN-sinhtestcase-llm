@@ -663,12 +663,15 @@
   async function loadPackage(id) {
     const btn = document.querySelector(`[data-pkg="${CSS.escape(id)}"]`);
     setIngestBusy('Đang mở đề…');
+    loadingProblem++;
     try {
       const data = await api(`/api/problem?id=${encodeURIComponent(id)}`);
       document.querySelectorAll('.pkg-item').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
       setProblem(normalizeProblem(data.problem || {}, { source: 'pkg', package_id: id }), 'Bộ đề CLB');
     } catch (e) {
       showIngestError('Không mở được đề trong Bộ đề CLB.', [e.message, dropProblem()]);
+    } finally {
+      loadingProblem--;
     }
   }
 
@@ -720,6 +723,7 @@
     btn.disabled = true;
     btn.textContent = 'Đang tải…';
     setIngestBusy('Đang tải đề…');
+    loadingProblem++;
     try {
       const data = await api('/api/ingest/url', { url });
       setProblem(normalizeProblem(data.problem || {}, { source: 'cf', url: (data.problem && data.problem.source_url) || url }), 'Codeforces');
@@ -731,6 +735,7 @@
           : 'Codeforces chặn tải tự động — hãy dán đề.';
       showIngestError(head, [msg, dropProblem()], [{ label: 'Mở ô dán đề', run: openPasteBox }, { label: 'Ví dụ mẫu', run: loadDemo }]);
     } finally {
+      loadingProblem--;
       btn.disabled = false;
       btn.textContent = 'Tải đề';
     }
@@ -746,6 +751,7 @@
     const btn = $('btn-paste');
     btn.disabled = true;
     setIngestBusy('Đang đọc đề đã dán…');
+    loadingProblem++;
     try {
       const data = await api('/api/ingest/paste', { text });
       const url = $('cf-url').value.trim();
@@ -753,6 +759,7 @@
     } catch (e) {
       showIngestError('Không đọc được đề đã dán.', [e.message, dropProblem()]);
     } finally {
+      loadingProblem--;
       btn.disabled = false;
     }
   }
@@ -928,6 +935,7 @@
 
   let running = false;
   let runTimer = 0;
+  let loadingProblem = 0;  // số lượt tải đề đang chờ: bấm Kiểm tra lúc này sẽ gửi đi đề cũ
 
   function fmtElapsed(s) {
     if (s < 60) return `${s} giây`;
@@ -969,6 +977,10 @@
   async function runCheck({ llmTests = false, fromLast = false } = {}) {
     if (running) return;
     $('run-error').hidden = true;
+    if (loadingProblem) {
+      showRunError('Đang tải đề mới — đợi tải xong rồi bấm Kiểm tra.');
+      return;
+    }
     const prob = Tram.state.problem;
     if (!prob) {
       showRunError('Chưa có đề — chọn đề ở mục 01.', '',
@@ -1009,8 +1021,13 @@
     $('btn-run-llm').dataset.busy = llmTests ? '1' : '';
     setBusy(true, llmTests ? 'Đang chấm lại với test LLM' : 'Đang chấm');
     announce(llmTests ? 'Đang chấm lại, có sinh thêm test bằng LLM…' : 'Đang chấm bài…');
+    const key = problemKey(prob);
     try {
       const data = await api('/api/run', payload);
+      if (problemKey() !== key) {  // đã đổi đề trong lúc chấm: kết quả của đề cũ không được hiện dưới đề mới
+        showRunError('Đề đã đổi trong lúc chấm nên kết quả của đề cũ không hiện. Bấm Kiểm tra để chấm đề đang mở.');
+        return;
+      }
       onRunDone(data, payload);
     } catch (e) {
       if (e.status === 503 || e.status === 409) {

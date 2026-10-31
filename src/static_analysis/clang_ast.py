@@ -106,16 +106,19 @@ _MISSING = re.compile(r"'([^']+)' file not found")
 
 
 _PROBE = ("import sys\nfrom src.static_analysis import clang_ast\n"
-          "clang_ast._parse_tu(sys.stdin.buffer.read().decode('utf-8'), int(sys.argv[1]))\n")
+          "clang_ast._parse_tu(sys.stdin.buffer.read().decode('utf-8'),"
+          " clang_ast.ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)\n")
 
 
 @lru_cache(maxsize=8)
-def _crash_reason(source: str, options: int) -> str | None:
+def _crash_reason(source: str) -> str | None:
     """Parse thử trong tiến trình con. libclang tràn stack với code lồng quá sâu (vd `x = 1+1+…+1` 15 000 số hạng,
     ~30 KB, hay macro nở thành chừng ấy tầng) và làm chết luôn tiến trình gọi nó: worker chấm, hoặc server khi hỏi
-    đáp. Tiến trình con chỉ ném lỗi Python (mã 1) thì parse ở đây ném lại đúng lỗi đó."""
+    đáp. Tiến trình con chỉ ném lỗi Python (mã 1) thì parse ở đây ném lại đúng lỗi đó. Một lần cho mỗi source (một
+    lần parse thử ~2 s với bits/stdc++.h), với bản ghi tiền xử lý chi tiết: cách parse nặng nhất mà phân tích tĩnh
+    (_parse) và đo biên (boundary._parse) dùng."""
     try:
-        r = subprocess.run([sys.executable, "-c", _PROBE, str(options)], input=source.encode("utf-8"),
+        r = subprocess.run([sys.executable, "-c", _PROBE], input=source.encode("utf-8"),
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PROBE_TIMEOUT_S, cwd=_ROOT)
     except subprocess.TimeoutExpired:
         return f"libclang: parse quá {PROBE_TIMEOUT_S} s"
@@ -124,15 +127,15 @@ def _crash_reason(source: str, options: int) -> str | None:
     return None
 
 
-def _refuse_crashing(source: str, options: int = 0) -> None:
+def _refuse_crashing(source: str) -> None:
     """Code làm libclang sập tiến trình parse thử → RuntimeError (caller quay về regex)."""
-    reason = _crash_reason(source, options)
+    reason = _crash_reason(source)
     if reason:
         raise RuntimeError(reason)
 
 
 def parse_tu(source: str, options: int = 0):
-    _refuse_crashing(source, options)
+    _refuse_crashing(source)
     return _parse_tu(source, options)
 
 

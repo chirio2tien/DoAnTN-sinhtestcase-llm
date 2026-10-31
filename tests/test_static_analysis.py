@@ -447,6 +447,21 @@ class AnalyzerFallbackTests(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "regex"), r.stderr[-500:])
 
     @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
+    def test_static_and_boundary_share_one_probe(self):
+        # parse thử tốn ~2 s với bits/stdc++.h; phân tích tĩnh và đo biên parse cùng một source (khác tuỳ chọn), nên
+        # mỗi lượt chấm chỉ parse thử một lần
+        from src.static_analysis import boundary
+
+        src = "int main() { int x; std::cin >> x; if (x > 3) return 1; return 0; } // một lần\n"
+        for f in (clang_ast._crash_reason, clang_ast._parse, boundary._parse):
+            f.cache_clear()
+        with patch.object(clang_ast.subprocess, "run", wraps=clang_ast.subprocess.run) as run:
+            clang_ast.analyze_source(src)
+            boundary.instrument(src)
+        probes = [c for c in run.call_args_list if c.args and c.args[0][:2] == [sys.executable, "-c"]]
+        self.assertEqual(len(probes), 1)
+
+    @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
     def test_libclang_fills_legacy_keys(self):
         with tempfile.TemporaryDirectory() as d:
             r = analyzer.analyze_file(self._write(d, SINGLE_IF))

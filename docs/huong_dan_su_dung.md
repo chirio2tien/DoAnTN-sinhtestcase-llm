@@ -324,6 +324,8 @@ Chọn nguồn đề bằng công tắc trên cùng:
 không được (link Codeforces lỗi, đề dán không đọc được, bài CLB không mở được) thì đề đang mở bị đóng và ô lỗi ghi tên
 đề vừa đóng; bấm **Kiểm tra** lúc đó nhận "Chưa có đề". Trước ngày 31/10/2026 đề cũ vẫn mở: chọn một bài CLB rồi tải
 đề Codeforces không được, code bài Codeforces bị chấm bằng test của bài CLB và nhận WA trên input của một bài khác.
+Đề đang tải (máy chủ chờ Codeforces tới 20 giây) thì **Kiểm tra** báo "Đang tải đề mới". Đổi đề trong lúc đang chấm thì
+kết quả của đề cũ không hiện; trang báo "Đề đã đổi trong lúc chấm".
 
 Sau khi có đề, cột phải hiện bảng ví dụ và mục **Ràng buộc đầu vào (YAML)**. Đây là schema mà bộ sinh test và validator
 dùng; trích tự động từ đề có thể thiếu, cần kiểm tra và sửa tay. Cận trên giữ đúng như đề ghi (vd `1 ≤ |s| ≤ 10^6` cho
@@ -386,6 +388,14 @@ Một lượt chạy C++ đầy đủ cần Docker đang chạy với image `doa
 `DOANTN_USE_DOCKER=0`). Server chấm song song `DOANTN_WORKERS` lượt (mặc định bằng số CPU, tối đa 4); khi mọi worker
 bận, lượt mới chờ trong hàng đợi. Hàng đợi đầy thì nhận HTTP 503 và trang báo "Máy chủ đang đầy (… bài đang chấm, …
 bài chờ)". `/api/try` chạy riêng từng lượt (lượt thứ hai cùng lúc nhận 409).
+
+Nộp lại cùng một đề vẫn mất gần bằng lần đầu, vì phần tốn thời gian là chạy code mới chứ không phải sinh test. Đo trên
+máy thử (Docker, ASan bật, LLM tắt) với bài 231A trong Bộ đề CLB và code 231A của một người dùng: lần nộp thứ hai, code
+sửa một dòng, mất 34,1 giây. Sinh test chỉ 0,1 giây (bộ sinh dùng cùng seed nên ra lại đúng bộ test cũ, kèm các test
+từng bắt lỗi trong kho test). Phần còn lại phải làm lại vì code đã khác: chấm DMOJ 3,6 giây, phân tích tĩnh 3,4, lời
+giải chuẩn 2,5, biên dịch hai bản (g++ như Codeforces, bản ASan có đo độ phủ) 4,0, chạy test nhỏ và lớn 6,0, đo biên
+5,2, đo đường đi từng test 7,1, ước lượng độ phức tạp 2,0. Nộp lại y nguyên code cũ mất 27,8 giây (phân tích tĩnh dùng
+lại kết quả trong cùng worker).
 
 Tắt server bằng Ctrl+C hoặc SIGTERM (`systemctl stop`, `kill <pid>`): worker thoát, container sandbox và thư mục tạm
 của các lượt chấm bị xóa. Server bị kill -9 thì worker tự thoát theo; container nào còn lại bị xóa ở lần mở sandbox kế

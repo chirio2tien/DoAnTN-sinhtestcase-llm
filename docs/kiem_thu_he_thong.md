@@ -66,6 +66,8 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 38 | cao | Bài nộp C++ hợp lệ, dưới giới hạn 64 KB (`x = 1+1+…+1` với 15 000 số hạng, khoảng 30 KB; hay 10 000 `if` lồng không ngoặc, khoảng 60 KB) làm libclang tràn stack trong lúc parse: worker chấm chết vì tín hiệu 11, `ProcessPoolExecutor` hỏng hẳn, mọi lượt `/api/run` sau đó của mọi người nhận "the process pool is not usable anymore" tới khi khởi động lại server. Worker chết vì lý do khác (OOM killer) cũng dẫn tới đúng tình trạng này | Thử phân tích tĩnh với code lồng sâu, rồi nộp qua server thật (mục 3) | `parse_tu` parse thử mỗi source trong một tiến trình con; con chết vì tín hiệu hay quá 60 giây thì báo lỗi, phân tích tĩnh quay về regex, bài vẫn được chấm. `JobPool` thay executor mới khi một worker chết và báo lỗi tiếng Việt cho lượt đó | `test_deep_expression_does_not_kill_the_process`, `test_a_dead_worker_is_replaced` |
 | 39 | trung bình | Tắt server bằng SIGTERM (`systemctl stop`, `kill`) không dọn gì: worker của hàng đợi thành tiến trình mồ côi chờ việc mãi, mỗi worker giữ một container chạy `sleep infinity`; thư mục tạm chứa code bài nộp không bị xóa. Tiến trình chết không kịp chạy `atexit` (kill -9, `run_experiments.py` hết giờ) cũng để lại container. Sau các lượt kiểm thử đầu-cuối ở mục 3, máy thử còn 6 worker mồ côi và 7 container | Rà `ps` và `docker ps` sau khi chạy bộ test | Server đổi SIGTERM thành Ctrl+C. Worker có luồng nền chờ tiến trình server, server chết thì worker xóa container của mình rồi thoát. Container mang nhãn pid chủ, mỗi lần mở session runner xóa container có chủ đã chết | `test_sigterm_stops_the_server_like_ctrl_c`, `test_workers_exit_when_their_server_is_killed`, `test_container_of_a_killed_process_is_removed` |
 | 40 | trung bình | Chọn một bài CLB rồi tải đề Codeforces không được (máy chủ không ra được Codeforces, hoặc Codeforces chặn): ô lỗi hiện nhưng bài CLB vẫn mở, và nút Kiểm tra chấm code bài Codeforces bằng test của bài CLB. Gần nút Kiểm tra không có chỗ nào ghi đề sẽ chấm. Người dùng nộp code 231A Team, nhận WA trên input lưới `1 1` / `.` của bài CLB và không biết trang đang chấm đề nào | Người dùng báo kèm ảnh chụp; tái hiện bằng Playwright trên server thật | Tải đề, dán đề hay mở bài CLB không được thì đóng đề đang mở, ô lỗi ghi tên đề vừa đóng; dưới nút Kiểm tra ghi "Chấm theo đề: …" | `test_failed_codeforces_load_does_not_judge_the_old_club_problem`, `test_loaded_codeforces_problem_is_the_one_judged` (`tests/test_ui.py`, Chromium qua Playwright của Node) |
+| 41 | trung bình | Hai cuộc đua giữa tải đề và chấm. Bấm Kiểm tra khi đề mới còn đang tải (máy chủ chờ Codeforces tới 20 giây) thì trang gửi đi đề cũ. Đề đổi trong lúc đang chấm thì kết quả của đề cũ vẫn hiện dưới tên đề mới, đúng như ảnh thứ hai của người dùng: tiêu đề 231A, input lưới | Người dùng báo lần hai sau khi đã có bản sửa lỗi 40; tái hiện bằng Playwright, giữ phản hồi `/api/ingest/url` và `/api/run` trong trình duyệt | Đang tải đề thì Kiểm tra báo "Đang tải đề mới"; kết quả trả về sau khi đề đã đổi bị bỏ, trang báo "Đề đã đổi trong lúc chấm" | `test_run_clicked_while_a_problem_loads_waits_for_it`, `test_result_of_the_previous_problem_is_not_shown_under_the_new_one` |
+| 42 | thấp | Bản sửa lỗi 38 parse thử hai lần mỗi lượt chấm (phân tích tĩnh và đo biên parse cùng một source với tuỳ chọn khác nhau). Với code có `bits/stdc++.h`, mỗi lần parse thử mất 1,7–2,0 giây | Người dùng hỏi vì sao nộp lần hai vẫn lâu; đo từng giai đoạn | Parse thử một lần cho mỗi source, với bản ghi tiền xử lý chi tiết (cách parse nặng nhất trong hai) | `test_static_and_boundary_share_one_probe` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -73,6 +75,7 @@ lần trên SQLite. Lỗi 24–37 tìm ra ở lượt sửa thứ hai, khi xử 
 27 cũng là lỗ trong cách tách quyền ở lỗi 1–2. Lỗi 38–39 tìm ra sau khi commit lượt thứ hai: `docker ps` trên máy thử
 còn 7 container của các server đã tắt, lần theo đó tới các worker mồ côi, rồi tới câu hỏi điều gì khác giết được một
 worker. Lỗi 40 do người dùng báo ngày 31/10: code 231A của họ đúng, các test WA là input của bài CLB mở trước đó.
+Lỗi 41–42 tìm ra khi xử lý hai câu hỏi tiếp theo của cùng người dùng.
 Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
@@ -145,8 +148,9 @@ người dùng kể: chọn bài CLB, chuyển sang Codeforces, tải 231A (máy
 chọn đề ở mục 01." mà không gửi lượt chấm nào. Khi tải được 231A (phản hồi giả lập trong trình duyệt), payload không có
 `package`, dưới nút ghi "Chấm theo đề: 231A — Team · Codeforces", và code của người dùng qua cả 2 ví dụ.
 
-Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 543 test, OK, không test nào bị bỏ qua, 1120 giây.
-Đợt này thêm 46 test (24 ở lượt sửa đầu, 15 ở lượt thứ hai, 5 cho lỗi 38–39, 2 cho lỗi 40), trước đó là 497. Các lượt
+Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 546 test, OK, không test nào bị bỏ qua, 1126 giây.
+Đợt này thêm 49 test (24 ở lượt sửa đầu, 15 ở lượt thứ hai, 5 cho lỗi 38–39, 2 cho lỗi 40, 3 cho lỗi 41–42), trước
+đó là 497. Các lượt
 trước bỏ qua `DmojPypyTests.test_pypy3_executor` vì executor PYPY3 của DMOJ không chạy được trên máy thử; máy thử khởi
 động lại ngày 31/10 có `pypy3` 7.3.15 và test này qua.
 
@@ -169,8 +173,8 @@ hạn của thiết kế, ghi ra để người đọc biết.
   chính bài nộp ấy, nó vẫn sống, nhưng chỉ có quyền của nobody: sửa được kết quả của chính bài nộp, không chạm tới
   oracle.
 - Chống CSRF dựa vào kiểu nội dung JSON, `Sec-Fetch-Site` và cookie `SameSite=Lax`, không có token CSRF riêng.
-- Parse thử tốn thêm một lần parse libclang cho mỗi source: trên `p001/buggy.cpp`, tiến trình con mất 256 ms, parse
-  trong tiến trình 174–253 ms.
+- Parse thử tốn thêm một lần parse libclang cho mỗi lượt chấm: với code 231A của người dùng (`bits/stdc++.h`), tiến
+  trình con mất 1,7–2,0 giây, parse trong tiến trình 1,4–1,8 giây.
 - Một worker chết thì `ProcessPoolExecutor` dừng cả các worker khác, nên lượt của người khác đang chạy cùng lúc cũng
   nhận lỗi và phải nộp lại. Đường đã biết (libclang) không còn giết được worker; còn lại là hết RAM.
 - Container do bản trước ngày 30/10/2026 để lại không có nhãn chủ, phải xóa tay một lần (lệnh ở
