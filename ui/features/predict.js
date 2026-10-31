@@ -81,7 +81,8 @@
   function modeFor(r) {
     const b0 = (r.bugs || [])[0];
     if (!b0) return null;
-    if (b0.kind === 'logic_mismatch') return str(b0.brute) !== '' ? { kind: 'output', expected: str(b0.brute), user: str(b0.user) } : null;
+    // kết quả đúng có thể đang ở máy chủ (expected_hidden): lấy về khi người học đã ghi dự đoán (onSubmit)
+    if (b0.kind === 'logic_mismatch') return str(b0.brute) !== '' || b0.expected_hidden ? { kind: 'output', expected: str(b0.brute), user: str(b0.user) } : null;
     if (b0.kind === 'tle') {
       const cx = r.complexity || {};
       if (cx.predicted_seconds == null || cx.max_n == null) return null;
@@ -175,7 +176,15 @@
     if (m.kind === 'output') {
       const guess = el.querySelector('#f-predict-out').value;
       if (!norm(guess)) { showErr('Ghi dự đoán trước (hoặc bấm Bỏ qua).', '#f-predict-out'); return; }
-      finish(gradeOutput(guess));
+      const st = S;
+      st.grading = true;  // onReveal không coi lần mở này là "mở từ nơi khác"
+      Tram.reveal().then((ok) => {
+        st.grading = false;
+        if (S !== st || st.done) return;
+        if (!ok) { showErr('Không lấy được kết quả đúng từ máy chủ — bấm lại để thử.', '#f-predict-out'); return; }
+        st.mode.expected = str((((Tram.state.lastRun || {}).result || {}).bugs || [{}])[0].brute);
+        finish(gradeOutput(guess));
+      });
     } else {
       const name = m.kind === 'failure-class' ? 'f-predict-class' : 'f-predict-time';
       const picked = el.querySelector(`input[name="${name}"]:checked`);
@@ -295,7 +304,7 @@
     },
     onReveal() {
       // cổng được mở từ nơi khác (vd. phần "Thử input" đã cho xem kết quả đúng của chính input này)
-      if (S && !S.done) {
+      if (S && !S.done && !S.grading) {
         S.done = true;
         S.outcome = { external: true };
         renderOutcome(false);

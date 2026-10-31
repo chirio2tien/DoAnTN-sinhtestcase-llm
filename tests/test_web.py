@@ -215,6 +215,8 @@ class FullTests(unittest.TestCase):
         self.assertEqual(headers.get("Content-Type"), "text/plain; charset=utf-8")
         self.assertEqual(headers.get("Content-Disposition"), 'attachment; filename="bugs.0.input.txt"')
         self.assertEqual(body.decode("utf-8"), "7 " * 3000)
+        self.assertEqual(request("/api/full?run_id=full-1&path=explanation")[0], 404)  # chưa đoán: chưa mở
+        call("/api/reveal", {"run_id": "full-1"})
         status, _, body = request("/api/full?run_id=full-1&path=explanation")
         self.assertEqual((status, len(body)), (200, 9000))
 
@@ -225,6 +227,73 @@ class FullTests(unittest.TestCase):
             self.assertEqual(status, 404, path)
         status, _, _ = request("/api/full?run_id=khong-co&path=bugs.0.input")
         self.assertEqual(status, 404)
+
+
+class RevealTests(unittest.TestCase):
+    """Kết quả đúng của test sai ở lại máy chủ tới khi người học đoán xong hoặc bỏ qua (POST /api/reveal). Trước đây nó
+    nằm sẵn trong JSON của /api/run (tests, bugs, protocol, judge, lời giải thích): F12 → Network đọc được trong khi
+    trang còn ghi "Đoán trước để xem"; với Bộ đề CLB đó là output chính thức của câu lạc bộ."""
+
+    def run_with_everything(self):
+        result = synthetic_run()
+        first_fail = {"input": "5\n", "kind": "logic_mismatch", "user": "17", "brute": EXPECTED, "verdict": "WA"}
+        result["judge"] = {"first_fail": first_fail}
+        result["icpc"] = {**result["icpc"], "judge": {"first_fail": dict(first_fail)}}
+        result["icpc"]["protocol"][0]["expected_full"] = EXPECTED
+        result["scorecard"] = {"verdict": "WA", "judge": {"first_fail": dict(first_fail)}}
+        result["stress_tests"] = [{"input": "6\n", "kind": "logic_mismatch", "user": "18", "brute": EXPECTED + "6"},
+                                  {"input": "4\n", "kind": "ok", "user": "YES", "brute": "YES"}]
+        result["bugs"][0]["checker_reason"] = f"cần '{EXPECTED}'"
+        return result
+
+    def test_view_keeps_expected_outputs_on_the_server(self):
+        result = self.run_with_everything()
+        view = api_run.web_view(result)
+        self.assertTrue(view["withheld"])
+        self.assertFalse([s for s in strings(view) if EXPECTED in s])
+        self.assertTrue(view["bugs"][0]["expected_hidden"])
+        self.assertEqual(view["stress_tests"][1]["brute"], "YES")  # test đúng: kết quả đúng = output của chính bài
+        full = api_run.web_view(result, revealed=True)
+        self.assertFalse(full["withheld"])
+        self.assertEqual((full["bugs"][0]["brute"], full["icpc"]["protocol"][0]["expected_full"]), (EXPECTED, EXPECTED))
+        self.assertEqual(result["tests"][0]["brute"], EXPECTED)  # bản đầy đủ trong bộ nhớ không bị sửa
+
+    def test_nothing_hidden_when_nothing_to_guess(self):
+        ac = synthetic_run(bugs=[], tests=[{"id": 1, "input": "4\n", "ok": True, "kind": "ok", "user": "YES",
+                                            "brute": "YES"}])
+        self.assertFalse(api_run.web_view(ac)["withheld"])
+        opened = synthetic_run(answer_gate={"unlocked": True, "solution": ORACLE, "reason": "xem lời giải"})
+        self.assertFalse(api_run.web_view(opened)["withheld"])
+
+    def test_reveal_endpoint_opens_view_and_full_text(self):
+        remember("reveal-1", self.run_with_everything())
+        for path in ("bugs.0.brute", "tests.0.brute", "icpc.protocol.0.expected_full", "explanation"):
+            self.assertEqual(request(f"/api/full?run_id=reveal-1&path={path}")[0], 404, path)
+        status, data = call("/api/reveal", {"run_id": "reveal-1"})
+        self.assertEqual(status, 200, data)
+        self.assertFalse(data["result"]["withheld"])
+        self.assertEqual(data["result"]["bugs"][0]["brute"], EXPECTED)
+        status, _, body = request("/api/full?run_id=reveal-1&path=bugs.0.brute")
+        self.assertEqual((status, body.decode("utf-8")), (200, EXPECTED))
+        self.assertEqual(call("/api/reveal", {"run_id": "khong-co"})[0], 404)
+
+    def test_questions_wait_for_the_guess(self):
+        # trang giữ câu hỏi tới khi người học đoán xong; gọi thẳng /api/ask (F12) cũng phải chờ, vì câu trả lời có
+        # thể nhắc lại kết quả đúng
+        remember("reveal-ask", self.run_with_everything())
+        status, data = call("/api/ask", {"run_id": "reveal-ask", "question": "Kết quả đúng là gì?"})
+        self.assertEqual(status, 409, data)
+        call("/api/reveal", {"run_id": "reveal-ask"})
+        self.assertEqual(call("/api/ask", {"run_id": "reveal-ask", "question": "Kết quả đúng là gì?"})[0], 200)
+
+    def test_run_response_has_no_expected_output(self):
+        body = {"problem": {"title": "x", "samples": [{"input": "5", "output": "1"}]}, "code": "int main(){}"}
+        with mock.patch.object(api_run, "run_pipeline", side_effect=lambda root, **kw: self.run_with_everything()):
+            status, raw, payload = request("/api/run", body)
+        self.assertEqual(status, 200)
+        self.assertNotIn(EXPECTED.encode(), payload)  # đúng những byte trình duyệt nhận (F12 → Network)
+        run_id = json.loads(payload)["run_id"]
+        self.assertIn(EXPECTED, json.dumps(call("/api/reveal", {"run_id": run_id})[1]))
 
 
 class HintTests(unittest.TestCase):

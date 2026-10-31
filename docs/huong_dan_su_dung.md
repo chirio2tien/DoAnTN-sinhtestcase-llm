@@ -525,6 +525,10 @@ Mọi input LLM đề xuất vẫn qua validator và được chấm bằng orac
 
 Server không gửi lời giải xuống trình duyệt trong `/api/run`: mã oracle và `answer_gate.solution` bị bỏ khỏi kết quả
 (`src/api_run.py`, `web_view`). Lời giải chỉ tới trình duyệt qua `/api/hint` với `want_solution`, sau hộp xác nhận.
+Kết quả đúng của các test sai cũng ở lại máy chủ cho tới khi người học ghi dự đoán hoặc bấm Bỏ qua (`POST
+/api/reveal`), nên mở F12 → Network không thấy được thứ trang đang che bằng "Đoán trước để xem". Mã giao diện (HTML,
+CSS, JavaScript trong `ui/`) thì trình duyệt nào cũng phải tải về nên luôn xem được bằng F12; trong đó không có khóa
+API, lời giải hay test ẩn nào.
 
 ### 7.6. Tính năng học
 

@@ -1220,7 +1220,7 @@
   function hasPredictable(r) {
     const b0 = (r.bugs || [])[0];
     if (!b0) return false;
-    if (b0.kind === 'logic_mismatch') return str(b0.brute) !== '';
+    if (b0.kind === 'logic_mismatch') return str(b0.brute) !== '' || !!b0.expected_hidden;
     if (b0.kind === 'tle') {
       const cx = r.complexity || {};
       return cx.predicted_seconds != null && cx.max_n != null;
@@ -2200,6 +2200,12 @@
     return null;
   }
 
+  /** Dòng protocol theo kết quả hiện tại: mô hình đồ thị dựng trước khi mở kết quả đúng giữ bản đang ẩn. */
+  function currentRow(row) {
+    const r = Tram.state.lastRun && Tram.state.lastRun.result;
+    return (r && protocolRows(r).find((x) => x._path === row._path)) || row;
+  }
+
   function tgModel(r) {
     const g = r.cfg_graph;
     const fns = (g && Array.isArray(g.functions) ? g.functions : []).filter((f) => Array.isArray(f.nodes) && f.nodes.length);
@@ -2405,7 +2411,7 @@
       } else if (!t.lines && M.mode !== 'verdict') {
         html += '<p class="small muted">Không đo được đường đi</p>';
       }
-      html += protoDetailHtml(t.row);
+      html += protoDetailHtml(currentRow(t.row));
       return html;
     }
     if (sel && sel.type === 'node') {
@@ -3299,7 +3305,29 @@
     renderAdvMetrics(r);
   }
 
+  let revealing = null;  // lượt POST /api/reveal đang chờ
+
+  /** Mở kết quả đúng. Lượt có test sai thì máy chủ giữ kết quả đúng tới lúc này (result.withheld), nên F12 không đọc
+   * được trước khi người học đoán. → Promise<boolean>: false nếu không lấy được (giữ nguyên trạng thái chưa mở). */
   function reveal() {
+    const lr = Tram.state.lastRun;
+    if (Tram.state.revealed) return Promise.resolve(true);
+    if (!lr || !lr.result.withheld) { openReveal(); return Promise.resolve(true); }
+    if (!revealing) {
+      revealing = api('/api/reveal', { run_id: lr.run_id })
+        .then((data) => {
+          if (Tram.state.lastRun !== lr) return false;  // đã nộp lượt khác trong lúc chờ
+          lr.result = data.result || lr.result;
+          openReveal();
+          return true;
+        })
+        .catch((e) => { announce(`Không lấy được kết quả đúng: ${e.message}`); return false; })
+        .finally(() => { revealing = null; });
+    }
+    return revealing;
+  }
+
+  function openReveal() {
     if (Tram.state.revealed) return;
     Tram.state.revealed = true;
     renderRevealable();
@@ -3336,6 +3364,9 @@
     };
     Tram.state.lastRun = lastRun;
     Tram.state.revealed = !(featureActive('predict') && hasPredictable(result));
+    // không có gì để đoán mà máy chủ vẫn giữ kết quả đúng của test sai: hiện bản đang ẩn rồi lấy về ngay
+    const fetchNow = Tram.state.revealed && !!result.withheld;
+    if (fetchNow) Tram.state.revealed = false;
     CHAT_NOTES = [];
     pendingQuestions = [];
     $('chat-box').innerHTML = '';
@@ -3361,6 +3392,7 @@
     updateChangedBadge();
 
     Tram.emit('result', { result, run_id: data.run_id, source: payload.code, language: payload.language, problemKey: lastRun.problemKey });
+    if (fetchNow) reveal();
 
     const title = $('verdict-title');
     $('verdict').scrollIntoView({ behavior: scrollBehavior, block: 'start' });

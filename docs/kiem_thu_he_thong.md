@@ -68,6 +68,7 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 40 | trung bình | Chọn một bài CLB rồi tải đề Codeforces không được (máy chủ không ra được Codeforces, hoặc Codeforces chặn): ô lỗi hiện nhưng bài CLB vẫn mở, và nút Kiểm tra chấm code bài Codeforces bằng test của bài CLB. Gần nút Kiểm tra không có chỗ nào ghi đề sẽ chấm. Người dùng nộp code 231A Team, nhận WA trên input lưới `1 1` / `.` của bài CLB và không biết trang đang chấm đề nào | Người dùng báo kèm ảnh chụp; tái hiện bằng Playwright trên server thật | Tải đề, dán đề hay mở bài CLB không được thì đóng đề đang mở, ô lỗi ghi tên đề vừa đóng; dưới nút Kiểm tra ghi "Chấm theo đề: …" | `test_failed_codeforces_load_does_not_judge_the_old_club_problem`, `test_loaded_codeforces_problem_is_the_one_judged` (`tests/test_ui.py`, Chromium qua Playwright của Node) |
 | 41 | trung bình | Hai cuộc đua giữa tải đề và chấm. Bấm Kiểm tra khi đề mới còn đang tải (máy chủ chờ Codeforces tới 20 giây) thì trang gửi đi đề cũ. Đề đổi trong lúc đang chấm thì kết quả của đề cũ vẫn hiện dưới tên đề mới, đúng như ảnh thứ hai của người dùng: tiêu đề 231A, input lưới | Người dùng báo lần hai sau khi đã có bản sửa lỗi 40; tái hiện bằng Playwright, giữ phản hồi `/api/ingest/url` và `/api/run` trong trình duyệt | Đang tải đề thì Kiểm tra báo "Đang tải đề mới"; kết quả trả về sau khi đề đã đổi bị bỏ, trang báo "Đề đã đổi trong lúc chấm" | `test_run_clicked_while_a_problem_loads_waits_for_it`, `test_result_of_the_previous_problem_is_not_shown_under_the_new_one` |
 | 42 | thấp | Bản sửa lỗi 38 parse thử hai lần mỗi lượt chấm (phân tích tĩnh và đo biên parse cùng một source với tuỳ chọn khác nhau). Với code có `bits/stdc++.h`, mỗi lần parse thử mất 1,7–2,0 giây | Người dùng hỏi vì sao nộp lần hai vẫn lâu; đo từng giai đoạn | Parse thử một lần cho mỗi source, với bản ghi tiền xử lý chi tiết (cách parse nặng nhất trong hai) | `test_static_and_boundary_share_one_probe` |
+| 43 | cao | Kết quả đúng của test sai nằm sẵn trong JSON của `/api/run` (`tests`, `bugs`, `stress_tests`, `icpc.protocol`, các `first_fail`, cả câu giải thích nhắc lại nó) trong khi trang che bằng "Đoán trước để xem"; phần đoán còn chấm câu đoán ngay trên trình duyệt bằng chính giá trị đó. F12 → Network đọc được đáp án mà không cần đoán; với Bộ đề CLB đó là output chính thức của câu lạc bộ. Gọi thẳng `/api/ask` trước khi đoán cũng trả về `evidence.counterexample.expected` | Người dùng báo "F12 lộ hết"; đếm trường trong JSON của một lượt thật (code 231A sai, bài CLB): đủ kết quả đúng của cả 4 test sai | Máy chủ giữ kết quả đúng của test sai và câu giải thích tới `POST /api/reveal`, gọi khi người học đã đoán hoặc bấm Bỏ qua; `/api/full` từ chối các trường đó trước lúc ấy, `/api/ask` trả 409; trang chấm câu đoán sau khi lấy về | `RevealTests` (5 test), `test_expected_output_arrives_only_after_the_guess` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -75,7 +76,7 @@ lần trên SQLite. Lỗi 24–37 tìm ra ở lượt sửa thứ hai, khi xử 
 27 cũng là lỗ trong cách tách quyền ở lỗi 1–2. Lỗi 38–39 tìm ra sau khi commit lượt thứ hai: `docker ps` trên máy thử
 còn 7 container của các server đã tắt, lần theo đó tới các worker mồ côi, rồi tới câu hỏi điều gì khác giết được một
 worker. Lỗi 40 do người dùng báo ngày 31/10: code 231A của họ đúng, các test WA là input của bài CLB mở trước đó.
-Lỗi 41–42 tìm ra khi xử lý hai câu hỏi tiếp theo của cùng người dùng.
+Lỗi 41–43 tìm ra khi xử lý ba câu hỏi tiếp theo của cùng người dùng.
 Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
@@ -140,6 +141,11 @@ tĩnh bằng regex, bài thứ hai AC sau 2,0 giây với libclang, cả hai ch�
 `ps` không còn worker nào và `docker ps` không còn container. Parse thử không chặn nhầm bài nào trong benchmark: cả 48
 source (`buggy.cpp` và `reference.cpp` của 24 bài) đều qua, nên phân tích tĩnh của thực nghiệm không đổi.
 
+Lỗi 43 được kiểm trên server thật (Docker, LLM tắt): nộp code 231A sai vào bài CLB rồi đọc nguyên phản hồi `/api/run`
+như F12 thấy. Trước khi sửa, JSON có kết quả đúng ở `tests` (27 test), `icpc.protocol` (27), `stress_tests` (19),
+`bugs` (4), ba chỗ `first_fail` và câu giải thích; một lượt cho thấy 21/39 cặp input/output chính thức của bài. Sau khi
+sửa, `withheld: true`, cả 4 test sai không còn kết quả đúng, `explanation` không có; gọi `/api/reveal` thì cả 4 có lại.
+
 Lỗi 40 được tái hiện bằng Playwright trên server thật với một bài CLB dạng lưới ("Đếm ô tường"), làm đúng thao tác
 người dùng kể: chọn bài CLB, chuyển sang Codeforces, tải 231A (máy thử không ra được Codeforces nên lỗi 403), dán code
 231A của người dùng, bấm Kiểm tra. Trên commit `f2ae6f8`, ô đề vẫn hiện "Đếm ô tường", trang gửi
@@ -148,9 +154,9 @@ người dùng kể: chọn bài CLB, chuyển sang Codeforces, tải 231A (máy
 chọn đề ở mục 01." mà không gửi lượt chấm nào. Khi tải được 231A (phản hồi giả lập trong trình duyệt), payload không có
 `package`, dưới nút ghi "Chấm theo đề: 231A — Team · Codeforces", và code của người dùng qua cả 2 ví dụ.
 
-Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 546 test, OK, không test nào bị bỏ qua, 1126 giây.
-Đợt này thêm 49 test (24 ở lượt sửa đầu, 15 ở lượt thứ hai, 5 cho lỗi 38–39, 2 cho lỗi 40, 3 cho lỗi 41–42), trước
-đó là 497. Các lượt
+Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 552 test, OK, không test nào bị bỏ qua, 1118 giây.
+Đợt này thêm 55 test (24 ở lượt sửa đầu, 15 ở lượt thứ hai, 5 cho lỗi 38–39, 2 cho lỗi 40, 3 cho lỗi 41–42, 6 cho lỗi
+43), trước đó là 497. Các lượt
 trước bỏ qua `DmojPypyTests.test_pypy3_executor` vì executor PYPY3 của DMOJ không chạy được trên máy thử; máy thử khởi
 động lại ngày 31/10 có `pypy3` 7.3.15 và test này qua.
 
@@ -177,6 +183,12 @@ hạn của thiết kế, ghi ra để người đọc biết.
   trình con mất 1,7–2,0 giây, parse trong tiến trình 1,4–1,8 giây.
 - Một worker chết thì `ProcessPoolExecutor` dừng cả các worker khác, nên lượt của người khác đang chạy cùng lúc cũng
   nhận lỗi và phải nộp lại. Đường đã biết (libclang) không còn giết được worker; còn lại là hết RAM.
+- Sau khi người học đoán hoặc bấm Bỏ qua, kết quả đúng của test sai tới trình duyệt (đúng thiết kế học). Input của
+  mọi test và output của các test đã qua (trùng output của bài nộp) vẫn có trong JSON: lượt nộp sai vào bài CLB ở
+  mục 3 cho thấy 20/39 cặp input/output chính thức, toàn là test bài đã qua. Người cố tình nộp nhiều lần vẫn gom dần
+  được đáp án của test chính thức; chặn hẳn cần một bộ test ẩn chỉ dùng cho verdict DMOJ.
+- Mã giao diện trong `ui/` (HTML, CSS, JavaScript) xem được bằng F12 vì trình duyệt phải tải nó về; trong đó không có
+  khóa API, lời giải hay test ẩn.
 - Container do bản trước ngày 30/10/2026 để lại không có nhãn chủ, phải xóa tay một lần (lệnh ở
   `huong_dan_su_dung.md`). Pid của chủ đã chết mà bị tiến trình khác dùng lại thì container ở lại tới khi tiến trình đó
   thoát. Server bị kill -9 thì worker thoát theo và container được dọn ở lần mở sandbox kế tiếp, nhưng thư mục tạm của

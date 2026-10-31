@@ -507,6 +507,7 @@ class ApiAskTests(OfflineCase):
 
     def test_ask_known_run(self):
         api_run.remember_run("run-test-1", make_run(), SRC)
+        self.assertEqual(self.post("/api/reveal", {"run_id": "run-test-1"})[0], 200)  # đã đoán xong: hỏi được
         code, data = self.post("/api/ask", {"run_id": "run-test-1", "question": "tối ưu được không",
                                             "history": []})
         self.assertEqual(code, 200)

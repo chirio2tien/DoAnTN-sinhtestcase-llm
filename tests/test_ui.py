@@ -161,6 +161,52 @@ const [base, mode, cf] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Đoán trước rồi mới xem: lượt chấm (giả lập) giữ kết quả đúng ở máy chủ. In JSON: trang trước khi đoán có chứa kết
+# quả đúng không (DOM + dữ liệu JS), số lần gọi /api/reveal, nhận xét sau khi đoán, ô "Kết quả đúng" sau đó.
+GUESS = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const SECRET = '424242';
+const test = (ok, extra) => ({ id: 1, input: '5\n', ok: false, kind: 'logic_mismatch', user: '17', ...extra });
+const result = (open) => ({
+  problem: 'Đếm ô tường', withheld: !open, answer_gate: { unlocked: false },
+  icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1,
+    protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '5', stdout: '17', stdin_full: '5', stdout_full: '17',
+      expected: open ? SECRET : null, expected_full: open ? SECRET : null, expected_hidden: !open }] },
+  bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: open ? SECRET : null, expected_hidden: !open, line: 1 }],
+  tests: [test(false, { brute: open ? SECRET : null, expected_hidden: !open })],
+  explanation: open ? `Đáp án là ${SECRET}` : null
+});
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  let reveals = 0;
+  await page.route('**/api/run', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, run_id: 'r1', result: result(false) }) }));
+  await page.route('**/api/reveal', (route) => { reveals++; route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, result: result(true) }) }); });
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForSelector('#f-predict-out');
+  const before = await page.evaluate((s) => document.documentElement.outerHTML.includes(s) ||
+    JSON.stringify(window.Tram.state.lastRun.result).includes(s), SECRET);
+  const revealsBefore = reveals;
+  await page.fill('#f-predict-out', SECRET);
+  await page.click('.f-predict button[type="submit"]');
+  await page.waitForSelector('.f-predict-result');
+  const verdict = await page.evaluate(() => document.querySelector('.f-predict-result').innerText);
+  const shown = await page.evaluate((s) => document.getElementById('cx-card').innerText.includes(s), SECRET);
+  console.log(JSON.stringify({ before, reveals_before: revealsBefore, reveals, verdict, shown, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
@@ -180,6 +226,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.script.write_text(SCRIPT, encoding="utf-8")
         cls.race = cls.tmp / "race.js"
         cls.race.write_text(RACE, encoding="utf-8")
+        cls.guess = cls.tmp / "guess.js"
+        cls.guess.write_text(GUESS, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -224,6 +272,13 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("231A — Team", out["after"]["run_target"] or "")  # cạnh nút Kiểm tra ghi đề sẽ chấm
         self.assertNotIn("package", out["payload"])
         self.assertEqual(out["payload"]["problem"]["title"], "231A — Team")
+
+    def test_expected_output_arrives_only_after_the_guess(self):
+        out = self.switch("guess", self.guess)
+        self.assertFalse(out["before"])  # F12 (DOM, dữ liệu JS) chưa thấy kết quả đúng khi còn "Đoán trước để xem"
+        self.assertEqual((out["reveals_before"], out["reveals"]), (0, 1))
+        self.assertIn("Bạn đoán đúng", out["verdict"])  # chấm câu đoán bằng kết quả lấy về sau khi đoán
+        self.assertTrue(out["shown"])
 
     def test_run_clicked_while_a_problem_loads_waits_for_it(self):
         out = self.switch("load", self.race)

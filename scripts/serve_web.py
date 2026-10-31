@@ -447,6 +447,13 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/ask":
                 self._handle_ask(data)
                 return
+            if path == "/api/reveal":  # người học đã đoán xong hoặc bỏ qua: gửi kết quả đúng của test sai
+                view = api_run.reveal_run(str(data.get("run_id") or ""))
+                if view is None:
+                    self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
+                else:
+                    self._json(200, {"ok": True, "result": view})
+                return
             if path == "/api/try":
                 self._handle_try(data)
                 return
@@ -852,6 +859,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if len(question) > MAX_QUESTION:
             self._json(400, {"ok": False, "error": f"Câu hỏi quá dài (tối đa {MAX_QUESTION} ký tự)"})
+            return
+        if api_run.awaiting_guess(str(data.get("run_id") or "")):
+            self._json(409, {"ok": False, "error": "Ghi dự đoán hoặc bấm Bỏ qua trước khi hỏi: câu trả lời có thể nhắc "
+                                                   "kết quả đúng."})
             return
         if self._limited("ask"):
             return
