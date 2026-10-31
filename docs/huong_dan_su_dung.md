@@ -320,6 +320,11 @@ Chọn nguồn đề bằng công tắc trên cùng:
   dụ nào thì không chạy được. Đề tự ra chưa có lời giải trên
   mạng, nên nên dán thêm **Lời giải tham chiếu**: khi tắt LLM, chỉ có cách này mới so được test sinh ra với đáp án đúng.
 
+Đề sẽ được chấm luôn ghi ngay dưới nút **Kiểm tra**, ví dụ "Chấm theo đề: Đếm ô tường · Bộ đề CLB". Tải một đề khác
+không được (link Codeforces lỗi, đề dán không đọc được, bài CLB không mở được) thì đề đang mở bị đóng và ô lỗi ghi tên
+đề vừa đóng; bấm **Kiểm tra** lúc đó nhận "Chưa có đề". Trước ngày 31/10/2026 đề cũ vẫn mở: chọn một bài CLB rồi tải
+đề Codeforces không được, code bài Codeforces bị chấm bằng test của bài CLB và nhận WA trên input của một bài khác.
+
 Sau khi có đề, cột phải hiện bảng ví dụ và mục **Ràng buộc đầu vào (YAML)**. Đây là schema mà bộ sinh test và validator
 dùng; trích tự động từ đề có thể thiếu, cần kiểm tra và sửa tay. Cận trên giữ đúng như đề ghi (vd `1 ≤ |s| ≤ 10^6` cho
 `max_len: 1000000`); bộ sinh tự giới hạn kích thước khi sinh (test nhỏ ≤ 30, test lớn: n, m ≤ 300, xâu ≤ 10⁵ ký tự). Để trống thì trang cảnh báo "Chưa có ràng buộc: chỉ chấm

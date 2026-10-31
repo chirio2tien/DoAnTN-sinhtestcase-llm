@@ -406,7 +406,7 @@
     $('ingest-status').textContent = '';
     const box = $('ingest-error');
     box.innerHTML = `<p><strong>${escapeHtml(main)}</strong></p>` +
-      (detail ? `<p class="small">${escapeHtml(detail)}</p>` : '') +
+      [].concat(detail || []).filter(Boolean).map((d) => `<p class="small">${escapeHtml(d)}</p>`).join('') +
       (actions.length ? `<div class="callout-actions">${actions.map((a, i) =>
         `<button type="button" class="btn btn-secondary btn-sm" data-err-action="${i}">${escapeHtml(a.label)}</button>`).join('')}</div>` : '');
     box.hidden = false;
@@ -454,14 +454,32 @@
     Tram.emit('problem', prob);
   }
 
+  /** Tải đề khác không được: đóng đề đang mở. Giữ lại thì nút Kiểm tra chấm code theo đề cũ (vd đề CLB) trong khi
+   * người học tưởng đang chấm đề vừa tải, và nhận WA trên input của một bài khác. → câu báo kèm lỗi ('' nếu chưa mở đề). */
+  function dropProblem() {
+    const p = Tram.state.problem;
+    if (!p) return '';
+    Tram.state.problem = null;
+    clearResults();
+    renderProblem();
+    document.querySelectorAll('.pkg-item').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+    setStep(1);
+    return `Đề “${p.title}” đang mở đã được đóng để không chấm nhầm đề.`;
+  }
+
   function renderProblem() {
     const p = Tram.state.problem;
     $('problem-view').hidden = !p;
     $('problem-side').hidden = !p;
     $('problem-side-empty').hidden = !!p;
+    $('run-target').hidden = !p;
+    const isPkg = !!p && p.source === 'pkg';
+    $('reference-box').hidden = isPkg;
+    $('reference-pkg-note').hidden = !isPkg;
     if (!p) return;
     $('problem-title').textContent = p.title;
     const srcLabel = { pkg: 'Bộ đề CLB', cf: 'Codeforces', paste: 'dán tay', demo: 'ví dụ mẫu' }[p.source] || '';
+    $('run-target').innerHTML = `Chấm theo đề: <strong>${escapeHtml(p.title)}</strong>${srcLabel ? ` · ${escapeHtml(srcLabel)}` : ''}`;
     const meta = [`${p.samples.length} ví dụ`, srcLabel];
     if (p.package_id && PKGS) {
       const pk = PKGS.find((x) => x.id === p.package_id);
@@ -476,9 +494,6 @@
       '<tr><td colspan="3" class="muted">Chưa có ví dụ</td></tr>';
     $('code-constraints').value = p.constraints_yaml || '';
     updateConstraintsWarn();
-    const isPkg = p.source === 'pkg';
-    $('reference-box').hidden = isPkg;
-    $('reference-pkg-note').hidden = !isPkg;
     const cfId = cfProblemId(p.url);
     $('cf-check').hidden = !cfId;
     $('cf-status-out').textContent = '';
@@ -653,7 +668,7 @@
       document.querySelectorAll('.pkg-item').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
       setProblem(normalizeProblem(data.problem || {}, { source: 'pkg', package_id: id }), 'Bộ đề CLB');
     } catch (e) {
-      showIngestError('Không mở được đề trong Bộ đề CLB.', e.message);
+      showIngestError('Không mở được đề trong Bộ đề CLB.', [e.message, dropProblem()]);
     }
   }
 
@@ -714,7 +729,7 @@
       const head = /Chỉ hỗ trợ URL|URL trống/.test(msg) ? 'Link này không phải bài trên codeforces.com.'
         : /Không kết nối được/.test(msg) ? 'Máy chủ không tải được Codeforces — hãy dán đề.'
           : 'Codeforces chặn tải tự động — hãy dán đề.';
-      showIngestError(head, msg, [{ label: 'Mở ô dán đề', run: openPasteBox }, { label: 'Ví dụ mẫu', run: loadDemo }]);
+      showIngestError(head, [msg, dropProblem()], [{ label: 'Mở ô dán đề', run: openPasteBox }, { label: 'Ví dụ mẫu', run: loadDemo }]);
     } finally {
       btn.disabled = false;
       btn.textContent = 'Tải đề';
@@ -736,7 +751,7 @@
       const url = $('cf-url').value.trim();
       setProblem(normalizeProblem(data.problem || {}, { source: 'paste', url: (data.problem && data.problem.source_url) || (cfProblemId(url) ? url : '') }), 'dán tay');
     } catch (e) {
-      showIngestError('Không đọc được đề đã dán.', e.message);
+      showIngestError('Không đọc được đề đã dán.', [e.message, dropProblem()]);
     } finally {
       btn.disabled = false;
     }

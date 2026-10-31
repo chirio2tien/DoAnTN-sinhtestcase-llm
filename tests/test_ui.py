@@ -1,0 +1,167 @@
+# -*- coding: utf-8 -*-
+"""Trang chấm (ui/app.js) chạy trong Chromium thật qua Playwright của Node, trên scripts/serve_web.py. Tự bỏ qua khi
+máy thiếu node hoặc gói playwright. /api/ingest/url và /api/run bị chặn ngay trong trình duyệt: test không ra mạng,
+không chạy pipeline."""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+
+
+def _have_playwright() -> bool:
+    if not NODE:
+        return False
+    try:
+        return subprocess.run([NODE, "-e", "require('playwright')"], cwd=ROOT, capture_output=True,
+                              timeout=60).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+GRID = """# Đếm ô tường
+
+Cho lưới n × m gồm ký tự '.' và '#'. Đếm số ô '#'.
+
+## Input
+Dòng đầu chứa n, m (1 ≤ n, m ≤ 15). n dòng sau, mỗi dòng m ký tự '.' hoặc '#'.
+
+## Output
+In ra số ô '#'.
+
+## Samples
+
+### Sample 1
+Input:
+```
+1 1
+.
+```
+Output:
+```
+0
+```
+"""
+
+CF_231A = {"title": "231A — Team", "statement": "# 231A — Team\n\n## Input\nThe first line contains n.\n",
+           "samples": [{"input": "3\n1 1 0\n1 1 1\n1 0 0\n", "output": "2\n"}], "constraints_yaml": "",
+           "source_url": "https://codeforces.com/contest/231/problem/A"}
+
+# Chọn đề CLB → chuyển sang Codeforces → Tải đề 231A (lỗi hoặc được) → dán code → Kiểm tra. In JSON: trạng thái sau
+# khi tải, payload thật sự gửi tới /api/run (null nếu trang không gửi), thông báo ở ô lỗi chấm.
+SCRIPT = r"""
+const { chromium } = require('playwright');
+const [base, mode, cf] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/ingest/url', (route) => route.fulfill(mode === 'ok'
+    ? { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, problem: JSON.parse(cf) }) }
+    : { status: 400, contentType: 'application/json',
+        body: JSON.stringify({ ok: false, error: 'Không kết nối được Codeforces: 403 Forbidden' }) }));
+  let payload = null;
+  await page.route('**/api/run', (route) => {
+    payload = JSON.parse(route.request().postData() || '{}');
+    route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'chặn trong test' }) });
+  });
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.click('label[for="src-cf-radio"]');
+  await page.fill('#cf-url', 'https://codeforces.com/contest/231/problem/A');
+  await page.click('#btn-fetch');
+  await page.waitForFunction(() => !document.getElementById('btn-fetch').disabled);
+  const target = await page.$('#run-target');
+  const after = await page.evaluate(() => ({
+    problem_view_hidden: document.getElementById('problem-view').hidden,
+    title: document.getElementById('problem-title').textContent,
+    error: document.getElementById('ingest-error').hidden ? '' : document.getElementById('ingest-error').innerText,
+    pkg_note_hidden: document.getElementById('reference-pkg-note').hidden,
+  }));
+  after.run_target = target ? await target.evaluate((el) => el.hidden ? '' : el.innerText) : null;
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForFunction(() => !document.getElementById('run-error').hidden);
+  const runError = await page.evaluate(() => document.getElementById('run-error').innerText);
+  console.log(JSON.stringify({ after, payload, run_error: runError, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
+@unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
+class ProblemSwitchTests(unittest.TestCase):
+    """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
+    người học nhận WA trên input của một bài khác mà không biết."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="doantn_ui_"))
+        pkg = cls.tmp / "packages" / "dem_o_tuong"
+        pkg.mkdir(parents=True)
+        (pkg / "problem.md").write_text(GRID, encoding="utf-8")
+        (pkg / "1.in").write_text("1 1\n.\n", encoding="utf-8")
+        (pkg / "1.out").write_text("0\n", encoding="utf-8")
+        (pkg / "init.yml").write_text("test_cases:\n- in: 1.in\n  out: 1.out\n  points: 1\n", encoding="utf-8")
+        cls.script = cls.tmp / "switch.js"
+        cls.script.write_text(SCRIPT, encoding="utf-8")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        cls.base = f"http://127.0.0.1:{port}"
+        env = {**os.environ, "DOANTN_AUTH": "0", "DOANTN_WORKER_MODE": "thread", "DOANTN_LLM_MODE": "off",
+               "DOANTN_DATA_DIR": str(cls.tmp / "data"), "DOANTN_PACKAGES": str(cls.tmp / "packages"),
+               "DOANTN_TESTBANK_DIR": str(cls.tmp / "bank")}
+        cls.server = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "serve_web.py"), str(port)], cwd=ROOT,
+                                      env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(120):
+            try:
+                urllib.request.urlopen(cls.base + "/api/health", timeout=2)
+                break
+            except OSError:
+                time.sleep(0.5)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.terminate()
+        cls.server.wait(30)
+        shutil.rmtree(cls.tmp, True)
+
+    def switch(self, mode: str) -> dict:
+        r = subprocess.run([NODE, str(self.script), self.base, mode, json.dumps(CF_231A, ensure_ascii=False)],
+                           cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        return out
+
+    def test_failed_codeforces_load_does_not_judge_the_old_club_problem(self):
+        out = self.switch("fail")
+        self.assertIn("Codeforces", out["after"]["error"])
+        self.assertTrue(out["after"]["problem_view_hidden"], out["after"])  # đề CLB cũ không còn mở
+        self.assertIn("“Đếm ô tường” đang mở đã được đóng", out["after"]["error"])
+        self.assertTrue(out["after"]["pkg_note_hidden"])  # không còn ghi "Đề CLB đã có lời giải tham chiếu"
+        self.assertIsNone(out["payload"], out["payload"])  # không gửi đi chấm theo đề CLB
+        self.assertIn("Chưa có đề", out["run_error"])
+
+    def test_loaded_codeforces_problem_is_the_one_judged(self):
+        out = self.switch("ok")
+        self.assertIn("231A — Team", out["after"]["run_target"] or "")  # cạnh nút Kiểm tra ghi đề sẽ chấm
+        self.assertNotIn("package", out["payload"])
+        self.assertEqual(out["payload"]["problem"]["title"], "231A — Team")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,4 +1,4 @@
-# Kiểm thử toàn hệ thống ngày 29–30/10/2026
+# Kiểm thử toàn hệ thống ngày 29–31/10/2026
 
 Đợt kiểm thử này chạy lại mọi tính năng của web và pipeline trên một máy chủ thật, lần lượt theo vai sinh viên, giảng
 viên, quản trị và người cố tình phá. Câu hỏi đặt ra cho từng tính năng: nó có làm đúng việc tài liệu hứa không, có làm
@@ -65,13 +65,15 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 37 | thấp | `kien_truc.md` có hai mục 8.4: lượt sửa đầu chèn mục tách quyền mà không đánh số lại các mục sau | Rà tài liệu | Đánh số lại 8.5–8.7; tham chiếu tới mục "Khi không có Docker" đổi từ 8.6 thành 8.7 | — |
 | 38 | cao | Bài nộp C++ hợp lệ, dưới giới hạn 64 KB (`x = 1+1+…+1` với 15 000 số hạng, khoảng 30 KB; hay 10 000 `if` lồng không ngoặc, khoảng 60 KB) làm libclang tràn stack trong lúc parse: worker chấm chết vì tín hiệu 11, `ProcessPoolExecutor` hỏng hẳn, mọi lượt `/api/run` sau đó của mọi người nhận "the process pool is not usable anymore" tới khi khởi động lại server. Worker chết vì lý do khác (OOM killer) cũng dẫn tới đúng tình trạng này | Thử phân tích tĩnh với code lồng sâu, rồi nộp qua server thật (mục 3) | `parse_tu` parse thử mỗi source trong một tiến trình con; con chết vì tín hiệu hay quá 60 giây thì báo lỗi, phân tích tĩnh quay về regex, bài vẫn được chấm. `JobPool` thay executor mới khi một worker chết và báo lỗi tiếng Việt cho lượt đó | `test_deep_expression_does_not_kill_the_process`, `test_a_dead_worker_is_replaced` |
 | 39 | trung bình | Tắt server bằng SIGTERM (`systemctl stop`, `kill`) không dọn gì: worker của hàng đợi thành tiến trình mồ côi chờ việc mãi, mỗi worker giữ một container chạy `sleep infinity`; thư mục tạm chứa code bài nộp không bị xóa. Tiến trình chết không kịp chạy `atexit` (kill -9, `run_experiments.py` hết giờ) cũng để lại container. Sau các lượt kiểm thử đầu-cuối ở mục 3, máy thử còn 6 worker mồ côi và 7 container | Rà `ps` và `docker ps` sau khi chạy bộ test | Server đổi SIGTERM thành Ctrl+C. Worker có luồng nền chờ tiến trình server, server chết thì worker xóa container của mình rồi thoát. Container mang nhãn pid chủ, mỗi lần mở session runner xóa container có chủ đã chết | `test_sigterm_stops_the_server_like_ctrl_c`, `test_workers_exit_when_their_server_is_killed`, `test_container_of_a_killed_process_is_removed` |
+| 40 | trung bình | Chọn một bài CLB rồi tải đề Codeforces không được (máy chủ không ra được Codeforces, hoặc Codeforces chặn): ô lỗi hiện nhưng bài CLB vẫn mở, và nút Kiểm tra chấm code bài Codeforces bằng test của bài CLB. Gần nút Kiểm tra không có chỗ nào ghi đề sẽ chấm. Người dùng nộp code 231A Team, nhận WA trên input lưới `1 1` / `.` của bài CLB và không biết trang đang chấm đề nào | Người dùng báo kèm ảnh chụp; tái hiện bằng Playwright trên server thật | Tải đề, dán đề hay mở bài CLB không được thì đóng đề đang mở, ô lỗi ghi tên đề vừa đóng; dưới nút Kiểm tra ghi "Chấm theo đề: …" | `test_failed_codeforces_load_does_not_judge_the_old_club_problem`, `test_loaded_codeforces_problem_is_the_one_judged` (`tests/test_ui.py`, Chromium qua Playwright của Node) |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
 lần trên SQLite. Lỗi 24–37 tìm ra ở lượt sửa thứ hai, khi xử lý các mục "còn hở" của bản báo cáo trước; lỗi 24, 26 và
 27 cũng là lỗ trong cách tách quyền ở lỗi 1–2. Lỗi 38–39 tìm ra sau khi commit lượt thứ hai: `docker ps` trên máy thử
 còn 7 container của các server đã tắt, lần theo đó tới các worker mồ côi, rồi tới câu hỏi điều gì khác giết được một
-worker. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
+worker. Lỗi 40 do người dùng báo ngày 31/10: code 231A của họ đúng, các test WA là input của bài CLB mở trước đó.
+Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
 
@@ -135,9 +137,18 @@ tĩnh bằng regex, bài thứ hai AC sau 2,0 giây với libclang, cả hai ch�
 `ps` không còn worker nào và `docker ps` không còn container. Parse thử không chặn nhầm bài nào trong benchmark: cả 48
 source (`buggy.cpp` và `reference.cpp` của 24 bài) đều qua, nên phân tích tĩnh của thực nghiệm không đổi.
 
-Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 541 test, OK, 731 giây. Đợt này thêm 44 test (24 ở
-lượt sửa đầu, 15 ở lượt thứ hai, 5 cho lỗi 38–39), trước đó là 497. Một test bị bỏ qua:
-`DmojPypyTests.test_pypy3_executor`, vì executor PYPY3 của DMOJ không chạy được trên máy thử.
+Lỗi 40 được tái hiện bằng Playwright trên server thật với một bài CLB dạng lưới ("Đếm ô tường"), làm đúng thao tác
+người dùng kể: chọn bài CLB, chuyển sang Codeforces, tải 231A (máy thử không ra được Codeforces nên lỗi 403), dán code
+231A của người dùng, bấm Kiểm tra. Trên commit `f2ae6f8`, ô đề vẫn hiện "Đếm ô tường", trang gửi
+`package = dem_o_tuong` và báo "Sai kết quả ở test 1/2" với input `2 3` / `.#.` / `##.`. Trên bản sửa, ô lỗi ghi thêm
+"Đề “Đếm ô tường” đang mở đã được đóng để không chấm nhầm đề", ô đề hiện "Chưa có đề", và Kiểm tra báo "Chưa có đề —
+chọn đề ở mục 01." mà không gửi lượt chấm nào. Khi tải được 231A (phản hồi giả lập trong trình duyệt), payload không có
+`package`, dưới nút ghi "Chấm theo đề: 231A — Team · Codeforces", và code của người dùng qua cả 2 ví dụ.
+
+Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 543 test, OK, không test nào bị bỏ qua, 1120 giây.
+Đợt này thêm 46 test (24 ở lượt sửa đầu, 15 ở lượt thứ hai, 5 cho lỗi 38–39, 2 cho lỗi 40), trước đó là 497. Các lượt
+trước bỏ qua `DmojPypyTests.test_pypy3_executor` vì executor PYPY3 của DMOJ không chạy được trên máy thử; máy thử khởi
+động lại ngày 31/10 có `pypy3` 7.3.15 và test này qua.
 
 ## 4. Chưa kiểm được hoặc còn hở
 
@@ -173,4 +184,5 @@ hạn của thiết kế, ghi ra để người đọc biết.
 DOANTN_ASAN=1 python -m unittest discover -s tests          # cần Docker + image doantn-sandbox để chạy đủ
 python -m unittest tests.test_security.DockerSandboxTests   # 10 test cô lập sandbox (Docker)
 python -m unittest tests.test_jobs                          # tắt server, worker chết, container mồ côi (lỗi 38–39)
+python -m unittest tests.test_ui                            # đổi đề trên trang chấm (lỗi 40), cần node + playwright
 ```
