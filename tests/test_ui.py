@@ -134,6 +134,10 @@ const [base, mode, cf] = process.argv.slice(2);
   await page.click('[data-pkg="dem_o_tuong"]');
   await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
   await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  if (mode === 'run') {
+    await page.click('#btn-run');     // bấm khi còn ở tab Bộ đề CLB: lượt chấm đề CLB bị giữ ở máy chủ
+    for (let i = 0; i < 100 && !payloads.length; i++) await page.waitForTimeout(50);
+  }
   await page.click('label[for="src-cf-radio"]');
   await page.fill('#cf-url', 'https://codeforces.com/contest/231/problem/A');
   let first = '';
@@ -144,8 +148,6 @@ const [base, mode, cf] = process.argv.slice(2);
     first = await runError();
     openFetch();
   } else {
-    await page.click('#btn-run');     // lượt chấm đề CLB bị giữ ở máy chủ
-    for (let i = 0; i < 100 && !payloads.length; i++) await page.waitForTimeout(50);
     await page.click('#btn-fetch');
   }
   await page.waitForFunction(() => document.getElementById('problem-title').textContent === '231A — Team');
@@ -161,6 +163,47 @@ const [base, mode, cf] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Dán link 231A vào ô nhưng không bấm Tải đề, trong khi bài CLB lưới còn mở, rồi bấm Kiểm tra. Sau đó bấm nút trong ô
+# báo để tải 231A và chấm lại. In JSON: thông báo lần bấm đầu, số payload gửi đi trước khi tải, mọi payload.
+TYPED = r"""
+const { chromium } = require('playwright');
+const [base, mode, cf] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/ingest/url', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, problem: JSON.parse(cf) }) }));
+  const payloads = [];
+  await page.route('**/api/run', (route) => {
+    payloads.push(JSON.parse(route.request().postData() || '{}'));
+    route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'chặn trong test' }) });
+  });
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('label[for="src-cf-radio"]');
+  await page.fill('#cf-url', 'https://codeforces.com/contest/231/problem/A');
+  const runError = () => page.evaluate(() => document.getElementById('run-error').hidden ? '' : document.getElementById('run-error').innerText);
+  await page.click('#btn-run');
+  for (let i = 0; i < 100 && !payloads.length && !(await runError()); i++) await page.waitForTimeout(50);
+  const first = await runError();
+  const sentBefore = payloads.length;
+  const action = sentBefore ? null : await page.$('#run-error [data-run-action="0"]');
+  if (action) {
+    await action.click();
+    await page.waitForFunction(() => document.getElementById('problem-title').textContent === '231A — Team');
+    await page.click('#btn-run');
+    for (let i = 0; i < 100 && payloads.length === sentBefore; i++) await page.waitForTimeout(50);
+  }
+  console.log(JSON.stringify({ first, sent_before: sentBefore, payloads, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Đoán trước rồi mới xem: lượt chấm (giả lập) giữ kết quả đúng ở máy chủ. In JSON: trang trước khi đoán có chứa kết
 # quả đúng không (DOM + dữ liệu JS), số lần gọi /api/reveal, nhận xét sau khi đoán, ô "Kết quả đúng" sau đó.
 GUESS = r"""
@@ -169,7 +212,7 @@ const [base] = process.argv.slice(2);
 const SECRET = '424242';
 const test = (ok, extra) => ({ id: 1, input: '5\n', ok: false, kind: 'logic_mismatch', user: '17', ...extra });
 const result = (open) => ({
-  problem: 'Đếm ô tường', withheld: !open, answer_gate: { unlocked: false },
+  problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: !open, answer_gate: { unlocked: false },
   icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1,
     protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '5', stdout: '17', stdin_full: '5', stdout_full: '17',
       expected: open ? SECRET : null, expected_full: open ? SECRET : null, expected_hidden: !open }] },
@@ -194,6 +237,8 @@ const result = (open) => ({
   await page.fill('#code-buggy', 'int main() { return 0; }\n');
   await page.click('#btn-run');
   await page.waitForSelector('#f-predict-out');
+  const judged = await page.evaluate(() => { const el = document.getElementById('verdict-problem');
+    return el && !el.hidden ? el.innerText : null; });
   const before = await page.evaluate((s) => document.documentElement.outerHTML.includes(s) ||
     JSON.stringify(window.Tram.state.lastRun.result).includes(s), SECRET);
   const revealsBefore = reveals;
@@ -202,7 +247,7 @@ const result = (open) => ({
   await page.waitForSelector('.f-predict-result');
   const verdict = await page.evaluate(() => document.querySelector('.f-predict-result').innerText);
   const shown = await page.evaluate((s) => document.getElementById('cx-card').innerText.includes(s), SECRET);
-  console.log(JSON.stringify({ before, reveals_before: revealsBefore, reveals, verdict, shown, errors }));
+  console.log(JSON.stringify({ before, reveals_before: revealsBefore, reveals, verdict, shown, judged, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -228,6 +273,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.race.write_text(RACE, encoding="utf-8")
         cls.guess = cls.tmp / "guess.js"
         cls.guess.write_text(GUESS, encoding="utf-8")
+        cls.typed = cls.tmp / "typed.js"
+        cls.typed.write_text(TYPED, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -290,6 +337,22 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual(out["payloads"][0].get("package"), "dem_o_tuong")  # lượt chấm bắt đầu khi đề CLB đang mở
         self.assertFalse(out["results_shown"])  # trả về sau khi đã sang 231A: không hiện dưới tên 231A
         self.assertIn("Đề đã đổi trong lúc chấm", out["first"])
+
+    def test_link_typed_but_not_loaded_is_not_judged_as_the_open_problem(self):
+        """Người dùng báo lần ba: vẫn thấy test `1 1` / `.` (test của bài CLB lưu trong kho) khi nộp 231A. Dán link vào
+        ô mà chưa bấm Tải đề thì nút Kiểm tra chấm bài CLB đang mở."""
+        out = self.switch("typed", self.typed)
+        self.assertEqual(out["sent_before"], 0, out["payloads"])  # bài CLB không bị gửi đi chấm thay cho 231A
+        self.assertIn("231A", out["first"])
+        self.assertIn("Đếm ô tường", out["first"])
+        self.assertEqual(len(out["payloads"]), 1)  # bấm nút trong ô báo: tải 231A rồi chấm đúng đề đó
+        self.assertNotIn("package", out["payloads"][0])
+        self.assertEqual(out["payloads"][0]["problem"]["title"], "231A — Team")
+
+    def test_result_card_names_the_problem_the_server_judged(self):
+        out = self.switch("guess", self.guess)
+        self.assertIn("Đếm ô tường", out["judged"] or "")
+        self.assertIn("Bộ đề CLB", out["judged"] or "")
 
 
 if __name__ == "__main__":

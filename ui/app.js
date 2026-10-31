@@ -667,6 +667,7 @@
     try {
       const data = await api(`/api/problem?id=${encodeURIComponent(id)}`);
       document.querySelectorAll('.pkg-item').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      setSource('club');  // mở từ Lịch sử bài nộp khi đang ở tab Codeforces: link cũ trong ô không còn là đề đang mở
       setProblem(normalizeProblem(data.problem || {}, { source: 'pkg', package_id: id }), 'Bộ đề CLB');
     } catch (e) {
       showIngestError('Không mở được đề trong Bộ đề CLB.', [e.message, dropProblem()]);
@@ -782,6 +783,7 @@
       buffers.cpp = DEMO.code;
       onEditorInput();
     }
+    $('cf-url').value = DEMO.url;  // ô link khớp đề đang mở, Kiểm tra không báo "link chưa được tải"
     setProblem(normalizeProblem(DEMO, { source: 'demo' }), 'ví dụ mẫu');
     if (replace) {
       setIngestOk('<span class="badge badge-success">OK</span> Đã tải đề mẫu và code mẫu có lỗi');
@@ -989,6 +991,14 @@
     }
     if (!prob.samples.length) {
       showRunError('Đề chưa có ví dụ — dán lại đề kèm ví dụ.', '', [{ label: 'Mở ô dán đề', run: openPasteBox }]);
+      return;
+    }
+    const typed = $('src-cf').hidden ? '' : cfProblemId($('cf-url').value);
+    if (typed && typed !== cfProblemId(prob.url)) {
+      // Dán link mà chưa bấm Tải đề: chấm lúc này là chấm đề đang mở (vd bài CLB), không phải bài trong link
+      showRunError(`Bài ${typed} trong ô link chưa được tải — đề đang mở là “${prob.title}”.`,
+        'Bấm Tải đề để chấm bài trong link, hoặc xóa link nếu muốn chấm đề đang mở.',
+        [{ label: `Tải đề ${typed}`, run: fetchFromUrl }]);
       return;
     }
     const lr = Tram.state.lastRun;
@@ -1444,6 +1454,9 @@
     $('verdict-title').textContent = dm ? dm.title : V.title;
     $('verdict-sub').textContent = dm ? '' : V.sub;
     $('verdict-sub').hidden = !!dm;
+    // đề máy chủ đã chấm (từ kết quả, không từ đề đang mở trên trang)
+    $('verdict-problem').textContent = r.problem ? `Đề: ${r.problem}${r.package ? ' · Bộ đề CLB' : ''}` : '';
+    $('verdict-problem').hidden = !r.problem;
     const code = dm ? r.dmoj.verdict : V.code;
     const termKey = code === 'AC?' ? 'AC' : code;
     $('verdict-badge').innerHTML = `<span class="vbadge tone-${tone}">${Tram.term(termKey, code === 'AC?' ? 'AC?' : code)}</span>`;

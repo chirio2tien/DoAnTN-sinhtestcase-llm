@@ -69,6 +69,7 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 41 | trung bình | Hai cuộc đua giữa tải đề và chấm. Bấm Kiểm tra khi đề mới còn đang tải (máy chủ chờ Codeforces tới 20 giây) thì trang gửi đi đề cũ. Đề đổi trong lúc đang chấm thì kết quả của đề cũ vẫn hiện dưới tên đề mới, đúng như ảnh thứ hai của người dùng: tiêu đề 231A, input lưới | Người dùng báo lần hai sau khi đã có bản sửa lỗi 40; tái hiện bằng Playwright, giữ phản hồi `/api/ingest/url` và `/api/run` trong trình duyệt | Đang tải đề thì Kiểm tra báo "Đang tải đề mới"; kết quả trả về sau khi đề đã đổi bị bỏ, trang báo "Đề đã đổi trong lúc chấm" | `test_run_clicked_while_a_problem_loads_waits_for_it`, `test_result_of_the_previous_problem_is_not_shown_under_the_new_one` |
 | 42 | thấp | Bản sửa lỗi 38 parse thử hai lần mỗi lượt chấm (phân tích tĩnh và đo biên parse cùng một source với tuỳ chọn khác nhau). Với code có `bits/stdc++.h`, mỗi lần parse thử mất 1,7–2,0 giây | Người dùng hỏi vì sao nộp lần hai vẫn lâu; đo từng giai đoạn | Parse thử một lần cho mỗi source, với bản ghi tiền xử lý chi tiết (cách parse nặng nhất trong hai) | `test_static_and_boundary_share_one_probe` |
 | 43 | cao | Kết quả đúng của test sai nằm sẵn trong JSON của `/api/run` (`tests`, `bugs`, `stress_tests`, `icpc.protocol`, các `first_fail`, cả câu giải thích nhắc lại nó) trong khi trang che bằng "Đoán trước để xem"; phần đoán còn chấm câu đoán ngay trên trình duyệt bằng chính giá trị đó. F12 → Network đọc được đáp án mà không cần đoán; với Bộ đề CLB đó là output chính thức của câu lạc bộ. Gọi thẳng `/api/ask` trước khi đoán cũng trả về `evidence.counterexample.expected` | Người dùng báo "F12 lộ hết"; đếm trường trong JSON của một lượt thật (code 231A sai, bài CLB): đủ kết quả đúng của cả 4 test sai | Máy chủ giữ kết quả đúng của test sai và câu giải thích tới `POST /api/reveal`, gọi khi người học đã đoán hoặc bấm Bỏ qua; `/api/full` từ chối các trường đó trước lúc ấy, `/api/ask` trả 409; trang chấm câu đoán sau khi lấy về | `RevealTests` (5 test), `test_expected_output_arrives_only_after_the_guess` |
+| 44 | trung bình | Dán link Codeforces vào ô mà chưa bấm Tải đề, trong khi một bài CLB đang mở: nút Kiểm tra chấm bài CLB. Người dùng hỏi vì sao test `1 1` / `.` "vẫn còn" khi nộp 231A: đó là input của bài CLB lưới, nằm trong kho test của bài ấy (khóa theo đề) và chạy ngay sau ví dụ ở mọi lượt chấm bài ấy. Thẻ kết quả không ghi đề nào đã được chấm | Người dùng hỏi lần ba ("data test sinh ra có lưu không, sao test lỗi vẫn còn"); tái hiện bằng Playwright trên server thật | Ô link chứa một bài chưa được tải thì Kiểm tra không chấm mà báo "Bài 231A trong ô link chưa được tải — đề đang mở là …" kèm nút tải bài đó; thẻ kết quả ghi đề máy chủ đã chấm. Mở bài CLB từ Lịch sử bài nộp thì chuyển sang tab Bộ đề CLB; Ví dụ mẫu điền link của nó vào ô | `test_link_typed_but_not_loaded_is_not_judged_as_the_open_problem`, `test_result_card_names_the_problem_the_server_judged` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -76,7 +77,9 @@ lần trên SQLite. Lỗi 24–37 tìm ra ở lượt sửa thứ hai, khi xử 
 27 cũng là lỗ trong cách tách quyền ở lỗi 1–2. Lỗi 38–39 tìm ra sau khi commit lượt thứ hai: `docker ps` trên máy thử
 còn 7 container của các server đã tắt, lần theo đó tới các worker mồ côi, rồi tới câu hỏi điều gì khác giết được một
 worker. Lỗi 40 do người dùng báo ngày 31/10: code 231A của họ đúng, các test WA là input của bài CLB mở trước đó.
-Lỗi 41–43 tìm ra khi xử lý ba câu hỏi tiếp theo của cùng người dùng.
+Lỗi 41–43 tìm ra khi xử lý ba câu hỏi tiếp theo của cùng người dùng. Lỗi 44 tìm ra khi người dùng hỏi kho có lưu test
+sinh ra không, vì test `1 1` / `.` vẫn hiện khi nộp 231A. Không biết máy của họ đi đường nào (server của họ có thể chưa
+có bản sửa lỗi 40–41), nên các đường khác dẫn tới việc chấm nhầm bài CLB được rà lại; đường còn hở ghi ở mục 4.
 Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
@@ -154,9 +157,17 @@ người dùng kể: chọn bài CLB, chuyển sang Codeforces, tải 231A (máy
 chọn đề ở mục 01." mà không gửi lượt chấm nào. Khi tải được 231A (phản hồi giả lập trong trình duyệt), payload không có
 `package`, dưới nút ghi "Chấm theo đề: 231A — Team · Codeforces", và code của người dùng qua cả 2 ví dụ.
 
-Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 552 test, OK, không test nào bị bỏ qua, 1118 giây.
-Đợt này thêm 55 test (24 ở lượt sửa đầu, 15 ở lượt thứ hai, 5 cho lỗi 38–39, 2 cho lỗi 40, 3 cho lỗi 41–42, 6 cho lỗi
-43), trước đó là 497. Các lượt
+Lỗi 44 được tái hiện trên cùng server thử (Docker, LLM tắt), khi kho test của "Đếm ô tường" đã có 2 test từ các lượt
+trước: chọn bài CLB, chuyển sang tab Codeforces, dán link 231A, không bấm Tải đề, dán code 231A của người dùng, bấm
+Kiểm tra. Trên commit `552bfcf`, trang gửi `package = dem_o_tuong`, lượt chấm nạp 2 test từ kho (`killers_loaded` = 2)
+và báo PARTIAL, test sai đầu tiên là input lưới `2 3` / `.#.` / `##.`; dòng "Chấm theo đề: Đếm ô tường · Bộ đề CLB" có
+hiện nhưng nằm dưới nút, dễ bị bỏ qua. Trên bản sửa, trang không gửi lượt chấm nào và báo "Bài 231A trong ô link chưa
+được tải — đề đang mở là “Đếm ô tường”" kèm nút "Tải đề 231A". Xóa link rồi chấm thì thẻ kết quả ghi "Đề: Đếm ô tường ·
+Bộ đề CLB" ngay dưới verdict.
+
+Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt): 554 test, OK, không test nào bị bỏ qua, 1099 giây.
+Đợt này thêm 57 test (24 ở lượt sửa đầu, 15 ở lượt thứ hai, 5 cho lỗi 38–39, 2 cho lỗi 40, 3 cho lỗi 41–42, 6 cho lỗi
+43, 2 cho lỗi 44), trước đó là 497. Các lượt
 trước bỏ qua `DmojPypyTests.test_pypy3_executor` vì executor PYPY3 của DMOJ không chạy được trên máy thử; máy thử khởi
 động lại ngày 31/10 có `pypy3` 7.3.15 và test này qua.
 
@@ -189,6 +200,9 @@ hạn của thiết kế, ghi ra để người đọc biết.
   được đáp án của test chính thức; chặn hẳn cần một bộ test ẩn chỉ dùng cho verdict DMOJ.
 - Mã giao diện trong `ui/` (HTML, CSS, JavaScript) xem được bằng F12 vì trình duyệt phải tải nó về; trong đó không có
   khóa API, lời giải hay test ẩn.
+- Mở lại một bài nộp Codeforces trong Lịch sử bài nộp chỉ thay code: bản ghi bài nộp không lưu đề, nên đề đang mở giữ
+  nguyên và lượt chấm sau chấm theo đề đó. Hộp xác nhận ghi tên đề của bài nộp, thẻ kết quả ghi đề đã chấm. Bài nộp đã
+  chấm theo bài CLB (kể cả các lượt chấm nhầm của lỗi 40–41, 44) thì mở lại đúng bài CLB ấy.
 - Container do bản trước ngày 30/10/2026 để lại không có nhãn chủ, phải xóa tay một lần (lệnh ở
   `huong_dan_su_dung.md`). Pid của chủ đã chết mà bị tiến trình khác dùng lại thì container ở lại tới khi tiến trình đó
   thoát. Server bị kill -9 thì worker thoát theo và container được dọn ở lần mở sandbox kế tiếp, nhưng thư mục tạm của

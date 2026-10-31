@@ -327,6 +327,11 @@ không được (link Codeforces lỗi, đề dán không đọc được, bài 
 Đề đang tải (máy chủ chờ Codeforces tới 20 giây) thì **Kiểm tra** báo "Đang tải đề mới". Đổi đề trong lúc đang chấm thì
 kết quả của đề cũ không hiện; trang báo "Đề đã đổi trong lúc chấm".
 
+Link dán vào ô chỉ có tác dụng sau khi bấm **Tải đề** (hoặc Enter). Đang ở tab Codeforces mà ô link chứa một bài khác
+đề đang mở thì **Kiểm tra** không chấm mà báo, ví dụ, "Bài 231A trong ô link chưa được tải — đề đang mở là “Đếm ô
+tường”", kèm nút tải bài đó; muốn chấm đề đang mở thì xóa link. Thẻ kết quả (mục 7.5) ghi đề máy chủ đã chấm, ví dụ
+"Đề: Đếm ô tường · Bộ đề CLB".
+
 Sau khi có đề, cột phải hiện bảng ví dụ và mục **Ràng buộc đầu vào (YAML)**. Đây là schema mà bộ sinh test và validator
 dùng; trích tự động từ đề có thể thiếu, cần kiểm tra và sửa tay. Cận trên giữ đúng như đề ghi (vd `1 ≤ |s| ≤ 10^6` cho
 `max_len: 1000000`); bộ sinh tự giới hạn kích thước khi sinh (test nhỏ ≤ 30, test lớn: n, m ≤ 300, xâu ≤ 10⁵ ký tự). Để trống thì trang cảnh báo "Chưa có ràng buộc: chỉ chấm
@@ -469,7 +474,7 @@ trên điện thoại) tự mở đúng tab.
 
 | Thẻ | Nội dung |
 |---|---|
-| Kết luận | Verdict bằng tiếng Việt, với đề CLB thêm dòng verdict DMOJ. AC mà không có test sinh nào được so với oracle đã kiểm chứng thì ghi "Chỉ chấm được N ví dụ — chưa đủ để kết luận" chứ không ghi AC. Nút "So sánh lời giải" chỉ hiện khi AC và có lời giải đã kiểm chứng. Nút "Sinh test khó (LLM)" chấm lại đúng code vừa nộp với vòng LLM bật (chậm hơn) |
+| Kết luận | Verdict bằng tiếng Việt, dưới đó là đề máy chủ đã chấm ("Đề: Đếm ô tường · Bộ đề CLB"), với đề CLB thêm dòng verdict DMOJ. AC mà không có test sinh nào được so với oracle đã kiểm chứng thì ghi "Chỉ chấm được N ví dụ — chưa đủ để kết luận" chứ không ghi AC. Nút "So sánh lời giải" chỉ hiện khi AC và có lời giải đã kiểm chứng. Nút "Sinh test khó (LLM)" chấm lại đúng code vừa nộp với vòng LLM bật (chậm hơn) |
 | Phản ví dụ | Input làm code sai, output của bạn, kết quả đúng (bị che tới khi bạn đoán, mục 7.6), thông tin sanitizer hoặc thời gian; input dài bị cắt ở 4000 ký tự, bản đầy đủ tải qua `/api/full` |
 | Dòng nghi ngờ | Bản đồ nghi ngờ trên code (mục 7.6) |
 | Hiểu lỗi | Giải thích và khung hỏi đáp (mục 8) với các câu hỏi gợi ý theo verdict |
@@ -519,6 +524,11 @@ Lượt chấm trên web còn tiết kiệm theo hai cách, cả hai không đ�
 - **Kho test theo đề** (`src/testbank.py`, khóa = đề + ví dụ + ràng buộc, không phụ thuộc code): test từng làm một
   bài nộp trước sai chạy ngay sau ví dụ (đồ thị kiểm thử ghi nguồn "test từng bắt lỗi bài nộp trước"); đáp án oracle
   đã tính (theo từng oracle) và output bộ sinh LLM được dùng lại, không chạy lại. Số liệu ở `result.test_bank`.
+  Kho nằm trên máy chủ ở `.cache/testbank/` (đổi bằng `DOANTN_TESTBANK_DIR`), mỗi đề một file `<khóa>.json`, giữ nguyên
+  văn tối đa 20 input (mỗi input ≤ 64 KB). Khóa khác nhau nên test của đề này không chạy cho đề khác: thấy input của
+  bài khác đứng ngay sau ví dụ (vd lưới `1 1` / `.` khi nộp 231A) nghĩa là lượt đó đã chấm bài khác, xem dòng "Đề: …"
+  trên thẻ kết quả. Xóa thư mục (`rm -rf .cache/testbank`; PowerShell: `Remove-Item -Recurse -Force .cache\testbank`)
+  chỉ bỏ các test và đáp án đã lưu; kho đầy lại từ các lượt nộp sau.
 
 Ghi chú dưới nút cho biết bậc đã chạy, loại nào tìm ra test sai, số lời gọi và token (`result.llm_tests.stage`, `note`).
 Mọi input LLM đề xuất vẫn qua validator và được chấm bằng oracle; LLM không quyết định đáp án.
@@ -920,6 +930,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Không gửi được mail tới …" | Sai `DOANTN_SMTP_*`, Gmail chưa bật mật khẩu ứng dụng, hoặc máy chủ chặn cổng 587/465 | Kiểm `.env`; với Gmail tạo mật khẩu ứng dụng (cần bật xác minh 2 bước); tài khoản không được tạo khi gửi mail lỗi |
 | Không nhận được mã | Mail vào mục Spam / Quảng cáo | Tìm trong Spam; bấm "Gửi lại mã" (mỗi 60 giây một lần) |
 | Không tải được đề từ URL ("Codeforces chặn tải tự động — hãy dán đề") | Codeforces chặn bot / đổi HTML | "Dán đề" rồi "Dùng đề này" (mục 7.2) |
+| Web: nộp bài Codeforces mà test là input của bài khác (vd lưới `1 1` / `.` khi nộp 231A) | Lượt đó chấm bài CLB đang mở: tải đề lỗi, bấm Kiểm tra khi đề chưa tải xong, dán link mà chưa bấm Tải đề (ba đường này bị chặn từ 31/10/2026), hoặc mở lại một bài nộp cũ đã chấm theo bài CLB trong Lịch sử bài nộp | Xem dòng "Đề: …" trên thẻ kết quả và "Chấm theo đề" dưới nút Kiểm tra; bấm Tải đề hoặc dán đề. Server còn chạy bản cũ thì cập nhật nhánh, khởi động lại server rồi tải lại trang (Ctrl+F5) |
 | `OSError: [Errno 98] Address already in use` | Cổng 8765 đang bận | `python scripts/serve_web.py 8800` |
 | Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Chế độ local, Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |
 | Bài PyPy: "Không tìm thấy pypy3 trên máy" | Chế độ local (`DOANTN_USE_DOCKER=0` hoặc Docker không sẵn sàng), không có `pypy3` trên `PATH` | `sudo apt install pypy3`, hoặc bật Docker |
