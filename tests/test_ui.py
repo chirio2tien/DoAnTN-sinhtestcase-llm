@@ -252,6 +252,33 @@ const result = (open) => ({
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Lộ trình học: giảng viên lưu lộ trình (POST /api/admin/roadmap; tắt đăng nhập thì máy chính được quyền), sinh viên mở
+# "Lộ trình học" ở tab Bộ đề CLB rồi bấm một bài. In JSON: chữ trong hộp thoại, đề đang mở sau khi bấm.
+ROADMAP = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  const saved = await page.evaluate(async () => (await fetch('/api/admin/roadmap', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topics: [
+      { title: 'Lưới', note: 'Đếm theo hàng', problems: ['dem_o_tuong', 'chua_co'], skills: ['bien_mang'] }] }) })).status);
+  await page.click('label[for="src-club-radio"]');
+  await page.click('#btn-roadmap');
+  await page.waitForSelector('.rm-list');
+  const text = await page.evaluate(() => document.getElementById('roadmap-body').innerText);
+  const missing = await page.evaluate(() => document.querySelectorAll('.rm-prob.is-missing').length);
+  await page.click('[data-rm-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  const open = await page.evaluate(() => document.getElementById('dlg-roadmap').open);
+  console.log(JSON.stringify({ saved, text, missing, open, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
@@ -275,6 +302,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.guess.write_text(GUESS, encoding="utf-8")
         cls.typed = cls.tmp / "typed.js"
         cls.typed.write_text(TYPED, encoding="utf-8")
+        cls.roadmap = cls.tmp / "roadmap.js"
+        cls.roadmap.write_text(ROADMAP, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -353,6 +382,16 @@ class ProblemSwitchTests(unittest.TestCase):
         out = self.switch("guess", self.guess)
         self.assertIn("Đếm ô tường", out["judged"] or "")
         self.assertIn("Bộ đề CLB", out["judged"] or "")
+
+
+    def test_roadmap_dialog_opens_a_problem(self):
+        out = self.switch("roadmap", self.roadmap)
+        self.assertEqual(out["saved"], 200)
+        self.assertIn("Lưới", out["text"])
+        self.assertIn("Đếm theo hàng", out["text"])
+        self.assertIn("tắt đăng nhập", out["text"])  # không đăng nhập: không có tiến độ, trang nói rõ
+        self.assertEqual(out["missing"], 1)  # bài chưa có trong Bộ đề CLB: không bấm được
+        self.assertFalse(out["open"])  # bấm bài: đóng hộp thoại, mở đề đó
 
 
 if __name__ == "__main__":

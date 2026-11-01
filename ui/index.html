@@ -100,6 +100,7 @@
             <p class="muted small" id="pkg-hint" hidden></p>
             <div id="pkg-list" class="pkg-list" role="list" aria-describedby="pkg-hint"></div>
             <div class="action-row">
+              <button type="button" id="btn-roadmap" class="btn btn-secondary btn-sm">Lộ trình học</button>
               <button type="button" id="btn-pkg-seed" class="btn btn-secondary btn-sm" hidden>Tạo bộ đề mẫu từ benchmarks</button>
             </div>
             <p class="muted small" id="pkg-seed-status" aria-live="polite" hidden></p>
@@ -482,6 +483,12 @@
         <th scope="col"><span class="visually-hidden">Mở</span></th></tr></thead>
       <tbody id="history-rows"></tbody>
     </table></div>
+  </dialog>
+
+  <dialog id="dlg-roadmap" class="dialog history-dialog" aria-labelledby="dlg-roadmap-title">
+    <div class="dialog-head"><h2 id="dlg-roadmap-title" class="dialog-title">Lộ trình học</h2>
+      <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
+    <div id="roadmap-body"></div>
   </dialog>
 
   <script src="auth.js"></script>

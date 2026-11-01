@@ -809,3 +809,42 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
   .progress-indeterminate span { left: 0; width: 100%; opacity: 0.5; }
 }
+
+/* ---------- Lộ trình học (dlg-roadmap trên trang chấm, tab Lộ trình học ở trang Quản lý) ---------- */
+.rm-suggest ul { margin: var(--space-2) 0 0; padding-left: 1.2em; }
+.rm-suggest li + li { margin-top: var(--space-3); }
+.rm-suggest p { margin: 0 0 var(--space-2); }
+.rm-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; counter-reset: rm; display: flex; flex-direction: column; gap: var(--space-3); }
+.rm-topic {
+  counter-increment: rm; padding: var(--space-3) var(--space-4); border: 1px solid var(--border);
+  border-radius: var(--radius-control); background: var(--surface);
+}
+.rm-topic > p { margin: var(--space-1) 0 0; }
+.rm-topic.is-current { border: 2px solid var(--accent); background: var(--info-bg); }
+.rm-topic.is-done { background: var(--success-bg); }
+.rm-topic.is-later { opacity: 0.75; }
+.rm-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.rm-title { font-weight: 700; }
+.rm-title::before { content: counter(rm) ". "; }
+.rm-count { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.rm-probs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.rm-prob {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 12px; font: inherit;
+  font-size: var(--fs-sm); border: 1px solid var(--control-border); border-radius: 999px; background: var(--surface);
+  color: var(--text); cursor: pointer;
+}
+.rm-prob:hover { background: var(--surface-2); }
+.rm-prob[data-status="ac"] { border-color: var(--success); color: var(--success); font-weight: 600; }
+.rm-prob[data-status="tried"] { border-color: var(--warning); }
+.rm-prob.is-missing { cursor: default; border-style: dashed; color: var(--muted); }
+.rm-edit-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.rm-edit {
+  display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border); border-radius: var(--radius-control);
+}
+.rm-edit legend { font-weight: 700; padding: 0 var(--space-1); }
+.rm-edit-head { display: flex; gap: var(--space-2); align-items: center; }
+.rm-edit-head .rm-t { flex: 1; min-width: 0; }
+.rm-skills, .rm-pick { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); }
+.rm-skills label, .rm-pick label { display: inline-flex; align-items: center; gap: 6px; }
+.rm-pick { max-height: 240px; overflow: auto; }

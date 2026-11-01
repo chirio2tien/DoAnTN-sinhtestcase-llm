@@ -6,7 +6,8 @@
   const $ = (id) => document.getElementById(id);
   const { esc, post } = window.DoanAuth;
   const ACTION_VI = { run: 'Chấm bài', ask: 'Hỏi đáp', translate: 'Dịch đề', login: 'Đăng nhập', register: 'Đăng ký',
-    add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM' };
+    add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM',
+    roadmap: 'Sửa lộ trình' };
   const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -156,6 +157,76 @@
     } catch (ex) { note.textContent = ex.message; } finally { btn.disabled = false; }
   }
 
+  /* ---------- Lộ trình học (src/roadmap.py) ---------- */
+  async function loadRoadmap() {
+    const [d, p] = await Promise.all([get('/api/admin/roadmap'), get('/api/problems')]);
+    S.rm = { topics: d.topics, skills: d.skills, pkgs: p.problems };
+    $('rm-state').textContent = d.custom ? 'Đang dùng lộ trình giảng viên soạn.'
+      : 'Đang dùng lộ trình mặc định: 24 bài benchmark, có trong Bộ đề CLB sau khi bấm "Tạo bộ đề mẫu".';
+    $('rm-note').textContent = '';
+    renderRoadmap();
+  }
+
+  // đọc ô nhập vào S.rm.topics (giữ chỗ trước khi vẽ lại); bài giữ đúng thứ tự đang hiện
+  function rmCollect() {
+    document.querySelectorAll('#rm-topics .rm-edit').forEach((el, i) => {
+      Object.assign(S.rm.topics[i], {
+        title: el.querySelector('.rm-t').value,
+        note: el.querySelector('.rm-n').value,
+        skills: Array.from(el.querySelectorAll('.rm-s:checked')).map((x) => x.value),
+        problems: Array.from(el.querySelectorAll('.rm-p:checked')).map((x) => x.value)
+      });
+    });
+  }
+
+  function renderRoadmap() {
+    const titles = Object.fromEntries(S.rm.pkgs.map((p) => [p.id, p.title]));
+    const last = S.rm.topics.length - 1;
+    $('rm-topics').innerHTML = S.rm.topics.map((t, i) => {
+      const ids = [...t.problems, ...S.rm.pkgs.map((p) => p.id).filter((id) => !t.problems.includes(id))];
+      const n = i + 1;
+      return `<fieldset class="rm-edit"><legend>Chủ đề ${n}</legend>
+        <div class="rm-edit-head"><label class="visually-hidden" for="rm-t-${n}">Tên chủ đề ${n}</label>
+          <input type="text" id="rm-t-${n}" class="rm-t" maxlength="80" placeholder="Tên chủ đề" value="${esc(t.title)}">
+          <button type="button" class="btn btn-ghost btn-sm" data-act="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Đưa chủ đề ${n} lên">↑</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="down" data-i="${i}" ${i < last ? '' : 'disabled'} aria-label="Đưa chủ đề ${n} xuống">↓</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="del" data-i="${i}">Xóa</button></div>
+        <label class="visually-hidden" for="rm-n-${n}">Ghi chú chủ đề ${n}</label>
+        <textarea id="rm-n-${n}" class="rm-n" rows="2" maxlength="400" placeholder="Ghi chú cho sinh viên (tùy chọn)">${esc(t.note)}</textarea>
+        <div class="rm-skills"><span class="hint">Luyện nhóm lỗi:</span>${Object.entries(S.rm.skills).map(([k, label]) =>
+          `<label><input type="checkbox" class="rm-s" value="${esc(k)}" ${t.skills.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div>
+        <details class="disclosure"><summary>Bài (${t.problems.length} đã chọn)</summary><div class="rm-pick">${ids.map((id) =>
+          `<label><input type="checkbox" class="rm-p" value="${esc(id)}" ${t.problems.includes(id) ? 'checked' : ''}> ${esc(titles[id] || id)}` +
+          `${titles[id] ? '' : ' <span class="text-danger">(chưa có trong bộ đề)</span>'}</label>`).join('') || '<span class="hint">Bộ đề CLB trống.</span>'}</div></details>
+      </fieldset>`;
+    }).join('') || '<p class="hint">Chưa có chủ đề nào.</p>';
+  }
+
+  function rmAct(e) {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    rmCollect();
+    const i = Number(b.dataset.i);
+    const list = S.rm.topics;
+    if (b.dataset.act === 'del') list.splice(i, 1);
+    else {
+      const j = b.dataset.act === 'up' ? i - 1 : i + 1;
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    renderRoadmap();
+  }
+
+  async function saveRoadmap(reset) {
+    const note = $('rm-note');
+    if (reset && !confirm('Bỏ lộ trình đang soạn và dùng lộ trình mặc định?')) return;
+    if (!reset) rmCollect();
+    try {
+      const out = await post('/api/admin/roadmap', reset ? { reset: true } : { topics: S.rm.topics });
+      await loadRoadmap();
+      note.textContent = reset ? 'Đã quay về lộ trình mặc định.' : `Đã lưu ${out.topics.length} chủ đề.`;
+    } catch (ex) { note.textContent = ex.message; }
+  }
+
   /* ---------- Bài nộp ---------- */
   function renderSubs() {
     const q = $('sub-q').value.trim().toLowerCase();
@@ -201,7 +272,8 @@
   }
 
   /* ---------- tab ---------- */
-  const LOAD = { overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, activity: loadActivity };
+  const LOAD = { overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
+    activity: loadActivity };
 
   function show(tab) {
     S.tab = tab;
@@ -270,6 +342,16 @@
       try { await post('/api/packages/seed'); } catch (ex) { $('pb-seed-note').textContent = ex.message; return; }
       loadProblems();
     });
+    $('rm-topics').addEventListener('click', rmAct);
+    $('rm-add').addEventListener('click', () => {
+      rmCollect();
+      S.rm.topics.push({ title: '', note: '', problems: [], skills: [] });
+      renderRoadmap();
+      const inputs = document.querySelectorAll('#rm-topics .rm-t');
+      inputs[inputs.length - 1].focus();
+    });
+    $('rm-save').addEventListener('click', () => saveRoadmap(false));
+    $('rm-reset').addEventListener('click', () => saveRoadmap(true));
     $('act-q').addEventListener('input', renderActivity);
     $('act-reload').addEventListener('click', loadActivity);
     show(usable.includes(saved) ? saved : usable[0]);

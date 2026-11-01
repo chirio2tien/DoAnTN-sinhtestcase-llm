@@ -523,6 +523,23 @@ def problem_stats(days: int = 30) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def package_progress(email: str) -> dict[str, dict]:
+    """{id gói Bộ đề CLB: {n: số lần nộp, ac: đã AC chưa}} của một người (lộ trình học, src/roadmap.py)."""
+    with _db() as con:
+        rows = con.execute("SELECT package, COUNT(*) n, MAX(CASE WHEN verdict = 'AC' THEN 1 ELSE 0 END) ac"
+                           " FROM submissions WHERE email = ? AND package IS NOT NULL GROUP BY package",
+                           (email,)).fetchall()
+    return {r["package"]: {"n": int(r["n"] or 0), "ac": bool(r["ac"])} for r in rows}
+
+
+def recent_submissions(email: str, limit: int = 30) -> list[dict]:
+    """Các lần nộp mới nhất của một người, kèm summary (JSON) nhưng không kèm code."""
+    with _db() as con:
+        rows = con.execute("SELECT problem, package, verdict, summary FROM submissions WHERE email = ?"
+                           " ORDER BY id DESC LIMIT ?", (email, int(limit))).fetchall()
+    return [dict(r) for r in rows]
+
+
 # ---------------------------------------------------------------- cấu hình dùng chung (khi chạy trên Turso)
 
 def get_setting(key: str) -> str | None:

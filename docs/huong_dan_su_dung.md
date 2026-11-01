@@ -559,6 +559,18 @@ Tám tính năng nằm trong `ui/features/*.js`, mỗi tệp tự gắn vào m�
 Luồng gợi ý cho một lượt sai: đọc phản ví dụ → đoán kết quả đúng → xem Dòng nghi ngờ → hỏi trợ giảng hoặc mở gợi ý
 từng bậc → sửa code → "Kiểm tra" lại → so lần nộp trong Lịch sử nộp.
 
+**Lộ trình học.** Nút **Lộ trình học** ở tab Bộ đề CLB mở danh sách chủ đề theo thứ tự nên làm, mỗi chủ đề gồm vài bài
+của Bộ đề CLB; bấm một bài để mở đề đó. Khi đăng nhập, bài đã AC có dấu ✓, bài đã nộp mà chưa AC có dấu •, chủ đề đầu
+tiên còn bài chưa AC được tô là "đang học". Phía trên có tối đa hai gợi ý: một nhóm lỗi (tràn số, truy cập ngoài mảng,
+quá thời gian…) gặp ở ít nhất 2 bài khác nhau trong 30 lần nộp gần nhất thì trang nêu nhóm lỗi đó, một câu tự kiểm tra
+và bài nên làm tiếp trong chủ đề luyện nhóm lỗi ấy. Gợi ý không nói cách sửa bài nào. Tắt đăng nhập thì lộ trình hiện
+không kèm tiến độ và gợi ý, vì máy chủ không biết bài nào của ai.
+
+Giảng viên soạn lộ trình ở trang Quản lý, tab **Lộ trình học**: thêm, xóa, đổi thứ tự chủ đề; mỗi chủ đề có tên, ghi
+chú, các nhóm lỗi nó luyện và các bài chọn từ Bộ đề CLB. Chưa ai soạn thì dùng lộ trình mặc định gồm 6 chủ đề trên 24
+bài benchmark (có trong Bộ đề CLB sau khi bấm "Tạo bộ đề mẫu"); nút "Dùng lộ trình mặc định" quay về bản này. Lộ trình
+lưu trong database (SQLite trên máy, hoặc Turso), nên mọi máy chủ dùng chung database thấy cùng một lộ trình.
+
 ### 7.7. Bộ đề CLB: gói đề và máy chấm DMOJ
 
 Bộ đề CLB là kho gói đề định dạng DMOJ (`src/judge/dmoj.py`). Mỗi gói `<kho>/<id>/` gồm `init.yml`, `1.in`/`1.out`,

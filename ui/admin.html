@@ -43,6 +43,7 @@
       <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
       <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
       <button type="button" role="tab" data-tab="problems" data-perm="problems">Bộ đề CLB</button>
+      <button type="button" role="tab" data-tab="roadmap" data-perm="problems">Lộ trình học</button>
       <button type="button" role="tab" data-tab="activity" data-perm="stats">Nhật ký</button>
     </div>
 
@@ -129,6 +130,20 @@
             <span id="pb-note" class="hint" aria-live="polite"></span></div>
           <p class="hint">Gói đề = ví dụ + test CLB + test máy sinh (khi có lời giải). Máy chấm DMOJ chấm trên toàn bộ gói.</p>
         </form>
+      </div>
+    </section>
+
+    <section class="panel adm-pane" data-pane="roadmap" aria-label="Lộ trình học" hidden>
+      <p class="hint">Mỗi chủ đề gắn vài bài trong Bộ đề CLB theo thứ tự nên làm. Sinh viên mở "Lộ trình học" ở trang chấm,
+        thấy bài nào mình đã AC và chủ đề đang học. Khi một nhóm lỗi lặp lại ở ít nhất 2 bài trong 30 lần nộp gần nhất của
+        một sinh viên, trang gợi ý chủ đề có đánh dấu nhóm lỗi đó.</p>
+      <p id="rm-state" class="hint"></p>
+      <div id="rm-topics" class="rm-edit-list"></div>
+      <div class="action-row">
+        <button type="button" id="rm-add" class="btn btn-secondary btn-sm">Thêm chủ đề</button>
+        <button type="button" id="rm-save" class="btn btn-primary btn-sm">Lưu</button>
+        <button type="button" id="rm-reset" class="btn btn-ghost btn-sm">Dùng lộ trình mặc định</button>
+        <span id="rm-note" class="hint" aria-live="polite"></span>
       </div>
     </section>
 

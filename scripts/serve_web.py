@@ -30,7 +30,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, auth, db, jobs  # noqa: E402
+from src import api_run, auth, db, jobs, roadmap  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer.qa import MAX_QUESTION  # noqa: E402
@@ -338,6 +338,9 @@ class Handler(SimpleHTTPRequestHandler):
         if path in ("/api/submissions", "/api/submission"):
             self._handle_submissions(path, query)
             return
+        if path == "/api/roadmap":
+            self._json(200, {"ok": True, "auth": AUTH_ON, **roadmap.view(self._email())})
+            return
         if path == "/api/problems":
             from src.judge import dmoj
 
@@ -576,9 +579,13 @@ class Handler(SimpleHTTPRequestHandler):
                      for p in llm_client.all_providers()]
             self._json(200, {"ok": True, "mode": llm_client.mode(), "providers": provs, "custom": bool(cfg.get("enabled")),
                              "daily_tokens": llm_client.daily_budget() or None, "used_today": llm_client.usage_today()})
+        elif path == "/api/admin/roadmap" and self._admin("problems"):
+            data, custom = roadmap.load()
+            self._json(200, {"ok": True, **data, "custom": custom,
+                             "skills": {k: v[0] for k, v in roadmap.SKILLS.items()}})
         elif path.startswith("/api/admin/") and path not in ("/api/admin/overview", "/api/admin/activity",
                                                               "/api/admin/submissions", "/api/admin/users",
-                                                              "/api/admin/llm"):
+                                                              "/api/admin/llm", "/api/admin/roadmap"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
     def _handle_submissions(self, path: str, query: dict) -> None:
@@ -632,6 +639,16 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self._log("add_tests", f"{pid} · +{out['added']} test")
             self._json(200, {"ok": True, **out})
+        elif path == "/api/admin/roadmap":
+            if not self._admin("problems"):
+                return
+            try:
+                saved = roadmap.save(None if data.get("reset") is True else data)
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            self._log("roadmap", "mặc định" if data.get("reset") is True else f"{len(saved['topics'])} chủ đề")
+            self._json(200, {"ok": True, **saved, "custom": data.get("reset") is not True})
         elif path == "/api/admin/problems/delete":
             if not self._admin("problems"):
                 return
@@ -717,7 +734,7 @@ class Handler(SimpleHTTPRequestHandler):
         bugs = result.get("bugs") or []
         verdict = ((result.get("dmoj") or {}).get("verdict") or ("CE" if icpc.get("verdict") == "CE" else "")
                    or (kind_to_verdict(bugs[0].get("kind")) if bugs else "") or icpc.get("verdict") or "")
-        summary = {"verdict_name": icpc.get("verdict_name"), "subtasks": [
+        summary = {"verdict_name": icpc.get("verdict_name"), "error": roadmap.error_group(result), "subtasks": [
             {k: r.get(k) for k in ("group", "points", "earned", "status", "verdict")} for r in sub.get("subtasks") or []]}
         return auth.save_submission(me["email"], problem=title, package=package, language=language, code=code,
                                     verdict=verdict, passed=icpc.get("tests_passed"), total=icpc.get("tests_total"),

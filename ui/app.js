@@ -691,6 +691,58 @@
     }
   }
 
+  /* ---------- Lộ trình học (GET /api/roadmap, src/roadmap.py) ---------- */
+  const RM_STATUS = { ac: ['✓', 'đã AC'], tried: ['•', 'đã nộp, chưa AC'], new: ['', 'chưa nộp'] };
+
+  function roadmapHtml(d) {
+    const pkgBtn = (p) => {
+      const [icon, label] = RM_STATUS[p.status] || RM_STATUS.new;
+      if (!p.available) return `<span class="rm-prob is-missing" title="Chưa có trong Bộ đề CLB">${escapeHtml(p.title)}</span>`;
+      return `<button type="button" class="rm-prob" data-rm-pkg="${escapeAttr(p.id)}" data-status="${escapeAttr(p.status)}">` +
+        `${icon ? `<span aria-hidden="true">${icon}</span> ` : ''}${escapeHtml(p.title)}<span class="visually-hidden"> (${label})</span></button>`;
+    };
+    let html = '';
+    if (!d.progress) {
+      html += '<p class="hint">Máy chủ đang tắt đăng nhập nên chưa biết bài nào của ai: lộ trình hiện không kèm tiến độ và gợi ý.</p>';
+    }
+    if ((d.suggestions || []).length) {
+      html += '<div class="callout callout-info rm-suggest"><p><strong>Gợi ý cho bạn</strong></p><ul>' + d.suggestions.map((s) =>
+        `<li><p>Lỗi <strong>${escapeHtml(s.label)}</strong> gặp ở ${s.problems} bài trong ${d.recent} lần nộp gần nhất. ${escapeHtml(s.tip)}</p>` +
+        (s.next ? `<button type="button" class="btn btn-secondary btn-sm rm-next" data-rm-pkg="${escapeAttr(s.next.id)}">` +
+          `Làm tiếp: ${escapeHtml(s.next.title)}${s.next.status === 'tried' ? ' (đã nộp, chưa AC)' : ''}</button>`
+          : `<p class="small muted">${s.topics.length ? `Bạn đã AC mọi bài của chủ đề ${escapeHtml(s.topics.join(', '))}.`
+            : 'Lộ trình chưa có chủ đề luyện lỗi này.'}</p>`) + '</li>').join('') + '</ul></div>';
+    }
+    const topics = d.topics || [];
+    if (!topics.length) return html + '<p class="hint">Giảng viên chưa soạn lộ trình.</p>';
+    if (topics.every((t) => !t.total)) {
+      html += '<p class="hint">Bộ đề CLB chưa có bài nào của lộ trình này. Giảng viên bấm "Tạo bộ đề mẫu" hoặc soạn lại lộ trình ở trang Quản lý.</p>';
+    }
+    html += '<ol class="rm-list">' + topics.map((t, i) => {
+      const state = t.done ? 'is-done' : i === d.current ? 'is-current' : d.current != null && i > d.current ? 'is-later' : '';
+      const count = !t.total ? 'chưa có bài' : t.done ? '✓ xong' : `${t.solved}/${t.total} bài AC`;
+      const skills = (t.skills || []).map((k) => d.skills[k] || k);
+      return `<li class="rm-topic ${state}"><div class="rm-head"><span class="rm-title">${escapeHtml(t.title)}</span>` +
+        `<span class="rm-count">${escapeHtml(count)}${i === d.current ? ' · đang học' : ''}</span></div>` +
+        (t.note ? `<p class="small">${escapeHtml(t.note)}</p>` : '') +
+        (skills.length ? `<p class="small muted">Luyện lỗi: ${escapeHtml(skills.join(', '))}</p>` : '') +
+        `<div class="rm-probs">${t.problems.map((p) => pkgBtn(p)).join('')}</div></li>`;
+    }).join('') + '</ol>';
+    return html;
+  }
+
+  async function openRoadmap() {
+    const dlg = $('dlg-roadmap');
+    const body = $('roadmap-body');
+    body.innerHTML = '<p class="hint">Đang tải…</p>';
+    if (!dlg.open) dlg.showModal();
+    try {
+      body.innerHTML = roadmapHtml(await api('/api/roadmap'));
+    } catch (e) {
+      body.innerHTML = `<p class="hint">${escapeHtml(e.message)}</p>`;
+    }
+  }
+
   async function openSubmission(id) {
     $('dlg-history').close();
     let s;
@@ -836,6 +888,13 @@
     $('btn-pkg-seed').addEventListener('click', seedPackages);
     $('btn-pkg-add').addEventListener('click', addPackage);
     $('btn-demo').addEventListener('click', loadDemo);
+    $('btn-roadmap').addEventListener('click', openRoadmap);
+    $('roadmap-body').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rm-pkg]');
+      if (!b) return;
+      $('dlg-roadmap').close();
+      loadPackage(b.dataset.rmPkg).then(() => $('code-buggy').focus());
+    });
     document.addEventListener('click', (e) => { if (e.target.closest('#btn-history')) openHistory(); });
     $('history-rows').addEventListener('click', (e) => {
       const row = e.target.closest('tr[data-sid]');

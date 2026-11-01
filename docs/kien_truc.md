@@ -115,6 +115,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/llm/client.py` | Client LLM duy nhất: chọn provider, cache đĩa, chế độ live/replay/off, công tắc mục đích, thống kê | prompt → `{text, tokens, cached, model, missing}` |
 | `src/report/reporter.py` | Ghi JSON và Markdown | `result` → file |
 | `src/api_run.py`, `scripts/serve_web.py` | Web backend: dựng benchmark tạm từ payload UI hoặc từ gói đề, chấm DMOJ khi chạy gói, giữ 20 lượt gần nhất trong RAM cho hỏi đáp/gợi ý/thử input, `web_view` (bỏ mã oracle và lời giải, cắt chuỗi dài), `/api/try`, verdict Codeforces theo handle; HTTP server có khóa một lượt chấm tại một thời điểm | HTTP ↔ pipeline (mục 12) |
+| `src/roadmap.py` | Lộ trình học: chủ đề do giảng viên soạn (bảng `settings`), tiến độ theo bài Bộ đề CLB, gợi ý theo nhóm lỗi hay mắc | lộ trình + bảng `submissions` → `{topics, current, suggestions}` |
 | `ui/` | Giao diện tĩnh theo nhận diện CLB Sáng tạo số TDMU: `index.html`, `app.js` (lõi: nạp đề, editor, bốn bảng [01]–[04], đồ thị kiểm thử 3D, hỏi đáp, cổng che kết quả đúng, `window.Tram` cho các tính năng), `css/` (`tokens.css` sáng/tối, `app.css`), `features/*.js` (8 tính năng học), `vendor/` (font, three.js), `assets/` (logo) | JSON của `/api/*` → DOM |
 | `scripts/` | CLI: `run_one.py`, `run_experiments.py` + `exp_worker.py`, `summarize_experiments.py`, `mutation_experiment.py` + `mutate.py`, `oracle_accuracy.py`, `llm_pending.py`, `dump_cfg.py`, `docker_status.py`, `build_sandbox.ps1`, `make_package.py` (đóng gói đề DMOJ, `--llm` thêm test khó), `judge_dmoj.py` (chấm một bài nộp trên gói) | — |
 | `benchmarks/p001..p024` | 24 bài (18 đề CF + 6 đề tự soạn kiểu CF p013–p018, xem `benchmarks/CATALOG.md`; rating từng bài không lưu trong repo), mỗi bài: `problem.md`, `constraints.yaml`, `buggy.cpp`, `reference.cpp`, `bug.yaml` (loại lỗi, dòng lỗi, `deep_branch`…), `bug_info.md` | — |
@@ -883,8 +884,15 @@ Hrana giả dựng bằng `sqlite3`, không gọi cloud. Mỗi yêu cầu web đ
 giữ sang yêu cầu sau trên cùng kết nối keep-alive. `serve_web.main()` bật đăng nhập theo
 `DOANTN_AUTH` (mặc định 1); import để test thì tắt nên các test API cũ không cần phiên; khi tắt, `activity` không được ghi. Quyền theo vai trò (`PERMS`):
 run, ask cho mọi tài khoản; problems, stats từ Giảng viên; users, llm cho Quản trị. API quản lý: `GET /api/admin/
-overview | activity | submissions | users | llm`, `POST /api/admin/users | llm | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
-`GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats). Nhóm máy LLM (`client.pool()`):
+overview | activity | submissions | users | llm | roadmap`, `POST /api/admin/users | llm | roadmap | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
+`GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats).
+Lộ trình học (`src/roadmap.py`): JSON trong bảng `settings` (khóa `roadmap`; trống = `DEFAULT`, 6 chủ đề trên 24 bài
+benchmark), mỗi chủ đề `{title, note, problems: [id gói], skills: [nhóm lỗi]}`; `normalize` từ chối mã gói sai mẫu,
+nhóm lỗi lạ, quá 40 chủ đề. `GET /api/roadmap` trả từng bài kèm trạng thái `ac | tried | new` của người đang đăng nhập
+(`auth.package_progress`), chủ đề đang học (chủ đề đầu tiên còn bài chưa AC) và tối đa 2 gợi ý: nhóm lỗi gặp ở ít nhất
+2 bài khác nhau trong 30 lần nộp gần nhất (`auth.recent_submissions`) → chủ đề có nhóm lỗi đó và bài chưa AC đầu tiên.
+Nhóm lỗi của một lượt (`roadmap.error_group`: loại lỗi đầu tiên và loại sanitizer, ví dụ `signed-integer-overflow` →
+`tran_so`) ghi vào `summary.error` của bài nộp; bài nộp cũ không có trường này thì suy từ verdict (WA, TLE, RE). Nhóm máy LLM (`client.pool()`):
 `llm.json` liệt kê các bên bật; `_call_pool` chọn bên ít lượt đang chạy nhất (xoay vòng khi bằng), lỗi thì bên đó nghỉ
 `COOLDOWN_S` = 60 giây và thử bên kế; không có `llm.json` thì chỉ `provider()` như trước, cache và thực nghiệm không đổi.
 Mỗi lời gọi có trần thời gian và thử lại 1 lần: `API_TIMEOUT_S` = 120 giây, hỏi đáp `QA_TIMEOUT_S` = 25 giây (người học
