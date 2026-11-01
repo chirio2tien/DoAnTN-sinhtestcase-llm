@@ -555,10 +555,10 @@ class Handler(SimpleHTTPRequestHandler):
         """Trang quản trị: số liệu (Giảng viên trở lên), người dùng và nhóm máy LLM (Quản trị)."""
         from src.llm import client as llm_client
 
-        if path == "/api/admin/overview" and self._admin("stats"):
+        if path == "/api/admin/overview" and self._admin("system"):
             self._json(200, {"ok": True, **auth.overview(), "jobs": POOL.status(),
                              "problems": len(api_run.list_packages())})
-        elif path == "/api/admin/activity" and self._admin("stats"):
+        elif path == "/api/admin/activity" and self._admin("system"):
             raw = (query.get("limit") or [""])[0]
             limit = max(1, min(500, int(raw))) if raw.lstrip("-").isdigit() else 100  # SQLite: LIMIT âm = mọi dòng
             self._json(200, {"ok": True, "activity": auth.recent_activity(limit)})

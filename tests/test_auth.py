@@ -46,6 +46,29 @@ class AccountTests(DataDirCase):
         with mock.patch.dict(os.environ, {"DOANTN_ADMIN_EMAILS": "sv2@student.tdmu.edu.vn"}):
             self.assertEqual(auth.register("sv2@student.tdmu.edu.vn", "12345678")["role"], "admin")
 
+    def test_single_admin(self):
+        auth.register("gv1@tdmu.edu.vn", "12345678")  # đầu tiên: Quản trị
+        auth.register("gv2@tdmu.edu.vn", "12345678")
+        auth.register("sv@student.tdmu.edu.vn", "12345678")
+        with self.assertRaisesRegex(auth.AuthError, "một người"):
+            auth.set_user("gv2@tdmu.edu.vn", role="admin", by="gv1@tdmu.edu.vn")
+        self.assertEqual(auth.set_user("sv@student.tdmu.edu.vn", role="staff", by="gv1@tdmu.edu.vn")["role"], "staff")
+        with auth._db() as con:  # bản cũ cấp admin qua web: vẫn còn admin thứ hai trong database
+            con.execute("UPDATE users SET role = 'admin' WHERE email = 'gv2@tdmu.edu.vn'")
+        with self.assertRaisesRegex(auth.AuthError, "Quản trị qua trang"):
+            auth.set_user("gv1@tdmu.edu.vn", disabled=True, by="gv2@tdmu.edu.vn")
+        with mock.patch.dict(os.environ, {"DOANTN_ADMIN_EMAILS": "gv1@tdmu.edu.vn"}):
+            roles = {u["email"]: u["role"] for u in auth.list_users()}
+            self.assertEqual(roles, {"gv1@tdmu.edu.vn": "admin", "gv2@tdmu.edu.vn": "staff",
+                                     "sv@student.tdmu.edu.vn": "staff"})
+            self.assertEqual(auth.overview()["users"], {"admin": 1, "staff": 2})
+            self.assertNotIn("users", auth.login("gv2@tdmu.edu.vn", "12345678")[1]["perms"])
+        with mock.patch.dict(os.environ, {"DOANTN_ADMIN_EMAILS": "gv3@tdmu.edu.vn"}):
+            self.assertEqual(auth.register("gv3@tdmu.edu.vn", "12345678")["role"], "admin")
+            self.assertEqual({u["email"] for u in auth.list_users() if u["role"] == "admin"}, {"gv3@tdmu.edu.vn"})
+            with self.assertRaisesRegex(auth.AuthError, "Quản trị qua trang"):
+                auth.set_user("gv3@tdmu.edu.vn", role="staff", by="gv1@tdmu.edu.vn")
+
     def test_login_logout_disable(self):
         auth.register("gv@tdmu.edu.vn", "12345678")
         auth.register("sv@student.tdmu.edu.vn", "12345678")
@@ -290,8 +313,12 @@ class ServerAuthTests(DataDirCase):
         self.assertEqual((code, data["users"]), (200, {"admin": 1, "student": 1}))
         code, data = self.call(gv, "/api/admin/users", {"email": "sv@student.tdmu.edu.vn", "role": "staff"})
         self.assertEqual((code, data["user"]["role"]), (200, "staff"))
-        self.assertEqual(self.call(sv, "/api/admin/overview")[0], 200)  # đổi vai trò có hiệu lực ngay
-        self.assertEqual(self.call(sv, "/api/admin/users")[0], 403)
+        self.assertEqual(self.call(sv, "/api/admin/submissions")[0], 200)  # đổi vai trò có hiệu lực ngay
+        for path in ("/api/admin/overview", "/api/admin/activity", "/api/admin/users", "/api/admin/llm"):
+            self.assertEqual(self.call(sv, path)[0], 403, path)  # Giảng viên chỉ có quyền dạy học
+        code, data = self.call(gv, "/api/admin/users", {"email": "sv@student.tdmu.edu.vn", "role": "admin"})
+        self.assertEqual(code, 400)
+        self.assertIn("một người", data["error"])
         code, data = self.call(gv, "/api/admin/llm", {"enabled": ["openai"], "models": {}})
         self.assertEqual((code, data["config"]["enabled"]), (200, ["openai"]))
         acts = [a["action"] for a in self.call(gv, "/api/admin/activity")[1]["activity"]]

@@ -1,5 +1,6 @@
-/* Trang quản lý: tổng quan, máy LLM, người dùng, Bộ đề CLB, nhật ký. Tab hiện theo quyền của tài khoản
-   (src/auth.py PERMS): Giảng viên thấy Tổng quan, Bộ đề, Nhật ký; Quản trị thấy thêm Máy LLM, Người dùng. */
+/* Trang quản lý: tổng quan, máy LLM, người dùng, Bộ đề CLB, lộ trình học, nhật ký. Tab hiện theo quyền của tài khoản
+   (src/auth.py PERMS): Giảng viên thấy Bài nộp, Bộ đề CLB, Lộ trình học; Quản trị thấy thêm Tổng quan, Nhật ký,
+   Máy LLM, Người dùng. */
 (function () {
   'use strict';
 
@@ -82,10 +83,10 @@
     $('usr-count').textContent = `${list.length}/${S.users.length} tài khoản`;
     $('usr-rows').innerHTML = list.map((u) => `<tr data-email="${esc(u.email)}"${u.disabled ? ' class="is-dim"' : ''}>
       <th scope="row">${esc(u.name || '—')}<span class="hint"> ${esc(u.email)}</span>${u.verified || !window.DoanAuth.state.verify ? '' : ' <span class="badge badge-warning" title="Chưa nhập mã gửi tới email">chưa xác minh</span>'}</th>
-      <td><select class="usr-role" aria-label="Vai trò của ${esc(u.email)}"${u.email === S.me ? ' disabled' : ''}>
-        ${['student', 'staff', 'admin'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${esc(window.DoanAuth.ROLE_VI[r])}</option>`).join('')}</select></td>
+      <td><select class="usr-role" aria-label="Vai trò của ${esc(u.email)}"${u.role === 'admin' ? ' disabled' : ''}>
+        ${(u.role === 'admin' ? ['admin'] : ['student', 'staff']).map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${esc(window.DoanAuth.ROLE_VI[r])}</option>`).join('')}</select></td>
       <td class="num">${fmt(u.runs)}</td><td class="num">${fmt(u.tokens)}</td><td>${when(u.last_login)}</td>
-      <td><input type="checkbox" class="usr-off" aria-label="Khóa ${esc(u.email)}" ${u.disabled ? 'checked' : ''}${u.email === S.me ? ' disabled' : ''}></td></tr>`).join('');
+      <td><input type="checkbox" class="usr-off" aria-label="Khóa ${esc(u.email)}" ${u.disabled ? 'checked' : ''}${u.role === 'admin' ? ' disabled' : ''}></td></tr>`).join('');
   }
 
   async function loadUsers() {
@@ -289,7 +290,7 @@
 
   async function init() {
     const st = await window.DoanAuth.state.ready;
-    const perms = st.auth ? (st.user ? st.user.perms : []) : ['stats', 'problems', 'users', 'llm']; // không bật đăng nhập: máy chủ tự kiểm
+    const perms = st.auth ? (st.user ? st.user.perms : []) : ['stats', 'problems', 'system', 'users', 'llm']; // không bật đăng nhập: máy chủ tự kiểm
     S.me = st.user && st.user.email;
     const tabs = Array.from(document.querySelectorAll('#adm-tabs [data-tab]'));
     tabs.forEach((b) => { b.hidden = !perms.includes(b.dataset.perm); });

@@ -34,11 +34,13 @@ from src.db import data_dir  # noqa: F401  (src/llm/client.py đọc llm.json �
 DOMAINS = ("student.tdmu.edu.vn", "tdmu.edu.vn")
 ROLES = ("student", "staff", "admin")
 ROLE_VI = {"student": "Sinh viên", "staff": "Giảng viên", "admin": "Quản trị"}
-# quyền theo vai trò (vai trò sau có mọi quyền của vai trò trước)
+# quyền theo vai trò (vai trò sau có mọi quyền của vai trò trước). Giảng viên chỉ có quyền dạy học: Bộ đề CLB, lộ
+# trình học (problems), bài nộp và thống kê theo đề (stats). Quản trị là một người quản lý chung: thêm tổng quan hệ
+# thống và nhật ký hoạt động (system), người dùng (users), máy LLM (llm).
 PERMS = {
     "student": {"run", "ask"},
     "staff": {"run", "ask", "problems", "stats"},
-    "admin": {"run", "ask", "problems", "stats", "users", "llm"},
+    "admin": {"run", "ask", "problems", "stats", "system", "users", "llm"},
 }
 SESSION_S = 7 * 24 * 3600
 PBKDF2_ROUNDS = 200_000
@@ -199,9 +201,22 @@ def _default_role(con, email: str) -> str:
     return "staff" if has_admin or _admins() else "admin"  # chưa có admin: giảng viên đầu tiên quản trị
 
 
+def _role(row) -> str:
+    """Vai trò có hiệu lực. Đặt DOANTN_ADMIN_EMAILS thì chỉ các email đó là Quản trị (thường là một người); tài khoản
+    khác mang vai trò admin trong database (bản cũ cấp qua web, hoặc tự thành admin vì đăng ký đầu tiên) thành Giảng
+    viên. Chưa đặt thì giữ vai trò trong database."""
+    admins = _admins()
+    if not admins:
+        return row["role"]
+    if row["email"] in admins:
+        return "admin"
+    return "staff" if row["role"] == "admin" else row["role"]
+
+
 def _public(row) -> dict:
-    return {"email": row["email"], "name": row["name"], "role": row["role"], "role_vi": ROLE_VI[row["role"]],
-            "perms": sorted(PERMS[row["role"]]), "created": row["created"], "last_login": row["last_login"],
+    role = _role(row)
+    return {"email": row["email"], "name": row["name"], "role": role, "role_vi": ROLE_VI[role],
+            "perms": sorted(PERMS[role]), "created": row["created"], "last_login": row["last_login"],
             "disabled": bool(row["disabled"]), "verified": bool(row["verified"])}
 
 
@@ -393,15 +408,23 @@ def list_users() -> list[dict]:
 
 
 def set_user(email: str, *, role: str | None = None, disabled: bool | None = None, by: str = "") -> dict:
-    """Đổi vai trò / khóa tài khoản. Không cho admin tự hạ quyền hay tự khóa mình (tránh mất quyền quản trị)."""
+    """Đổi vai trò / khóa tài khoản. Quyền Quản trị không cấp qua web (chỉ một người, đặt bằng DOANTN_ADMIN_EMAILS
+    hoặc người đầu tiên đăng ký bằng email giảng viên); tài khoản Quản trị không bị đổi vai trò hay khóa qua web."""
     e = (email or "").strip().lower()
     if role is not None and role not in ROLES:
         raise AuthError(f"Vai trò không hợp lệ: {role}")
     if e == (by or "").lower() and (role not in (None, "admin") or disabled):
         raise AuthError("Không tự hạ quyền hoặc tự khóa tài khoản của chính mình")
     with _LOCK, _db() as con:
-        if con.execute("SELECT 1 FROM users WHERE email = ?", (e,)).fetchone() is None:
+        row = con.execute("SELECT * FROM users WHERE email = ?", (e,)).fetchone()
+        if row is None:
             raise AuthError("Không có tài khoản này")
+        current = _role(row)
+        if role == "admin" and current != "admin":
+            raise AuthError("Quyền Quản trị chỉ có một người, đặt bằng DOANTN_ADMIN_EMAILS trên máy chủ; "
+                            "không cấp qua trang Quản lý")
+        if current == "admin" and e != (by or "").lower() and (role not in (None, "admin") or disabled is not None):
+            raise AuthError("Không đổi vai trò hay khóa tài khoản Quản trị qua trang Quản lý")
         if role is not None:
             con.execute("UPDATE users SET role = ? WHERE email = ?", (role, e))
         if disabled is not None:
@@ -455,7 +478,9 @@ def overview() -> dict:
     day = time.mktime(tuple(time.localtime(now))[:3] + (0, 0, 0, 0, 0, -1))  # 0 giờ hôm nay (giờ máy chủ)
     week = now - 7 * 86400
     with _db() as con:
-        roles = dict(con.execute("SELECT role, COUNT(*) FROM users GROUP BY role").fetchall())
+        roles: dict[str, int] = {}
+        for r in con.execute("SELECT email, role FROM users").fetchall():  # vai trò có hiệu lực (_role)
+            roles[_role(r)] = roles.get(_role(r), 0) + 1
         act = {r[0]: r[1] for r in con.execute("SELECT action, COUNT(*) FROM activity WHERE ts >= ? GROUP BY action",
                                                (day,)).fetchall()}
         tok_day = con.execute("SELECT COALESCE(SUM(tokens), 0) FROM llm_calls WHERE ts >= ?", (day,)).fetchone()[0]

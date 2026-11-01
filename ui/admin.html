@@ -38,13 +38,13 @@
   <main id="main" class="page admin-page" tabindex="-1">
     <p id="adm-denied" class="callout callout-warning" hidden></p>
     <div class="rtabs adm-tabs" id="adm-tabs" role="tablist" aria-label="Mục quản lý">
-      <button type="button" role="tab" data-tab="overview" data-perm="stats">Tổng quan</button>
+      <button type="button" role="tab" data-tab="overview" data-perm="system">Tổng quan</button>
       <button type="button" role="tab" data-tab="subs" data-perm="stats">Bài nộp</button>
       <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
       <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
       <button type="button" role="tab" data-tab="problems" data-perm="problems">Bộ đề CLB</button>
       <button type="button" role="tab" data-tab="roadmap" data-perm="problems">Lộ trình học</button>
-      <button type="button" role="tab" data-tab="activity" data-perm="stats">Nhật ký</button>
+      <button type="button" role="tab" data-tab="activity" data-perm="system">Nhật ký</button>
     </div>
 
     <section class="panel adm-pane" data-pane="overview" aria-label="Tổng quan">
@@ -98,7 +98,9 @@
           <th scope="col" class="num">Token</th><th scope="col">Đăng nhập cuối</th><th scope="col">Khóa</th></tr></thead>
         <tbody id="usr-rows"></tbody>
       </table></div>
-      <p class="hint">Sinh viên: chấm bài, hỏi đáp. Giảng viên: thêm quản lý Bộ đề CLB, xem thống kê. Quản trị: thêm người dùng và máy LLM.</p>
+      <p class="hint">Sinh viên: chấm bài, hỏi đáp. Giảng viên: thêm Bộ đề CLB, lộ trình học, bài nộp và thống kê theo đề.
+        Quản trị (một người, đặt bằng <code>DOANTN_ADMIN_EMAILS</code> trên máy chủ): thêm tổng quan hệ thống, nhật ký,
+        người dùng và máy LLM. Quyền Quản trị không cấp được ở đây.</p>
     </section>
 
     <section class="panel adm-pane" data-pane="problems" aria-label="Bộ đề CLB" hidden>

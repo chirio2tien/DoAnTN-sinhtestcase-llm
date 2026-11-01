@@ -686,10 +686,17 @@ cài đặt bảo mật tài khoản Google, cần bật xác minh 2 bước). M
 | Vai trò | Ai | Được làm |
 |---|---|---|
 | Sinh viên | mặc định của `@student.tdmu.edu.vn` | chấm bài, hỏi đáp, gợi ý, thử input |
-| Giảng viên | mặc định của `@tdmu.edu.vn` | thêm: Bộ đề CLB (thêm, xóa, tạo bộ mẫu), xem Tổng quan và Nhật ký |
-| Quản trị | email trong `DOANTN_ADMIN_EMAILS`, hoặc tài khoản `@tdmu.edu.vn` đầu tiên | thêm: đổi vai trò, khóa tài khoản, bật máy LLM |
+| Giảng viên | mặc định của `@tdmu.edu.vn` | thêm các quyền dạy học: Bộ đề CLB (thêm, xóa, tạo bộ mẫu), Lộ trình học, Bài nộp và thống kê theo đề |
+| Quản trị (một người quản lý chung) | email trong `DOANTN_ADMIN_EMAILS`, hoặc tài khoản `@tdmu.edu.vn` đăng ký đầu tiên khi biến này trống | thêm: Tổng quan hệ thống (token, máy LLM đã dùng), Nhật ký hoạt động, đổi vai trò Sinh viên ↔ Giảng viên, khóa tài khoản, bật máy LLM |
 
-Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`, gồm các tab:
+Quyền Quản trị không cấp được ở trang Quản lý: ô vai trò chỉ có Sinh viên và Giảng viên, và tài khoản Quản trị không bị
+đổi vai trò hay khóa qua web. Muốn đổi người quản trị thì sửa `DOANTN_ADMIN_EMAILS` (nên chỉ một email) rồi khởi động
+lại server. Khi biến này có giá trị, chỉ các email trong đó là Quản trị; tài khoản khác đang mang vai trò Quản trị
+trong database (cấp qua web ở bản trước ngày 01/11/2026, hoặc tự thành Quản trị vì đăng ký đầu tiên) được coi là Giảng
+viên.
+
+Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`. Giảng viên thấy các tab Bài nộp, Bộ đề CLB, Lộ
+trình học; Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người dùng:
 
 - **Tổng quan**: số người dùng theo vai trò, số người hoạt động, lượt chấm và câu hỏi hôm nay, token hôm nay và 7 ngày,
   hàng đợi chấm, số đề; ai dùng nhiều token nhất và token theo việc (viết lời giải, sinh test, giải thích…).

@@ -31,7 +31,8 @@ def _submit(package: str, verdict: str, error: str | None) -> None:
 
 class NormalizeTests(DataDirCase):
     def test_rejects_bad_input_with_vietnamese_message(self):
-        cases = [({}, "danh sách chủ đề"), ({"topics": [{"title": ""}]}, "chưa có tên"),
+        cases = [({}, "danh sách chủ đề"), ({"topics": [{"title": ""}]}, "chưa có tên"), ({"topics": [{}]}, "chưa có tên"),
+                 ({"topics": [{"title": 5}]}, "phải là chữ"), ({"topics": [{"title": "A", "problems": "a1"}]}, "định dạng"),
                  ({"topics": [{"title": "A", "problems": ["../etc"]}]}, "mã bài không hợp lệ"),
                  ({"topics": [{"title": "A", "skills": ["hack"]}]}, "không biết nhóm lỗi"),
                  ({"topics": [{"title": "A" * 81}]}, "dài quá"),
@@ -121,6 +122,15 @@ class ViewTests(DataDirCase):
             auth.save_submission(SV, problem=pkg, code="x", package=pkg, verdict="TLE", summary={})
         s = roadmap.view(SV)["suggestions"]
         self.assertEqual((s[0]["skill"], s[0]["next"]), ("tle", {"id": "c1", "title": "Bài C1", "status": "new"}))
+
+    def test_broken_summary_does_not_break_the_view(self):
+        for pkg in ("a1", "b1"):
+            auth.save_submission(SV, problem=pkg, code="x", package=pkg, verdict="WA", summary=None)
+        with auth._db() as con:
+            con.execute("UPDATE submissions SET summary = ? WHERE package = ?", ("5", "a1"))
+            con.execute("UPDATE submissions SET summary = ? WHERE package = ?", ("không phải JSON", "b1"))
+        s = roadmap.view(SV)["suggestions"]
+        self.assertEqual([(x["skill"], x["problems"]) for x in s], [("sai_ket_qua", 2)])  # suy từ verdict WA
 
     def test_without_login_there_is_no_progress(self):
         v = roadmap.view(None)

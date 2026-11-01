@@ -883,7 +883,10 @@ reset/confirm`. Test (`tests/test_db.py`) chạy lại toàn bộ luồng đăng
 Hrana giả dựng bằng `sqlite3`, không gọi cloud. Mỗi yêu cầu web đọc người dùng của phiên một lần (`Handler._me`), không
 giữ sang yêu cầu sau trên cùng kết nối keep-alive. `serve_web.main()` bật đăng nhập theo
 `DOANTN_AUTH` (mặc định 1); import để test thì tắt nên các test API cũ không cần phiên; khi tắt, `activity` không được ghi. Quyền theo vai trò (`PERMS`):
-run, ask cho mọi tài khoản; problems, stats từ Giảng viên; users, llm cho Quản trị. API quản lý: `GET /api/admin/
+run, ask cho mọi tài khoản; problems (Bộ đề CLB, lộ trình học), stats (bài nộp, thống kê theo đề) từ Giảng viên;
+system (`/api/admin/overview`, `/api/admin/activity`), users, llm chỉ cho Quản trị. Vai trò có hiệu lực tính ở
+`auth._role`: có `DOANTN_ADMIN_EMAILS` thì chỉ các email đó là admin, admin khác trong database thành staff;
+`set_user` không cấp admin và không đổi vai trò hay khóa tài khoản admin. API quản lý: `GET /api/admin/
 overview | activity | submissions | users | llm | roadmap`, `POST /api/admin/users | llm | roadmap | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
 `GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats).
 Lộ trình học (`src/roadmap.py`): JSON trong bảng `settings` (khóa `roadmap`; trống = `DEFAULT`, 6 chủ đề trên 24 bài

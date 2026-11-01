@@ -715,6 +715,9 @@
     }
     const topics = d.topics || [];
     if (!topics.length) return html + '<p class="hint">Giảng viên chưa soạn lộ trình.</p>';
+    if (d.progress && d.current == null && topics.some((t) => t.total)) {
+      html += '<p class="callout callout-info">Bạn đã AC mọi bài đang có trong lộ trình.</p>';
+    }
     if (topics.every((t) => !t.total)) {
       html += '<p class="hint">Bộ đề CLB chưa có bài nào của lộ trình này. Giảng viên bấm "Tạo bộ đề mẫu" hoặc soạn lại lộ trình ở trang Quản lý.</p>';
     }

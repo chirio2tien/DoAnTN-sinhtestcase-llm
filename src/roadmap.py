@@ -106,7 +106,7 @@ def normalize(data) -> dict:
     for i, t in enumerate(topics, 1):
         if not isinstance(t, dict):
             raise ValueError(f"Chủ đề {i} không đúng định dạng")
-        title = _text(t.get("title"), 80, f"Tên chủ đề {i}")
+        title = _text(t.get("title") or "", 80, f"Tên chủ đề {i}")
         if not title:
             raise ValueError(f"Chủ đề {i} chưa có tên")
         probs = t.get("problems") or []
@@ -160,6 +160,8 @@ def _suggest(rows: list[dict], topics: list[dict]) -> list[dict]:
         try:
             summary = json.loads(r.get("summary") or "{}")
         except ValueError:
+            summary = {}
+        if not isinstance(summary, dict):
             summary = {}
         group = summary.get("error") if "error" in summary else _FROM_VERDICT.get(r.get("verdict") or "")
         if group in SKILLS:

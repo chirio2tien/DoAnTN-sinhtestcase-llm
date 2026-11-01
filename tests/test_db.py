@@ -149,6 +149,23 @@ class TursoAuthTests(TursoCase):
         self.assertEqual({u["email"]: u["runs"] for u in auth.list_users()}["sv@student.tdmu.edu.vn"], 1)
         self.assertFalse((auth.data_dir() / "doantn.db").exists())  # không rơi về SQLite
 
+    def test_roadmap_progress_on_turso(self):
+        from src import roadmap
+
+        sv = "sv@student.tdmu.edu.vn"
+        for pkg, verdict, err in (("p1", "RE", "tran_so"), ("p1", "AC", None), ("p2", "RE", "tran_so")):
+            auth.save_submission(sv, problem=pkg, code="x", package=pkg, verdict=verdict, summary={"error": err})
+        auth.save_submission(sv, problem="Không thuộc bộ đề", code="x", verdict="WA")
+        self.assertEqual(auth.package_progress(sv), {"p1": {"n": 2, "ac": True}, "p2": {"n": 1, "ac": False}})
+        rows = auth.recent_submissions(sv, 2)
+        self.assertEqual([(r["package"], r["verdict"]) for r in rows], [(None, "WA"), ("p2", "RE")])
+        roadmap.save({"topics": [{"title": "Tràn số", "problems": ["p1", "p2"], "skills": ["tran_so"]}]})
+        self.assertEqual(roadmap.load()[0]["topics"][0]["title"], "Tràn số")  # tiếng Việt qua JSON trên Turso
+        s = roadmap.view(sv)["suggestions"]
+        self.assertEqual((s[0]["skill"], s[0]["problems"]), ("tran_so", 2))
+        roadmap.save(None)
+        self.assertFalse(roadmap.load()[1])
+
     def test_pool_settings_live_in_turso(self):
         llm.save_pool_settings(["anthropic"], {"anthropic": "m1"})
         self.assertEqual(llm.pool_settings(), {"enabled": ["anthropic"], "models": {"anthropic": "m1"}})
