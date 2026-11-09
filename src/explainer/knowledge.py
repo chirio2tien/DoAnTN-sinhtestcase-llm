@@ -250,22 +250,22 @@ def _query(question: str, run: dict) -> list[str]:
 
 def retrieve(question: str, run: dict, notes: list[dict], *, intent: str = "", k: int = TOP_K) -> list[dict]:
     """≤ k ghi chú hợp nhất (kèm "score"), điểm giảm dần. Ghi chú viết riêng cho ngôn ngữ khác bị bỏ qua. Câu hỏi về
-    luồng chạy (explain_flow) không hỏi về lỗi nên không được cộng điểm nhóm lỗi."""
+    luồng chạy (explain_flow) không hỏi về lỗi: không cộng điểm nhóm lỗi, không thêm loại sanitizer vào truy vấn."""
     python = (run.get("submission") or {}).get("language") == "python"
     lang = "python" if python else "cpp"
     pool = [n for n in notes if n.get("lang") in ("", lang)]
     if not pool:
         return []
     groups = {roadmap.error_group(run)} | ({"tle"} if intent == "optimize" else set())
-    if intent == "explain_flow":
-        groups = set()
+    query = set(_query(question, run))
+    if intent == "explain_flow":  # chỉ xét chữ của câu hỏi: lỗi của lượt chấm không phải điều đang được hỏi
+        groups, query = set(), set(tokens(question))
     docs = [tokens(" ".join([n["title"], n["keys"], n["keys"], n["body"]])) for n in pool]
     avg = sum(map(len, docs)) / len(docs) or 1.0
     df: dict[str, int] = {}
     for d in docs:
         for t in set(d):
             df[t] = df.get(t, 0) + 1
-    query = set(_query(question, run))
     scored = []
     for note, d in zip(pool, docs):
         score = GROUP_BOOST if groups & set(note["groups"]) else 0.0
