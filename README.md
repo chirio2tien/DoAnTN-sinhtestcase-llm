@@ -36,7 +36,7 @@ sandbox Docker; báo cáo chỉ ra **dòng lệnh nghi lỗi** kèm **testcase t
 - **Tính năng học**: đoán trước rồi mới xem kết quả đúng, gợi ý 4 bậc (từ bậc 2 phải tự viết giả thuyết; lời giải chỉ
   mở sau bậc 4 và hộp xác nhận), dòng nghi ngờ, biên trong code, độ phức tạp (giải thích TLE không kèm code), thử input
   của bạn, lịch sử nộp, thuật ngữ; **chatbot hỏi đáp** trả lời dựa trên bằng chứng thực thi, không lộ đáp án khi người
-  học đang sửa.
+  học đang sửa, và tra kho ghi chú kiến thức giảng viên duyệt (RAG, `src/explainer/knowledge.py`).
 - **Bộ đề CLB chấm bằng DMOJ**: `scripts/make_package.py` đóng gói đề (test sinh tự động, lọc theo validator của đề,
   đáp án từ lời giải tham chiếu), `dmoj-cli` cho verdict chính thức trước khi pipeline phân tích lỗi (chỉ Linux).
 

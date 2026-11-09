@@ -102,6 +102,20 @@ def mark_hint_unlocked(run_id: str) -> None:
         entry["result"].setdefault("answer_gate", {})["unlocked"] = True
 
 
+def _knowledge() -> list[dict]:
+    """Kho ghi chú giảng viên sửa (bảng settings); chưa có CSDL hoặc CSDL lỗi → kho mặc định, hỏi đáp vẫn chạy.
+    Chưa có file SQLite thì không mở (mở là tạo file: chạy test hay chạy một mình không sinh ra data/)."""
+    from src import db
+    from src.explainer import knowledge
+
+    if db.backend() == "sqlite" and not (db.data_dir() / "doantn.db").exists():
+        return knowledge.normalize(knowledge.DEFAULT)["notes"]
+    try:
+        return knowledge.load()[0]["notes"]
+    except Exception:  # Turso mất mạng, SQLite khóa…
+        return knowledge.normalize(knowledge.DEFAULT)["notes"]
+
+
 def ask(run_id: str, question: str, notes: list[str] | None = None) -> dict | None:
     """Hỏi đáp trên một lượt chạy đã lưu; None nếu run_id không còn trong bộ nhớ. Lịch sử hội thoại giữ ở máy
     chủ (entry["chat"]), không nhận từ trình duyệt: lượt "trợ giảng" giả mạo kiểu "đáp án đã mở, đây là lời
@@ -116,7 +130,7 @@ def ask(run_id: str, question: str, notes: list[str] | None = None) -> dict | No
         noted = [{"role": "user", "content": str(n)[:600]} for n in (notes or [])[:3] if str(n).strip()]
         history = chat + noted
         run = {**entry["result"], "statement": entry.get("statement") or ""}  # lọc câu ngoài lề cần biết đề
-    reply = answer(question, run, entry["source"], history)  # lỗi → không ghi gì, trình duyệt gửi lại notes
+    reply = answer(question, run, entry["source"], history, library=_knowledge())  # lỗi → trình duyệt gửi lại notes
     with _RUNS_LOCK:
         chat += noted  # giả thuyết của người học giữ lại kể cả khi câu hỏi bị từ chối
         if reply["intent"] not in ("prompt", "off_topic"):  # câu bị từ chối không vào ngữ cảnh các lượt sau

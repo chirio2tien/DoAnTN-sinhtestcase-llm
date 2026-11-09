@@ -110,7 +110,8 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/localize/sanitizer.py` | Parse báo cáo ASan/UBSan → `{tool, kind, file, line, col, message, frames}` (chỉ khung thuộc file người dùng); `parse_python_traceback` đọc traceback Python cuối cùng vào cùng dạng (`tool: "python"`, `kind` là tên ngoại lệ) | stderr → vị trí lỗi |
 | `src/localize/sbfl.py` | SBFL: Ochiai / Tarantula / DStar, phá hòa ưu tiên dòng vị từ, EXAM/top-k | coverage từng test + pass/fail → xếp hạng dòng |
 | `src/explainer/explainer.py` | Giải thích lỗi đầu tiên bằng tiếng Việt (LLM, dự phòng offline) | bằng chứng → văn bản |
-| `src/explainer/qa.py` | Chatbot hỏi đáp bám bằng chứng (`answer`): phân loại ý định, trích vùng code, gom bằng chứng, LLM hoặc trả lời tất định | câu hỏi + `result` + source → câu trả lời |
+| `src/explainer/qa.py` | Chatbot hỏi đáp bám bằng chứng (`answer`): phân loại ý định, trích vùng code, gom bằng chứng, tra kho ghi chú, LLM hoặc trả lời tất định | câu hỏi + `result` + source → câu trả lời |
+| `src/explainer/knowledge.py` | Kho ghi chú cho hỏi đáp (RAG): 20 ghi chú mặc định, bản giảng viên sửa trong bảng `settings`, truy xuất BM25 + nhóm lỗi | câu hỏi + `result` + kho → ≤ 2 ghi chú |
 | `src/answer_gate/` | Khóa/mở đáp án (`evaluate_gate`); `hints.py`: gợi ý 4 bậc dựng từ dữ kiện đã đo, không gọi LLM, không chứa code oracle, code sửa hay output đúng của phản ví dụ (bậc: Hiểu kết luận, Vùng nghi ngờ, Cơ chế, Câu hỏi gợi mở; lượt AC có bộ tiêu đề riêng) | trạng thái pass + yêu cầu gợi ý → gate; `result` + source → `[{level, title, text}]` |
 | `src/llm/client.py` | Client LLM duy nhất: chọn provider, cache đĩa, chế độ live/replay/off, công tắc mục đích, thống kê | prompt → `{text, tokens, cached, model, missing}` |
 | `src/report/reporter.py` | Ghi JSON và Markdown | `result` → file |
@@ -887,7 +888,7 @@ run, ask cho mọi tài khoản; problems (Bộ đề CLB, lộ trình học), s
 system (`/api/admin/overview`, `/api/admin/activity`), users, llm chỉ cho Quản trị. Vai trò có hiệu lực tính ở
 `auth._role`: có `DOANTN_ADMIN_EMAILS` thì chỉ các email đó là admin, admin khác trong database thành staff;
 `set_user` không cấp admin và không đổi vai trò hay khóa tài khoản admin. API quản lý: `GET /api/admin/
-overview | activity | submissions | users | llm | roadmap`, `POST /api/admin/users | llm | roadmap | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
+overview | activity | submissions | users | llm | roadmap | knowledge`, `POST /api/admin/users | llm | roadmap | knowledge | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
 `GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats).
 Lộ trình học (`src/roadmap.py`): JSON trong bảng `settings` (khóa `roadmap`; trống = `DEFAULT`, 6 chủ đề trên 24 bài
 benchmark), mỗi chủ đề `{title, note, problems: [id gói], skills: [nhóm lỗi]}`; `normalize` từ chối mã gói sai mẫu,
@@ -966,6 +967,18 @@ không kèm code. Khi đáp án còn khóa, prompt hệ thống cấm viết l�
 "[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]" và bộ lọc `redact_full_program` ẩn mọi khối code có `main()`.
 Không có LLM, lỗi API hoặc replay thiếu câu trả lời → câu trả lời tất định ghép từ bằng chứng (`llm: false`). *Vì sao:*
 chatbot không được bịa test/số liệu và không được lộ đáp án khi người học đang tự sửa.
+
+**Kho ghi chú, RAG** (`src/explainer/knowledge.py`): kho gồm các ghi chú `{id, title, groups, lang, keys, body, ask}`,
+lưu JSON trong bảng `settings` (khóa `knowledge`; trống = `DEFAULT`, 20 ghi chú phủ đủ 7 nhóm lỗi của `roadmap.SKILLS`).
+`retrieve` chấm điểm từng ghi chú bằng BM25 (k1 = 1,2; b = 0,75) trên từ đã bỏ dấu, bỏ từ hỏi chung ("tại sao",
+"code"…), truy vấn là câu hỏi cộng loại sanitizer và verdict của lượt; ghi chú thuộc nhóm lỗi `roadmap.error_group` của
+lượt (thêm `tle` khi câu hỏi là `optimize`, bỏ khi câu hỏi là `explain_flow`) được cộng 3 điểm. Giữ ghi chú đạt ít nhất
+3 điểm, tối đa 2 ghi chú, ghi chú thứ hai phải đạt nửa điểm ghi chú đầu; ghi chú `lang` khác ngôn ngữ bài nộp bị bỏ. Kho
+chỉ vài chục ghi chú nên không dùng embedding: không cần model hay dịch vụ thêm, và kết quả tất định, test được. Ghi chú
+đi vào prompt trong rào `GHI_CHÚ` cùng lời dặn `qa.notes` (bằng chứng thắng ghi chú); khi trả lời tự động, câu `ask` của
+ghi chú đầu thành dòng "Tự kiểm tra". `api_run.ask` đọc kho đã lưu, chưa có file SQLite hoặc database lỗi thì dùng kho
+mặc định. *Vì sao:* giảng viên định hướng cách giải thích từng kiểu lỗi mà không phải viết lại prompt, và câu trả lời
+bám tài liệu đã duyệt.
 
 ---
 

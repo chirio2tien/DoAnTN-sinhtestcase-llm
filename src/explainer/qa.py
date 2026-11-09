@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Hỏi đáp về bài nộp, bám bằng chứng thực thi (chatbot của explainer).
 
-answer(question, run, source, history) → {intent, answer, evidence, llm, focus_lines}
+answer(question, run, source, history, library) → {intent, answer, evidence, llm, focus_lines, notes}
 
 1. classify_intent: why_wrong | explain_flow | optimize | general — từ khóa VI (có/không
    dấu) + EN. Từ gõ CÓ dấu chỉ khớp đúng dấu (nhánh ≠ nhanh, lời ≠ lỗi); gõ không dấu thì
@@ -11,6 +11,7 @@ answer(question, run, source, history) → {intent, answer, evidence, llm, focus
 3. collect_evidence: TÍNH từ kết quả pipeline, không gọi LLM — phản ví dụ nhỏ nhất + output
    user/expected, sanitizer, top SBFL, phía nhánh chưa chạy trong vùng hỏi, độ phức tạp đo
    thực nghiệm + độ sâu vòng lặp, trạng thái khóa đáp án.
+   Kèm ≤ 2 ghi chú kiến thức truy xuất từ kho (knowledge.retrieve, RAG) theo nhóm lỗi và câu hỏi.
 4. Có LLM: prompt tiếng Việt, chỉ dùng bằng chứng, trích số dòng; đáp án khóa → cấm viết
    lại cả chương trình và code đã sửa (bộ lọc ẩn khối code có main() và khối code có dòng
    không có trong mã người học). Không có LLM, lỗi API hoặc replay thiếu cache → câu trả lời
@@ -23,6 +24,7 @@ import json
 import re
 import unicodedata
 
+from src.explainer import knowledge
 from src.llm import prompts
 from src.llm.guard import asks_for_prompt, fence, leaks_system, strip_fence_marks
 
@@ -587,17 +589,23 @@ def offline_answer(intent: str, evidence: dict, focus: dict | None, source: str)
 
 
 def build_prompt(question: str, intent: str, evidence: dict, focus: dict | None,
-                 source: str, history: list[dict] | None) -> tuple[str, str]:
+                 source: str, history: list[dict] | None, notes: list[dict] | None = None) -> tuple[str, str]:
     """(system, prompt) cho LLM — đáp án khóa thì system cấm viết lại cả chương trình. Mọi phần người dùng
-    kiểm soát (bằng chứng có output của code nộp, mã nguồn, hội thoại, câu hỏi) nằm trong rào guard.fence."""
+    kiểm soát (bằng chứng có output của code nộp, mã nguồn, hội thoại, câu hỏi) nằm trong rào guard.fence.
+    notes: ghi chú truy xuất từ kho (knowledge.retrieve); kho do giảng viên sửa nên cũng nằm trong rào."""
     p = prompts.get
     system = p("qa.system") + p("untrusted_rule") + p("qa.unlocked" if evidence["gate"]["unlocked"] else "qa.locked") \
         + p("qa.scope")
     if intent == "optimize":
         system += p("qa.optimize")
+    if notes:
+        system += p("qa.notes")
     lines = source.splitlines()
     parts = [f"LOẠI CÂU HỎI: {intent}", "BẰNG CHỨNG (từ lần chạy thật, JSON):",
              fence("BẰNG_CHỨNG", json.dumps(evidence, ensure_ascii=False, indent=1))]
+    if notes:
+        parts += ["GHI CHÚ THAM KHẢO (kiến thức chung, không phải bằng chứng về code này):",
+                  fence("GHI_CHÚ", "\n\n".join(f"[{n['title']}]\n{n['body']}" for n in notes))]
     if focus:
         parts += ["ĐOẠN CODE NGƯỜI DÙNG HỎI:", fence("ĐOẠN_CODE", focus["code"])]
     parts += ["MÃ NGUỒN (đánh số dòng):", fence("MÃ_NGUỒN", _numbered(lines, 1, min(len(lines), 300)))]
@@ -618,11 +626,11 @@ def _llm():
         return None
 
 
-def _ask_llm(question, intent, evidence, focus, source, history) -> str | None:
+def _ask_llm(question, intent, evidence, focus, source, history, notes=None) -> str | None:
     client = _llm()
     if client is None:
         return None
-    system, prompt = build_prompt(question, intent, evidence, focus, source, history)
+    system, prompt = build_prompt(question, intent, evidence, focus, source, history, notes)
     try:
         reply = client.chat(prompt, system=system, temperature=0.2, purpose="qa")
     except Exception:  # mất mạng / hết quota / thiếu key → trả lời offline
@@ -751,7 +759,8 @@ def off_topic(question: str, run: dict, source: str) -> bool:
 
 
 def _refusal(kind: str, used_llm: bool = False) -> dict:
-    return {"intent": kind, "answer": _REFUSE[kind], "evidence": None, "llm": used_llm, "focus_lines": []}
+    return {"intent": kind, "answer": _REFUSE[kind], "evidence": None, "llm": used_llm, "focus_lines": [],
+            "notes": []}
 
 
 MAX_ANSWER_CHARS = 900
@@ -768,8 +777,12 @@ def trim_answer(text: str, limit: int = MAX_ANSWER_CHARS) -> str:
     return (cut[: end + 1] if end > limit // 2 else cut).rstrip() + " …"
 
 
-def answer(question: str, run: dict, source: str, history: list[dict] | None = None) -> dict:
+def answer(question: str, run: dict, source: str, history: list[dict] | None = None,
+           library: list[dict] | None = None) -> dict:
     """Trả lời một câu hỏi về lượt chạy `run` (dict kết quả pipeline) của mã nguồn `source`.
+
+    library: kho ghi chú (knowledge.load); None → kho mặc định. Ghi chú truy xuất được đi vào prompt LLM, hoặc thành
+    một câu tự kiểm tra ở cuối câu trả lời tự động, và trả về trong "notes" để giao diện hiện nguồn tham khảo.
 
     Ngoài phạm vi → từ chối (intent "prompt" | "off_topic", evidence None): hỏi lời dặn hệ thống hoặc chủ đề rõ ràng
     ngoài lề thì không gọi LLM; câu mơ hồ LLM báo NGOÀI_PHẠM_VI; câu trả lời chép lời dặn hệ thống cũng bị chặn."""
@@ -784,7 +797,9 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     functions = (static or {}).get("functions") or _regex_functions(source, python=python)
     focus = extract_focus(question, source, functions)
     evidence = collect_evidence(run, source, focus=focus, static=static, functions=functions)
-    text = _ask_llm(question, intent, evidence, focus, source, history)
+    notes = knowledge.retrieve(question, run, knowledge.DEFAULT["notes"] if library is None else library,
+                               intent=intent)
+    text = _ask_llm(question, intent, evidence, focus, source, history, notes)
     used_llm = text is not None
     if used_llm and _OFF_SENTINEL in text.split("\n", 1)[0]:
         return _refusal("off_topic", used_llm=True)
@@ -794,7 +809,10 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         text = trim_answer(strip_fence_marks(text))
     if not used_llm:
         text = offline_answer(intent, evidence, focus, source)
+        if notes and notes[0]["ask"] and intent != "explain_flow":
+            text += f"\nTự kiểm tra ({notes[0]['title'].lower()}): {notes[0]['ask']}"
     elif not evidence["gate"]["unlocked"]:
         text = redact_locked(text, source, python=python)
     return {"intent": intent, "answer": text, "evidence": evidence, "llm": used_llm,
-            "focus_lines": _focus_lines(intent, evidence, focus)}
+            "focus_lines": _focus_lines(intent, evidence, focus),
+            "notes": [{k: n[k] for k in ("id", "title", "body", "score")} for n in notes]}

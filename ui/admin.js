@@ -1,6 +1,6 @@
-/* Trang quản lý: tổng quan, máy LLM, người dùng, Bộ đề CLB, lộ trình học, nhật ký. Tab hiện theo quyền của tài khoản
-   (src/auth.py PERMS): Giảng viên thấy Bài nộp, Bộ đề CLB, Lộ trình học; Quản trị thấy thêm Tổng quan, Nhật ký,
-   Máy LLM, Người dùng. */
+/* Trang quản lý: tổng quan, máy LLM, người dùng, Bộ đề CLB, lộ trình học, kho ghi chú, nhật ký. Tab hiện theo quyền
+   của tài khoản (src/auth.py PERMS): Giảng viên thấy Bài nộp, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị thấy
+   thêm Tổng quan, Nhật ký, Máy LLM, Người dùng. */
 (function () {
   'use strict';
 
@@ -8,7 +8,7 @@
   const { esc, post } = window.DoanAuth;
   const ACTION_VI = { run: 'Chấm bài', ask: 'Hỏi đáp', translate: 'Dịch đề', login: 'Đăng nhập', register: 'Đăng ký',
     add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM',
-    roadmap: 'Sửa lộ trình' };
+    roadmap: 'Sửa lộ trình', knowledge: 'Sửa kho ghi chú' };
   const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -228,6 +228,63 @@
     } catch (ex) { note.textContent = ex.message; }
   }
 
+  /* ---------- Kho ghi chú cho hỏi đáp (src/explainer/knowledge.py) ---------- */
+  const KB_LANG = { '': 'Mọi ngôn ngữ', cpp: 'Chỉ C++', python: 'Chỉ Python' };
+
+  async function loadKnowledge() {
+    const d = await get('/api/admin/knowledge');
+    S.kb = { notes: d.notes, skills: d.skills };
+    $('kb-state').textContent = `${d.custom ? 'Đang dùng kho giảng viên sửa' : 'Đang dùng kho mặc định'}: ${d.notes.length} ghi chú.`;
+    $('kb-note').textContent = '';
+    renderKnowledge();
+  }
+
+  function kbCollect() {
+    document.querySelectorAll('#kb-notes .rm-edit').forEach((el, i) => {
+      Object.assign(S.kb.notes[i], {
+        title: el.querySelector('.kb-t').value,
+        lang: el.querySelector('.kb-l').value,
+        keys: el.querySelector('.kb-k').value,
+        body: el.querySelector('.kb-b').value,
+        ask: el.querySelector('.kb-a').value,
+        groups: Array.from(el.querySelectorAll('.kb-g:checked')).map((x) => x.value)
+      });
+    });
+  }
+
+  function renderKnowledge() {
+    $('kb-notes').innerHTML = S.kb.notes.map((t, i) => {
+      const n = i + 1;
+      return `<fieldset class="rm-edit"><legend>Ghi chú ${n}</legend>
+        <div class="rm-edit-head"><label class="visually-hidden" for="kb-t-${n}">Tên ghi chú ${n}</label>
+          <input type="text" id="kb-t-${n}" class="kb-t" maxlength="80" placeholder="Tên ghi chú" value="${esc(t.title)}">
+          <label class="visually-hidden" for="kb-l-${n}">Ngôn ngữ ghi chú ${n}</label>
+          <select id="kb-l-${n}" class="kb-l">${Object.entries(KB_LANG).map(([k, label]) =>
+            `<option value="${esc(k)}" ${t.lang === k ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="del" data-i="${i}">Xóa</button></div>
+        <label class="visually-hidden" for="kb-b-${n}">Nội dung ghi chú ${n}</label>
+        <textarea id="kb-b-${n}" class="kb-b" rows="4" maxlength="800" placeholder="Nội dung: kiến thức chung về kiểu lỗi, không viết lời giải">${esc(t.body)}</textarea>
+        <label class="visually-hidden" for="kb-a-${n}">Câu tự kiểm tra ghi chú ${n}</label>
+        <input type="text" id="kb-a-${n}" class="kb-a" maxlength="240" placeholder="Câu tự kiểm tra cho sinh viên (tùy chọn)" value="${esc(t.ask)}">
+        <label class="visually-hidden" for="kb-k-${n}">Từ khóa ghi chú ${n}</label>
+        <input type="text" id="kb-k-${n}" class="kb-k" maxlength="200" placeholder="Từ khóa để tra (không cần dấu), cách nhau bằng dấu cách" value="${esc(t.keys)}">
+        <div class="rm-skills"><span class="hint">Dùng cho nhóm lỗi:</span>${Object.entries(S.kb.skills).map(([k, label]) =>
+          `<label><input type="checkbox" class="kb-g" value="${esc(k)}" ${t.groups.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div>
+      </fieldset>`;
+    }).join('') || '<p class="hint">Kho trống: trợ giảng trả lời chỉ dựa trên bằng chứng của lượt chấm.</p>';
+  }
+
+  async function saveKnowledge(reset) {
+    const note = $('kb-note');
+    if (reset && !confirm('Bỏ kho đang sửa và dùng kho ghi chú mặc định?')) return;
+    if (!reset) kbCollect();
+    try {
+      const out = await post('/api/admin/knowledge', reset ? { reset: true } : { notes: S.kb.notes });
+      await loadKnowledge();
+      note.textContent = reset ? 'Đã quay về kho mặc định.' : `Đã lưu ${out.notes.length} ghi chú.`;
+    } catch (ex) { note.textContent = ex.message; }
+  }
+
   /* ---------- Bài nộp ---------- */
   function renderSubs() {
     const q = $('sub-q').value.trim().toLowerCase();
@@ -274,7 +331,7 @@
 
   /* ---------- tab ---------- */
   const LOAD = { overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
-    activity: loadActivity };
+    knowledge: loadKnowledge, activity: loadActivity };
 
   function show(tab) {
     S.tab = tab;
@@ -353,6 +410,22 @@
     });
     $('rm-save').addEventListener('click', () => saveRoadmap(false));
     $('rm-reset').addEventListener('click', () => saveRoadmap(true));
+    $('kb-notes').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act="del"]');
+      if (!b) return;
+      kbCollect();
+      S.kb.notes.splice(Number(b.dataset.i), 1);
+      renderKnowledge();
+    });
+    $('kb-add').addEventListener('click', () => {
+      kbCollect();
+      S.kb.notes.push({ id: `gc-${Date.now().toString(36)}`, title: '', lang: '', keys: '', body: '', ask: '', groups: [] });
+      renderKnowledge();
+      const inputs = document.querySelectorAll('#kb-notes .kb-t');
+      inputs[inputs.length - 1].focus();
+    });
+    $('kb-save').addEventListener('click', () => saveKnowledge(false));
+    $('kb-reset').addEventListener('click', () => saveKnowledge(true));
     $('act-q').addEventListener('input', renderActivity);
     $('act-reload').addEventListener('click', loadActivity);
     show(usable.includes(saved) ? saved : usable[0]);

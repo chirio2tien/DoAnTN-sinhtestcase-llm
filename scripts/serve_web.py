@@ -33,6 +33,7 @@ load_dotenv(ROOT / ".env")
 from src import api_run, auth, db, jobs, roadmap  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
+from src.explainer import knowledge  # noqa: E402
 from src.explainer.qa import MAX_QUESTION  # noqa: E402
 from src.problem_ingest.ingest import (  # noqa: E402
     fetch_from_url,
@@ -583,9 +584,14 @@ class Handler(SimpleHTTPRequestHandler):
             data, custom = roadmap.load()
             self._json(200, {"ok": True, **data, "custom": custom,
                              "skills": {k: v[0] for k, v in roadmap.SKILLS.items()}})
+        elif path == "/api/admin/knowledge" and self._admin("problems"):
+            data, custom = knowledge.load()
+            self._json(200, {"ok": True, **data, "custom": custom,
+                             "skills": {k: v[0] for k, v in roadmap.SKILLS.items()}})
         elif path.startswith("/api/admin/") and path not in ("/api/admin/overview", "/api/admin/activity",
                                                               "/api/admin/submissions", "/api/admin/users",
-                                                              "/api/admin/llm", "/api/admin/roadmap"):
+                                                              "/api/admin/llm", "/api/admin/roadmap",
+                                                              "/api/admin/knowledge"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
     def _handle_submissions(self, path: str, query: dict) -> None:
@@ -648,6 +654,16 @@ class Handler(SimpleHTTPRequestHandler):
                 self._json(400, {"ok": False, "error": str(exc)})
                 return
             self._log("roadmap", "mặc định" if data.get("reset") is True else f"{len(saved['topics'])} chủ đề")
+            self._json(200, {"ok": True, **saved, "custom": data.get("reset") is not True})
+        elif path == "/api/admin/knowledge":
+            if not self._admin("problems"):
+                return
+            try:
+                saved = knowledge.save(None if data.get("reset") is True else data)
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            self._log("knowledge", "mặc định" if data.get("reset") is True else f"{len(saved['notes'])} ghi chú")
             self._json(200, {"ok": True, **saved, "custom": data.get("reset") is not True})
         elif path == "/api/admin/problems/delete":
             if not self._admin("problems"):

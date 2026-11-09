@@ -1740,7 +1740,11 @@
     const focus = lines.length ? `<div class="focus-lines">${lines.map((n) =>
       `<button type="button" class="btn btn-ghost btn-sm" data-open-line="${escapeAttr(n)}">Mở dòng ${escapeHtml(n)}</button>`).join('')}</div>` : '';
     const evi = d.evidence ? `<details class="small"><summary>Bằng chứng (JSON)</summary>${codeBlock(JSON.stringify(d.evidence, null, 2), 'wrap')}</details>` : '';
-    return { who, html: `<div class="rich">${renderMd(d.answer || '', { keepBreaks: true, baseLevel: 5 })}</div>${focus}${evi}` };
+    // ghi chú kho kiến thức mà câu trả lời đã tra (src/explainer/knowledge.py)
+    const notes = Array.isArray(d.notes) ? d.notes.filter((n) => n && n.title) : [];
+    const refs = notes.length ? `<details class="small chat-refs"><summary>Tham khảo: ${notes.map((n) => escapeHtml(n.title)).join(' · ')}</summary>${
+      notes.map((n) => `<p><strong>${escapeHtml(n.title)}.</strong> ${escapeHtml(n.body || '')}</p>`).join('')}</details>` : '';
+    return { who, html: `<div class="rich">${renderMd(d.answer || '', { keepBreaks: true, baseLevel: 5 })}</div>${focus}${refs}${evi}` };
   }
 
   async function doAsk(q) {

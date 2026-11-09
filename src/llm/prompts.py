@@ -54,6 +54,11 @@ DEFAULTS = {
         "lập trình cần cho bài này. Câu hỏi ngoài phạm vi đó (chuyện đời thường, môn học khác, một bài toán khác, yêu "
         "cầu viết nội dung không liên quan) → chỉ trả lời đúng một dòng: NGOÀI_PHẠM_VI"
     ),
+    "qa.notes": (
+        "\nGHI CHÚ THAM KHẢO: kiến thức chung do giảng viên duyệt, không phải bằng chứng về code này. Chỉ dùng khi "
+        "khớp bằng chứng, để chọn một câu hỏi gợi mở hoặc một chỗ cần tự kiểm tra; không chép nguyên văn. Bằng chứng "
+        "nói khác ghi chú thì theo bằng chứng."
+    ),
     "explain.wa": (
         "Bạn giải thích lỗi bài lập trình thi đấu cho người học, bằng tiếng Việt. Chỉ dùng bằng chứng được cung cấp "
         "(input sai, output bài nộp, output đúng, mã nguồn).\n"

@@ -843,8 +843,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   border: 1px solid var(--border); border-radius: var(--radius-control);
 }
 .rm-edit legend { font-weight: 700; padding: 0 var(--space-1); }
-.rm-edit-head { display: flex; gap: var(--space-2); align-items: center; }
+.rm-edit-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .rm-edit-head .rm-t { flex: 1; min-width: 0; }
+.rm-edit-head .kb-t { flex: 1 1 220px; min-width: 0; }  /* màn hẹp: tên ghi chú chiếm cả dòng, ô ngôn ngữ xuống dưới */
+.rm-edit-head .kb-l { flex: 0 1 auto; width: auto; min-width: 0; }
 .rm-skills, .rm-pick { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); }
 .rm-skills label, .rm-pick label { display: inline-flex; align-items: center; gap: 6px; }
 .rm-pick { max-height: 240px; overflow: auto; }

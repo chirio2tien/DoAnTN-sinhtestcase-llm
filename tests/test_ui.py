@@ -280,6 +280,71 @@ const [base] = process.argv.slice(2);
 """
 
 
+# Kho ghi chú (RAG hỏi đáp): khung hỏi đáp hiện ghi chú đã tra (tên ghi chú có thẻ HTML phải hiện thành chữ), giảng viên
+# sửa kho ở tab "Kho ghi chú" của trang Quản lý (tắt đăng nhập: máy chính được quyền), màn hình 375px không tràn ngang.
+KNOWLEDGE = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+    icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1, protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '5',
+      stdout: '17', stdin_full: '5', stdout_full: '17', expected: '4', expected_full: '4' }] },
+    bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: '4', line: 1 }], tests: [] };
+  const hidden = { ...result, withheld: true, icpc: { ...result.icpc, protocol: [{ ...result.icpc.protocol[0], expected: null,
+    expected_full: null, expected_hidden: true }] }, bugs: [{ ...result.bugs[0], brute: null, expected_hidden: true }] };
+  await page.route('**/api/run', (r) => r.fulfill(json({ ok: true, run_id: 'r1', result: hidden })));
+  await page.route('**/api/reveal', (r) => r.fulfill(json({ ok: true, result })));
+  await page.route('**/api/ask', (r) => r.fulfill(json({ ok: true, intent: 'why_wrong', answer: 'Dòng 1 sai.', llm: false,
+    evidence: null, focus_lines: [], notes: [{ id: 'x', title: '<img src=x onerror=alert(1)>Biên', body: 'Nội dung <b>ghi chú</b>.' }] })));
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForSelector('#f-predict-out');
+  await page.fill('#f-predict-out', '4');
+  await page.click('.f-predict button[type="submit"]');
+  await page.waitForSelector('.f-predict-result');
+  await page.evaluate(() => { document.getElementById('chat-text').value = 'tại sao sai';
+    document.getElementById('chat-form').requestSubmit(); });
+  await page.waitForSelector('.chat-refs summary', { state: 'attached' });
+  const refs = await page.evaluate(() => ({ summary: document.querySelector('.chat-refs summary').textContent,
+    body: document.querySelector('.chat-refs').textContent, imgs: document.querySelectorAll('.chat-refs img, .chat-refs b').length }));
+
+  await page.goto(base + '/admin.html');
+  await page.click('[data-tab="knowledge"]');
+  await page.waitForSelector('#kb-notes .rm-edit');
+  const count = await page.evaluate(() => document.querySelectorAll('#kb-notes .rm-edit').length);
+  await page.fill('#kb-t-1', 'Tràn số (bản CLB)');
+  await page.click('#kb-add');
+  const n = count + 1;
+  await page.fill(`#kb-t-${n}`, 'Ghi chú mới');
+  await page.fill(`#kb-b-${n}`, 'Nội dung mới.');
+  await page.check(`#kb-notes .rm-edit:nth-of-type(${n}) .kb-g[value="tle"]`);
+  await page.selectOption(`#kb-l-${n}`, 'python');
+  await page.click('[data-act="del"][data-i="1"]');
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.click('#kb-save');
+  await page.waitForFunction(() => /Đã lưu|lỗi|cần/.test(document.getElementById('kb-note').textContent));
+  const note = await page.evaluate(() => document.getElementById('kb-note').textContent);
+  const saved = await page.evaluate(async () => (await (await fetch('/api/admin/knowledge')).json()));
+  page.on('dialog', (d) => d.accept());
+  await page.click('#kb-reset');
+  await page.waitForFunction(() => /mặc định/.test(document.getElementById('kb-note').textContent));
+  const after = await page.evaluate(async () => (await (await fetch('/api/admin/knowledge')).json()).custom);
+  console.log(JSON.stringify({ refs, count, wide, note, after, errors,
+    titles: saved.notes.map((x) => x.title), last: saved.notes[saved.notes.length - 1], custom: saved.custom }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -304,6 +369,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.typed.write_text(TYPED, encoding="utf-8")
         cls.roadmap = cls.tmp / "roadmap.js"
         cls.roadmap.write_text(ROADMAP, encoding="utf-8")
+        cls.knowledge = cls.tmp / "knowledge.js"
+        cls.knowledge.write_text(KNOWLEDGE, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -392,6 +459,21 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("tắt đăng nhập", out["text"])  # không đăng nhập: không có tiến độ, trang nói rõ
         self.assertEqual(out["missing"], 1)  # bài chưa có trong Bộ đề CLB: không bấm được
         self.assertFalse(out["open"])  # bấm bài: đóng hộp thoại, mở đề đó
+
+    def test_chat_shows_retrieved_notes_and_staff_edit_the_library(self):
+        out = self.switch("knowledge", self.knowledge)
+        self.assertIn("Tham khảo: <img src=x onerror=alert(1)>Biên", out["refs"]["summary"])  # hiện thành chữ
+        self.assertIn("Nội dung <b>ghi chú</b>.", out["refs"]["body"])
+        self.assertEqual(out["refs"]["imgs"], 0)
+        self.assertEqual(out["count"], 20)
+        self.assertLessEqual(out["wide"], 0)  # 375px: không tràn ngang
+        self.assertIn("Đã lưu 20 ghi chú", out["note"])  # 20 + 1 mới − 1 xóa
+        self.assertTrue(out["custom"])
+        self.assertEqual(out["titles"][0], "Tràn số (bản CLB)")
+        self.assertNotIn("Đếm cặp, đếm đoạn con vượt int", out["titles"])  # ghi chú thứ hai đã xóa
+        self.assertEqual((out["last"]["title"], out["last"]["groups"], out["last"]["lang"]),
+                         ("Ghi chú mới", ["tle"], "python"))
+        self.assertFalse(out["after"])  # Dùng kho mặc định
 
 
 if __name__ == "__main__":

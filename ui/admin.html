@@ -44,6 +44,7 @@
       <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
       <button type="button" role="tab" data-tab="problems" data-perm="problems">Bộ đề CLB</button>
       <button type="button" role="tab" data-tab="roadmap" data-perm="problems">Lộ trình học</button>
+      <button type="button" role="tab" data-tab="knowledge" data-perm="problems">Kho ghi chú</button>
       <button type="button" role="tab" data-tab="activity" data-perm="system">Nhật ký</button>
     </div>
 
@@ -146,6 +147,21 @@
         <button type="button" id="rm-save" class="btn btn-primary btn-sm">Lưu</button>
         <button type="button" id="rm-reset" class="btn btn-ghost btn-sm">Dùng lộ trình mặc định</button>
         <span id="rm-note" class="hint" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section class="panel adm-pane" data-pane="knowledge" aria-label="Kho ghi chú" hidden>
+      <p class="hint">Trợ giảng hỏi đáp tra kho này trước khi trả lời: mỗi câu hỏi lấy tối đa 2 ghi chú hợp với nhóm lỗi
+        của bài nộp và từ ngữ trong câu hỏi, đưa vào lời dặn cho LLM, và hiện tên ghi chú dưới câu trả lời. Không có LLM
+        thì câu trả lời tự động kèm câu tự kiểm tra của ghi chú đầu. Ghi chú là kiến thức chung, không viết lời giải của
+        bài nào.</p>
+      <p id="kb-state" class="hint"></p>
+      <div id="kb-notes" class="rm-edit-list"></div>
+      <div class="action-row">
+        <button type="button" id="kb-add" class="btn btn-secondary btn-sm">Thêm ghi chú</button>
+        <button type="button" id="kb-save" class="btn btn-primary btn-sm">Lưu</button>
+        <button type="button" id="kb-reset" class="btn btn-ghost btn-sm">Dùng kho mặc định</button>
+        <span id="kb-note" class="hint" aria-live="polite"></span>
       </div>
     </section>
 
