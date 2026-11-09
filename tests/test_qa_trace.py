@@ -74,6 +74,36 @@ class TraceTests(OfflineCase):
         self.assertFalse(r["llm"])
 
 
+class OfflineAnswerTests(OfflineCase):
+    """Lỗi tìm thấy khi chạy scripts/eval_qa.py trên 24 bài."""
+
+    def test_tied_sbfl_lines_are_all_listed(self):
+        """p004: 5 dòng cùng điểm 0,31 mà câu trả lời gọi dòng 4 (khai báo biến) là "nghi lỗi nhất"."""
+        rank = [{"line": n, "score": 0.31} for n in (4, 5, 6, 8, 9)] + [{"line": 12, "score": 0.1}]
+        run = make_run(localization={"method": "sbfl-ochiai", "ranking": rank, "sanitizer": None})
+        a = qa.answer("tại sao sai", run, SRC)["answer"]
+        self.assertIn("5 dòng cùng điểm cao nhất 0.31: dòng 4, dòng 5, dòng 6, dòng 8, dòng 9.", a)
+
+    def test_many_tied_lines_are_counted_and_sorted(self):
+        """p024: 9 dòng hòa 0,71 mà mức trần cũ 6 cắt mất dòng lỗi 32 và báo sai là "6 dòng"."""
+        lines = (13, 14, 15, 17, 30, 31, 32, 33, 12) + tuple(range(40, 45))
+        run = make_run(localization={"method": "sbfl-ochiai", "ranking": [{"line": n, "score": 0.71} for n in lines],
+                                     "sanitizer": None})
+        a = qa.answer("tại sao sai", run, SRC)["answer"]
+        self.assertIn("14 dòng cùng điểm cao nhất 0.71 (liệt kê 12 dòng đầu): dòng 12, dòng 13, dòng 14", a)
+        self.assertIn("dòng 32, dòng 33, dòng 40, dòng 41, dòng 42. Bộ test", a)
+        self.assertNotIn("nghi lỗi nhất", a)
+        self.assertNotIn("chạy tay phản ví dụ trên qua dòng 4,", a)
+
+    def test_tle_why_wrong_names_the_hot_line(self):
+        run = make_run(bugs=[{"kind": "tle", "input": "200000\n"}],
+                       tle_profile={"line": 6, "code": "for (...)", "hot_lines": [{"line": 6, "hits": 97000295}]})
+        a = qa.answer("tại sao sai", run, SRC)["answer"]
+        self.assertIn("Dòng chạy nhiều nhất: dòng 6", a)
+        self.assertIn("97.000.295 lần", a)
+        self.assertIn("tối ưu được không?", a)
+
+
 class TraceServerTests(DataDirCase):
     client = test_auth.ServerAuthTests.client
     call = test_auth.ServerAuthTests.call

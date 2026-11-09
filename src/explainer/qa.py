@@ -297,7 +297,8 @@ def collect_evidence(run: dict, source: str, *, focus: dict | None = None,
         "counterexample": _counterexample(run),
         "tle_inputs": [_clip(b.get("input"), 120) for b in run.get("bugs") or [] if b.get("kind") == "tle"][:2],
         "sanitizer": loc.get("sanitizer") or None,
-        "suspicious": [r for r in loc.get("ranking") or [] if (r.get("score") or 0) > 0][:3],
+        "suspicious": _suspicious(loc.get("ranking") or []),
+        "suspicious_tied": _tied_count(loc.get("ranking") or []),
         "localization_method": loc.get("method"),
         "branches": branches[:6],
         "flow": flow,
@@ -307,6 +308,22 @@ def collect_evidence(run: dict, source: str, *, focus: dict | None = None,
         "focus": {k: focus[k] for k in ("kind", "function", "start", "end", "lines")} if focus else None,
         **({"hot_line": _hot_line(run)} if run.get("tle_profile") else {}),
     }
+
+
+MAX_TIED = 12  # SBFL hòa điểm: liệt kê tối đa từng ấy dòng đồng hạng với dòng đầu
+
+
+def _suspicious(ranking: list[dict]) -> list[dict]:
+    """Top 3 dòng SBFL điểm > 0; nhiều hơn 3 dòng cùng điểm cao nhất thì lấy các dòng hòa đó theo thứ tự dòng (tới
+    MAX_TIED): cắt ở 3 thì câu trả lời gọi một dòng là "nghi nhất" dù SBFL không phân biệt được chúng."""
+    ranked = [r for r in ranking if (r.get("score") or 0) > 0]
+    tied = [r for r in ranked if r["score"] == ranked[0]["score"]] if ranked else []
+    return sorted(tied, key=lambda r: r["line"])[:MAX_TIED] if len(tied) > 3 else ranked[:3]
+
+
+def _tied_count(ranking: list[dict]) -> int:
+    ranked = [r for r in ranking if (r.get("score") or 0) > 0]
+    return sum(r["score"] == ranked[0]["score"] for r in ranked) if ranked else 0
 
 
 def _hot_line(run: dict) -> dict:
@@ -374,12 +391,22 @@ def _why_wrong(ev: dict, focus: dict | None, source: str) -> list[str]:
         tool = _TOOL_VI.get(san.get("tool"), san.get("tool") or "Sanitizer")
         out.append(f"{tool} báo {san.get('kind', 'lỗi')} tại dòng {san['line']}: "
                    f"`{_code_at(source, san['line'])}` — {_clip(san.get('message'), 160)}")
-    if sus:
+    tied = [s for s in sus if s["score"] == sus[0]["score"]] if sus else []
+    if len(tied) > 1:
+        n = max(ev.get("suspicious_tied") or 0, len(tied))
+        shown = "" if n == len(tied) else f" (liệt kê {len(tied)} dòng đầu)"
+        out.append(f"SBFL Ochiai (so dòng mà test sai đi qua với test đúng) cho {n} dòng cùng điểm cao nhất "
+                   f"{tied[0]['score']:.2f}{shown}: " + ", ".join(f"dòng {s['line']}" for s in tied)
+                   + ". Bộ test hiện tại chưa tách được các dòng này; chạy tay phản ví dụ qua từng dòng để tìm "
+                   "chỗ lệch.")
+    elif sus:
         top = sus[0]
         more = ", ".join(f"dòng {s['line']} ({s['score']:.2f})" for s in sus[1:])
         out.append(f"Dòng nghi lỗi nhất theo SBFL Ochiai (so dòng mà test sai đi qua với test đúng): "
                    f"dòng {top['line']} (điểm {top['score']:.2f}): `{top.get('code') or _code_at(source, top['line'])}`."
                    + (f" Tiếp theo: {more}." if more else ""))
+    if cx and cx["kind"] == "tle":
+        out += why_slow(ev["complexity"], ev.get("hot_line"))
     if focus:
         inside = [s for s in sus if focus["start"] <= s["line"] <= focus["end"]]
         if inside:
@@ -392,7 +419,10 @@ def _why_wrong(ev: dict, focus: dict | None, source: str) -> list[str]:
         out.append("Nhánh chưa được kiểm thử: " + "; ".join(_branch_sentence(b) for b in never[:3]) + ".")
     if not cx and not (san and san.get("line")):
         out.append("Bộ test hiện tại chưa tìm thấy phản ví dụ nào — chưa đủ bằng chứng để kết luận code sai.")
-    elif sus or (san and san.get("line")):
+    elif cx and cx["kind"] == "tle":
+        out.append("Hướng sửa: đếm số phép tính của đoạn chạy nhiều nhất với input lớn nhất của đề, rồi hỏi "
+                   "\"tối ưu được không?\" để xem độ phức tạp cần đạt.")
+    elif (sus and len(tied) <= 1) or (san and san.get("line")):
         line = san["line"] if san and san.get("line") else sus[0]["line"]
         out.append(f"Hướng sửa: chạy tay phản ví dụ trên qua dòng {line}, so giá trị biến với kết quả mong đợi "
                    "để thấy chỗ lệch (thường là điều kiện biên, khởi tạo hoặc tràn số).")

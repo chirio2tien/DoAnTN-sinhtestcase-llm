@@ -35,7 +35,7 @@ _STOP = set("""
 a ai anh ban bi bai cac can cho chua co cua da dang dc de den di do dong duoc em gi giai giup ham hay hoi hom khi
 khong ko la lai lam main minh mot nao nay neu nen nhu nhung o phai qua ra rat roi sao se tai the thi thich toi trong
 tu va vao vay vi voi
-sai loi sua
+chay gay sai loi sua
 an and are bug code does fix how i in is it line my of on or the this to what why with wrong
 """.split())
 
@@ -65,13 +65,14 @@ DEFAULT = {"notes": [
              "theo đúng yêu cầu của đề.",
      "ask": "Mẫu số ở dòng bị báo được tính từ những giá trị nào, và input hợp lệ nào làm nó bằng 0?"},
     {"id": "chi-so-bien", "title": "Chỉ số chạy lệch một (off-by-one)", "groups": ["bien_mang"], "lang": "",
-     "keys": "chi so mang off by one a[i+1] a[n] vong lap i <= n index out of range buffer overflow bien",
+     "keys": "chi so off by one a[i+1] a[n] vong lap i <= n vector index out of range heap buffer overflow bien",
      "body": "Mảng n phần tử đánh số 0..n-1. Vòng lặp dùng i <= n, hoặc đọc a[i + 1] khi i chạy tới n-1, sẽ đọc ra "
              "ngoài mảng; C++ có thể vẫn chạy và in rác, ASan báo buffer-overflow. Kiểm hai đầu của mọi vòng lặp: "
              "giá trị đầu tiên và cuối cùng của i, rồi chỉ số lớn nhất mà thân vòng lặp truy cập.",
      "ask": "Khi i nhận giá trị cuối cùng, câu lệnh ở dòng bị báo truy cập phần tử số mấy?"},
     {"id": "kich-thuoc-mang", "title": "Mảng khai báo nhỏ hơn giới hạn của đề", "groups": ["bien_mang", "de_quy"],
-     "lang": "cpp", "keys": "kich thuoc mang khai bao gioi han n max stack overflow mang cuc bo toan cuc",
+     "lang": "cpp", "keys": "kich thuoc mang tinh khai bao gioi han n max stack global buffer overflow out bounds "
+             "index mang cuc bo toan cuc",
      "body": "Mảng phải có ít nhất số phần tử bằng giới hạn lớn nhất của đề (cộng thêm phần dùng cho chỉ số từ 1), "
              "không theo ví dụ. Mảng cục bộ lớn (vài trăm nghìn phần tử trở lên) nằm trên stack và có thể gây "
              "stack-overflow ngay khi vào hàm; mảng toàn cục hoặc vector không bị giới hạn này.",

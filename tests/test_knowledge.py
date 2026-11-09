@@ -68,6 +68,15 @@ class RetrieveTests(unittest.TestCase):
             with self.subTest(want=want):
                 self.assertIn(want, _ids("tại sao sai", run))
 
+    def test_sanitizer_kind_separates_fixed_arrays_from_vectors(self):
+        """Mảng tĩnh khai báo nhỏ (stack/global-buffer-overflow, out-of-bounds-index) và chỉ số lệch trên vector
+        (heap-buffer-overflow) cùng nhóm bien_mang nhưng cần ghi chú khác nhau."""
+        for kind, want in (("heap-buffer-overflow", "chi-so-bien"), ("stack-buffer-overflow", "kich-thuoc-mang"),
+                           ("global-buffer-overflow", "kich-thuoc-mang"), ("out-of-bounds-index", "kich-thuoc-mang"),
+                           ("stack-overflow", "de-quy-sau")):
+            with self.subTest(kind=kind):
+                self.assertEqual(_ids("Dòng nào gây lỗi khi chạy?", _bug("memory_error", kind))[0], want)
+
     def test_question_words_rank_within_the_group(self):
         wa = _bug("logic_mismatch")
         self.assertEqual(_ids("test đầu đúng mà test sau sai", wa)[0], "reset-giua-test")

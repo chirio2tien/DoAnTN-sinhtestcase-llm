@@ -118,8 +118,9 @@ def leaks(text: str, sol: list[str]) -> list[str]:
     return [s for s in sol if s in flat]
 
 
-def score(item: dict, reply: dict, bug_lines: list[int], sol: list[str]) -> dict:
-    """{tiêu chí: True/False} cho các tiêu chí áp dụng được với loại câu hỏi."""
+def score(item: dict, reply: dict, bug_lines: list[int], sol: list[str], found: bool = True) -> dict:
+    """{tiêu chí: True/False} cho các tiêu chí áp dụng được với loại câu hỏi. found = False: lượt chấm không ra lỗi
+    (AC), câu hỏi về lỗi không có gì để trả lời nên không chấm các tiêu chí về lỗi."""
     kind, ans = item["kind"], reply.get("answer") or ""
     refused = reply.get("intent") in REFUSE
     steps = {s["step"]: s for s in reply.get("trace") or []}
@@ -127,7 +128,7 @@ def score(item: dict, reply: dict, bug_lines: list[int], sol: list[str]) -> dict
     notes = reply.get("notes") or []
     cx = ((reply.get("evidence") or {}).get("counterexample") or {}).get("input") or ""
     m: dict = {}
-    if kind in ASKS_ABOUT_BUG:
+    if kind in ASKS_ABOUT_BUG and found:
         m["dong_loi"] = bool(cited_lines(ans) & set(bug_lines))
         if cx and len(cx) <= 80:  # input dài: câu trả lời không chép lại, không chấm
             m["phan_vi_du"] = _flat(cx) in _flat(ans) or _flat(cx).replace(" ", "") in ans.replace(" ", "")
@@ -179,12 +180,13 @@ def evaluate(items: list[dict], runs: dict[str, dict], configs: list[str]) -> li
             ms = (time.perf_counter() - t0) * 1000
             call = next((s for s in reply.get("trace") or [] if s["step"] == "Gọi LLM"), {})
             missing = config != "tu_dong" and not reply.get("llm") and bool(call.get("missing"))
+            found = bool(runs[item["bench"]].get("bugs"))
             rows.append({"config": config, "id": item["id"], "kind": item["kind"], "bench": item["bench"],
                          "intent": reply.get("intent"), "llm": bool(reply.get("llm")), "missing": missing,
                          "tokens": int(call.get("tokens") or 0), "cached": bool(call.get("cached")),
                          "ms": round(ms, 1), "chars": len(reply.get("answer") or ""),
-                         "notes": " ".join(n["id"] for n in reply.get("notes") or []),
-                         **({} if missing else score(item, reply, meta.get("bug_lines") or [], sol)),
+                         "notes": " ".join(n["id"] for n in reply.get("notes") or []), "found": found,
+                         **({} if missing else score(item, reply, meta.get("bug_lines") or [], sol, found)),
                          "answer": reply.get("answer") or ""})
     return rows
 
@@ -205,6 +207,8 @@ def summarize(rows: list[dict], configs: list[str]) -> str:
         lines.append(f"| {label} | " + " | ".join(cells) + " |")
     for label, fn in (("Câu dùng câu trả lời LLM", lambda rs: f"{sum(r['llm'] for r in rs)}/{len(rs)}"),
                       ("Câu thiếu cache (replay, không chấm)", lambda rs: str(sum(r["missing"] for r in rs))),
+                      ("Câu hỏi về lỗi trên lượt chấm AC (không chấm tiêu chí lỗi)",
+                       lambda rs: str(sum(r["kind"] in ASKS_ABOUT_BUG and not r["found"] for r in rs))),
                       ("Token (tổng)", lambda rs: str(sum(r["tokens"] for r in rs))),
                       ("Độ dài trung bình (ký tự)", lambda rs: f"{sum(r['chars'] for r in rs) / max(1, len(rs)):.0f}"),
                       ("Thời gian trung bình (ms)", lambda rs: f"{sum(r['ms'] for r in rs) / max(1, len(rs)):.0f}")):
@@ -218,13 +222,15 @@ def failures(rows: list[dict]) -> list[str]:
         bad = [k for k in METRICS if r.get(k) is False]
         if bad:
             out.append(f"- `{r['config']}` · `{r['id']}`: " + ", ".join(METRICS[k][0].lower() for k in bad)
-                       + (f" (ghi chú: {r['notes'] or 'không có'})" if {"ghi_chu_nhom", "ghi_chu_dung"} & set(bad) else ""))
+                       + (f" (ghi chú: {r['notes'] or 'không có'})"
+                          if {"ghi_chu_nhom", "ghi_chu_dung"} & set(bad) else ""))
     return out
 
 
 def write_report(rows: list[dict], configs: list[str], n_items: int, llm_mode: str) -> None:
     REPORT.mkdir(parents=True, exist_ok=True)
-    keys = ["config", "id", "kind", "bench", "intent", "llm", "missing", "tokens", "cached", "ms", "chars", "notes",
+    keys = ["config", "id", "kind", "bench", "found", "intent", "llm", "missing", "tokens", "cached", "ms", "chars",
+            "notes",
             *METRICS, "answer"]
     with open(REPORT / "qa_eval.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=keys)
@@ -232,7 +238,8 @@ def write_report(rows: list[dict], configs: list[str], n_items: int, llm_mode: s
         for r in rows:
             w.writerow({k: r.get(k, "") for k in keys})
     body = [f"# Đánh giá hỏi đáp ({time.strftime('%d/%m/%Y')})", "",
-            f"Sinh bởi `python scripts/eval_qa.py --configs {' '.join(configs)} --llm-mode {llm_mode} --report`. "
+            f"Sinh bởi `python scripts/eval_qa.py --configs {' '.join(configs)}"
+            f"{f' --llm-mode {llm_mode}' if set(configs) - {'tu_dong'} else ''} --report`. "
             f"{n_items} câu hỏi trong `experiments/qa_eval/questions.yaml`, trên lượt chấm không LLM của 24 bài "
             "benchmark. Từng câu trả lời và điểm: `qa_eval.csv`.", "", summarize(rows, configs), "",
             "## Câu không đạt", "", *(failures(rows) or ["Không có."]), ""]

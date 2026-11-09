@@ -656,3 +656,40 @@ Chỉ tổng hợp lại từ bản chụp đã commit: `python scripts/summariz
   nhất 18,1 giây.
 - RQ7. Dòng sanitizer đúng 100%; SBFL đúng hit@1 ở 71–92% trường hợp tốt nhất và 0% trường hợp xấu nhất; dòng kết luận
   đúng 55–65%; dòng profile của lỗi TLE đúng ở 2/3 bài.
+
+## 10. Đánh giá hỏi đáp
+
+Bộ đánh giá `scripts/eval_qa.py` hỏi 63 câu cố định (`experiments/qa_eval/questions.yaml`) trên lượt chấm của 24 bài,
+mỗi bài chạy như trang web (oracle `reference.cpp`, dừng sớm khi có phản ví dụ, không LLM). Câu trả lời được chấm tự
+động bằng đối sánh chuỗi; tiêu chí và cách chạy ở [`experiments/README.md` mục 7](../experiments/README.md). Kết quả đầy
+đủ, kể cả từng câu trả lời: `experiments/report/qa_eval.md`, `qa_eval.csv`.
+
+Sáu bài có lượt chấm ra AC: p010, p011, p012, p017, p021, p022, trùng sáu bài cấu hình T bỏ sót ở mục RQ2. Hỏi "tại sao
+sai" trên lượt AC không có gì để trả lời, nên 12 câu hỏi về lỗi của sáu bài này không tính vào các tiêu chí về lỗi. Cấu
+hình `tu_dong` (không LLM) trên 36 câu hỏi về lỗi còn lại:
+
+| Tiêu chí | Lượt đầu | Sau khi sửa |
+|---|---|---|
+| Trích đúng dòng lỗi (`bug_lines`) | 27/36 | 32/36 |
+| Nhắc input phản ví dụ (input ≤ 80 ký tự) | 32/32 | 32/32 |
+| Ghi chú RAG đầu tiên đúng nhóm lỗi | 36/36 | 36/36 |
+| Ghi chú RAG đầu tiên đúng ghi chú gán tay | 8/14 | 14/14 |
+
+Lượt đầu lộ ra ba lỗi của câu trả lời tự động; cả ba đã sửa và có test (`tests/test_qa_trace.py`). Ở p004, SBFL cho 7
+dòng cùng điểm 0,31 nhưng câu trả lời gọi dòng 4, một dòng khai báo biến, là "dòng nghi lỗi nhất". Bằng chứng gửi cho
+câu trả lời chỉ giữ 3 dòng đầu của xếp hạng, nên ở p024 (9 dòng hòa 0,71) dòng lỗi 32 bị cắt mất. Nay câu trả lời nêu đủ
+số dòng đồng hạng và liệt kê chúng theo thứ tự dòng, tối đa 12 dòng. Ở p019, câu "tại sao sai" của bài TLE không nhắc
+dòng chạy nhiều nhất dù lượt chấm đã đo (dòng 6, 97.000.295 lần); nay có. Cột ghi chú tăng từ 8/14 lên 14/14 sau khi
+chỉnh từ khóa của hai ghi chú theo loại lỗi sanitizer (`stack-buffer-overflow`, `out-of-bounds-index` là mảng tĩnh khai
+báo nhỏ; `heap-buffer-overflow` là chỉ số lệch trên vector).
+
+Hai con số sau khi sửa thiên lệch về phía tốt. Việc chỉnh từ khóa làm trên chính bộ câu hỏi đánh giá. Tiêu chí dòng lỗi
+tính đạt khi câu trả lời nhắc dòng lỗi ở bất kỳ đâu: p004 và p024 đạt vì danh sách 7 và 9 dòng đồng hạng có chứa dòng
+lỗi, trong khi sinh viên vẫn phải tự dò trong các dòng đó. Bốn câu còn trích sai dòng là giới hạn của định vị lỗi, không
+phải của phần hỏi đáp. Ở p009, SBFL xếp dòng 7 và 8 trên dòng lỗi 6. Ở p020, dòng chạy nhiều nhất là dòng 7 trong hàm
+được gọi, còn `bug.yaml` ghi dòng gọi hàm 27. Các tiêu chí không lộ lời giải (56/56), từ chối câu ngoài phạm vi (3/3) và
+không từ chối nhầm (58/58) đạt hết ở `tu_dong`. Cấu hình này không có LLM, nên các con số đó chưa nói gì về bộ lọc.
+
+Cấu hình `llm` và `llm_rag` chưa đo: đồ án chưa chạy lượt `live` cho bộ câu hỏi này. Khi chạy (`--configs tu_dong llm
+llm_rag --llm-mode live --report`), cột "Bộ lọc chặn được lời giải LLM đã viết" và so sánh có RAG / không RAG mới có số.
+Đối sánh chuỗi không chấm được câu giải thích có đúng và dễ hiểu không; phần đó cần người đọc.
