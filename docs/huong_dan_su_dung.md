@@ -792,6 +792,13 @@ chú. Có LLM: ghi chú đi vào prompt như tài liệu tham khảo, bằng ch�
 trả lời tự động thêm một dòng "Tự kiểm tra (…)" lấy từ ghi chú đầu. Tên các ghi chú đã dùng hiện ở dòng "Tham khảo" dưới
 câu trả lời, mở ra đọc được nội dung. Giảng viên sửa kho ở trang Quản lý (mục 7.8).
 
+Tài khoản Giảng viên trở lên (hoặc máy chạy server khi tắt đăng nhập) thấy thêm mục **Vết xử lý (giảng viên)** dưới
+mỗi câu trả lời: 7 bước kèm thời gian từng bước (kiểm phạm vi, ý định, vùng code được hỏi, bằng chứng từ lượt chấm, ghi
+chú RAG đã tra kèm điểm, lời gọi LLM, bộ lọc câu trả lời). Bước gọi LLM có prompt đã gửi (phần chứa bằng chứng, code và
+câu hỏi), model, số token, có lấy từ cache không, và câu trả lời thô của LLM trước bộ lọc, nên thấy được bộ lọc đã ẩn
+đoạn code sửa nào. Lời dặn hệ thống chỉ hiện tên các phần (`qa.system`, `qa.locked`…), không hiện nội dung. Sinh viên
+không nhận mục này.
+
 Gọi API trực tiếp (`run_id` lấy từ phản hồi của `/api/run`; server giữ 20 lượt gần nhất trong RAM):
 
 ```bash

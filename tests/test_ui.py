@@ -300,7 +300,10 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   await page.route('**/api/run', (r) => r.fulfill(json({ ok: true, run_id: 'r1', result: hidden })));
   await page.route('**/api/reveal', (r) => r.fulfill(json({ ok: true, result })));
   await page.route('**/api/ask', (r) => r.fulfill(json({ ok: true, intent: 'why_wrong', answer: 'Dòng 1 sai.', llm: false,
-    evidence: null, focus_lines: [], notes: [{ id: 'x', title: '<img src=x onerror=alert(1)>Biên', body: 'Nội dung <b>ghi chú</b>.' }] })));
+    evidence: null, focus_lines: [], notes: [{ id: 'x', title: '<img src=x onerror=alert(1)>Biên', body: 'Nội dung <b>ghi chú</b>.' }],
+    trace: [{ step: 'Phân loại ý định', ms: 1.2, intent: 'why_wrong' },
+      { step: 'Gọi LLM', ms: 812.4, used: true, model: 'm', tokens: 40, system_parts: ['qa.system', 'qa.locked'],
+        prompt: 'LOẠI CÂU HỎI: why_wrong', raw: '<script>window.pwned = 1</script>Dòng 1 sai.' }] })));
   await page.goto(base + '/');
   await page.click('label[for="src-club-radio"]');
   await page.click('[data-pkg="dem_o_tuong"]');
@@ -314,6 +317,9 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   await page.evaluate(() => { document.getElementById('chat-text').value = 'tại sao sai';
     document.getElementById('chat-form').requestSubmit(); });
   await page.waitForSelector('.chat-refs summary', { state: 'attached' });
+  const trace = await page.evaluate(() => { const el = document.querySelector('.chat-trace');
+    return el && { summary: el.querySelector('summary').textContent, text: el.textContent, steps: el.querySelectorAll('ol > li').length,
+      pwned: window.pwned === 1, scripts: el.querySelectorAll('script').length }; });
   const refs = await page.evaluate(() => ({ summary: document.querySelector('.chat-refs summary').textContent,
     body: document.querySelector('.chat-refs').textContent, imgs: document.querySelectorAll('.chat-refs img, .chat-refs b').length }));
 
@@ -329,6 +335,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   await page.check(`#kb-notes .rm-edit:nth-of-type(${n}) .kb-g[value="tle"]`);
   await page.selectOption(`#kb-l-${n}`, 'python');
   await page.click('[data-act="del"][data-i="1"]');
+  await page.click('#kb-notes [data-act="down"][data-i="0"]');
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   await page.click('#kb-save');
   await page.waitForFunction(() => /Đã lưu|lỗi|cần/.test(document.getElementById('kb-note').textContent));
@@ -338,7 +345,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   await page.click('#kb-reset');
   await page.waitForFunction(() => /mặc định/.test(document.getElementById('kb-note').textContent));
   const after = await page.evaluate(async () => (await (await fetch('/api/admin/knowledge')).json()).custom);
-  console.log(JSON.stringify({ refs, count, wide, note, after, errors,
+  console.log(JSON.stringify({ refs, trace, count, wide, note, after, errors,
     titles: saved.notes.map((x) => x.title), last: saved.notes[saved.notes.length - 1], custom: saved.custom }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
@@ -465,11 +472,16 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("Tham khảo: <img src=x onerror=alert(1)>Biên", out["refs"]["summary"])  # hiện thành chữ
         self.assertIn("Nội dung <b>ghi chú</b>.", out["refs"]["body"])
         self.assertEqual(out["refs"]["imgs"], 0)
+        tr = out["trace"]  # vết xử lý (máy chủ chỉ gửi cho Giảng viên): câu trả lời thô có thẻ script hiện thành chữ
+        self.assertIn("Vết xử lý (giảng viên) · 2 bước · 814 ms", tr["summary"])
+        self.assertEqual((tr["steps"], tr["scripts"], tr["pwned"]), (2, 0, False))
+        self.assertIn("<script>window.pwned = 1</script>", tr["text"])
+        self.assertIn("qa.system · qa.locked", tr["text"])
         self.assertEqual(out["count"], 20)
         self.assertLessEqual(out["wide"], 0)  # 375px: không tràn ngang
         self.assertIn("Đã lưu 20 ghi chú", out["note"])  # 20 + 1 mới − 1 xóa
         self.assertTrue(out["custom"])
-        self.assertEqual(out["titles"][0], "Tràn số (bản CLB)")
+        self.assertEqual(out["titles"][:2], ["Dịch bit vượt độ rộng kiểu", "Tràn số (bản CLB)"])  # ↓ đổi chỗ 1 và 2
         self.assertNotIn("Đếm cặp, đếm đoạn con vượt int", out["titles"])  # ghi chú thứ hai đã xóa
         self.assertEqual((out["last"]["title"], out["last"]["groups"], out["last"]["lang"]),
                          ("Ghi chú mới", ["tle"], "python"))

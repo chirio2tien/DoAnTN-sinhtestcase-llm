@@ -1733,6 +1733,32 @@
     return el;
   }
 
+  // vết xử lý của một câu trả lời (src/explainer/qa.py answer(trace=True)); máy chủ chỉ gửi cho Giảng viên trở lên
+  const TRACE_KEY = { result: 'Kết quả', intent: 'Ý định', focus: 'Vùng code', library: 'Số ghi chú trong kho',
+    error_group: 'Nhóm lỗi của lượt chấm', notes: 'Ghi chú lấy được (điểm)', used: 'Đã dùng câu trả lời LLM', model: 'Model',
+    tokens: 'Token', cached: 'Lấy từ cache', missing: 'Thiếu cache', skipped: 'Không gọi', error: 'Lỗi khi gọi',
+    system_parts: 'Lời dặn hệ thống (tên phần)', system_chars: 'Độ dài lời dặn (ký tự)', checks: 'Bộ lọc đã chạy' };
+
+  function traceHtml(steps) {
+    const val = (k, v) => {
+      if (k === 'notes') return v.length ? v.map((n) => `${escapeHtml(n.title)} (${escapeHtml(n.score)})`).join(' · ')
+        : 'không có ghi chú nào đạt ngưỡng';
+      if (Array.isArray(v)) return escapeHtml(v.join(' · ') || '—');
+      if (typeof v === 'boolean') return v ? 'có' : 'không';
+      return escapeHtml(v == null || v === '' ? '—' : String(v));
+    };
+    const total = steps.reduce((a, s) => a + (Number(s.ms) || 0), 0);
+    const items = steps.map((s) => {
+      const kv = Object.entries(s).filter(([k]) => !['step', 'ms', 'evidence', 'prompt', 'raw'].includes(k))
+        .map(([k, v]) => `<div class="trace-kv"><span class="hint">${escapeHtml(TRACE_KEY[k] || k)}:</span> ${val(k, v)}</div>`).join('');
+      const blocks = [['evidence', 'Bằng chứng'], ['prompt', 'Prompt gửi LLM (phần người dùng)'], ['raw', 'Câu trả lời thô của LLM (trước bộ lọc)']]
+        .filter(([k]) => s[k] != null && s[k] !== '')
+        .map(([k, label]) => `<details><summary>${label}</summary>${codeBlock(typeof s[k] === 'string' ? s[k] : JSON.stringify(s[k], null, 2), 'wrap')}</details>`).join('');
+      return `<li><strong>${escapeHtml(s.step)}</strong> <span class="hint">${escapeHtml(Number(s.ms).toFixed(1))} ms</span>${kv}${blocks}</li>`;
+    }).join('');
+    return `<details class="small chat-trace"><summary>Vết xử lý (giảng viên) · ${steps.length} bước · ${escapeHtml(total.toFixed(0))} ms</summary><ol>${items}</ol></details>`;
+  }
+
   function answerHtml(d) {
     const label = d.llm ? 'LLM' : 'Tự động';
     const who = `Trợ giảng · ${escapeHtml(INTENT_VI[d.intent] || d.intent || 'Trả lời')} · <span class="badge ${d.llm ? 'badge-info' : ''}">${escapeHtml(label)}</span>`;
@@ -1744,7 +1770,8 @@
     const notes = Array.isArray(d.notes) ? d.notes.filter((n) => n && n.title) : [];
     const refs = notes.length ? `<details class="small chat-refs"><summary>Tham khảo: ${notes.map((n) => escapeHtml(n.title)).join(' · ')}</summary>${
       notes.map((n) => `<p><strong>${escapeHtml(n.title)}.</strong> ${escapeHtml(n.body || '')}</p>`).join('')}</details>` : '';
-    return { who, html: `<div class="rich">${renderMd(d.answer || '', { keepBreaks: true, baseLevel: 5 })}</div>${focus}${refs}${evi}` };
+    const trace = Array.isArray(d.trace) && d.trace.length ? traceHtml(d.trace) : '';
+    return { who, html: `<div class="rich">${renderMd(d.answer || '', { keepBreaks: true, baseLevel: 5 })}</div>${focus}${refs}${trace}${evi}` };
   }
 
   async function doAsk(q) {

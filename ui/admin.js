@@ -253,6 +253,7 @@
   }
 
   function renderKnowledge() {
+    const last = S.kb.notes.length - 1;
     $('kb-notes').innerHTML = S.kb.notes.map((t, i) => {
       const n = i + 1;
       return `<fieldset class="rm-edit"><legend>Ghi chú ${n}</legend>
@@ -261,6 +262,8 @@
           <label class="visually-hidden" for="kb-l-${n}">Ngôn ngữ ghi chú ${n}</label>
           <select id="kb-l-${n}" class="kb-l">${Object.entries(KB_LANG).map(([k, label]) =>
             `<option value="${esc(k)}" ${t.lang === k ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Đưa ghi chú ${n} lên">↑</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="down" data-i="${i}" ${i < last ? '' : 'disabled'} aria-label="Đưa ghi chú ${n} xuống">↓</button>
           <button type="button" class="btn btn-ghost btn-sm" data-act="del" data-i="${i}">Xóa</button></div>
         <label class="visually-hidden" for="kb-b-${n}">Nội dung ghi chú ${n}</label>
         <textarea id="kb-b-${n}" class="kb-b" rows="4" maxlength="800" placeholder="Nội dung: kiến thức chung về kiểu lỗi, không viết lời giải">${esc(t.body)}</textarea>
@@ -411,10 +414,16 @@
     $('rm-save').addEventListener('click', () => saveRoadmap(false));
     $('rm-reset').addEventListener('click', () => saveRoadmap(true));
     $('kb-notes').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-act="del"]');
+      const b = e.target.closest('[data-act]');
       if (!b) return;
       kbCollect();
-      S.kb.notes.splice(Number(b.dataset.i), 1);
+      const i = Number(b.dataset.i);
+      const list = S.kb.notes;
+      if (b.dataset.act === 'del') list.splice(i, 1);
+      else {
+        const j = b.dataset.act === 'up' ? i - 1 : i + 1;
+        [list[i], list[j]] = [list[j], list[i]];
+      }
       renderKnowledge();
     });
     $('kb-add').addEventListener('click', () => {

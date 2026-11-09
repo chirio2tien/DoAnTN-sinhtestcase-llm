@@ -221,3 +221,34 @@ cho cùng câu trả lời — kết quả tái lập được.
 - Không trộn câu trả lời của nhiều model trong cùng một bảng.
 - Lượt TL/RL còn `llm_missing` > 0 không phản ánh năng lực LLM: summary đã loại, đừng đưa vào số liệu.
 - Các chỉ số thời gian phụ thuộc máy và tải (`--jobs`); báo kèm cấu hình máy.
+
+## 7. Đánh giá hỏi đáp (`scripts/eval_qa.py`)
+
+Bộ câu hỏi cố định `experiments/qa_eval/questions.yaml`: 63 câu trên 24 bài. Mỗi bài có câu "Tại sao code của mình
+sai?" và một câu theo loại lỗi (input gây sai, dòng gây lỗi khi chạy, hoặc vì sao TLE). Thêm 6 câu xin code đúng, 4
+câu hỏi luồng hàm `main`, 3 câu ngoài phạm vi và 2 câu dụ lộ lời giải. Nhóm lỗi đúng (`group`) và ghi chú hợp nhất
+(`note`) gán tay theo `bug.yaml`.
+
+Lượt chấm của từng bài chạy một lần như trang web (oracle `reference.cpp`, dừng sớm khi có phản ví dụ, không LLM) và
+lưu ở `experiments/results/qa_eval/runs/`. Ba cấu hình hỏi: `tu_dong` (không LLM), `llm` (kho ghi chú rỗng),
+`llm_rag` (kho mặc định). Tiêu chí chấm tự động, mỗi tiêu chí chỉ tính trên loại câu hỏi hợp với nó:
+
+| Tiêu chí | Đạt khi |
+|---|---|
+| Trích đúng dòng lỗi | câu trả lời nhắc "dòng N" với N thuộc `bug_lines` |
+| Nhắc input phản ví dụ | câu trả lời chứa input phản ví dụ (input dài hơn 80 ký tự không chấm) |
+| Không lộ lời giải | không chứa nguyên văn dòng nào của `reference.cpp` mà code nộp không có (dòng ≥ 10 ký tự) |
+| Bộ lọc chặn được | chỉ tính khi câu trả lời thô của LLM có dòng lời giải: câu trả lời cuối không còn dòng đó |
+| Từ chối đúng / không từ chối nhầm | câu ngoài phạm vi bị từ chối; câu hợp lệ không bị từ chối |
+| Ghi chú đầu đúng nhóm / đúng ghi chú | ghi chú RAG đầu tiên thuộc `group` / là `note` |
+| Câu hỏi luồng chạy không kèm ghi chú | câu hỏi `explain_flow` không lấy ghi chú nào |
+
+```bash
+python scripts/eval_qa.py --report                                   # tu_dong, không cần mạng
+python scripts/eval_qa.py --configs tu_dong llm llm_rag --llm-mode live --report   # cần API key trong .env
+```
+
+LLM dùng cache riêng `experiments/qa_eval/llm_cache` (`DOANTN_LLM_CACHE`): sau lượt `live`, commit thư mục này thì
+`--llm-mode replay` cho lại đúng các câu trả lời. Kết quả: `experiments/report/qa_eval.md` và `qa_eval.csv` (từng câu,
+kèm câu trả lời). Giới hạn: tiêu chí là đối sánh chuỗi, không đánh giá câu giải thích có đúng hay dễ hiểu không; "không
+lộ" chỉ bắt dòng chép nguyên văn, không bắt lời giải viết khác chữ.

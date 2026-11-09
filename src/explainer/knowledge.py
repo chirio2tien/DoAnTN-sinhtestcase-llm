@@ -35,7 +35,8 @@ _STOP = set("""
 a ai anh ban bi bai cac can cho chua co cua da dang dc de den di do dong duoc em gi giai giup ham hay hoi hom khi
 khong ko la lai lam main minh mot nao nay neu nen nhu nhung o phai qua ra rat roi sao se tai the thi thich toi trong
 tu va vao vay vi voi
-an and are code does how i in is it line my of on or the this to what why with
+sai loi sua
+an and are bug code does fix how i in is it line my of on or the this to what why with wrong
 """.split())
 
 DEFAULT = {"notes": [
@@ -106,18 +107,18 @@ DEFAULT = {"notes": [
              "mảng cỡ giới hạn ở mỗi test (memset, gán lại toàn bộ) tốn t·N phép tính dù từng test nhỏ; chỉ xóa phần "
              "test đó dùng.",
      "ask": "Mỗi test, chương trình khởi tạo lại bao nhiêu phần tử, nhân với số test tối đa là bao nhiêu?"},
-    {"id": "reset-giua-test", "title": "Biến không được đặt lại giữa các test", "groups": ["sai_ket_qua"],
-     "lang": "", "keys": "nhieu test reset dat lai bien toan cuc dem tong test sau sai test dau dung",
-     "body": "Biến đếm, biến tổng hoặc mảng đánh dấu khai báo ngoài vòng lặp test sẽ giữ giá trị của test trước. "
-             "Dấu hiệu: test đầu đúng, các test sau sai. Một lỗi cùng họ: thoát vòng đọc sớm bằng break khi đã biết "
-             "đáp án, làm phần input còn lại của test bị đọc nhầm sang test sau.",
-     "ask": "Trước khi xử lý test thứ hai, những biến nào còn mang giá trị của test thứ nhất?"},
     {"id": "truong-hop-bien", "title": "Trường hợp biên của input", "groups": ["sai_ket_qua"], "lang": "",
      "keys": "bien n 1 nho nhat lon nhat bang nhau rong mot phan tu edge case truong hop dac biet",
      "body": "Nhiều lỗi chỉ lộ ở input biên: n = 1, mọi phần tử bằng nhau, giá trị bằng giới hạn dưới hoặc trên, xâu "
              "độ dài 1, dãy đã sắp xếp hoặc sắp ngược. Liệt kê các input này từ ràng buộc của đề, tự tính output "
              "đúng bằng tay rồi mới chạy code.",
      "ask": "Phản ví dụ thuộc loại input biên nào, và tính tay output đúng của nó ra sao?"},
+    {"id": "reset-giua-test", "title": "Biến không được đặt lại giữa các test", "groups": ["sai_ket_qua"],
+     "lang": "", "keys": "nhieu test reset dat lai bien toan cuc dem tong test sau sai test dau dung",
+     "body": "Biến đếm, biến tổng hoặc mảng đánh dấu khai báo ngoài vòng lặp test sẽ giữ giá trị của test trước. "
+             "Dấu hiệu: test đầu đúng, các test sau sai. Một lỗi cùng họ: thoát vòng đọc sớm bằng break khi đã biết "
+             "đáp án, làm phần input còn lại của test bị đọc nhầm sang test sau.",
+     "ask": "Trước khi xử lý test thứ hai, những biến nào còn mang giá trị của test thứ nhất?"},
     {"id": "khoi-tao-cuc-tri", "title": "Khởi tạo giá trị lớn nhất, nhỏ nhất", "groups": ["sai_ket_qua"], "lang": "",
      "keys": "max min khoi tao so am 0 vo cung lon nhat nho nhat so sanh < <=",
      "body": "Khởi tạo biến lớn nhất bằng 0 sai khi mọi số đều âm; khởi tạo nhỏ nhất bằng một hằng nhỏ hơn giới hạn "
@@ -240,12 +241,12 @@ def save(data) -> dict:
 
 
 def _query(question: str, run: dict) -> list[str]:
-    """Câu hỏi + loại lỗi sanitizer + verdict: lượt chấm cho biết kiểu lỗi kể cả khi câu hỏi chỉ là "sao sai"."""
+    """Câu hỏi + loại lỗi sanitizer: lượt chấm cho biết kiểu lỗi kể cả khi câu hỏi chỉ là "sao sai". Verdict không vào
+    truy vấn (đã tính qua nhóm lỗi; chữ "WA" lại trùng nguyên văn trong một ghi chú)."""
     bugs = run.get("bugs") or []
     san = (bugs[0].get("sanitizer") if bugs else None) or (run.get("localization") or {}).get("sanitizer") or {}
-    extra = [str(san.get("kind") or "") if isinstance(san, dict) else ""]
-    extra.append(str((run.get("icpc") or {}).get("verdict") or ""))
-    return tokens(" ".join([question or "", *extra]).replace("-", " "))
+    kind = str(san.get("kind") or "") if isinstance(san, dict) else ""
+    return tokens(f"{question or ''} {kind}".replace("-", " "))
 
 
 def retrieve(question: str, run: dict, notes: list[dict], *, intent: str = "", k: int = TOP_K) -> list[dict]:
@@ -275,5 +276,5 @@ def retrieve(question: str, run: dict, notes: list[dict], *, intent: str = "", k
             score += idf * tf * (_BM25_K1 + 1) / (tf + _BM25_K1 * (1 - _BM25_B + _BM25_B * len(d) / avg))
         if score >= MIN_SCORE:
             scored.append({**note, "score": round(score, 2)})
-    scored.sort(key=lambda n: -n["score"])
+    scored.sort(key=lambda n: -n["score"])  # sort ổn định: hòa điểm thì giữ thứ tự trong kho (ghi chú chung đặt trước)
     return [n for n in scored[:k] if n["score"] >= RELATIVE * scored[0]["score"]]

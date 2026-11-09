@@ -253,19 +253,22 @@ class Handler(SimpleHTTPRequestHandler):
         if AUTH_ON:  # tắt đăng nhập: không biết ai dùng, không ghi nhật ký (cũng không ghi vào data/ khi chạy test)
             auth.log_activity(self._email(), action, detail, tokens, ms)
 
-    def _admin(self, perm: str = "problems") -> bool:
-        """Quyền quản lý. Bật đăng nhập: vai trò của phiên phải có `perm` (src/auth.py PERMS). Không bật (chạy một
-        mình, test): máy chính chạy server (IP loopback). Cả hai chế độ: header X-Admin-Token khớp DOANTN_ADMIN_TOKEN
-        (script). Sau reverse proxy cần DOANTN_TRUST_PROXY=1, nếu không mọi người đều tới từ IP loopback của proxy."""
+    def _may(self, perm: str) -> bool:
+        """Có quyền `perm` không (luật của _admin), không trả 403 — cho chỗ chỉ thêm dữ liệu theo quyền."""
         token = os.environ.get("DOANTN_ADMIN_TOKEN") or ""
         # so sánh byte: compare_digest từ chối str có ký tự ngoài ASCII; http.server giải mã header bằng latin-1
         given = (self.headers.get("X-Admin-Token") or "").encode("latin-1", "replace")
         if token and hmac.compare_digest(given, token.encode("utf-8")):
             return True
         if AUTH_ON:
-            if auth.can(self._user(), perm):
-                return True
-        elif self._ip() in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return auth.can(self._user(), perm)
+        return self._ip() in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+    def _admin(self, perm: str = "problems") -> bool:
+        """Quyền quản lý. Bật đăng nhập: vai trò của phiên phải có `perm` (src/auth.py PERMS). Không bật (chạy một
+        mình, test): máy chính chạy server (IP loopback). Cả hai chế độ: header X-Admin-Token khớp DOANTN_ADMIN_TOKEN
+        (script). Sau reverse proxy cần DOANTN_TRUST_PROXY=1, nếu không mọi người đều tới từ IP loopback của proxy."""
+        if self._may(perm):
             return True
         need = {"problems": "Giảng viên", "stats": "Giảng viên"}.get(perm, "Quản trị")
         self._json(403, {"ok": False, "error": f"Cần quyền {need} để làm việc này"})
@@ -885,7 +888,7 @@ class Handler(SimpleHTTPRequestHandler):
         self._json(200, {"ok": True, **out, "tries_left": left})
 
     def _handle_ask(self, data: dict) -> None:
-        """Hỏi đáp {run_id, question, history} → {ok, intent, answer, evidence, llm, focus_lines}."""
+        """Hỏi đáp {run_id, question, notes} → {ok, intent, answer, evidence, llm, focus_lines, notes[, trace]}."""
         question = (data.get("question") or "").strip()
         if not question:
             self._json(400, {"ok": False, "error": "Câu hỏi trống"})
@@ -903,7 +906,8 @@ class Handler(SimpleHTTPRequestHandler):
         from src.llm import client as llm_client
 
         llm_client.reset_stats()
-        reply = api_run.ask(data.get("run_id") or "", question, notes)
+        # vết xử lý (prompt, câu trả lời thô của LLM trước bộ lọc) chỉ cho Giảng viên trở lên
+        reply = api_run.ask(data.get("run_id") or "", question, notes, trace=self._may("stats"))
         if reply is None:
             self._json(404, {"ok": False, "error": "Không tìm thấy run_id — hãy chạy lại pipeline"})
             return

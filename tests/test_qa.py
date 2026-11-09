@@ -537,9 +537,9 @@ class RunMemoryTests(OfflineCase):
         seen = []
         real = qa.answer
 
-        def spy(question, run, source, history=None, library=None):
+        def spy(question, run, source, history=None, library=None, trace=False):
             seen.append(list(history or []))
-            return real(question, run, source, history, library)
+            return real(question, run, source, history, library, trace)
 
         with mock.patch.object(qa, "answer", side_effect=spy):
             api_run.ask("mem-chat", "tại sao sai", ["Giả thuyết của mình về lỗi: best = 0"])

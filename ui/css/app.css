@@ -838,6 +838,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .rm-prob[data-status="tried"] { border-color: var(--warning); }
 .rm-prob.is-missing { cursor: default; border-style: dashed; color: var(--muted); }
 .rm-edit-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.chat-trace ol { margin: var(--space-2) 0 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: var(--space-2); }
+.chat-trace .trace-kv { overflow-wrap: anywhere; }
 .rm-edit {
   display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border); border-radius: var(--radius-control);
