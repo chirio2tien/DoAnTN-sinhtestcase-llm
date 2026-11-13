@@ -525,6 +525,33 @@ def save_submission(email: str, *, problem: str, code: str, language: str = "cpp
         return None
 
 
+def note_help(sid: int | None, *, hint: int | None = None, asked: bool = False) -> None:
+    """Ghi vào summary của bài nộp mức trợ giúp người học đã dùng sau khi chấm: `hint` = bậc gợi ý cao nhất đã mở
+    (1–4, 5 = đã xem lời giải), `asks` = số câu đã hỏi. Giảng viên phân biệt "tự sửa được" với "phải xem lời giải"
+    (src/progress.py). Lỗi database không làm hỏng yêu cầu đang xử lý."""
+    if not sid:
+        return
+    try:
+        with _LOCK, _db() as con:
+            row = con.execute("SELECT summary FROM submissions WHERE id = ?", (int(sid),)).fetchone()
+            if row is None:
+                return
+            try:
+                summary = json.loads(row["summary"] or "{}")
+            except ValueError:
+                summary = {}
+            if not isinstance(summary, dict):
+                summary = {}
+            if hint is not None:
+                summary["hint"] = max(int(summary.get("hint") or 0), int(hint))
+            if asked:
+                summary["asks"] = int(summary.get("asks") or 0) + 1
+            con.execute("UPDATE submissions SET summary = ? WHERE id = ?",
+                        (json.dumps(summary, ensure_ascii=False), int(sid)))
+    except (db.Error, TypeError, ValueError):
+        pass
+
+
 def list_submissions(email: str | None = None, limit: int = 50) -> list[dict]:
     """Bài nộp mới nhất (không kèm code); `email` = chỉ của người đó."""
     where, args = ("WHERE email = ?", (email,)) if email else ("", ())

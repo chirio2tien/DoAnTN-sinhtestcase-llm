@@ -10,6 +10,8 @@ làm xong một việc thì chuyển mô tả sang `huong_dan_su_dung.md` và `k
   `tests/test_ui_classes.py`.
 - Lượt chấm lưu bền (13/11/2026): `src/runstore.py`, `api_run.get_run`, kiểm chủ lượt chấm, Lịch sử mở lại kết
   quả; `tests/test_runstore.py`.
+- Bảng tiến độ theo nhóm lỗi (13/11/2026): `src/progress.py`, tab Tiến độ, CSV, `auth.note_help`;
+  `tests/test_progress.py`.
 
 ## 1. Vai trò của sản phẩm
 
@@ -48,25 +50,6 @@ Chưa có, là nội dung của các mục dưới:
 - Số liệu từ người học thật: mọi số trong `docs/thuc_nghiem.md` đo trên 24 bài benchmark tự soạn lỗi.
 
 ## 3. Giai đoạn 1: dùng được cho một lớp
-
-### 3.2. Bảng tiến độ theo nhóm lỗi
-
-Hiện trạng: có thống kê theo đề (bao nhiêu người AC trên số người nộp). Chưa có góc nhìn theo người. Dữ liệu cần đã
-được lưu: mỗi bài nộp có `summary.error` là một trong 7 nhóm lỗi của `src/roadmap.py`.
-
-Thay đổi:
-
-- Bảng "lớp × nhóm lỗi": mỗi ô là số sinh viên mắc nhóm lỗi đó trong 2 tuần gần nhất. Giảng viên đọc được ngay "12
-  bạn đang tràn số, 3 bạn TLE" để chọn nội dung buổi sau.
-- Bảng "sinh viên × bài trong lộ trình": trạng thái AC, đã thử, chưa làm; số lần nộp; nhóm lỗi gần nhất. Bấm một ô
-  mở bài nộp gần nhất của sinh viên đó.
-- Danh sách "cần hỗ trợ": sinh viên nộp cùng một bài từ 5 lần trở lên mà chưa AC, hoặc không nộp gì trong 7 ngày.
-  Ngưỡng là hằng số trong code, chỉnh sau buổi chạy thử.
-- Lưu thêm vào `summary` của bài nộp bậc gợi ý cao nhất đã mở và số câu đã hỏi, để giảng viên phân biệt "tự sửa
-  được" với "phải xem lời giải". Hiện `summary` chưa có hai trường này.
-- Nút tải bảng tiến độ ra CSV. Đây là dữ liệu theo dõi việc học, không phải bảng điểm.
-
-Kiểm chứng: test dựng 3 sinh viên với chuỗi bài nộp cho trước, so từng ô của bảng; test giao diện Chromium ở 375 px.
 
 ### 3.4. Báo "kết quả chấm sai"
 
@@ -185,7 +168,7 @@ Thiết kế đề xuất:
 - 10–20 sinh viên CLB, 2–3 buổi, mỗi buổi 60–90 phút, 4–5 bài theo một chủ đề của lộ trình.
 - Trước buổi đầu: hỏi mức độ quen lập trình thi đấu (tự đánh giá, số bài đã giải).
 - Trong buổi: hệ thống ghi sẵn số lần nộp tới khi AC, bậc gợi ý đã mở, số câu hỏi, nhóm lỗi, thời gian giữa các lần
-  nộp. Không cần thêm công cụ ngoài mục 3.2.
+  nộp. Tab Tiến độ đã có các số này.
 - Sau buổi cuối: phiếu 8–10 câu thang 5 mức (phản ví dụ có giúp tìm lỗi không, gợi ý có lộ quá nhiều không, câu trả
   lời của trợ giảng có đúng không) và 2 câu mở.
 
@@ -193,7 +176,7 @@ Chỉ số báo cáo:
 
 | Chỉ số | Nguồn |
 |---|---|
-| Tỷ lệ bài AC sau khi từng sai, không mở lời giải | bảng `submissions` + bậc gợi ý (mục 3.2) |
+| Tỷ lệ bài AC sau khi từng sai, không mở lời giải | bảng `submissions`, `summary.hint` |
 | Số lần nộp trung vị tới khi AC, theo nhóm lỗi | bảng `submissions` |
 | Tỷ lệ báo cáo "chấm sai" được xác nhận | mục 3.4 |
 | Tỷ lệ câu trả lời hỏi đáp bị sinh viên đánh dấu không giúp ích | thêm nút "có ích / không" dưới câu trả lời |
@@ -202,7 +185,7 @@ Chỉ số báo cáo:
 Giới hạn phải ghi trong báo cáo: mẫu nhỏ, không có nhóm đối chứng, sinh viên CLB không đại diện cho sinh viên nói
 chung. Kết quả là quan sát ban đầu, không phải chứng minh hiệu quả học tập.
 
-Việc phần mềm cần làm trước buổi thử: mục 3.2–3.4, nút đánh giá câu trả lời, script
+Việc phần mềm cần làm trước buổi thử: mục 3.4, nút đánh giá câu trả lời, script
 `scripts/tong_hop_chay_thu.py` xuất các chỉ số trên từ database.
 
 ## 7. Việc không làm
@@ -219,16 +202,15 @@ Việc phần mềm cần làm trước buổi thử: mục 3.2–3.4, nút đá
 
 | Thứ tự | Việc | Phụ thuộc | Xong khi |
 |---|---|---|---|
-| 3 | Bảng tiến độ (3.2) | — | Giảng viên đọc được nhóm lỗi của lớp trong một màn hình |
 | 4 | Báo kết quả sai (3.4) | — | Test bị xác nhận sai không lặp lại |
 | 5 | Bộ triển khai, sao lưu (4.1, 4.2) | — | Dựng được trên máy sạch; khôi phục được từ bản sao lưu |
 | 6 | Chính sách dữ liệu (4.4) | — | Có trang thông báo, có nút xóa dữ liệu, khoa đã xem câu chữ |
-| 7 | Trang bắt đầu, hai trang hướng dẫn (3.5) | 3 | Người mới tới được lượt chấm đầu không cần hỏi |
+| 7 | Trang bắt đầu, hai trang hướng dẫn (3.5) | — | Người mới tới được lượt chấm đầu không cần hỏi |
 | 8 | CI, log, cảnh báo, thử tải (4.3, 4.5) | 5 | Có bảng sức tải; cảnh báo tới được email Quản trị |
-| 9 | Chạy thử với sinh viên (6) | 3–7 | Có số liệu của ít nhất 10 sinh viên |
+| 9 | Chạy thử với sinh viên (6) | 4–7 | Có số liệu của ít nhất 10 sinh viên |
 | 10 | Đề VNOJ, duyệt nội dung, ngôn ngữ (5) | — | Tùy kết quả kiểm điều khoản VNOJ và nhu cầu lớp |
 
-Việc 1 (lớp học) và 2 (lượt chấm lưu bền) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
+Việc 1 (lớp học), 2 (lượt chấm lưu bền) và 3 (bảng tiến độ) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
 làm tiếp việc 10 hay quay lại sửa những gì buổi thử chỉ ra.
 
 ## 9. Rủi ro

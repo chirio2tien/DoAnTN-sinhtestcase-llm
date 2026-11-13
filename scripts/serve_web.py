@@ -30,7 +30,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, auth, classroom, db, jobs, roadmap  # noqa: E402
+from src import api_run, auth, classroom, db, jobs, progress, roadmap  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer import knowledge  # noqa: E402
@@ -611,6 +611,31 @@ class Handler(SimpleHTTPRequestHandler):
                     self._json(404, {"ok": False, "error": str(exc)})
                     return
             self._json(200, {"ok": True, "submissions": subs, "problems": probs, "db": db.backend()})
+        elif path in ("/api/admin/progress", "/api/admin/progress.csv") and self._admin("stats"):
+            me = self._user()
+            if me is None:
+                self._json(200, {"ok": True, "auth": False, "students": [], "problems": [], "cells": {}, "groups": [],
+                                 "need_help": []})
+                return
+            try:
+                data = progress.overview(me, (query.get("class") or [""])[0] or None)
+            except classroom.Forbidden as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+                return
+            except auth.AuthError as exc:
+                self._json(404, {"ok": False, "error": str(exc)})
+                return
+            if path == "/api/admin/progress":
+                self._json(200, {"ok": True, "auth": True, **data, "skills": {k: v[0] for k, v in roadmap.SKILLS.items()}})
+                return
+            body = progress.to_csv(data).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Disposition", 'attachment; filename="tien_do.csv"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
         elif path in ("/api/admin/classes", "/api/admin/classes/members") and self._admin("problems"):
             me = self._user()
             if me is None:
@@ -644,6 +669,7 @@ class Handler(SimpleHTTPRequestHandler):
                                                               "/api/admin/submissions", "/api/admin/users",
                                                               "/api/admin/llm", "/api/admin/roadmap",
                                                               "/api/admin/knowledge", "/api/admin/classes",
+                                                              "/api/admin/progress", "/api/admin/progress.csv",
                                                               "/api/admin/classes/members"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
@@ -837,6 +863,7 @@ class Handler(SimpleHTTPRequestHandler):
             or package or "Live"
         self._log("run", f"{title[:80]} · {verdict}", tokens, ms)
         sid = self._save_submission(result, title, package, language, code, tokens, ms)
+        api_run.attach_submission(result["run_id"], sid)
         self._json(200, {"ok": True, "run_id": result["run_id"], "submission_id": sid, "result": api_run.web_view(result)})
 
     def _save_submission(self, result: dict, title: str, package: str | None, language: str, code: str, tokens: int,
@@ -922,6 +949,7 @@ class Handler(SimpleHTTPRequestHandler):
             "hints": evidence_hints(entry["result"], entry["source"])[:level],
             "solution_available": available,
         }
+        auth.note_help(api_run.submission_of(run_id), hint=MAX_LEVEL + 1 if want else level)
         if want:
             gate = evaluate_gate(all_tests_passed=False, user_requested_hint=True, rating_hint=1600)
             api_run.mark_hint_unlocked(run_id)
@@ -1014,6 +1042,8 @@ class Handler(SimpleHTTPRequestHandler):
             return
         self._log("ask", question[:120],
                           sum(int(v.get("tokens") or 0) for v in llm_client.stats().values()))
+        if reply["intent"] not in ("prompt", "off_topic"):
+            auth.note_help(api_run.submission_of(data.get("run_id")), asked=True)
         self._json(200, {"ok": True, **reply})
 
 

@@ -102,7 +102,8 @@ def get_run(run_id: str) -> dict | None:
         return None
     owner, stored, state = got
     entry = {**{k: stored.get(k) for k in _STORED_KEYS}, "work": None, "owner": owner, "stored": True,
-             "revealed": bool(state.get("revealed")), "chat": list(state.get("chat") or [])[-CHAT_KEEP:]}
+             "revealed": bool(state.get("revealed")), "chat": list(state.get("chat") or [])[-CHAT_KEEP:],
+             "sid": state.get("sid")}
     if state.get("unlocked"):
         entry["result"].setdefault("answer_gate", {})["unlocked"] = True
     with _RUNS_LOCK:
@@ -129,7 +130,21 @@ def _save_state(entry: dict) -> None:
     run_id = (entry.get("result") or {}).get("run_id")
     if run_id:
         runstore.set_state(run_id, {"revealed": bool(entry.get("revealed")), "chat": entry.get("chat") or [],
+                                    "sid": entry.get("sid"),
                                     "unlocked": bool((entry["result"].get("answer_gate") or {}).get("unlocked"))})
+
+
+def attach_submission(run_id: str, sid: int | None) -> None:
+    """Nối lượt chấm với bài nộp đã lưu (bảng submissions) để ghi mức trợ giúp đã dùng vào bài nộp đó."""
+    entry = get_run(run_id)
+    if entry is not None and sid:
+        entry["sid"] = sid
+        _save_state(entry)
+
+
+def submission_of(run_id) -> int | None:
+    entry = get_run(run_id) if isinstance(run_id, str) else None
+    return entry.get("sid") if entry else None
 
 
 def run_owner_ok(run_id: str, email: str | None) -> bool:

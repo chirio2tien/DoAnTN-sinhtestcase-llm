@@ -116,6 +116,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/llm/client.py` | Client LLM duy nhất: chọn provider, cache đĩa, chế độ live/replay/off, công tắc mục đích, thống kê | prompt → `{text, tokens, cached, model, missing}` |
 | `src/report/reporter.py` | Ghi JSON và Markdown | `result` → file |
 | `src/api_run.py`, `scripts/serve_web.py` | Web backend: dựng benchmark tạm từ payload UI hoặc từ gói đề, chấm DMOJ khi chạy gói, giữ 20 lượt gần nhất trong RAM cho hỏi đáp/gợi ý/thử input, `web_view` (bỏ mã oracle và lời giải, cắt chuỗi dài), `/api/try`, verdict Codeforces theo handle; HTTP server có khóa một lượt chấm tại một thời điểm | HTTP ↔ pipeline (mục 12) |
+| `src/progress.py` | Bảng tiến độ của lớp: nhóm lỗi trong 14 ngày, sinh viên × bài, danh sách cần hỗ trợ, xuất CSV | bảng `submissions` trong phạm vi được xem → `{students, problems, cells, groups, need_help}` |
 | `src/runstore.py` | Lượt chấm lưu bền: bảng `runs` (entry + state), hạn 7 ngày | `run_id` ↔ lượt chấm đầy đủ |
 | `src/classroom.py` | Lớp học: bảng `classes`, `class_members`; mã vào lớp; phạm vi xem bài nộp theo lớp (`_scope`, `can_view_submission`) | người dùng + lớp → bài nộp, thống kê trong phạm vi được xem |
 | `src/roadmap.py` | Lộ trình học: chủ đề do giảng viên soạn (bảng `settings`), tiến độ theo bài Bộ đề CLB, gợi ý theo nhóm lỗi hay mắc | lộ trình + bảng `submissions` → `{topics, current, suggestions}` |
@@ -899,6 +900,14 @@ rename | new_code | archive | unarchive | remove}`; sinh viên `POST /api/classe
 `GET /api/admin/submissions[?class=id]` và `GET /api/submission?id=` đi qua `classroom._scope` /
 `can_view_submission`: Quản trị thấy mọi bài, giảng viên thấy bài của thành viên các lớp mình tạo và bài của chính
 mình. Tắt đăng nhập thì không có lớp (API trả danh sách rỗng, thao tác trả 400).
+Bảng tiến độ (`src/progress.py`, quyền stats): `GET /api/admin/progress[?class=id]` và `/api/admin/progress.csv` đọc
+bài nộp trong cùng phạm vi `classroom._scope`. Một ô `cells[email][bài]` = `{status: ac | tried, n, group, help, asks,
+sid}`; khóa của bài là id gói Bộ đề CLB, bài ngoài bộ đề thì là tên đề. `group` là nhóm lỗi của lần nộp sai gần nhất
+(bài nộp cũ không có `summary.error` thì suy từ verdict). `help` và `asks` đến từ `auth.note_help`: `/api/hint` ghi bậc
+gợi ý cao nhất đã mở (5 = xem lời giải) và `/api/ask` đếm câu hỏi không bị từ chối vào `summary` của bài nộp, qua
+`sid` mà lượt chấm giữ (`api_run.attach_submission`, lưu trong `state` của bảng `runs`). Ngưỡng `STUCK_SUBMITS` = 5,
+`IDLE_DAYS` = 7, `ERROR_DAYS` = 14. CSV có BOM, ô bắt đầu bằng `= + - @` được thêm dấu nháy để Excel không coi là công
+thức.
 Lộ trình học (`src/roadmap.py`): JSON trong bảng `settings` (khóa `roadmap`; trống = `DEFAULT`, 6 chủ đề trên 24 bài
 benchmark), mỗi chủ đề `{title, note, problems: [id gói], skills: [nhóm lỗi]}`; `normalize` từ chối mã gói sai mẫu,
 nhóm lỗi lạ, quá 40 chủ đề. `GET /api/roadmap` trả từng bài kèm trạng thái `ac | tried | new` của người đang đăng nhập

@@ -145,6 +145,43 @@ const json = (body, status) => ({ status: status || 200, contentType: 'applicati
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Tab Tiến độ: giảng viên thấy nhóm lỗi của lớp, danh sách cần hỗ trợ, bảng sinh viên × bài; bấm ô mở bài nộp.
+PROGRESS = r"""
+const { chromium } = require('playwright');
+const [base, gvEmail] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  const login = await page.evaluate(async (email) => (await fetch('/api/auth/login', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) })).status, gvEmail);
+  await page.goto(base + '/admin.html');
+  await page.click('[data-tab="progress"]');
+  await page.waitForSelector('#pg-rows .pg-btn');
+  const groups = await page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('#pg-groups li'))
+    .map((li) => [li.dataset.group, li.querySelector('.stat-num').textContent])));
+  const need = await page.evaluate(() => document.getElementById('pg-need').textContent);
+  const head = await page.evaluate(() => Array.from(document.querySelectorAll('#pg-head th')).map((th) => th.textContent));
+  const cells = await page.evaluate(() => Array.from(document.querySelectorAll('#pg-rows tr')).map((tr) =>
+    [tr.querySelector('th').textContent, ...Array.from(tr.querySelectorAll('.pg-btn')).map((b) => b.dataset.status + ':' + b.textContent.trim())]));
+  const injected = await page.evaluate(() => window.pwned === 1 || document.querySelectorAll('#pg-rows img, #pg-need img, #pg-head img').length);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const csv = await page.evaluate(() => document.getElementById('pg-csv').getAttribute('href'));
+  await page.click('#pg-rows .pg-btn[data-status="tried"]');
+  await page.waitForSelector('#dlg-sub[open]');
+  const opened = await page.evaluate(() => document.getElementById('dlg-sub-meta').textContent);
+  await page.click('#dlg-sub form button');
+  await page.selectOption('#pg-class', { index: 1 });
+  await page.waitForFunction(() => /class=/.test(document.getElementById('pg-csv').getAttribute('href')));
+  const csvClass = await page.evaluate(async () => { const r = await fetch(document.getElementById('pg-csv').getAttribute('href'));
+    return [r.status, r.headers.get('content-type'), (await r.text()).split('\n')[0]]; });
+  console.log(JSON.stringify({ login, groups, need, head, cells, injected, wide, csv, opened, csvClass, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ClassUiTests(unittest.TestCase):
@@ -153,6 +190,8 @@ class ClassUiTests(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp(prefix="doantn_ui_cls_"))
         cls.script = cls.tmp / "classes.js"
         cls.script.write_text(SCRIPT, encoding="utf-8")
+        cls.progress = cls.tmp / "progress.js"
+        cls.progress.write_text(PROGRESS, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
         cls.history.write_text(HISTORY, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
@@ -189,7 +228,7 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
-        self.assertEqual(out["tabs"], ["subs", "classes", "problems", "roadmap", "knowledge"])  # Giảng viên
+        self.assertEqual(out["tabs"], ["subs", "progress", "classes", "problems", "roadmap", "knowledge"])  # Giảng viên
         self.assertRegex(out["code"], r"^[A-HJ-NP-Z2-9]{6}$")
         self.assertIn(out["code"], out["created"])
         self.assertIn("không đúng", out["wrong"])
@@ -215,6 +254,46 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual((out["runId"], out["asked"]), ("con-luu", "con-luu"))  # hỏi đáp tiếp trên đúng lượt đó
         self.assertTrue(out["expired"]["hidden"])  # lượt hết hạn lưu: chỉ nạp code, không hiện kết quả cũ của bài khác
         self.assertIn("return 2", out["expired"]["code"])
+
+
+    def test_progress_tab(self):
+        """Dữ liệu ghi thẳng vào database của máy chủ thử (cùng thư mục dữ liệu), rồi xem bằng trình duyệt."""
+        from unittest import mock
+
+        from src import auth, classroom
+
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+               "DOANTN_PACKAGES": str(self.tmp / "packages")}
+        with mock.patch.dict(os.environ, env):
+            auth.register("pgad@tdmu.edu.vn", "12345678")
+            gv = auth.register("pggv@tdmu.edu.vn", "12345678")
+            k = classroom.create(gv, "Lớp tiến độ")
+            for email, name in (("pga@student.tdmu.edu.vn", '<img src=x onerror="window.pwned=1">An'),
+                                ("pgb@student.tdmu.edu.vn", "")):
+                auth.register(email, "12345678", name)
+                classroom.join(email, k["code"])
+            for _ in range(5):
+                auth.save_submission("pga@student.tdmu.edu.vn", problem="Đếm ô tường", code="// kẹt", package="dem_o_tuong",
+                                     verdict="TLE", summary={"error": "tle", "hint": 2})
+            auth.save_submission("pga@student.tdmu.edu.vn", problem="<img src=x onerror=alert(1)>", code="x", verdict="AC")
+        r = subprocess.run([NODE, str(self.progress), self.base, "pggv@tdmu.edu.vn"], cwd=ROOT, capture_output=True,
+                           text=True, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual((out["errors"], out["login"]), ([], 200))
+        self.assertEqual((out["groups"]["tle"], out["groups"]["tran_so"]), ("1", "0"))
+        self.assertIn("kẹt", out["need"])
+        self.assertIn("Đếm ô tường", out["need"])
+        self.assertIn("chưa nộp bài nào", out["need"])  # pgb
+        self.assertEqual(out["head"][:3], ["Sinh viên", "AC", "Đếm ô tường"])
+        self.assertEqual(out["cells"][0][1:], ["tried:● 5 G2", "ac:✓ 1"])
+        self.assertIn("<img", out["cells"][0][0])  # tên có thẻ HTML hiện thành chữ
+        self.assertFalse(out["injected"])
+        self.assertLessEqual(out["wide"], 0)
+        self.assertEqual(out["csv"], "/api/admin/progress.csv")
+        self.assertIn("pga@student.tdmu.edu.vn", out["opened"])
+        self.assertEqual((out["csvClass"][0], "text/csv" in out["csvClass"][1]), (200, True))
+        self.assertIn("Email,Họ tên", out["csvClass"][2])
 
 
 if __name__ == "__main__":

@@ -40,6 +40,7 @@
     <div class="rtabs adm-tabs" id="adm-tabs" role="tablist" aria-label="Mục quản lý">
       <button type="button" role="tab" data-tab="overview" data-perm="system">Tổng quan</button>
       <button type="button" role="tab" data-tab="subs" data-perm="stats">Bài nộp</button>
+      <button type="button" role="tab" data-tab="progress" data-perm="stats">Tiến độ</button>
       <button type="button" role="tab" data-tab="classes" data-perm="problems">Lớp học</button>
       <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
       <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
@@ -55,6 +56,23 @@
         <div><h2 class="sub-title">Dùng nhiều token nhất (7 ngày)</h2><div id="ov-top"></div></div>
         <div><h2 class="sub-title">Token theo việc (7 ngày)</h2><div id="ov-purpose"></div></div>
       </div>
+    </section>
+
+    <section class="panel adm-pane" data-pane="progress" aria-label="Tiến độ" hidden>
+      <div class="adm-bar"><label for="pg-class">Lớp</label>
+        <select id="pg-class"><option value="">Mọi lớp của tôi</option></select>
+        <a id="pg-csv" class="btn btn-secondary btn-sm" href="/api/admin/progress.csv" download>Tải CSV</a></div>
+      <p class="hint">Dữ liệu theo dõi việc học, không phải bảng điểm: hệ thống tự sinh test nên kết quả có thể sai với một
+        số bài. Bấm một ô để mở bài nộp gần nhất của sinh viên trên bài đó.</p>
+      <p id="pg-note" class="hint" aria-live="polite"></p>
+      <h2 class="sub-title" id="pg-groups-title">Nhóm lỗi của lớp</h2>
+      <ul id="pg-groups" class="adm-tiles"></ul>
+      <h2 class="sub-title">Cần hỗ trợ</h2>
+      <ul id="pg-need" class="pg-need"></ul>
+      <h2 class="sub-title">Sinh viên × bài</h2>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng sinh viên theo bài"><table class="table adm-table pg-table">
+        <thead id="pg-head"></thead><tbody id="pg-rows"></tbody></table></div>
+      <p class="hint">✓ đã AC · ● đã nộp, chưa AC · số là số lần nộp · G1–G4 bậc gợi ý cao nhất đã mở, LG đã xem lời giải.</p>
     </section>
 
     <section class="panel adm-pane" data-pane="classes" aria-label="Lớp học" hidden>

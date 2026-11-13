@@ -695,8 +695,8 @@ lại server. Khi biến này có giá trị, chỉ các email trong đó là Qu
 trong database (cấp qua web ở bản trước ngày 01/11/2026, hoặc tự thành Quản trị vì đăng ký đầu tiên) được coi là Giảng
 viên.
 
-Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`. Giảng viên thấy các tab Bài nộp, Lớp học, Bộ
-đề CLB, Lộ trình học, Kho ghi chú; Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người dùng:
+Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`. Giảng viên thấy các tab Bài nộp, Tiến độ, Lớp
+học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người dùng:
 
 - **Tổng quan**: số người dùng theo vai trò, số người hoạt động, lượt chấm và câu hỏi hôm nay, token hôm nay và 7 ngày,
   hàng đợi chấm, số đề; ai dùng nhiều token nhất và token theo việc (viết lời giải, sinh test, giải thích…).
@@ -709,6 +709,13 @@ Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`. G
   `.env`, trang không hiện và không nhận key.
 - **Người dùng**: tìm, đổi vai trò, khóa (khóa là mất phiên ngay); số lượt chấm và token của từng người. Không tự hạ
   quyền hay tự khóa chính mình.
+- **Tiến độ**: chọn một lớp (hoặc mọi lớp của mình) để xem ba phần. *Nhóm lỗi của lớp*: mỗi nhóm lỗi có bao nhiêu
+  sinh viên mắc trong 14 ngày gần nhất, ví dụ "7 Tràn số nguyên trên 8 sinh viên", để chọn nội dung buổi sau. *Cần hỗ
+  trợ*: sinh viên nộp cùng một bài từ 5 lần mà chưa AC, 7 ngày chưa nộp bài, hoặc chưa nộp bài nào. *Sinh viên × bài*:
+  cột là bài của lộ trình học rồi tới 20 bài khác được nộp nhiều nhất; mỗi ô ghi ✓ (đã AC) hoặc ● (chưa AC), số lần
+  nộp, và G1–G4 / LG nếu sinh viên đã mở gợi ý tới bậc đó hay đã xem lời giải trên bài ấy. Bấm một ô để mở bài nộp gần
+  nhất. **Tải CSV** xuất bảng này (UTF-8, mở được bằng Excel). Đây là dữ liệu theo dõi việc học, không phải bảng điểm:
+  test do hệ thống tự sinh nên kết quả có thể sai với một số bài.
 - **Lớp học**: giảng viên tạo lớp và nhận mã vào lớp 6 ký tự (không có I, O, 0, 1 để đọc cho cả lớp chép không
   nhầm). Sinh viên bấm **Lớp** trên header trang chấm, nhập mã (không phân biệt hoa thường) là vào lớp; một sinh viên vào
   được nhiều lớp và tự rời lớp được. Mỗi lớp có nút Danh sách (xem và xóa sinh viên khỏi lớp), Đổi tên, Đổi mã (mã cũ

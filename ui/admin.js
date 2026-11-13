@@ -296,6 +296,47 @@
       '<tr><td colspan="6" class="hint">Chưa có bài nộp.</td></tr>';
   }
 
+  /* ---------- Tiến độ (src/progress.py) ---------- */
+  const NEED_VI = { stuck: 'kẹt', idle: 'ngừng nộp', never: 'chưa nộp bài nào' };
+
+  async function loadProgress() {
+    if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
+    const cid = $('pg-class').value;
+    const q = cid ? `?class=${encodeURIComponent(cid)}` : '';
+    $('pg-csv').setAttribute('href', `/api/admin/progress.csv${q}`);
+    const d = await get(`/api/admin/progress${q}`);
+    $('pg-note').textContent = d.auth === false ? 'Máy chủ đang tắt đăng nhập nên không có dữ liệu theo sinh viên.'
+      : !d.students.length ? 'Chưa có sinh viên nào trong phạm vi này. Tạo lớp ở tab Lớp học rồi phát mã cho sinh viên.'
+        : d.truncated ? 'Số bài nộp vượt mức đọc của bảng; chọn một lớp để xem đủ.' : '';
+    $('pg-groups-title').textContent = `Nhóm lỗi của lớp (${d.error_days || 14} ngày gần nhất)`;
+    const total = d.students.length;
+    $('pg-groups').innerHTML = (d.groups || []).map((g) =>
+      `<li class="${g.students ? '' : 'is-zero'}" data-group="${esc(g.group)}" title="${esc(g.emails.join(', '))}"><span class="stat-num">${fmt(g.students)}</span><span class="stat-lab">${esc(g.label)}</span>` +
+      `<span class="hint">${total ? `trên ${fmt(total)} sinh viên` : ''}</span></li>`).join('');
+    $('pg-need').innerHTML = (d.need_help || []).map((n) => {
+      const who = esc(n.name ? `${n.name} (${n.email})` : n.email);
+      const why = n.why === 'stuck' ? `nộp từ ${d.stuck_submits} lần chưa AC: ${esc(n.problems.join(', '))}`
+        : n.why === 'idle' ? `${fmt(n.days)} ngày chưa nộp bài` : NEED_VI.never;
+      return `<li><span class="badge badge-warning">${esc(NEED_VI[n.why] || n.why)}</span> ${who} · ${why}</li>`;
+    }).join('') || '<li class="hint">Không có ai.</li>';
+    const probs = d.problems || [];
+    $('pg-head').innerHTML = `<tr><th scope="col">Sinh viên</th><th scope="col" class="num">AC</th>${probs.map((p) =>
+      `<th scope="col" class="pg-prob${p.roadmap ? '' : ' is-extra'}" title="${esc(p.title)}${p.roadmap ? '' : ' (ngoài lộ trình)'}">${esc(p.title)}</th>`).join('')}</tr>`;
+    $('pg-rows').innerHTML = d.students.map((st) => {
+      const row = d.cells[st.email] || {};
+      const tds = probs.map((p) => {
+        const c = row[p.key];
+        if (!c) return '<td class="pg-cell"></td>';
+        const help = c.help >= 5 ? 'LG' : c.help ? `G${c.help}` : '';
+        const label = `${c.status === 'ac' ? 'Đã AC' : 'Chưa AC'}, ${c.n} lần nộp${c.group ? `, lỗi gần nhất: ${d.skills[c.group] || c.group}` : ''}` +
+          `${c.help ? `, ${c.help >= 5 ? 'đã xem lời giải' : `gợi ý bậc ${c.help}`}` : ''}${c.asks ? `, ${c.asks} câu hỏi` : ''}`;
+        return `<td class="pg-cell"><button type="button" class="pg-btn" data-status="${esc(c.status)}" data-sid="${esc(c.sid)}" title="${esc(label)}" aria-label="${esc(`${st.email}, ${p.title}: ${label}`)}">` +
+          `${c.status === 'ac' ? '✓' : '●'} ${fmt(c.n)}${help ? ` <small>${help}</small>` : ''}</button></td>`;
+      }).join('');
+      return `<tr><th scope="row" class="pg-who" title="${esc(st.email)}">${esc(st.name || st.email.split('@')[0])}</th><td class="num">${fmt(st.solved)}</td>${tds}</tr>`;
+    }).join('') || `<tr><td colspan="${probs.length + 2}" class="hint">Chưa có dữ liệu.</td></tr>`;
+  }
+
   /* ---------- Lớp học (src/classroom.py) ---------- */
   async function loadClasses() {
     const d = await get('/api/admin/classes');
@@ -323,11 +364,13 @@
           <button type="button" class="btn btn-ghost btn-sm" data-cl="${c.archived ? 'unarchive' : 'archive'}" data-id="${c.id}">${c.archived ? 'Mở lại' : 'Lưu trữ'}</button>
         </div>${list}</fieldset>`;
     }).join('') || '<p class="hint">Chưa có lớp nào.</p>';
-    const sel = $('sub-class');
-    const cur = sel.value;
-    sel.innerHTML = '<option value="">Mọi lớp của tôi</option>' + S.classes.map((c) =>
-      `<option value="${c.id}">${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</option>`).join('');
-    sel.value = S.classes.some((c) => String(c.id) === cur) ? cur : '';
+    ['sub-class', 'pg-class'].forEach((id) => {
+      const sel = $(id);
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">Mọi lớp của tôi</option>' + S.classes.map((c) =>
+        `<option value="${c.id}">${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</option>`).join('');
+      sel.value = S.classes.some((c) => String(c.id) === cur) ? cur : '';
+    });
   }
 
   async function classAct(e) {
@@ -402,7 +445,7 @@
 
   /* ---------- tab ---------- */
   const LOAD = { overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
-    knowledge: loadKnowledge, classes: loadClasses, activity: loadActivity };
+    knowledge: loadKnowledge, classes: loadClasses, progress: loadProgress, activity: loadActivity };
 
   function show(tab) {
     S.tab = tab;
@@ -500,6 +543,11 @@
       renderKnowledge();
       const inputs = document.querySelectorAll('#kb-notes .kb-t');
       inputs[inputs.length - 1].focus();
+    });
+    $('pg-class').addEventListener('change', () => loadProgress().catch((ex) => { $('pg-note').textContent = ex.message; }));
+    $('pg-rows').addEventListener('click', (e) => {
+      const b = e.target.closest('.pg-btn');
+      if (b) showSub(b.dataset.sid).catch((ex) => { $('pg-note').textContent = ex.message; });
     });
     $('cl-list').addEventListener('click', classAct);
     $('cl-form').addEventListener('submit', async (e) => {
