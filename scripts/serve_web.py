@@ -275,6 +275,13 @@ class Handler(SimpleHTTPRequestHandler):
         self._json(403, {"ok": False, "error": f"Cần quyền {need} để làm việc này"})
         return False
 
+    def _not_my_run(self, run_id) -> bool:
+        """Lượt chấm của người khác → 404 như lượt không tồn tại (không lộ run_id nào có thật) và True."""
+        if api_run.run_owner_ok(run_id, self._email()):
+            return False
+        self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
+        return True
+
     def _login_required(self, path: str) -> bool:
         """Bật đăng nhập mà chưa có phiên → 401 (trang hiện khung đăng nhập) và True."""
         if not AUTH_ON or path in PUBLIC_API:
@@ -331,8 +338,19 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/health":
             self._json(200, health())
             return
+        if path in ("/api/full", "/api/kit", "/api/run") and self._not_my_run((query.get("run_id") or [""])[0]):
+            return
         if path == "/api/full":
             self._handle_full(query)
+            return
+        if path == "/api/run":  # mở lại kết quả một lượt chấm còn lưu (Lịch sử → Mở code)
+            run_id = (query.get("run_id") or [""])[0]
+            entry = api_run.get_run(run_id)
+            if entry is None:
+                self._json(404, {"ok": False, "error": "Lượt chấm này không còn lưu — hãy nộp lại bài"})
+            else:
+                self._json(200, {"ok": True, "run_id": run_id,
+                                 "result": api_run.web_view(entry["result"], revealed=bool(entry.get("revealed")))})
             return
         if path == "/api/auth/me":
             self._json(200, {"ok": True, "auth": AUTH_ON, "user": self._user(), "verify": auth.verify_required()})
@@ -428,6 +446,8 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if path.startswith("/api/auth/"):
                 self._handle_auth(path, data)
+                return
+            if path in ("/api/ask", "/api/hint", "/api/try", "/api/reveal") and self._not_my_run(data.get("run_id")):
                 return
             if path in ("/api/classes/join", "/api/classes/leave", "/api/admin/classes"):
                 self._handle_classes(path, data)
@@ -809,7 +829,7 @@ class Handler(SimpleHTTPRequestHandler):
             status = full.args[0]
             self._json(503, {"ok": False, "error": FULL_MSG.format(**status), "busy": True, "jobs": status})
             return
-        api_run.remember_run(result["run_id"], result, code, **memo)
+        api_run.remember_run(result["run_id"], result, code, owner=self._email(), **memo)
         verdict = (result.get("icpc") or {}).get("verdict") or ""
         tokens = sum(int(v.get("tokens") or 0) for v in (result.get("llm_stats") or {}).values())
         ms = round(float((result.get("timing") or {}).get("total") or 0) * 1000)
@@ -833,7 +853,8 @@ class Handler(SimpleHTTPRequestHandler):
         bugs = result.get("bugs") or []
         verdict = ((result.get("dmoj") or {}).get("verdict") or ("CE" if icpc.get("verdict") == "CE" else "")
                    or (kind_to_verdict(bugs[0].get("kind")) if bugs else "") or icpc.get("verdict") or "")
-        summary = {"verdict_name": icpc.get("verdict_name"), "error": roadmap.error_group(result), "subtasks": [
+        summary = {"verdict_name": icpc.get("verdict_name"), "error": roadmap.error_group(result),
+                   "run_id": result.get("run_id"), "subtasks": [
             {k: r.get(k) for k in ("group", "points", "earned", "status", "verdict")} for r in sub.get("subtasks") or []]}
         return auth.save_submission(me["email"], problem=title, package=package, language=language, code=code,
                                     verdict=verdict, passed=icpc.get("tests_passed"), total=icpc.get("tests_total"),

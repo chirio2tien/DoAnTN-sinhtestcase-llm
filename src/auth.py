@@ -73,6 +73,9 @@ CREATE TABLE IF NOT EXISTS classes (
 CREATE TABLE IF NOT EXISTS class_members (
   class_id INTEGER NOT NULL, email TEXT NOT NULL, joined REAL NOT NULL, PRIMARY KEY (class_id, email));
 CREATE INDEX IF NOT EXISTS class_members_email ON class_members(email);
+CREATE TABLE IF NOT EXISTS runs (
+  run_id TEXT PRIMARY KEY, email TEXT NOT NULL, ts REAL NOT NULL, entry TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}');
+CREATE INDEX IF NOT EXISTS runs_ts ON runs(ts);
 CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
 CREATE INDEX IF NOT EXISTS llm_calls_ts ON llm_calls(ts);
 CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);

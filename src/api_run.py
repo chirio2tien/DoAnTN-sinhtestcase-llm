@@ -56,15 +56,30 @@ def remember_run(
     checker: dict | None = None,
     statement: str = "",
     samples: list[dict] | None = None,
+    owner: str | None = None,
 ) -> None:
-    """Giữ kết quả đầy đủ + source đã nộp + oracle theo run_id; quá MAX_RUNS thì bỏ lượt cũ nhất
-    (kèm thư mục build của /api/try)."""
+    """Giữ kết quả đầy đủ + source đã nộp + oracle theo run_id; quá MAX_RUNS thì bỏ lượt cũ nhất khỏi RAM
+    (kèm thư mục build của /api/try). owner = email người nộp (bật đăng nhập): lượt chấm còn được ghi vào database
+    (src/runstore.py) nên get_run nạp lại được sau khi rơi khỏi RAM hay sau khi máy chủ khởi động lại."""
     entry = {
         "result": result, "source": source, "language": language,
         "oracle_code": oracle_code, "oracle_runtime": oracle_runtime, "oracle_verified": bool(oracle_verified),
         "constraints_yaml": constraints_yaml or "", "title": title or "", "work": None,
-        "checker": checker, "statement": statement or "", "samples": list(samples or []),
+        "checker": checker, "statement": statement or "", "samples": list(samples or []), "owner": owner,
     }
+    if owner:
+        from src import runstore
+
+        entry["stored"] = runstore.save(run_id, owner, {k: entry[k] for k in _STORED_KEYS})
+    _keep(run_id, entry)
+
+
+# phần không đổi của một lượt chấm, ghi vào database; work / user_bin / oracle_bin / judge dựng lại khi cần
+_STORED_KEYS = ("result", "source", "language", "oracle_code", "oracle_runtime", "oracle_verified", "constraints_yaml",
+                "title", "checker", "statement", "samples")
+
+
+def _keep(run_id: str, entry: dict) -> None:
     with _RUNS_LOCK:
         dropped = [_RUNS.pop(run_id)] if run_id in _RUNS else []
         _RUNS[run_id] = entry
@@ -75,8 +90,53 @@ def remember_run(
 
 
 def get_run(run_id: str) -> dict | None:
+    """Lượt chấm theo run_id: trong RAM, không có thì nạp lại từ database (lượt của người đã đăng nhập, còn hạn)."""
     with _RUNS_LOCK:
-        return _RUNS.get(run_id)
+        entry = _RUNS.get(run_id)
+    if entry is not None or not _store_ready():
+        return entry
+    from src import runstore
+
+    got = runstore.load(run_id)
+    if got is None:
+        return None
+    owner, stored, state = got
+    entry = {**{k: stored.get(k) for k in _STORED_KEYS}, "work": None, "owner": owner, "stored": True,
+             "revealed": bool(state.get("revealed")), "chat": list(state.get("chat") or [])[-CHAT_KEEP:]}
+    if state.get("unlocked"):
+        entry["result"].setdefault("answer_gate", {})["unlocked"] = True
+    with _RUNS_LOCK:
+        if run_id in _RUNS:  # luồng khác vừa nạp xong: dùng chung một entry (hội thoại, bản build)
+            return _RUNS[run_id]
+    _keep(run_id, entry)
+    return entry
+
+
+def _store_ready() -> bool:
+    """Có database để đọc lượt chấm không. SQLite chưa có file thì không mở (mở là tạo file: chạy test hay chạy một
+    mình với DOANTN_AUTH=0 không sinh ra data/)."""
+    from src import db
+
+    return db.backend() != "sqlite" or (db.data_dir() / "doantn.db").exists()
+
+
+def _save_state(entry: dict) -> None:
+    """Ghi phần đã đổi của lượt chấm lưu bền (đã đoán xong, đã mở lời giải, hội thoại)."""
+    if not entry.get("stored"):
+        return
+    from src import runstore
+
+    run_id = (entry.get("result") or {}).get("run_id")
+    if run_id:
+        runstore.set_state(run_id, {"revealed": bool(entry.get("revealed")), "chat": entry.get("chat") or [],
+                                    "unlocked": bool((entry["result"].get("answer_gate") or {}).get("unlocked"))})
+
+
+def run_owner_ok(run_id: str, email: str | None) -> bool:
+    """Lượt chấm có chủ (nộp khi đã đăng nhập) chỉ chủ của nó dùng được; lượt không chủ thì ai có run_id cũng dùng
+    được như trước. Lượt không tồn tại → True (các API tự trả 404)."""
+    entry = get_run(run_id) if isinstance(run_id, str) else None
+    return entry is None or not entry.get("owner") or entry["owner"] == email
 
 
 def _drop_work(entry: dict) -> None:
@@ -96,10 +156,10 @@ def _drop_all_work() -> None:
 
 def mark_hint_unlocked(run_id: str) -> None:
     """User mở bậc gợi ý cuối (xem lời giải) → hỏi đáp cũng coi đáp án đã mở (được đưa bản sửa đầy đủ)."""
-    with _RUNS_LOCK:
-        entry = _RUNS.get(run_id)
+    entry = get_run(run_id)
     if entry:
         entry["result"].setdefault("answer_gate", {})["unlocked"] = True
+        _save_state(entry)
 
 
 def _knowledge() -> list[dict]:
@@ -122,10 +182,10 @@ def ask(run_id: str, question: str, notes: list[str] | None = None, trace: bool 
     giải…" không lọt vào prompt. notes: lời của người học gửi kèm (giả thuyết về lỗi), thêm như lượt người học."""
     from src.explainer.qa import answer
 
+    entry = get_run(run_id)
+    if entry is None:
+        return None
     with _RUNS_LOCK:
-        entry = _RUNS.get(run_id)
-        if entry is None:
-            return None
         chat = entry.setdefault("chat", [])
         noted = [{"role": "user", "content": str(n)[:600]} for n in (notes or [])[:3] if str(n).strip()]
         history = chat + noted
@@ -136,6 +196,7 @@ def ask(run_id: str, question: str, notes: list[str] | None = None, trace: bool 
         if reply["intent"] not in ("prompt", "off_topic"):  # câu bị từ chối không vào ngữ cảnh các lượt sau
             chat += [{"role": "user", "content": question}, {"role": "assistant", "content": reply["answer"]}]
         del chat[:-CHAT_KEEP]
+    _save_state(entry)
     return reply
 
 
@@ -298,6 +359,7 @@ def reveal_run(run_id: str) -> dict | None:
     if entry is None:
         return None
     entry["revealed"] = True
+    _save_state(entry)
     return web_view(entry["result"], revealed=True)
 
 

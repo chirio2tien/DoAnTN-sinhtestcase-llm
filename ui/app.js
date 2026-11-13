@@ -805,6 +805,16 @@
     $('code-buggy').value = s.code;
     onEditorInput();
     $('code-buggy').focus();
+    // lượt chấm còn lưu trên máy chủ (7 ngày, src/runstore.py): mở lại cả kết quả để hỏi đáp, xin gợi ý tiếp, không
+    // phải nộp lại. Chỉ với đề Bộ đề CLB, vì chỉ đề đó được nạp lại ở trên.
+    const runId = s.package && s.summary && s.summary.run_id;
+    try {
+      if (!runId) throw new Error('không có lượt chấm lưu');
+      const d = await api(`/api/run?run_id=${encodeURIComponent(runId)}`);
+      onRunDone(d, { code: s.code, language: s.language }, { revealed: !d.result.withheld });
+    } catch (e) {
+      clearResults(); // hết hạn lưu: chỉ có code; không để kết quả của một bài nộp khác nằm dưới code vừa mở
+    }
   }
 
   async function fetchFromUrl() {
@@ -3495,7 +3505,8 @@
     updateChangedBadge();
   }
 
-  function onRunDone(data, payload) {
+  // opts.revealed: lượt chấm mở lại từ Lịch sử mà người học đã đoán xong từ trước (máy chủ không còn giữ kết quả đúng)
+  function onRunDone(data, payload, opts = {}) {
     const result = data.result || {};
     clearSlots();
     Tram.emit('reset');
@@ -3509,7 +3520,7 @@
       llm_tests: !!payload.llm_tests
     };
     Tram.state.lastRun = lastRun;
-    Tram.state.revealed = !(featureActive('predict') && hasPredictable(result));
+    Tram.state.revealed = !!opts.revealed || !(featureActive('predict') && hasPredictable(result));
     // không có gì để đoán mà máy chủ vẫn giữ kết quả đúng của test sai: hiện bản đang ẩn rồi lấy về ngay
     const fetchNow = Tram.state.revealed && !!result.withheld;
     if (fetchNow) Tram.state.revealed = false;

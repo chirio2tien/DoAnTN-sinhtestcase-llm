@@ -740,7 +740,9 @@ Mỗi lần bấm Kiểm tra khi đã đăng nhập được lưu vào bảng `s
 kết quả), số test qua, điểm subtask (chỉ khi mọi nhóm test đã kiểm được) và bảng subtask.
 
 - Nút **Lịch sử** trên header mở 50 bài nộp gần nhất của chính mình. Cột kết quả có ▲/▼ khi số test qua tăng/giảm so
-  với lần nộp trước cùng đề; **Mở code** nạp lại code (và đề, nếu đề trong Bộ đề CLB) vào trình soạn để sửa tiếp.
+  với lần nộp trước cùng đề; **Mở code** nạp lại code (và đề, nếu đề trong Bộ đề CLB) vào trình soạn để sửa tiếp. Bài nộp trên đề
+  Bộ đề CLB trong 7 ngày gần nhất mở lại được cả kết quả chấm: hỏi đáp, xin gợi ý, thử input tiếp mà không phải nộp
+  lại. Quá 7 ngày thì chỉ còn code.
 - Tab **Bài nộp** của trang Quản lý (Giảng viên trở lên): theo từng đề trong 30 ngày có số lượt nộp và số người đã AC
   trên số người nộp, để thấy đề nào lớp đang kẹt; danh sách 200 bài gần nhất lọc theo email, đề, verdict; **Xem** mở
   code và bảng subtask của bài đó. Ô **Lớp** lọc theo một lớp. Giảng viên chỉ thấy bài của sinh viên trong các lớp mình
@@ -807,7 +809,8 @@ câu hỏi), model, số token, có lấy từ cache không, và câu trả lờ
 đoạn code sửa nào. Lời dặn hệ thống chỉ hiện tên các phần (`qa.system`, `qa.locked`…), không hiện nội dung. Sinh viên
 không nhận mục này.
 
-Gọi API trực tiếp (`run_id` lấy từ phản hồi của `/api/run`; server giữ 20 lượt gần nhất trong RAM):
+Gọi API trực tiếp (`run_id` lấy từ phản hồi của `/api/run`; lượt chấm của người đã đăng nhập được lưu 7 ngày, lượt chấm khi tắt đăng
+nhập chỉ nằm trong RAM, 20 lượt gần nhất):
 
 ```bash
 curl -s -X POST http://127.0.0.1:8765/api/ask -H "Content-Type: application/json" \
@@ -958,7 +961,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Lượt TL/RL có `llm_missing` > 0 | Replay thiếu câu trả lời | Quy trình mục 9.2 |
 | Cache "biến mất", `llm_pending.py list` báo 0 dù runner báo thiếu | `DOANTN_LLM_CACHE` tương đối hoặc chỉ đặt trong `.env` | Dùng đường dẫn tuyệt đối và đặt trong shell cho cả hai lệnh |
 | TLE chập chờn giữa các lần chạy | Máy đang tải nặng (jobs song song, Ollama, việc khác) | Giảm `--jobs`, dừng tác vụ nặng, dùng `--docker` (`--cpus=1` cho mỗi container) |
-| Web: "Hết phiên — hãy nộp lại bài" (gợi ý, thử input) / "Không tìm thấy run_id" (hỏi đáp) | Server đã khởi động lại, hoặc lượt đó đã bị đẩy khỏi 20 lượt gần nhất giữ trong RAM (`MAX_RUNS`) | Bấm "Kiểm tra" lại |
+| Web: "Hết phiên — hãy nộp lại bài" (gợi ý, thử input) / "Không tìm thấy run_id" (hỏi đáp) | Lượt chấm đã quá 7 ngày, là lượt của tài khoản khác, hoặc (khi tắt đăng nhập) server đã khởi động lại hay lượt đó bị đẩy khỏi 20 lượt gần nhất giữ trong RAM (`MAX_RUNS`) | Bấm "Kiểm tra" lại |
 | Web: chip trạng thái "Mất kết nối máy chủ" | Mở `ui/index.html` trực tiếp thay vì qua server, hoặc server đã tắt | Chạy `python scripts/serve_web.py` và mở `http://127.0.0.1:8765/` |
 | Web: "Máy chủ đang đầy" (HTTP 503) | Đủ `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chấm hoặc chờ | Đợi rồi nộp lại; trên máy nhiều CPU/RAM hơn tăng `DOANTN_WORKERS` |
 | Web: "Quá nhiều lượt … — thử lại sau N giây" (HTTP 429) | Tài khoản (tắt đăng nhập: IP) vượt giới hạn trong 10 phút (mục 5, `DOANTN_RATE_LIMIT`) | Đợi N giây. Tắt đăng nhập, sau reverse proxy mà mọi người cùng bị chặn: đặt `DOANTN_TRUST_PROXY=1` (nếu không, mọi yêu cầu mang IP của proxy) |

@@ -8,6 +8,8 @@ làm xong một việc thì chuyển mô tả sang `huong_dan_su_dung.md` và `k
 
 - Lớp học (13/11/2026): `src/classroom.py`, tab Lớp học, nút Lớp ở trang chấm; `tests/test_classroom.py`,
   `tests/test_ui_classes.py`.
+- Lượt chấm lưu bền (13/11/2026): `src/runstore.py`, `api_run.get_run`, kiểm chủ lượt chấm, Lịch sử mở lại kết
+  quả; `tests/test_runstore.py`.
 
 ## 1. Vai trò của sản phẩm
 
@@ -42,8 +44,6 @@ Từ vai trò này suy ra ba nguyên tắc chọn việc:
 
 Chưa có, là nội dung của các mục dưới:
 
-- Lượt chấm lưu bền: hỏi đáp, gợi ý, thử input đọc lượt chấm từ RAM, giữ 20 lượt gần nhất (`MAX_RUNS` trong
-  `src/api_run.py`).
 - Bộ triển khai: `docker/docker-compose.yml` chỉ dựng sandbox; repo không có `.github/`, không có script sao lưu.
 - Số liệu từ người học thật: mọi số trong `docs/thuc_nghiem.md` đo trên 24 bài benchmark tự soạn lỗi.
 
@@ -67,24 +67,6 @@ Thay đổi:
 - Nút tải bảng tiến độ ra CSV. Đây là dữ liệu theo dõi việc học, không phải bảng điểm.
 
 Kiểm chứng: test dựng 3 sinh viên với chuỗi bài nộp cho trước, so từng ô của bảng; test giao diện Chromium ở 375 px.
-
-### 3.3. Lượt chấm lưu bền
-
-Hiện trạng: `api_run._RUNS` giữ 20 lượt chấm gần nhất trong RAM. Lớp 40 người nộp trong cùng 10 phút thì người nộp
-trước nhận "Hết phiên, hãy nộp lại bài" khi hỏi hoặc xin gợi ý. Khởi động lại server cũng mất hết.
-
-Thay đổi:
-
-- Bảng `runs (run_id, email, ts, result_json, source, meta_json)`; ghi khi chấm xong, đọc khi RAM không còn.
-- Giữ 7 ngày rồi xóa; dọn khi server khởi động và mỗi ngày một lần. Thời hạn ghi trong mục chính sách dữ liệu (4.4).
-- RAM vẫn là cache phía trước để hỏi đáp không chậm đi.
-- Nút "Mở code" trong Lịch sử mở lại được cả kết quả chấm của bài nộp trong 7 ngày, không phải nộp lại.
-
-Điểm phải cẩn thận: `result_json` chứa output đúng của phản ví dụ và có khi cả mã oracle. Chỉ đọc qua `api_run`, áp
-đúng `web_view` và cổng "đoán trước" như hiện tại. Một người không đọc được lượt chấm của người khác.
-
-Kiểm chứng: test nộp 25 lượt rồi hỏi lượt đầu; test khởi động lại server rồi hỏi; test sinh viên B gọi `/api/ask` với
-`run_id` của sinh viên A nhận 404.
 
 ### 3.4. Báo "kết quả chấm sai"
 
@@ -159,7 +141,7 @@ Thay đổi:
 - Khi đăng ký phải đánh dấu đã đọc. Sinh viên tắt được việc gửi code cho LLM; khi tắt, hỏi đáp và giải thích dùng
   nhánh tự động.
 - Sinh viên tải về và xóa được dữ liệu của mình; Quản trị xóa được tài khoản kèm bài nộp.
-- Thời hạn lưu: lượt chấm 7 ngày (mục 3.3), nhật ký hoạt động 90 ngày, bài nộp tới khi lớp được lưu trữ một năm.
+- Thời hạn lưu: lượt chấm 7 ngày (đã làm, `src/runstore.py`), nhật ký hoạt động 90 ngày, bài nộp tới khi lớp được lưu trữ một năm.
 - Mục này cần người có trách nhiệm ở khoa xem lại câu chữ trước khi mở cho sinh viên.
 
 ### 4.5. Thử tải
@@ -237,18 +219,17 @@ Việc phần mềm cần làm trước buổi thử: mục 3.2–3.4, nút đá
 
 | Thứ tự | Việc | Phụ thuộc | Xong khi |
 |---|---|---|---|
-| 2 | Lượt chấm lưu bền (3.3) | — | 25 lượt nộp liên tiếp đều hỏi đáp được; khởi động lại không mất |
-| 3 | Bảng tiến độ (3.2) | 1 | Giảng viên đọc được nhóm lỗi của lớp trong một màn hình |
-| 4 | Báo kết quả sai (3.4) | 2 | Test bị xác nhận sai không lặp lại |
+| 3 | Bảng tiến độ (3.2) | — | Giảng viên đọc được nhóm lỗi của lớp trong một màn hình |
+| 4 | Báo kết quả sai (3.4) | — | Test bị xác nhận sai không lặp lại |
 | 5 | Bộ triển khai, sao lưu (4.1, 4.2) | — | Dựng được trên máy sạch; khôi phục được từ bản sao lưu |
-| 6 | Chính sách dữ liệu (4.4) | 2 | Có trang thông báo, có nút xóa dữ liệu, khoa đã xem câu chữ |
-| 7 | Trang bắt đầu, hai trang hướng dẫn (3.5) | 1, 3 | Người mới tới được lượt chấm đầu không cần hỏi |
+| 6 | Chính sách dữ liệu (4.4) | — | Có trang thông báo, có nút xóa dữ liệu, khoa đã xem câu chữ |
+| 7 | Trang bắt đầu, hai trang hướng dẫn (3.5) | 3 | Người mới tới được lượt chấm đầu không cần hỏi |
 | 8 | CI, log, cảnh báo, thử tải (4.3, 4.5) | 5 | Có bảng sức tải; cảnh báo tới được email Quản trị |
-| 9 | Chạy thử với sinh viên (6) | 1–7 | Có số liệu của ít nhất 10 sinh viên |
+| 9 | Chạy thử với sinh viên (6) | 3–7 | Có số liệu của ít nhất 10 sinh viên |
 | 10 | Đề VNOJ, duyệt nội dung, ngôn ngữ (5) | — | Tùy kết quả kiểm điều khoản VNOJ và nhu cầu lớp |
 
-Việc 1, 2 và 5 không phụ thuộc nhau, làm song song được. Việc 9 là mốc để quyết định có làm tiếp việc 10 hay quay
-lại sửa những gì buổi thử chỉ ra.
+Việc 1 (lớp học) và 2 (lượt chấm lưu bền) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
+làm tiếp việc 10 hay quay lại sửa những gì buổi thử chỉ ra.
 
 ## 9. Rủi ro
 
@@ -258,4 +239,4 @@ lại sửa những gì buổi thử chỉ ra.
 | Chi phí LLM tăng theo số sinh viên | Hết hạn mức giữa buổi học | Trần token ngày đã có; thêm trần theo người; mọi tính năng có nhánh không LLM |
 | Sinh viên dùng hỏi đáp để xin lời giải | Trái mục tiêu | Bộ lọc đã có; đo bằng `scripts/eval_qa.py` sau mỗi lần sửa prompt |
 | Máy chủ một người vận hành | Hỏng là dừng cả lớp | Mục 4.1, 4.2; tài liệu đủ để người thứ hai dựng lại |
-| Lưu `result_json` làm lộ đáp án | Sinh viên đọc được output đúng trước khi đoán | Mục 3.3: chỉ đọc qua `api_run`, test truy cập chéo |
+| Lưu `result_json` làm lộ đáp án | Sinh viên đọc được output đúng trước khi đoán | Đã làm: chỉ đọc qua `api_run`, `tests/test_runstore.py` kiểm truy cập chéo |

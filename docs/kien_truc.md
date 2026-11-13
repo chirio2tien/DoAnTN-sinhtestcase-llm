@@ -116,6 +116,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/llm/client.py` | Client LLM duy nhất: chọn provider, cache đĩa, chế độ live/replay/off, công tắc mục đích, thống kê | prompt → `{text, tokens, cached, model, missing}` |
 | `src/report/reporter.py` | Ghi JSON và Markdown | `result` → file |
 | `src/api_run.py`, `scripts/serve_web.py` | Web backend: dựng benchmark tạm từ payload UI hoặc từ gói đề, chấm DMOJ khi chạy gói, giữ 20 lượt gần nhất trong RAM cho hỏi đáp/gợi ý/thử input, `web_view` (bỏ mã oracle và lời giải, cắt chuỗi dài), `/api/try`, verdict Codeforces theo handle; HTTP server có khóa một lượt chấm tại một thời điểm | HTTP ↔ pipeline (mục 12) |
+| `src/runstore.py` | Lượt chấm lưu bền: bảng `runs` (entry + state), hạn 7 ngày | `run_id` ↔ lượt chấm đầy đủ |
 | `src/classroom.py` | Lớp học: bảng `classes`, `class_members`; mã vào lớp; phạm vi xem bài nộp theo lớp (`_scope`, `can_view_submission`) | người dùng + lớp → bài nộp, thống kê trong phạm vi được xem |
 | `src/roadmap.py` | Lộ trình học: chủ đề do giảng viên soạn (bảng `settings`), tiến độ theo bài Bộ đề CLB, gợi ý theo nhóm lỗi hay mắc | lộ trình + bảng `submissions` → `{topics, current, suggestions}` |
 | `ui/` | Giao diện tĩnh theo nhận diện CLB Sáng tạo số TDMU: `index.html`, `app.js` (lõi: nạp đề, editor, bốn bảng [01]–[04], đồ thị kiểm thử 3D, hỏi đáp, cổng che kết quả đúng, `window.Tram` cho các tính năng), `css/` (`tokens.css` sáng/tối, `app.css`), `features/*.js` (8 tính năng học), `vendor/` (font, three.js), `assets/` (logo) | JSON của `/api/*` → DOM |
@@ -954,8 +955,15 @@ sandbox riêng vì runner giữ một phiên container cho mỗi tiến trình; 
 giữ kết quả (`remember_run`). Tối đa `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chạy hoặc chờ; quá số đó → 503
 `{busy: true, jobs: {running, waiting, …}}`. `/api/try` dùng sandbox của tiến trình server, khóa `jobs.SANDBOX_LOCK`
 (lượt thứ hai cùng lúc → 409). Server giữ 20 lượt chạy gần nhất trong RAM (`MAX_RUNS`) cho
-`/api/ask`, `/api/hint`, `/api/try`, `/api/full`; quá hạn → 404 "Hết phiên — hãy nộp lại bài" (`/api/ask` giữ thông báo
-"Không tìm thấy run_id"); khởi động lại server là mất.
+`/api/ask`, `/api/hint`, `/api/try`, `/api/full`, `/api/kit`. Lượt của người đã đăng nhập còn được ghi vào bảng `runs`
+(`src/runstore.py`): cột `entry` là phần không đổi (kết quả đầy đủ, code nộp, oracle, đề), cột `state` là phần đổi sau
+đó (đã đoán xong, đã mở lời giải, hội thoại). `api_run.get_run` không thấy trong RAM thì nạp lại từ bảng này, nên lượt
+chấm dùng được sau khi rơi khỏi RAM hoặc sau khi server khởi động lại; giữ 7 ngày (`RUN_TTL_S`), lượt lớn hơn 4 MB chỉ
+nằm trong RAM. Thư mục build, binary và trình chấm dựng lại khi cần. Lượt có chủ chỉ chủ của nó dùng được
+(`run_owner_ok`, `Handler._not_my_run`): người khác nhận 404 như lượt không tồn tại. `GET /api/run?run_id=` trả lại
+`web_view` của lượt còn lưu (Lịch sử → Mở code); `summary.run_id` của bài nộp nối bài nộp với lượt chấm. Không có lượt
+→ 404 "Hết phiên — hãy nộp lại bài" (`/api/ask` giữ thông báo "Không tìm thấy run_id"). Lượt chấm khi tắt đăng nhập
+không ghi database, khởi động lại server là mất.
 
 **Giao diện** (`ui/`): trang tĩnh không cần bước build và không tải gì từ Internet. Font Be Vietnam Pro và JetBrains
 Mono (`ui/vendor/fonts/`, giấy phép OFL), three.js (`ui/vendor/three.min.js`, giấy phép MIT; tải lười khi bảng [03] được dựng sau lượt chấm)

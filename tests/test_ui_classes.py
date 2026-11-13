@@ -13,7 +13,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 
-from tests.test_ui import NODE, ROOT, _have_playwright
+from tests.test_ui import GRID, NODE, ROOT, _have_playwright
 
 SCRIPT = r"""
 const { chromium } = require('playwright');
@@ -92,6 +92,59 @@ const NAME = '<img src=x onerror="window.pwned=1">KTLT K23';
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Lịch sử → Mở code: lượt chấm còn lưu trên máy chủ thì mở lại cả kết quả (GET /api/run), hỏi đáp tiếp được.
+HISTORY = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const json = (body, status) => ({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) });
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async () => { await fetch('/api/auth/register', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'ls@student.tdmu.edu.vn', password: '12345678' }) }); });
+  const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+    icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1, protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '5',
+      stdout: '17', stdin_full: '5', stdout_full: '17', expected: '4', expected_full: '4' }] },
+    bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: '4', line: 1 }], tests: [] };
+  const sub = (id, run) => ({ id, ts: Date.now() / 1000, email: 'ls@student.tdmu.edu.vn', problem: 'Đếm ô tường',
+    package: 'dem_o_tuong', language: 'cpp', verdict: 'WA', passed: 0, total: 1, code: 'int main() { return ' + id + '; }\n',
+    summary: { run_id: run } });
+  let asked = null;
+  await page.route('**/api/submissions', (r) => r.fulfill(json({ ok: true, submissions: [sub(2, 'het-han'), sub(1, 'con-luu')] })));
+  await page.route('**/api/submission?id=*', (r) => { const id = Number(new URL(r.request().url()).searchParams.get('id'));
+    r.fulfill(json({ ok: true, submission: sub(id, id === 1 ? 'con-luu' : 'het-han') })); });
+  await page.route('**/api/run?run_id=*', (r) => { const run = new URL(r.request().url()).searchParams.get('run_id');
+    r.fulfill(run === 'con-luu' ? json({ ok: true, run_id: run, result }) : json({ ok: false, error: 'không còn lưu' }, 404)); });
+  await page.route('**/api/ask', (r) => { asked = JSON.parse(r.request().postData()).run_id;
+    r.fulfill(json({ ok: true, intent: 'why_wrong', answer: 'Dòng 1 sai.', llm: false, evidence: null, focus_lines: [], notes: [] })); });
+  await page.goto(base + '/');
+  const openSub = async (id) => {
+    await page.click('#btn-history');
+    await page.waitForSelector(`#history-rows [data-sid="${id}"] button`);
+    await page.click(`#history-rows [data-sid="${id}"] button`);
+    if (id !== 1) { await page.waitForSelector('#dlg-confirm[open]'); await page.click('#dlg-confirm-ok'); }  // thay code đang có
+    await page.waitForFunction((id) => document.getElementById('code-buggy').value.includes('return ' + id), id);
+  };
+  await page.waitForSelector('#btn-history');
+  await openSub(1);
+  await page.waitForFunction(() => !document.getElementById('panel-results').hidden);
+  const verdict = await page.evaluate(() => document.getElementById('verdict-title').textContent);
+  const runId = await page.evaluate(() => window.Tram.state.lastRun.run_id);
+  await page.evaluate(() => { document.getElementById('chat-text').value = 'tại sao sai';
+    document.getElementById('chat-form').requestSubmit(); });
+  await page.waitForFunction(() => /Dòng 1 sai/.test(document.getElementById('chat-box').textContent));
+  await openSub(2);
+  await page.waitForTimeout(500);
+  const expired = await page.evaluate(() => ({ hidden: document.getElementById('panel-results').hidden,
+    code: document.getElementById('code-buggy').value }));
+  console.log(JSON.stringify({ verdict, runId, asked, expired, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ClassUiTests(unittest.TestCase):
@@ -100,6 +153,14 @@ class ClassUiTests(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp(prefix="doantn_ui_cls_"))
         cls.script = cls.tmp / "classes.js"
         cls.script.write_text(SCRIPT, encoding="utf-8")
+        cls.history = cls.tmp / "history.js"
+        cls.history.write_text(HISTORY, encoding="utf-8")
+        pkg = cls.tmp / "packages" / "dem_o_tuong"
+        pkg.mkdir(parents=True)
+        (pkg / "problem.md").write_text(GRID, encoding="utf-8")
+        (pkg / "1.in").write_text("1 1\n.\n", encoding="utf-8")
+        (pkg / "1.out").write_text("0\n", encoding="utf-8")
+        (pkg / "init.yml").write_text("test_cases:\n- in: 1.in\n  out: 1.out\n  points: 1\n", encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -143,6 +204,17 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("Chưa có lớp nào", out["other"])  # giảng viên khác không thấy lớp
         self.assertLessEqual(out["wide"], 0)  # 375px không tràn ngang
         self.assertLessEqual(out["svWide"], 0)
+
+
+    def test_history_reopens_a_stored_run_with_its_result(self):
+        r = subprocess.run([NODE, str(self.history), self.base], cwd=ROOT, capture_output=True, text=True, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertIn("Sai kết quả", out["verdict"])  # kết quả lượt chấm cũ hiện lại, không phải nộp lại
+        self.assertEqual((out["runId"], out["asked"]), ("con-luu", "con-luu"))  # hỏi đáp tiếp trên đúng lượt đó
+        self.assertTrue(out["expired"]["hidden"])  # lượt hết hạn lưu: chỉ nạp code, không hiện kết quả cũ của bài khác
+        self.assertIn("return 2", out["expired"]["code"])
 
 
 if __name__ == "__main__":
