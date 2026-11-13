@@ -297,9 +297,11 @@
         <div class="verdict-actions">
           <button type="button" id="btn-compare" class="btn btn-secondary" hidden aria-label="So sánh với lời giải tham chiếu">So sánh lời giải</button>
           <button type="button" id="btn-run-llm" class="btn btn-ghost" aria-describedby="llm-note">Sinh test khó (LLM)</button>
+          <button type="button" id="btn-report" class="btn btn-ghost" hidden>Báo kết quả sai</button>
           <button type="button" id="btn-kit" class="btn btn-ghost" title="Zip gồm code của bạn, bộ sinh test, trình chấm và script lặp sinh test → so với code trâu, dừng ở test sai (cách VNOI hướng dẫn)">Tải bộ tự kiểm tra</button>
         </div>
         <p id="llm-note" class="hint llm-note"></p>
+        <p id="report-state" class="hint" aria-live="polite" hidden></p>
         <div id="compare-out" hidden></div>
       </section>
 
@@ -471,6 +473,19 @@
         <button value="cancel" class="btn btn-ghost" id="dlg-confirm-cancel"></button>
         <button value="ok" class="btn btn-primary" id="dlg-confirm-ok"></button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-report" class="dialog" aria-labelledby="dlg-report-title">
+    <div class="dialog-head"><h2 id="dlg-report-title" class="dialog-title">Báo kết quả chấm sai</h2>
+      <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
+    <p class="hint">Đáp án của đề không có lời giải chuẩn là do máy tự dựng nên có thể sai. Nếu bạn tin code mình đúng
+      với test ở thẻ Phản ví dụ, viết lý do; giảng viên của lớp sẽ xem test đó, output của bạn và output máy cho là đúng.</p>
+    <form id="report-form" autocomplete="off">
+      <label for="report-reason">Vì sao bạn cho là kết quả sai?</label>
+      <textarea id="report-reason" rows="4" maxlength="500" placeholder="Ví dụ: đề cho phép in bất kỳ đáp án nào thỏa điều kiện, output của mình vẫn thỏa."></textarea>
+      <p id="report-note" class="hint" aria-live="polite"></p>
+      <div class="dialog-actions"><button type="submit" class="btn btn-primary">Gửi báo cáo</button></div>
     </form>
   </dialog>
 

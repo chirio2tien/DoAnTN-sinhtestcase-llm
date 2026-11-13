@@ -182,6 +182,66 @@ const [base, gvEmail] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Báo kết quả sai: sinh viên mở lượt chấm từ Lịch sử, bấm "Báo kết quả sai"; giảng viên kết luận ở tab Báo sai.
+REPORT = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const open = async (email, width) => {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(base + '/');
+    await page.evaluate(async (email) => { await fetch('/api/auth/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }); }, email);
+    return page;
+  };
+  const sv = await open('rpa@student.tdmu.edu.vn', 375);
+  const openRun = async () => {
+    await sv.goto(base + '/');
+    await sv.waitForSelector('#btn-history');
+    await sv.click('#btn-history');
+    await sv.waitForSelector('#history-rows [data-sid] button');
+    await sv.click('#history-rows [data-sid] button');
+    await sv.waitForFunction(() => !document.getElementById('panel-results').hidden);
+    await sv.waitForSelector('#report-state:not([hidden]), #btn-report:not([hidden])');
+  };
+  await openRun();
+  await sv.click('#btn-report');
+  await sv.click('#report-form button[type="submit"]');
+  await sv.waitForFunction(() => document.getElementById('report-note').textContent.length > 0);
+  const tooShort = await sv.evaluate(() => document.getElementById('report-note').textContent);
+  await sv.fill('#report-reason', '<img src=x onerror="window.pwned=1"> đề cho in đáp án bất kỳ');
+  await sv.click('#report-form button[type="submit"]');
+  await sv.waitForFunction(() => !document.getElementById('report-state').hidden);
+  const sent = await sv.evaluate(() => [document.getElementById('report-state').textContent,
+    document.getElementById('btn-report').textContent, document.getElementById('dlg-report').open]);
+  const svWide = await sv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+  const gv = await open('rpgv@tdmu.edu.vn', 375);
+  await gv.goto(base + '/admin.html');
+  await gv.click('[data-tab="reports"]');
+  await gv.waitForSelector('#rp-list [data-rid]');
+  const card = await gv.evaluate(() => document.querySelector('#rp-list [data-rid]').textContent);
+  const counts = await gv.evaluate(() => document.getElementById('rp-counts').textContent);
+  const pwned = await gv.evaluate(() => window.pwned === 1 || document.querySelectorAll('#rp-list img').length > 0);
+  const gvWide = await gv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await gv.fill('#rp-list .rp-n', 'oracle sai, cảm ơn em');
+  await gv.click('[data-rp="wrong"]');
+  await gv.waitForFunction(() => /Đã lưu/.test(document.getElementById('rp-note').textContent));
+  const resolved = await gv.evaluate(() => [document.getElementById('rp-note').textContent,
+    document.querySelector('#rp-list legend').textContent]);
+
+  await openRun();
+  const after = await sv.evaluate(() => [document.getElementById('report-state').textContent,
+    document.getElementById('btn-report').hidden]);
+  console.log(JSON.stringify({ tooShort, sent, svWide, card, counts, pwned, gvWide, resolved, after, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ClassUiTests(unittest.TestCase):
@@ -192,6 +252,8 @@ class ClassUiTests(unittest.TestCase):
         cls.script.write_text(SCRIPT, encoding="utf-8")
         cls.progress = cls.tmp / "progress.js"
         cls.progress.write_text(PROGRESS, encoding="utf-8")
+        cls.report = cls.tmp / "report.js"
+        cls.report.write_text(REPORT, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
         cls.history.write_text(HISTORY, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
@@ -228,7 +290,7 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
-        self.assertEqual(out["tabs"], ["subs", "progress", "classes", "problems", "roadmap", "knowledge"])  # Giảng viên
+        self.assertEqual(out["tabs"], ["subs", "progress", "reports", "classes", "problems", "roadmap", "knowledge"])  # Giảng viên
         self.assertRegex(out["code"], r"^[A-HJ-NP-Z2-9]{6}$")
         self.assertIn(out["code"], out["created"])
         self.assertIn("không đúng", out["wrong"])
@@ -294,6 +356,57 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("pga@student.tdmu.edu.vn", out["opened"])
         self.assertEqual((out["csvClass"][0], "text/csv" in out["csvClass"][1]), (200, True))
         self.assertIn("Email,Họ tên", out["csvClass"][2])
+
+
+    def test_report_wrong_result_flow(self):
+        """Lượt chấm, bài nộp và kho test ghi thẳng vào thư mục dữ liệu của máy chủ thử; còn lại làm bằng trình duyệt."""
+        from unittest import mock
+
+        from src import auth, classroom, runstore, testbank
+
+        sv, key, bad = "rpa@student.tdmu.edu.vn", "f" * 32, "5\n"
+        result = {"run_id": "rp-run-1", "problem": "Đếm ô tường", "package": "dem_o_tuong", "answer_gate": {"unlocked": False},
+                  "test_bank": {"key": key}, "oracle": {"verified": True}, "tests": [],
+                  "icpc": {"verdict": "WA", "tests_passed": 0, "tests_total": 1, "protocol": [
+                      {"id": 1, "name": "test-1", "verdict": "WA", "stdin": "5", "stdout": "17", "stdin_full": "5",
+                       "stdout_full": "17", "expected": "4", "expected_full": "4"}]},
+                  "bugs": [{"input": bad, "kind": "logic_mismatch", "user": "17", "brute": "4", "line": 1}]}
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+               "DOANTN_PACKAGES": str(self.tmp / "packages"), "DOANTN_TESTBANK_DIR": str(self.tmp / "bank")}
+        with mock.patch.dict(os.environ, env):
+            auth.register("rpad@tdmu.edu.vn", "12345678")
+            gv = auth.register("rpgv@tdmu.edu.vn", "12345678")
+            auth.register(sv, "12345678")
+            classroom.join(sv, classroom.create(gv, "Lớp báo sai")["code"])
+            sid = auth.save_submission(sv, problem="Đếm ô tường", code="int main() { return 0; }\n", package="dem_o_tuong",
+                                       verdict="WA", summary={"run_id": "rp-run-1", "error": "sai_ket_qua"})
+            entry = {"result": result, "source": "int main() { return 0; }\n", "language": "cpp", "oracle_code": None,
+                     "oracle_runtime": None, "oracle_verified": False, "constraints_yaml": "", "title": "Đếm ô tường",
+                     "checker": None, "statement": "", "samples": []}
+            self.assertTrue(runstore.save("rp-run-1", sv, entry))
+            runstore.set_state("rp-run-1", {"revealed": True, "sid": sid})
+            bank = testbank.Bank(key)
+            bank.add_killer(bad)
+            bank.save()
+        r = subprocess.run([NODE, str(self.report), self.base], cwd=ROOT, capture_output=True, text=True, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertIn("ít nhất 5", out["tooShort"])
+        self.assertEqual((out["sent"][1], out["sent"][2]), ("Sửa báo cáo", False))
+        self.assertIn("chờ giảng viên xem", out["sent"][0])
+        for part in ("rpa@student.tdmu.edu.vn", "đề cho in đáp án bất kỳ", "<img src=x", "17", "chờ xem"):
+            self.assertIn(part, out["card"])
+        self.assertFalse(out["pwned"])
+        self.assertIn("1 chờ xem", out["counts"])
+        self.assertIn("Test đã bị loại khỏi kho test", out["resolved"][0])
+        self.assertIn("máy chấm sai", out["resolved"][1])
+        self.assertIn("Giảng viên xác nhận: máy chấm sai", out["after"][0])
+        self.assertIn("oracle sai, cảm ơn em", out["after"][0])
+        self.assertTrue(out["after"][1])  # đã có kết luận: không báo lại
+        self.assertLessEqual(max(out["svWide"], out["gvWide"]), 0)
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(testbank.Bank(key).killers(), [])
 
 
 if __name__ == "__main__":

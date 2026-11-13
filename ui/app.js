@@ -949,6 +949,7 @@
     });
     document.addEventListener('click', (e) => { if (e.target.closest('#btn-history')) openHistory(); });
     initClasses();
+    initReport();
     $('history-rows').addEventListener('click', (e) => {
       const row = e.target.closest('tr[data-sid]');
       if (row && e.target.closest('.sub-open')) openSubmission(row.dataset.sid);
@@ -1253,6 +1254,51 @@
     $('btn-compare').addEventListener('click', compareWithReference);
   }
 
+  /* ---------- Báo "kết quả chấm sai" (src/reports.py): chỉ khi đã đăng nhập và lượt chấm có test sai ---------- */
+  const REPORT_VI = { open: 'Đã báo kết quả sai, chờ giảng viên xem.', wrong: 'Giảng viên xác nhận: máy chấm sai test này. Test đã bị loại.',
+    right: 'Giảng viên đã xem: máy chấm đúng test này.' };
+
+  function showReportState(rep) {
+    const el = $('report-state');
+    el.hidden = !rep;
+    el.textContent = rep ? REPORT_VI[rep.status] + (rep.note ? ` Ghi chú: ${rep.note}` : '') : '';
+    $('btn-report').textContent = rep && rep.status === 'open' ? 'Sửa báo cáo' : 'Báo kết quả sai';
+    if (rep && rep.status !== 'open') $('btn-report').hidden = true;
+  }
+
+  function updateReport() {
+    const lr = Tram.state.lastRun;
+    const st = window.DoanAuth && window.DoanAuth.state;
+    const can = !!(lr && st && st.auth && st.user && ((lr.result || {}).bugs || []).length);
+    $('btn-report').hidden = !can;
+    if (!can) { showReportState(null); return; }
+    if (updateReport.loaded === lr.run_id) return;
+    updateReport.loaded = lr.run_id;
+    showReportState(null);
+    api(`/api/report?run_id=${encodeURIComponent(lr.run_id)}`).then((d) => {
+      if (Tram.state.lastRun && Tram.state.lastRun.run_id === lr.run_id) { updateReport.last = d.report; showReportState(d.report); }
+    }).catch(() => {});
+  }
+
+  function initReport() {
+    $('btn-report').addEventListener('click', () => {
+      $('report-note').textContent = '';
+      $('report-reason').value = (updateReport.last && updateReport.last.reason) || '';
+      $('dlg-report').showModal();
+    });
+    $('report-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const lr = Tram.state.lastRun;
+      if (!lr) return;
+      try {
+        const d = await api('/api/report', { run_id: lr.run_id, reason: $('report-reason').value });
+        updateReport.last = d.report;
+        showReportState(d.report);
+        $('dlg-report').close();
+      } catch (ex) { $('report-note').textContent = ex.message; }
+    });
+  }
+
   function updateLlmButton() {
     const btn = $('btn-run-llm');
     const note = $('llm-note');
@@ -1261,6 +1307,7 @@
     const ce = lr && classify(lr.result).code === 'CE';
     btn.hidden = !lr || ce;
     $('btn-kit').hidden = !lr || ce;
+    updateReport();
     const disabled = !avail || running;
     btn.setAttribute('aria-disabled', String(disabled));
     if (!avail) {

@@ -41,6 +41,7 @@
       <button type="button" role="tab" data-tab="overview" data-perm="system">Tổng quan</button>
       <button type="button" role="tab" data-tab="subs" data-perm="stats">Bài nộp</button>
       <button type="button" role="tab" data-tab="progress" data-perm="stats">Tiến độ</button>
+      <button type="button" role="tab" data-tab="reports" data-perm="stats">Báo sai</button>
       <button type="button" role="tab" data-tab="classes" data-perm="problems">Lớp học</button>
       <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
       <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
@@ -73,6 +74,15 @@
       <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng sinh viên theo bài"><table class="table adm-table pg-table">
         <thead id="pg-head"></thead><tbody id="pg-rows"></tbody></table></div>
       <p class="hint">✓ đã AC · ● đã nộp, chưa AC · số là số lần nộp · G1–G4 bậc gợi ý cao nhất đã mở, LG đã xem lời giải.</p>
+    </section>
+
+    <section class="panel adm-pane" data-pane="reports" aria-label="Báo kết quả sai" hidden>
+      <p class="hint">Sinh viên báo test mà họ cho là máy chấm sai. Đọc input, output của sinh viên và output máy cho là
+        đúng rồi kết luận. <strong>Máy chấm sai</strong>: test bị loại khỏi kho test của đề, các lượt nộp sau không gặp lại.
+        <strong>Máy chấm đúng</strong>: sinh viên thấy kết luận và ghi chú của bạn.</p>
+      <p id="rp-counts" class="hint"></p>
+      <p id="rp-note" class="hint" aria-live="polite"></p>
+      <div id="rp-list" class="rm-edit-list"></div>
     </section>
 
     <section class="panel adm-pane" data-pane="classes" aria-label="Lớp học" hidden>

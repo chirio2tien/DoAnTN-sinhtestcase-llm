@@ -30,7 +30,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, auth, classroom, db, jobs, progress, roadmap  # noqa: E402
+from src import api_run, auth, classroom, db, jobs, progress, reports, roadmap  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer import knowledge  # noqa: E402
@@ -111,6 +111,7 @@ LIMITS = {
     "ask": RateLimit(30, 600, "hỏi đáp"),
     "kit": RateLimit(20, 600, "tải bộ tự kiểm tra"),
     "join": RateLimit(10, 600, "nhập mã lớp"),
+    "report": RateLimit(5, 600, "báo kết quả sai"),
 }
 
 
@@ -338,7 +339,12 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/health":
             self._json(200, health())
             return
-        if path in ("/api/full", "/api/kit", "/api/run") and self._not_my_run((query.get("run_id") or [""])[0]):
+        if path in ("/api/full", "/api/kit", "/api/run", "/api/report") \
+                and self._not_my_run((query.get("run_id") or [""])[0]):
+            return
+        if path == "/api/report":  # trạng thái báo cáo "kết quả chấm sai" của lượt chấm này (của chính mình)
+            me = self._user()
+            self._json(200, {"ok": True, "report": reports.of_run((query.get("run_id") or [""])[0]) if me else None})
             return
         if path == "/api/full":
             self._handle_full(query)
@@ -447,7 +453,11 @@ class Handler(SimpleHTTPRequestHandler):
             if path.startswith("/api/auth/"):
                 self._handle_auth(path, data)
                 return
-            if path in ("/api/ask", "/api/hint", "/api/try", "/api/reveal") and self._not_my_run(data.get("run_id")):
+            if path in ("/api/ask", "/api/hint", "/api/try", "/api/reveal", "/api/report") \
+                    and self._not_my_run(data.get("run_id")):
+                return
+            if path in ("/api/report", "/api/admin/reports"):
+                self._handle_report(path, data)
                 return
             if path in ("/api/classes/join", "/api/classes/leave", "/api/admin/classes"):
                 self._handle_classes(path, data)
@@ -636,6 +646,14 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+        elif path == "/api/admin/reports" and self._admin("stats"):
+            me = self._user()
+            if me is None:
+                self._json(200, {"ok": True, "auth": False, "reports": [], "counts": {}})
+                return
+            status = (query.get("status") or [""])[0] or None
+            self._class_call(lambda: {"auth": True, "counts": reports.counts(me),
+                                      "reports": reports.listing(me, (query.get("class") or [""])[0] or None, status)})
         elif path in ("/api/admin/classes", "/api/admin/classes/members") and self._admin("problems"):
             me = self._user()
             if me is None:
@@ -670,6 +688,7 @@ class Handler(SimpleHTTPRequestHandler):
                                                               "/api/admin/llm", "/api/admin/roadmap",
                                                               "/api/admin/knowledge", "/api/admin/classes",
                                                               "/api/admin/progress", "/api/admin/progress.csv",
+                                                              "/api/admin/reports",
                                                               "/api/admin/classes/members"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
@@ -701,6 +720,37 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(400, {"ok": False, "error": str(exc)})
         else:
             self._json(200, {"ok": True, **out})
+
+    def _handle_report(self, path: str, data: dict) -> None:
+        """POST /api/report {run_id, reason}: sinh viên báo test sai đầu tiên của lượt chấm là hệ thống chấm sai.
+        POST /api/admin/reports {id, status: wrong | right | open, note}: giảng viên kết luận (quyền stats)."""
+        me = self._user()
+        if me is None:
+            self._json(400, {"ok": False, "error": "Báo kết quả sai cần bật đăng nhập (DOANTN_AUTH=1)"})
+            return
+        if path == "/api/admin/reports":
+            if self._admin("stats"):
+                self._class_call(lambda: {"report": reports.resolve(me, data.get("id"), str(data.get("status") or ""),
+                                                                    data.get("note") or "")})
+                self._log("report_resolve", f"{data.get('id')} → {data.get('status')}"[:120])
+            return
+        run_id = str(data.get("run_id") or "")
+        entry = api_run.get_run(run_id)
+        if entry is None:
+            self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
+            return
+        if api_run.awaiting_guess(run_id):
+            self._json(409, {"ok": False, "error": "Ghi dự đoán hoặc bấm Bỏ qua để xem kết quả đúng trước khi báo sai."})
+            return
+        if self._limited("report"):
+            return
+        try:
+            rep = reports.create(me["email"], run_id, entry, data.get("reason"))
+        except auth.AuthError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+            return
+        self._log("report", f"{rep['problem'][:80]} · {rep['reason'][:30]}")
+        self._json(200, {"ok": True, "report": {k: rep[k] for k in ("status", "reason", "note")}})
 
     def _handle_classes(self, path: str, data: dict) -> None:
         """POST /api/classes/join {code} · /api/classes/leave {id} · /api/admin/classes {action, …} (Giảng viên)."""

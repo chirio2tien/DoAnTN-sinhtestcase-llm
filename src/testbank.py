@@ -8,7 +8,9 @@ Khóa = sha256(đề + ví dụ + ràng buộc), không phụ thuộc code nộp
            biết để đưa lên đầu, không cần lưu nguyên văn;
   answers  {oracle_id: {sha1(input): output}} — output của oracle đã kiểm chứng; oracle_id = sha256(code oracle),
            oracle đổi thì không dùng đáp án cũ;
-  gen      {sha1(chương trình): stdout} — output bộ sinh do LLM viết (loại gen), không chạy lại trong sandbox.
+  gen      {sha1(chương trình): stdout} — output bộ sinh do LLM viết (loại gen), không chạy lại trong sandbox;
+  rejected sha1 của input mà giảng viên xác nhận là chấm sai (báo cáo của sinh viên, src/reports.py): không lưu làm
+           test bắt lỗi, không dùng đáp án đã nhớ, và pipeline bỏ input đó khỏi bộ test (trừ ví dụ của đề).
 
 Nhiều worker cùng ghi: khóa fcntl trên file .lock, đọc lại rồi gộp trước khi ghi (ghi file tạm + os.replace).
 Thư mục: DOANTN_TESTBANK_DIR (mặc định <repo>/.cache/testbank).
@@ -27,6 +29,7 @@ MAX_KILLERS = 20
 MAX_INPUT_BYTES = 64 * 1024  # test lớn hơn không lưu (tốn đĩa, chạy lại đắt)
 MAX_ANSWERS = 5000
 MAX_GEN = 300
+MAX_REJECTED = 500
 
 
 def bank_dir() -> Path:
@@ -67,10 +70,36 @@ class Bank:
         except (OSError, ValueError):
             data = {}
         return {"killers": list(data.get("killers") or []), "killer_keys": list(data.get("killer_keys") or []),
-                "answers": dict(data.get("answers") or {}), "gen": dict(data.get("gen") or {})}
+                "answers": dict(data.get("answers") or {}), "gen": dict(data.get("gen") or {}),
+                "rejected": list(data.get("rejected") or [])}
+
+    def is_rejected(self, text: str) -> bool:
+        return _sha(text.strip()) in self.data["rejected"]
+
+    def without_rejected(self, tests: list[str]) -> list[str]:
+        """Bỏ input giảng viên đã xác nhận là chấm sai (đáp án của hệ thống cho input đó không tin được)."""
+        bad = set(self.data["rejected"])
+        return [t for t in tests if _sha(t.strip()) not in bad] if bad else tests
+
+    def reject(self, text: str) -> None:
+        """Giảng viên xác nhận hệ thống chấm sai trên input này: gỡ khỏi test bắt lỗi, xóa đáp án đã nhớ, ghi vào
+        rejected. Ghi ngay (không chờ save)."""
+        key, raw = _sha(text.strip()), _sha(text)
+        with self._locked():
+            data = self._read()
+            data["killers"] = [k for k in data["killers"] if _sha(k.strip()) != key]
+            data["killer_keys"] = [k for k in data["killer_keys"] if k != key]
+            for items in data["answers"].values():
+                items.pop(raw, None)
+                items.pop(key, None)
+            data["rejected"] = list(dict.fromkeys([key] + data["rejected"]))[:MAX_REJECTED]
+            tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.path)
+        self.data = data
 
     def killers(self) -> list[str]:
-        out = list(self.data["killers"])
+        out = self.without_rejected(list(self.data["killers"]))
         self.stats["killers_loaded"] = len(out)
         return out
 
@@ -88,19 +117,19 @@ class Bank:
         return hit + [t for t in tests if _sha(t.strip()) not in keys]
 
     def add_killer(self, text: str) -> None:
-        if text not in self.new_killers:
+        if text not in self.new_killers and not self.is_rejected(text):
             self.new_killers.append(text)
 
     def answer(self, oid: str | None, text: str) -> str | None:
         if not oid:
             return None
-        got = (self.data["answers"].get(oid) or {}).get(_sha(text))
+        got = None if self.is_rejected(text) else (self.data["answers"].get(oid) or {}).get(_sha(text))
         if got is not None:
             self.stats["answers_reused"] += 1
         return got
 
     def put_answer(self, oid: str | None, text: str, output: str) -> None:
-        if oid and output is not None and len(text.encode("utf-8")) <= MAX_INPUT_BYTES:
+        if oid and output is not None and len(text.encode("utf-8")) <= MAX_INPUT_BYTES and not self.is_rejected(text):
             self.new_answers.setdefault(oid, {})[_sha(text)] = output
 
     def gen_output(self, code: str) -> str | None:
@@ -129,6 +158,8 @@ class Bank:
             return
         with self._locked():
             data = self._read()  # worker khác có thể vừa ghi: gộp, không ghi đè
+            bad = set(data["rejected"])  # giảng viên vừa loại trong lúc lượt này đang chấm: không ghi lại
+            self.new_killers = [k for k in self.new_killers if _sha(k.strip()) not in bad]
             small = [k for k in self.new_killers if len(k.encode("utf-8")) <= MAX_INPUT_BYTES]
             killers = small[::-1] + [k for k in data["killers"] if k not in small]
             data["killers"] = killers[:MAX_KILLERS]

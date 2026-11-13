@@ -710,8 +710,12 @@ def _run(
         # nhóm nhỏ chỉ lấy đáp án brute cho input nhỏ, để ở đó thì bài đúng cũng bị báo "chưa có kết quả để so" (JE)
         small_k = [k for k in killers if is_small_input(k, constraints)]
         big_k = [k for k in killers if not is_small_input(k, constraints)]
-        small_suite = list(dict.fromkeys(sample_tests + small_k + bank.first_killers(small_suite)))
-        large_suite = list(dict.fromkeys(big_k + bank.first_killers(large_suite)))
+        # input giảng viên đã xác nhận "hệ thống chấm sai" (src/reports.py) không chạy nữa; ví dụ của đề thì luôn chạy
+        sample_set = {t.strip() for t in sample_tests}
+        keep = lambda ts: [t for t in ts if t.strip() in sample_set or not bank.is_rejected(t)]  # noqa: E731
+        small_suite = list(dict.fromkeys(sample_tests + small_k + keep(bank.first_killers(small_suite))))
+        large_suite = list(dict.fromkeys(big_k + keep(bank.first_killers(large_suite))))
+        max_suite = keep(max_suite)
         bank_set = {t.strip() for t in small_suite + large_suite if bank.is_killer(t)}
         log("generator", f"kho test {bank.key[:8]}: {len(bank_set)} test từng bắt lỗi chạy trước")
     # Trình chấm của đề (nhiều đáp án / số thực) thay phép so chuỗi khi phân loại test
@@ -1046,7 +1050,8 @@ def _run(
         bounded = _bounded_constraints(constraints, True)
         if bounded is not None:
             extra = random_case(bounded, params)
-            if validate_input(extra, constraints) and is_small_input(extra, constraints) and extra not in tests_to_run:
+            if validate_input(extra, constraints) and is_small_input(extra, constraints) and extra not in tests_to_run \
+                    and not (bank and bank.is_rejected(extra)):
                 tests_to_run.append(extra)
 
     # Batch-run khi Docker + C++ (1 exec thay vì N)
@@ -1394,6 +1399,8 @@ def _run(
         def _try_llm_input(extra: str, objective: str = "branch") -> dict:
             nonlocal phase
             phase = f"llm_{objective}"  # giai đoạn của first_bug: llm_branch / llm_boundary / llm_perf / llm_spec
+            if bank and bank.is_rejected(extra):  # giảng viên đã xác nhận hệ thống chấm sai trên input này
+                return {"kind": "ok", "timed_out": False, "elapsed_s": 0.0}
             ur = _run_user(extra)
             small = is_small_input(extra, constraints)
             exp = _safe_brute(extra)
@@ -1497,6 +1504,8 @@ def _run(
                     break
                 extra = random_case(bounded, params)
                 if not validate_input(extra, constraints) or not is_small_input(extra, constraints) or extra in tests_to_run:
+                    continue
+                if bank and bank.is_rejected(extra):
                     continue
                 tests_to_run.append(extra)
                 ur = _run_user(extra)

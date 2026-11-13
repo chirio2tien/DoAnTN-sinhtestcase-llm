@@ -12,6 +12,8 @@ làm xong một việc thì chuyển mô tả sang `huong_dan_su_dung.md` và `k
   quả; `tests/test_runstore.py`.
 - Bảng tiến độ theo nhóm lỗi (13/11/2026): `src/progress.py`, tab Tiến độ, CSV, `auth.note_help`;
   `tests/test_progress.py`.
+- Báo "kết quả chấm sai" (13/11/2026): `src/reports.py`, `testbank.Bank.reject`, nút báo trên thẻ kết luận, tab Báo
+  sai; `tests/test_reports.py`, `tests/test_testbank.py`.
 
 ## 1. Vai trò của sản phẩm
 
@@ -50,20 +52,6 @@ Chưa có, là nội dung của các mục dưới:
 - Số liệu từ người học thật: mọi số trong `docs/thuc_nghiem.md` đo trên 24 bài benchmark tự soạn lỗi.
 
 ## 3. Giai đoạn 1: dùng được cho một lớp
-
-### 3.4. Báo "kết quả chấm sai"
-
-Hiện trạng: oracle của đề Codeforces do LLM viết và được kiểm bằng ví dụ mẫu, nên vẫn có thể sai
-(`experiments/report/oracle_accuracy.csv`). Sinh viên không có cách báo, giảng viên không biết.
-
-Thay đổi:
-
-- Nút "Tôi nghĩ kết quả này sai" trên thẻ kết luận, kèm một ô lý do. Lưu `run_id`, đề, test bị nghi, lý do.
-- Tab mới ở trang Quản lý liệt kê các báo cáo; giảng viên đánh dấu "chấm đúng" hoặc "chấm sai". Báo cáo "chấm sai"
-  xóa test đó khỏi kho test của đề (`src/testbank.py`) để không lặp lại với người sau.
-- Số báo cáo "chấm sai" trên tổng số lượt chấm là một chỉ số chất lượng cho báo cáo đồ án.
-
-Kiểm chứng: test báo cáo → giảng viên xác nhận → lượt nộp sau không còn gặp test đó.
 
 ### 3.5. Trang bắt đầu cho người mới
 
@@ -178,14 +166,14 @@ Chỉ số báo cáo:
 |---|---|
 | Tỷ lệ bài AC sau khi từng sai, không mở lời giải | bảng `submissions`, `summary.hint` |
 | Số lần nộp trung vị tới khi AC, theo nhóm lỗi | bảng `submissions` |
-| Tỷ lệ báo cáo "chấm sai" được xác nhận | mục 3.4 |
+| Tỷ lệ báo cáo "chấm sai" được xác nhận | tab Báo sai (`reports.counts`) |
 | Tỷ lệ câu trả lời hỏi đáp bị sinh viên đánh dấu không giúp ích | thêm nút "có ích / không" dưới câu trả lời |
 | Điểm phiếu khảo sát | phiếu |
 
 Giới hạn phải ghi trong báo cáo: mẫu nhỏ, không có nhóm đối chứng, sinh viên CLB không đại diện cho sinh viên nói
 chung. Kết quả là quan sát ban đầu, không phải chứng minh hiệu quả học tập.
 
-Việc phần mềm cần làm trước buổi thử: mục 3.4, nút đánh giá câu trả lời, script
+Việc phần mềm cần làm trước buổi thử: nút đánh giá câu trả lời, script
 `scripts/tong_hop_chay_thu.py` xuất các chỉ số trên từ database.
 
 ## 7. Việc không làm
@@ -202,22 +190,21 @@ Việc phần mềm cần làm trước buổi thử: mục 3.4, nút đánh gi�
 
 | Thứ tự | Việc | Phụ thuộc | Xong khi |
 |---|---|---|---|
-| 4 | Báo kết quả sai (3.4) | — | Test bị xác nhận sai không lặp lại |
 | 5 | Bộ triển khai, sao lưu (4.1, 4.2) | — | Dựng được trên máy sạch; khôi phục được từ bản sao lưu |
 | 6 | Chính sách dữ liệu (4.4) | — | Có trang thông báo, có nút xóa dữ liệu, khoa đã xem câu chữ |
 | 7 | Trang bắt đầu, hai trang hướng dẫn (3.5) | — | Người mới tới được lượt chấm đầu không cần hỏi |
 | 8 | CI, log, cảnh báo, thử tải (4.3, 4.5) | 5 | Có bảng sức tải; cảnh báo tới được email Quản trị |
-| 9 | Chạy thử với sinh viên (6) | 4–7 | Có số liệu của ít nhất 10 sinh viên |
+| 9 | Chạy thử với sinh viên (6) | 5–7 | Có số liệu của ít nhất 10 sinh viên |
 | 10 | Đề VNOJ, duyệt nội dung, ngôn ngữ (5) | — | Tùy kết quả kiểm điều khoản VNOJ và nhu cầu lớp |
 
-Việc 1 (lớp học), 2 (lượt chấm lưu bền) và 3 (bảng tiến độ) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
+Việc 1 (lớp học), 2 (lượt chấm lưu bền), 3 (bảng tiến độ) và 4 (báo kết quả sai) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
 làm tiếp việc 10 hay quay lại sửa những gì buổi thử chỉ ra.
 
 ## 9. Rủi ro
 
 | Rủi ro | Hệ quả | Cách giảm |
 |---|---|---|
-| Oracle sai làm sinh viên sửa code đúng thành sai | Mất lòng tin, học sai | Mục 3.4; thẻ kết luận ghi rõ nguồn đáp án (lời giải chuẩn hay oracle tự sinh) |
+| Oracle sai làm sinh viên sửa code đúng thành sai | Mất lòng tin, học sai | Báo kết quả sai (đã làm); thẻ kết luận ghi rõ nguồn đáp án (lời giải chuẩn hay oracle tự sinh) |
 | Chi phí LLM tăng theo số sinh viên | Hết hạn mức giữa buổi học | Trần token ngày đã có; thêm trần theo người; mọi tính năng có nhánh không LLM |
 | Sinh viên dùng hỏi đáp để xin lời giải | Trái mục tiêu | Bộ lọc đã có; đo bằng `scripts/eval_qa.py` sau mỗi lần sửa prompt |
 | Máy chủ một người vận hành | Hỏng là dừng cả lớp | Mục 4.1, 4.2; tài liệu đủ để người thứ hai dựng lại |

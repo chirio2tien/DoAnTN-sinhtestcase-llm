@@ -76,6 +76,12 @@ CREATE INDEX IF NOT EXISTS class_members_email ON class_members(email);
 CREATE TABLE IF NOT EXISTS runs (
   run_id TEXT PRIMARY KEY, email TEXT NOT NULL, ts REAL NOT NULL, entry TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS runs_ts ON runs(ts);
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, email TEXT NOT NULL, run_id TEXT NOT NULL UNIQUE, sid INTEGER,
+  problem TEXT NOT NULL DEFAULT '', bank_key TEXT NOT NULL DEFAULT '', input TEXT NOT NULL DEFAULT '',
+  input_full TEXT NOT NULL DEFAULT '', user_out TEXT NOT NULL DEFAULT '', expected TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolved_by TEXT,
+  resolved_ts REAL, note TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
 CREATE INDEX IF NOT EXISTS llm_calls_ts ON llm_calls(ts);
 CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);

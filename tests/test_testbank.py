@@ -86,6 +86,31 @@ class PipelineBankTests(unittest.TestCase):
         srcs = [p["src"] for p in second["test_paths"] if not p["ok"]]
         self.assertIn("bank", srcs)  # đồ thị test gắn nhãn test từng bắt lỗi
 
+    def test_rejected_input_is_not_run_again(self):
+        """Giảng viên xác nhận hệ thống chấm sai trên một test (src/reports.py): lượt nộp sau không gặp lại test đó,
+        kể cả khi bộ sinh có seed tạo lại đúng input ấy."""
+        from src import orchestrator as pipeline
+        from src import testbank
+        from src.sandbox import runner
+
+        tmp = Path(tempfile.mkdtemp(prefix="doantn_bank_rej_"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        env = {"DOANTN_TESTBANK_DIR": str(tmp / "bank"), "DOANTN_USE_DOCKER": "0", "DOANTN_LLM_MODE": "off",
+               "DOANTN_ORACLE": "reference", "DOANTN_GEN_MODE": "traditional", "DOANTN_SEED": "0"}
+        bench = str(ROOT / "benchmarks" / "p006_taxi")
+        with patch.dict(os.environ, env), patch.object(runner, "USE_DOCKER", False), \
+                patch.object(pipeline, "PROJECT_ROOT", tmp), contextlib.redirect_stdout(io.StringIO()):
+            first = pipeline.run_pipeline(bench, test_paths=True, fail_fast=True, test_bank=True)
+            bad = first["bugs"][0]["input"]
+            testbank.Bank(first["test_bank"]["key"]).reject(bad)
+            second = pipeline.run_pipeline(bench, test_paths=True, fail_fast=True, test_bank=True)
+        ran = {(t.get("input") or "").strip() for t in second["tests"]}
+        self.assertIn(bad.strip(), {(t.get("input") or "").strip() for t in first["tests"]})
+        self.assertNotIn(bad.strip(), ran)
+        self.assertNotIn(bad.strip(), {b["input"].strip() for b in second["bugs"]})
+        self.assertNotIn(bad, testbank.Bank(first["test_bank"]["key"]).killers())
+
+
 
 if __name__ == "__main__":
     unittest.main()

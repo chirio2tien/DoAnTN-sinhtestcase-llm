@@ -34,3 +34,5 @@
 }
 .adm-bar select { width: auto; flex: 0 1 320px; min-width: 0; }
 #pg-groups { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.rp-io { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); }
+.rp-pre { max-height: 220px; overflow: auto; margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

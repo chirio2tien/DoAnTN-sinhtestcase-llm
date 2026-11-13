@@ -8,7 +8,8 @@
   const { esc, post } = window.DoanAuth;
   const ACTION_VI = { run: 'Chấm bài', ask: 'Hỏi đáp', translate: 'Dịch đề', login: 'Đăng nhập', register: 'Đăng ký',
     add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM',
-    roadmap: 'Sửa lộ trình', knowledge: 'Sửa kho ghi chú', class: 'Quản lý lớp', class_join: 'Vào lớp' };
+    roadmap: 'Sửa lộ trình', knowledge: 'Sửa kho ghi chú', class: 'Quản lý lớp', class_join: 'Vào lớp',
+    report: 'Báo kết quả sai', report_resolve: 'Kết luận báo cáo' };
   const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -337,6 +338,49 @@
     }).join('') || `<tr><td colspan="${probs.length + 2}" class="hint">Chưa có dữ liệu.</td></tr>`;
   }
 
+  /* ---------- Báo "kết quả chấm sai" (src/reports.py) ---------- */
+  const RP_VI = { open: 'chờ xem', wrong: 'máy chấm sai', right: 'máy chấm đúng' };
+  const RP_BADGE = { open: 'badge-warning', wrong: 'badge-danger', right: 'badge-success' };
+
+  async function loadReports() {
+    const d = await get('/api/admin/reports');
+    S.reports = d.reports || [];
+    const c = d.counts || {};
+    $('rp-counts').textContent = d.auth === false ? 'Máy chủ đang tắt đăng nhập nên không có báo cáo.'
+      : `${c.days || 30} ngày gần nhất: ${fmt(c.open)} chờ xem, ${fmt(c.wrong)} máy chấm sai, ${fmt(c.right)} máy chấm đúng, trên ${fmt(c.runs)} lượt chấm.`;
+    const pre = (t) => `<pre class="code-view rp-pre">${esc(t === '' || t == null ? '(trống)' : t)}</pre>`;
+    $('rp-list').innerHTML = S.reports.map((r) => `<fieldset class="rm-edit" data-rid="${esc(r.id)}">
+        <legend>${esc(r.problem || 'Đề không tên')} <span class="badge ${RP_BADGE[r.status] || ''}">${esc(RP_VI[r.status] || r.status)}</span></legend>
+        <p class="hint">${esc(r.email)} · ${when(r.ts)}${r.resolved_by ? ` · ${esc(r.resolved_by)} kết luận ${when(r.resolved_ts)}` : ''}</p>
+        <p><strong>Lý do của sinh viên:</strong> ${esc(r.reason)}</p>
+        <div class="rp-io"><div><span class="hint">Input</span>${pre(r.input)}</div>
+          <div><span class="hint">Output của sinh viên</span>${pre(r.user_out)}</div>
+          <div><span class="hint">Output máy cho là đúng</span>${pre(r.expected)}</div></div>
+        <label class="visually-hidden" for="rp-n-${esc(r.id)}">Ghi chú cho sinh viên</label>
+        <input type="text" id="rp-n-${esc(r.id)}" class="rp-n" maxlength="500" placeholder="Ghi chú cho sinh viên (tùy chọn)" value="${esc(r.note || '')}">
+        <div class="action-row">
+          ${r.sid ? `<button type="button" class="btn btn-ghost btn-sm" data-rp="code" data-sid="${esc(r.sid)}">Xem code</button>` : ''}
+          <button type="button" class="btn btn-secondary btn-sm" data-rp="wrong">Máy chấm sai</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-rp="right">Máy chấm đúng</button>
+          ${r.status !== 'open' ? '<button type="button" class="btn btn-ghost btn-sm" data-rp="open">Mở lại</button>' : ''}
+        </div></fieldset>`).join('') || '<p class="hint">Chưa có báo cáo nào.</p>';
+  }
+
+  async function reportAct(e) {
+    const b = e.target.closest('[data-rp]');
+    if (!b) return;
+    const card = b.closest('[data-rid]');
+    const note = $('rp-note');
+    try {
+      if (b.dataset.rp === 'code') { await showSub(b.dataset.sid); return; }
+      const out = await post('/api/admin/reports', { id: Number(card.dataset.rid), status: b.dataset.rp, note: card.querySelector('.rp-n').value });
+      await loadReports();
+      note.textContent = b.dataset.rp !== 'wrong' ? 'Đã lưu kết luận.'
+        : out.report.removed ? 'Đã lưu. Test đã bị loại khỏi kho test của đề.'
+          : 'Đã lưu. Test này không nằm trong kho test (ví dụ của đề, input quá dài, hoặc lượt chấm không dùng kho) nên không có gì để loại.';
+    } catch (ex) { note.textContent = ex.message; }
+  }
+
   /* ---------- Lớp học (src/classroom.py) ---------- */
   async function loadClasses() {
     const d = await get('/api/admin/classes');
@@ -445,7 +489,8 @@
 
   /* ---------- tab ---------- */
   const LOAD = { overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
-    knowledge: loadKnowledge, classes: loadClasses, progress: loadProgress, activity: loadActivity };
+    knowledge: loadKnowledge, classes: loadClasses, progress: loadProgress, reports: loadReports,
+    activity: loadActivity };
 
   function show(tab) {
     S.tab = tab;
@@ -549,6 +594,7 @@
       const b = e.target.closest('.pg-btn');
       if (b) showSub(b.dataset.sid).catch((ex) => { $('pg-note').textContent = ex.message; });
     });
+    $('rp-list').addEventListener('click', reportAct);
     $('cl-list').addEventListener('click', classAct);
     $('cl-form').addEventListener('submit', async (e) => {
       e.preventDefault();
