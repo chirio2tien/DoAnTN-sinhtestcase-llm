@@ -686,7 +686,7 @@ cài đặt bảo mật tài khoản Google, cần bật xác minh 2 bước). M
 | Vai trò | Ai | Được làm |
 |---|---|---|
 | Sinh viên | mặc định của `@student.tdmu.edu.vn` | chấm bài, hỏi đáp, gợi ý, thử input |
-| Giảng viên | mặc định của `@tdmu.edu.vn` | thêm các quyền dạy học: Bộ đề CLB (thêm, xóa, tạo bộ mẫu), Lộ trình học, Kho ghi chú, Bài nộp và thống kê theo đề |
+| Giảng viên | mặc định của `@tdmu.edu.vn` | thêm các quyền dạy học: Lớp học, Bộ đề CLB (thêm, xóa, tạo bộ mẫu), Lộ trình học, Kho ghi chú, Bài nộp và thống kê theo đề của lớp mình |
 | Quản trị (một người quản lý chung) | email trong `DOANTN_ADMIN_EMAILS`, hoặc tài khoản `@tdmu.edu.vn` đăng ký đầu tiên khi biến này trống | thêm: Tổng quan hệ thống (token, máy LLM đã dùng), Nhật ký hoạt động, đổi vai trò Sinh viên ↔ Giảng viên, khóa tài khoản, bật máy LLM |
 
 Quyền Quản trị không cấp được ở trang Quản lý: ô vai trò chỉ có Sinh viên và Giảng viên, và tài khoản Quản trị không bị
@@ -695,8 +695,8 @@ lại server. Khi biến này có giá trị, chỉ các email trong đó là Qu
 trong database (cấp qua web ở bản trước ngày 01/11/2026, hoặc tự thành Quản trị vì đăng ký đầu tiên) được coi là Giảng
 viên.
 
-Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`. Giảng viên thấy các tab Bài nộp, Bộ đề CLB, Lộ
-trình học, Kho ghi chú; Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người dùng:
+Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`. Giảng viên thấy các tab Bài nộp, Lớp học, Bộ
+đề CLB, Lộ trình học, Kho ghi chú; Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người dùng:
 
 - **Tổng quan**: số người dùng theo vai trò, số người hoạt động, lượt chấm và câu hỏi hôm nay, token hôm nay và 7 ngày,
   hàng đợi chấm, số đề; ai dùng nhiều token nhất và token theo việc (viết lời giải, sinh test, giải thích…).
@@ -709,6 +709,12 @@ trình học, Kho ghi chú; Quản trị thấy thêm Tổng quan, Nhật ký, M
   `.env`, trang không hiện và không nhận key.
 - **Người dùng**: tìm, đổi vai trò, khóa (khóa là mất phiên ngay); số lượt chấm và token của từng người. Không tự hạ
   quyền hay tự khóa chính mình.
+- **Lớp học**: giảng viên tạo lớp và nhận mã vào lớp 6 ký tự (không có I, O, 0, 1 để đọc cho cả lớp chép không
+  nhầm). Sinh viên bấm **Lớp** trên header trang chấm, nhập mã (không phân biệt hoa thường) là vào lớp; một sinh viên vào
+  được nhiều lớp và tự rời lớp được. Mỗi lớp có nút Danh sách (xem và xóa sinh viên khỏi lớp), Đổi tên, Đổi mã (mã cũ
+  hết hiệu lực, người đã vào lớp không bị ảnh hưởng) và Lưu trữ (lớp đóng, mã không dùng được nữa). Giới hạn: 50 lớp
+  đang mở mỗi giảng viên, 300 sinh viên mỗi lớp, 10 lần nhập mã sai trong 10 phút. Giảng viên chỉ thấy lớp mình tạo;
+  Quản trị thấy mọi lớp. Lớp dùng để theo dõi việc học, không dùng để chấm điểm.
 - **Bộ đề CLB**: danh sách, xóa, thêm đề (dán cả đề + lời giải đúng), tạo bộ đề mẫu.
 - **Kho ghi chú**: ghi chú kiến thức mà trợ giảng hỏi đáp tra trước khi trả lời (mục 8). Mỗi ghi chú có tên, nội dung
   (tối đa 800 ký tự), câu tự kiểm tra, từ khóa, nhóm lỗi dùng tới và ngôn ngữ (mọi ngôn ngữ, chỉ C++ hoặc chỉ Python).
@@ -737,7 +743,9 @@ kết quả), số test qua, điểm subtask (chỉ khi mọi nhóm test đã ki
   với lần nộp trước cùng đề; **Mở code** nạp lại code (và đề, nếu đề trong Bộ đề CLB) vào trình soạn để sửa tiếp.
 - Tab **Bài nộp** của trang Quản lý (Giảng viên trở lên): theo từng đề trong 30 ngày có số lượt nộp và số người đã AC
   trên số người nộp, để thấy đề nào lớp đang kẹt; danh sách 200 bài gần nhất lọc theo email, đề, verdict; **Xem** mở
-  code và bảng subtask của bài đó. Sinh viên chỉ xem được bài của mình (API trả 404 với bài người khác).
+  code và bảng subtask của bài đó. Ô **Lớp** lọc theo một lớp. Giảng viên chỉ thấy bài của sinh viên trong các lớp mình
+  tạo (và bài của chính mình); sinh viên chưa vào lớp nào của giảng viên đó thì giảng viên không xem được bài. Quản trị
+  thấy mọi bài. Sinh viên chỉ xem được bài của mình (API trả 404 với bài người khác).
 
 ### 7.9. Database trên cloud (Turso)
 

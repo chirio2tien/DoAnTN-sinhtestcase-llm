@@ -30,7 +30,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, auth, db, jobs, roadmap  # noqa: E402
+from src import api_run, auth, classroom, db, jobs, roadmap  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer import knowledge  # noqa: E402
@@ -110,6 +110,7 @@ LIMITS = {
     "llm": RateLimit(6, 600, "nộp bài có LLM sinh test / dịch đề"),
     "ask": RateLimit(30, 600, "hỏi đáp"),
     "kit": RateLimit(20, 600, "tải bộ tự kiểm tra"),
+    "join": RateLimit(10, 600, "nhập mã lớp"),
 }
 
 
@@ -345,6 +346,10 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/roadmap":
             self._json(200, {"ok": True, "auth": AUTH_ON, **roadmap.view(self._email())})
             return
+        if path == "/api/classes":  # lớp mình đang tham gia (không kèm mã vào lớp)
+            me = self._user()
+            self._json(200, {"ok": True, "auth": AUTH_ON, "classes": classroom.joined(me["email"]) if me else []})
+            return
         if path == "/api/problems":
             from src.judge import dmoj
 
@@ -423,6 +428,9 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if path.startswith("/api/auth/"):
                 self._handle_auth(path, data)
+                return
+            if path in ("/api/classes/join", "/api/classes/leave", "/api/admin/classes"):
+                self._handle_classes(path, data)
                 return
             if path.startswith("/api/admin/"):
                 self._handle_admin_post(path, data)
@@ -568,8 +576,29 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, "activity": auth.recent_activity(limit)})
         elif path == "/api/admin/submissions" and self._admin("stats"):
             email = ((query.get("email") or [""])[0] or "").strip().lower() or None
-            self._json(200, {"ok": True, "submissions": auth.list_submissions(email, 200),
-                             "problems": auth.problem_stats(), "db": db.backend()})
+            me = self._user()
+            if me is None:  # tắt đăng nhập / token script: không có lớp, xem mọi bài như trước
+                subs, probs = auth.list_submissions(email, 200), auth.problem_stats()
+            else:
+                cid = (query.get("class") or [""])[0] or None
+                try:
+                    subs = classroom.submissions(me, cid, email)
+                    probs = classroom.problem_stats(me, cid)
+                except classroom.Forbidden as exc:
+                    self._json(403, {"ok": False, "error": str(exc)})
+                    return
+                except auth.AuthError as exc:
+                    self._json(404, {"ok": False, "error": str(exc)})
+                    return
+            self._json(200, {"ok": True, "submissions": subs, "problems": probs, "db": db.backend()})
+        elif path in ("/api/admin/classes", "/api/admin/classes/members") and self._admin("problems"):
+            me = self._user()
+            if me is None:
+                self._json(200, {"ok": True, "auth": False, "classes": [], "members": []})
+            elif path == "/api/admin/classes":
+                self._json(200, {"ok": True, "auth": True, "classes": classroom.managed(me)})
+            else:
+                self._class_call(lambda: {"members": classroom.members(me, (query.get("id") or [""])[0])})
         elif path == "/api/admin/users" and self._admin("users"):
             self._json(200, {"ok": True, "users": auth.list_users(), "roles": auth.ROLE_VI})
         elif path == "/api/admin/llm" and self._admin("llm"):
@@ -594,12 +623,14 @@ class Handler(SimpleHTTPRequestHandler):
         elif path.startswith("/api/admin/") and path not in ("/api/admin/overview", "/api/admin/activity",
                                                               "/api/admin/submissions", "/api/admin/users",
                                                               "/api/admin/llm", "/api/admin/roadmap",
-                                                              "/api/admin/knowledge"):
+                                                              "/api/admin/knowledge", "/api/admin/classes",
+                                                              "/api/admin/classes/members"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
     def _handle_submissions(self, path: str, query: dict) -> None:
-        """GET /api/submissions → bài nộp của chính mình; GET /api/submission?id= → một bài kèm code (của mình, hoặc
-        Giảng viên trở lên xem của mọi người). Chỉ có khi bật đăng nhập (không đăng nhập thì không biết bài của ai)."""
+        """GET /api/submissions → bài nộp của chính mình; GET /api/submission?id= → một bài kèm code (của mình, của
+        sinh viên trong lớp mình quản lý, hoặc mọi bài nếu là Quản trị: classroom.can_view_submission). Chỉ có khi bật
+        đăng nhập (không đăng nhập thì không biết bài của ai)."""
         me = self._user()
         if me is None:
             self._json(200, {"ok": True, "submissions": [], "auth": False})
@@ -609,10 +640,59 @@ class Handler(SimpleHTTPRequestHandler):
             return
         raw = (query.get("id") or [""])[0]
         sub = auth.get_submission(int(raw)) if raw.isdigit() else None
-        if sub is None or (sub["email"] != me["email"] and not auth.can(me, "stats")):
+        if sub is None or not classroom.can_view_submission(me, sub):
             self._json(404, {"ok": False, "error": "Không có bài nộp này"})
             return
         self._json(200, {"ok": True, "submission": sub})
+
+    def _class_call(self, fn) -> None:
+        """Chạy một thao tác lớp học; lỗi người dùng → 400, lớp của người khác → 403."""
+        try:
+            out = fn() or {}
+        except classroom.Forbidden as exc:
+            self._json(403, {"ok": False, "error": str(exc)})
+        except auth.AuthError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+        else:
+            self._json(200, {"ok": True, **out})
+
+    def _handle_classes(self, path: str, data: dict) -> None:
+        """POST /api/classes/join {code} · /api/classes/leave {id} · /api/admin/classes {action, …} (Giảng viên)."""
+        me = self._user()
+        if me is None:
+            self._json(400, {"ok": False, "error": "Lớp học cần bật đăng nhập (DOANTN_AUTH=1)"})
+            return
+        if path == "/api/classes/join":
+            key = self._rate_key()
+            if self._limited("join", key):
+                return
+            try:
+                cls = classroom.join(me["email"], data.get("code"))
+            except auth.AuthError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            LIMITS["join"].undo(key)  # mã đúng không tính vào giới hạn dò mã
+            self._log("class_join", cls["name"])
+            self._json(200, {"ok": True, "class": cls})
+        elif path == "/api/classes/leave":
+            classroom.leave(me["email"], data.get("id"))
+            self._json(200, {"ok": True})
+        elif self._admin("problems"):
+            action, cid = data.get("action"), data.get("id")
+            if action == "create":
+                self._class_call(lambda: {"class": classroom.create(me, data.get("name"))})
+            elif action == "rename":
+                self._class_call(lambda: {"class": classroom.update(me, cid, name=data.get("name") or "")})
+            elif action in ("archive", "unarchive"):
+                self._class_call(lambda: {"class": classroom.update(me, cid, archived=action == "archive")})
+            elif action == "new_code":
+                self._class_call(lambda: {"class": classroom.update(me, cid, new_code=True)})
+            elif action == "remove":
+                self._class_call(lambda: classroom.remove_member(me, cid, str(data.get("email") or "")))
+            else:
+                self._json(400, {"ok": False, "error": "Không biết thao tác này"})
+                return
+            self._log("class", f"{action} {cid or data.get('name') or ''}"[:120])
 
     def _handle_admin_post(self, path: str, data: dict) -> None:
         from src.llm import client as llm_client

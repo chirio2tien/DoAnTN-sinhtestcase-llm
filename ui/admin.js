@@ -1,6 +1,6 @@
-/* Trang quản lý: tổng quan, máy LLM, người dùng, Bộ đề CLB, lộ trình học, kho ghi chú, nhật ký. Tab hiện theo quyền
-   của tài khoản (src/auth.py PERMS): Giảng viên thấy Bài nộp, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị thấy
-   thêm Tổng quan, Nhật ký, Máy LLM, Người dùng. */
+/* Trang quản lý: tổng quan, máy LLM, người dùng, lớp học, Bộ đề CLB, lộ trình học, kho ghi chú, nhật ký. Tab hiện theo
+   quyền của tài khoản (src/auth.py PERMS): Giảng viên thấy Bài nộp, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú;
+   Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người dùng. */
 (function () {
   'use strict';
 
@@ -8,7 +8,7 @@
   const { esc, post } = window.DoanAuth;
   const ACTION_VI = { run: 'Chấm bài', ask: 'Hỏi đáp', translate: 'Dịch đề', login: 'Đăng nhập', register: 'Đăng ký',
     add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM',
-    roadmap: 'Sửa lộ trình', knowledge: 'Sửa kho ghi chú' };
+    roadmap: 'Sửa lộ trình', knowledge: 'Sửa kho ghi chú', class: 'Quản lý lớp', class_join: 'Vào lớp' };
   const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -296,8 +296,76 @@
       '<tr><td colspan="6" class="hint">Chưa có bài nộp.</td></tr>';
   }
 
+  /* ---------- Lớp học (src/classroom.py) ---------- */
+  async function loadClasses() {
+    const d = await get('/api/admin/classes');
+    S.classes = d.classes || [];
+    S.clOpen = S.clOpen || {};
+    if (d.auth === false) $('cl-note').textContent = 'Máy chủ đang tắt đăng nhập (DOANTN_AUTH=0) nên không có lớp học.';
+    $('cl-form').hidden = d.auth === false;
+    renderClasses();
+  }
+
+  function renderClasses() {
+    $('cl-list').innerHTML = S.classes.map((c) => {
+      const mem = S.clOpen[c.id];
+      const list = !mem ? '' : `<ul class="cl-members">${mem.map((m) =>
+        `<li><span>${esc(m.name ? `${m.name} · ` : '')}${esc(m.email)}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-cl="remove" data-id="${c.id}" data-email="${esc(m.email)}">Xóa khỏi lớp</button></li>`).join('') ||
+        '<li class="hint">Chưa có sinh viên nào vào lớp.</li>'}</ul>`;
+      return `<fieldset class="rm-edit cl-card${c.archived ? ' is-archived' : ''}"><legend>${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</legend>
+        <div class="cl-head"><span class="hint">Mã vào lớp</span> <code class="cl-code">${esc(c.code)}</code>
+          <span class="hint">${fmt(c.members)} sinh viên${S.me && S.me !== c.owner ? ` · ${esc(c.owner)}` : ''}</span></div>
+        <div class="action-row">
+          <button type="button" class="btn btn-secondary btn-sm" data-cl="members" data-id="${c.id}" aria-expanded="${mem ? 'true' : 'false'}">${mem ? 'Ẩn danh sách' : 'Danh sách'}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-cl="rename" data-id="${c.id}">Đổi tên</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-cl="new_code" data-id="${c.id}">Đổi mã</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-cl="${c.archived ? 'unarchive' : 'archive'}" data-id="${c.id}">${c.archived ? 'Mở lại' : 'Lưu trữ'}</button>
+        </div>${list}</fieldset>`;
+    }).join('') || '<p class="hint">Chưa có lớp nào.</p>';
+    const sel = $('sub-class');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">Mọi lớp của tôi</option>' + S.classes.map((c) =>
+      `<option value="${c.id}">${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</option>`).join('');
+    sel.value = S.classes.some((c) => String(c.id) === cur) ? cur : '';
+  }
+
+  async function classAct(e) {
+    const b = e.target.closest('[data-cl]');
+    if (!b) return;
+    const id = Number(b.dataset.id);
+    const act = b.dataset.cl;
+    const cls = S.classes.find((c) => c.id === id);
+    const note = $('cl-note');
+    try {
+      if (act === 'members') {
+        if (S.clOpen[id]) delete S.clOpen[id];
+        else S.clOpen[id] = (await get(`/api/admin/classes/members?id=${id}`)).members;
+        renderClasses();
+        return;
+      }
+      const body = { action: act, id };
+      if (act === 'rename') {
+        const name = window.prompt('Tên mới của lớp', cls.name);
+        if (name === null) return;
+        body.name = name;
+      } else if (act === 'new_code') {
+        if (!window.confirm(`Đổi mã vào lớp “${cls.name}”? Mã cũ ${cls.code} sẽ hết hiệu lực; sinh viên đã vào lớp không bị ảnh hưởng.`)) return;
+      } else if (act === 'remove') {
+        if (!window.confirm(`Xóa ${b.dataset.email} khỏi lớp “${cls.name}”?`)) return;
+        body.email = b.dataset.email;
+      }
+      await post('/api/admin/classes', body);
+      if (act === 'remove') S.clOpen[id] = (await get(`/api/admin/classes/members?id=${id}`)).members;
+      note.textContent = '';
+      await loadClasses();
+    } catch (ex) { note.textContent = ex.message; }
+  }
+
   async function loadSubs() {
-    const d = await get('/api/admin/submissions');
+    if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
+    const cid = $('sub-class').value;
+    const d = await get('/api/admin/submissions' + (cid ? `?class=${encodeURIComponent(cid)}` : ''));
     S.subs = d.submissions || [];
     $('sub-problems').innerHTML = table(d.problems || [], [
       { get: (r) => esc(r.problem) }, { num: true, get: (r) => `${fmt(r.n)} lượt` },
@@ -334,7 +402,7 @@
 
   /* ---------- tab ---------- */
   const LOAD = { overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
-    knowledge: loadKnowledge, activity: loadActivity };
+    knowledge: loadKnowledge, classes: loadClasses, activity: loadActivity };
 
   function show(tab) {
     S.tab = tab;
@@ -433,6 +501,17 @@
       const inputs = document.querySelectorAll('#kb-notes .kb-t');
       inputs[inputs.length - 1].focus();
     });
+    $('cl-list').addEventListener('click', classAct);
+    $('cl-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const out = await post('/api/admin/classes', { action: 'create', name: $('cl-name').value });
+        $('cl-name').value = '';
+        await loadClasses();
+        $('cl-note').textContent = `Đã tạo lớp “${out.class.name}”. Mã vào lớp: ${out.class.code}`;
+      } catch (ex) { $('cl-note').textContent = ex.message; }
+    });
+    $('sub-class').addEventListener('change', () => loadSubs().catch((ex) => { $('sub-db').textContent = ex.message; }));
     $('kb-save').addEventListener('click', () => saveKnowledge(false));
     $('kb-reset').addEventListener('click', () => saveKnowledge(true));
     $('act-q').addEventListener('input', renderActivity);

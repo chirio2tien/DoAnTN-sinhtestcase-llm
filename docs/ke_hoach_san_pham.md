@@ -1,8 +1,13 @@
 # Kế hoạch đưa hệ thống vào dùng thật
 
 Tài liệu này liệt kê việc cần làm để hệ thống phục vụ được một lớp học hoặc một CLB thật, theo thứ tự ưu tiên. Mỗi
-việc ghi rõ hiện trạng trong repo, thay đổi dự kiến và cách kiểm chứng. Chưa việc nào trong tài liệu này được làm; khi
+việc ghi rõ hiện trạng trong repo, thay đổi dự kiến và cách kiểm chứng. Khi
 làm xong một việc thì chuyển mô tả sang `huong_dan_su_dung.md` và `kien_truc.md`, và xóa mục đó ở đây.
+
+Đã xong (mô tả nằm trong `huong_dan_su_dung.md` mục 7.8 và `kien_truc.md`):
+
+- Lớp học (13/11/2026): `src/classroom.py`, tab Lớp học, nút Lớp ở trang chấm; `tests/test_classroom.py`,
+  `tests/test_ui_classes.py`.
 
 ## 1. Vai trò của sản phẩm
 
@@ -37,33 +42,12 @@ Từ vai trò này suy ra ba nguyên tắc chọn việc:
 
 Chưa có, là nội dung của các mục dưới:
 
-- Khái niệm lớp học: database chỉ có `users`, `sessions`, `activity`, `llm_calls`, `submissions`, `settings`,
-  `email_codes` (`src/auth.py`).
 - Lượt chấm lưu bền: hỏi đáp, gợi ý, thử input đọc lượt chấm từ RAM, giữ 20 lượt gần nhất (`MAX_RUNS` trong
   `src/api_run.py`).
 - Bộ triển khai: `docker/docker-compose.yml` chỉ dựng sandbox; repo không có `.github/`, không có script sao lưu.
 - Số liệu từ người học thật: mọi số trong `docs/thuc_nghiem.md` đo trên 24 bài benchmark tự soạn lỗi.
 
 ## 3. Giai đoạn 1: dùng được cho một lớp
-
-### 3.1. Lớp học
-
-Hiện trạng: tab Bài nộp của trang Quản lý gộp bài của mọi sinh viên. Hai giảng viên dạy hai lớp nhìn thấy cùng một
-danh sách và không lọc được lớp mình.
-
-Thay đổi:
-
-- Bảng `classes (id, name, code, owner, created, archived)` và `class_members (class_id, email, joined)`.
-- Giảng viên tạo lớp ở trang Quản lý và nhận mã vào lớp 6 ký tự. Sinh viên nhập mã ở trang chấm để vào lớp. Một sinh
-  viên vào được nhiều lớp.
-- Giảng viên đổi mã (mã cũ hết hiệu lực), xóa sinh viên khỏi lớp, lưu trữ lớp cuối kỳ.
-- Tab Bài nộp, thống kê theo đề và bảng tiến độ (mục 3.2) có ô chọn lớp. Giảng viên chỉ thấy lớp của mình; Quản trị
-  thấy mọi lớp.
-- API: `GET/POST /api/admin/classes`, `POST /api/classes/join`, `GET /api/classes` (lớp của tôi). Quyền `problems`
-  cho phần quản lý.
-
-Kiểm chứng: test giảng viên A không đọc được lớp của giảng viên B (403); mã sai trả lỗi tiếng Việt và bị giới hạn số
-lần thử; test trên Turso giả lập như `tests/test_db.py`.
 
 ### 3.2. Bảng tiến độ theo nhóm lỗi
 
@@ -236,7 +220,7 @@ Chỉ số báo cáo:
 Giới hạn phải ghi trong báo cáo: mẫu nhỏ, không có nhóm đối chứng, sinh viên CLB không đại diện cho sinh viên nói
 chung. Kết quả là quan sát ban đầu, không phải chứng minh hiệu quả học tập.
 
-Việc phần mềm cần làm trước buổi thử: mục 3.1–3.4, nút đánh giá câu trả lời, script
+Việc phần mềm cần làm trước buổi thử: mục 3.2–3.4, nút đánh giá câu trả lời, script
 `scripts/tong_hop_chay_thu.py` xuất các chỉ số trên từ database.
 
 ## 7. Việc không làm
@@ -253,7 +237,6 @@ Việc phần mềm cần làm trước buổi thử: mục 3.1–3.4, nút đá
 
 | Thứ tự | Việc | Phụ thuộc | Xong khi |
 |---|---|---|---|
-| 1 | Lớp học (3.1) | — | Hai giảng viên dùng hai lớp không thấy dữ liệu của nhau |
 | 2 | Lượt chấm lưu bền (3.3) | — | 25 lượt nộp liên tiếp đều hỏi đáp được; khởi động lại không mất |
 | 3 | Bảng tiến độ (3.2) | 1 | Giảng viên đọc được nhóm lỗi của lớp trong một màn hình |
 | 4 | Báo kết quả sai (3.4) | 2 | Test bị xác nhận sai không lặp lại |

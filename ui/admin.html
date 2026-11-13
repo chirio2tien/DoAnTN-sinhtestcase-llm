@@ -40,6 +40,7 @@
     <div class="rtabs adm-tabs" id="adm-tabs" role="tablist" aria-label="Mục quản lý">
       <button type="button" role="tab" data-tab="overview" data-perm="system">Tổng quan</button>
       <button type="button" role="tab" data-tab="subs" data-perm="stats">Bài nộp</button>
+      <button type="button" role="tab" data-tab="classes" data-perm="problems">Lớp học</button>
       <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
       <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
       <button type="button" role="tab" data-tab="problems" data-perm="problems">Bộ đề CLB</button>
@@ -56,7 +57,22 @@
       </div>
     </section>
 
+    <section class="panel adm-pane" data-pane="classes" aria-label="Lớp học" hidden>
+      <p class="hint">Tạo lớp rồi đọc mã vào lớp cho sinh viên; sinh viên bấm <strong>Lớp</strong> ở trang chấm và nhập mã.
+        Tab Bài nộp lọc được theo lớp. Bạn chỉ thấy lớp mình tạo và bài nộp của sinh viên trong các lớp đó; Quản trị thấy
+        mọi lớp. Lớp dùng để theo dõi việc học, không dùng để chấm điểm.</p>
+      <form id="cl-form" class="adm-bar" autocomplete="off">
+        <label class="visually-hidden" for="cl-name">Tên lớp mới</label>
+        <input id="cl-name" type="text" maxlength="80" placeholder="Tên lớp mới, ví dụ: KTLT K23 nhóm 2">
+        <button type="submit" class="btn btn-primary btn-sm">Tạo lớp</button>
+      </form>
+      <p id="cl-note" class="hint" aria-live="polite"></p>
+      <div id="cl-list" class="rm-edit-list"></div>
+    </section>
+
     <section class="panel adm-pane" data-pane="subs" aria-label="Bài nộp" hidden>
+      <div class="adm-bar"><label for="sub-class">Lớp</label>
+        <select id="sub-class"><option value="">Mọi lớp của tôi</option></select></div>
       <div class="adm-cols">
         <div><h2 class="sub-title">Theo đề (30 ngày)</h2><div id="sub-problems"></div></div>
         <div><h2 class="sub-title">Bài nộp gần đây</h2>

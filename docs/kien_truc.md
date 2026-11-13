@@ -116,6 +116,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/llm/client.py` | Client LLM duy nhất: chọn provider, cache đĩa, chế độ live/replay/off, công tắc mục đích, thống kê | prompt → `{text, tokens, cached, model, missing}` |
 | `src/report/reporter.py` | Ghi JSON và Markdown | `result` → file |
 | `src/api_run.py`, `scripts/serve_web.py` | Web backend: dựng benchmark tạm từ payload UI hoặc từ gói đề, chấm DMOJ khi chạy gói, giữ 20 lượt gần nhất trong RAM cho hỏi đáp/gợi ý/thử input, `web_view` (bỏ mã oracle và lời giải, cắt chuỗi dài), `/api/try`, verdict Codeforces theo handle; HTTP server có khóa một lượt chấm tại một thời điểm | HTTP ↔ pipeline (mục 12) |
+| `src/classroom.py` | Lớp học: bảng `classes`, `class_members`; mã vào lớp; phạm vi xem bài nộp theo lớp (`_scope`, `can_view_submission`) | người dùng + lớp → bài nộp, thống kê trong phạm vi được xem |
 | `src/roadmap.py` | Lộ trình học: chủ đề do giảng viên soạn (bảng `settings`), tiến độ theo bài Bộ đề CLB, gợi ý theo nhóm lỗi hay mắc | lộ trình + bảng `submissions` → `{topics, current, suggestions}` |
 | `ui/` | Giao diện tĩnh theo nhận diện CLB Sáng tạo số TDMU: `index.html`, `app.js` (lõi: nạp đề, editor, bốn bảng [01]–[04], đồ thị kiểm thử 3D, hỏi đáp, cổng che kết quả đúng, `window.Tram` cho các tính năng), `css/` (`tokens.css` sáng/tối, `app.css`), `features/*.js` (8 tính năng học), `vendor/` (font, three.js), `assets/` (logo) | JSON của `/api/*` → DOM |
 | `scripts/` | CLI: `run_one.py`, `run_experiments.py` + `exp_worker.py`, `summarize_experiments.py`, `mutation_experiment.py` + `mutate.py`, `oracle_accuracy.py`, `llm_pending.py`, `dump_cfg.py`, `docker_status.py`, `build_sandbox.ps1`, `make_package.py` (đóng gói đề DMOJ, `--llm` thêm test khó), `judge_dmoj.py` (chấm một bài nộp trên gói) | — |
@@ -888,8 +889,15 @@ run, ask cho mọi tài khoản; problems (Bộ đề CLB, lộ trình học), s
 system (`/api/admin/overview`, `/api/admin/activity`), users, llm chỉ cho Quản trị. Vai trò có hiệu lực tính ở
 `auth._role`: có `DOANTN_ADMIN_EMAILS` thì chỉ các email đó là admin, admin khác trong database thành staff;
 `set_user` không cấp admin và không đổi vai trò hay khóa tài khoản admin. API quản lý: `GET /api/admin/
-overview | activity | submissions | users | llm | roadmap | knowledge`, `POST /api/admin/users | llm | roadmap | knowledge | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
+overview | activity | submissions | users | llm | roadmap | knowledge | classes | classes/members`, `POST /api/admin/users | llm | roadmap | knowledge | classes | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
 `GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats).
+Lớp học (`src/classroom.py`): giảng viên (quyền problems) tạo lớp qua `POST /api/admin/classes {action: create |
+rename | new_code | archive | unarchive | remove}`; sinh viên `POST /api/classes/join {code}`, `/api/classes/leave`,
+`GET /api/classes` (không trả mã vào lớp). Mã 6 ký tự sinh bằng `secrets`, giới hạn 10 lần nhập sai mỗi 10 phút
+(`LIMITS["join"]`). Thao tác trên lớp của giảng viên khác ném `classroom.Forbidden` → 403. Bài nộp:
+`GET /api/admin/submissions[?class=id]` và `GET /api/submission?id=` đi qua `classroom._scope` /
+`can_view_submission`: Quản trị thấy mọi bài, giảng viên thấy bài của thành viên các lớp mình tạo và bài của chính
+mình. Tắt đăng nhập thì không có lớp (API trả danh sách rỗng, thao tác trả 400).
 Lộ trình học (`src/roadmap.py`): JSON trong bảng `settings` (khóa `roadmap`; trống = `DEFAULT`, 6 chủ đề trên 24 bài
 benchmark), mỗi chủ đề `{title, note, problems: [id gói], skills: [nhóm lỗi]}`; `normalize` từ chối mã gói sai mẫu,
 nhóm lỗi lạ, quá 40 chủ đề. `GET /api/roadmap` trả từng bài kèm trạng thái `ac | tried | new` của người đang đăng nhập

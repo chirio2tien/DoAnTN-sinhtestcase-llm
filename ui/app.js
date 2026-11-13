@@ -676,6 +676,45 @@
     }
   }
 
+  /* ---------- Lớp của tôi (src/classroom.py): vào lớp bằng mã giảng viên phát ---------- */
+  async function loadMyClasses() {
+    const list = (await api('/api/classes')).classes || [];
+    $('cl-mine').innerHTML = list.map((c) =>
+      `<li><span>${escapeHtml(c.name)}${c.archived ? ' (đã đóng)' : ''} · <span class="hint">${escapeHtml(c.owner)}</span></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-leave="${escapeAttr(c.id)}" data-name="${escapeAttr(c.name)}">Rời lớp</button></li>`).join('') ||
+      '<li class="hint">Bạn chưa vào lớp nào.</li>';
+  }
+
+  async function openClasses() {
+    const dlg = $('dlg-classes');
+    $('cl-join-note').textContent = '';
+    if (!dlg.open) dlg.showModal();
+    try { await loadMyClasses(); } catch (e) { $('cl-join-note').textContent = e.message; }
+  }
+
+  function initClasses() {
+    document.addEventListener('click', (e) => { if (e.target.closest('#btn-classes')) openClasses(); });
+    $('cl-join').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const note = $('cl-join-note');
+      try {
+        const d = await api('/api/classes/join', { code: $('cl-join-code').value });
+        $('cl-join-code').value = '';
+        await loadMyClasses();
+        note.textContent = `Đã vào lớp “${d.class.name}”.`;
+      } catch (ex) { note.textContent = ex.message; }
+    });
+    $('cl-mine').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-leave]');
+      if (!b || !window.confirm(`Rời lớp “${b.dataset.name}”?`)) return;
+      try {
+        await api('/api/classes/leave', { id: Number(b.dataset.leave) });
+        await loadMyClasses();
+        $('cl-join-note').textContent = '';
+      } catch (ex) { $('cl-join-note').textContent = ex.message; }
+    });
+  }
+
   /* ---------- Lịch sử bài nộp (bật đăng nhập: bảng submissions, src/auth.py) ---------- */
   async function openHistory() {
     const dlg = $('dlg-history');
@@ -899,6 +938,7 @@
       loadPackage(b.dataset.rmPkg).then(() => $('code-buggy').focus());
     });
     document.addEventListener('click', (e) => { if (e.target.closest('#btn-history')) openHistory(); });
+    initClasses();
     $('history-rows').addEventListener('click', (e) => {
       const row = e.target.closest('tr[data-sid]');
       if (row && e.target.closest('.sub-open')) openSubmission(row.dataset.sid);

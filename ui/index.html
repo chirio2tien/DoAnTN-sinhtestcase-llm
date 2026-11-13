@@ -474,6 +474,20 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-classes" class="dialog" aria-labelledby="dlg-classes-title">
+    <div class="dialog-head"><h2 id="dlg-classes-title" class="dialog-title">Lớp của tôi</h2>
+      <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
+    <p class="hint">Nhập mã giảng viên đọc trên lớp. Vào lớp thì giảng viên của lớp xem được bài bạn nộp ở đây để biết bạn
+      đang kẹt ở đâu; lớp không dùng để chấm điểm.</p>
+    <form id="cl-join" class="cl-join" autocomplete="off">
+      <label class="visually-hidden" for="cl-join-code">Mã lớp</label>
+      <input id="cl-join-code" type="text" maxlength="12" placeholder="Mã lớp, 6 ký tự" autocapitalize="characters" spellcheck="false">
+      <button type="submit" class="btn btn-primary btn-sm">Vào lớp</button>
+    </form>
+    <p id="cl-join-note" class="hint" aria-live="polite"></p>
+    <ul id="cl-mine" class="cl-members"></ul>
+  </dialog>
+
   <dialog id="dlg-history" class="dialog history-dialog" aria-labelledby="dlg-history-title">
     <div class="dialog-head"><h2 id="dlg-history-title" class="dialog-title">Bài đã nộp</h2>
       <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>

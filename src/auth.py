@@ -67,6 +67,12 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS email_codes (
   email TEXT NOT NULL, purpose TEXT NOT NULL, code BLOB NOT NULL, expires REAL NOT NULL, sent REAL NOT NULL,
   tries INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (email, purpose));
+CREATE TABLE IF NOT EXISTS classes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE, owner TEXT NOT NULL,
+  created REAL NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS class_members (
+  class_id INTEGER NOT NULL, email TEXT NOT NULL, joined REAL NOT NULL, PRIMARY KEY (class_id, email));
+CREATE INDEX IF NOT EXISTS class_members_email ON class_members(email);
 CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
 CREATE INDEX IF NOT EXISTS llm_calls_ts ON llm_calls(ts);
 CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);

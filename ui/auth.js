@@ -167,7 +167,7 @@
     const here = /admin\.html$/.test(window.location.pathname);
     box.innerHTML = `<span class="user-chip" title="${esc(u.email)}"><span class="user-role">${esc(ROLE_VI[u.role] || u.role)}</span>${esc(u.name || u.email.split('@')[0])}</span>` +
       (manage && !here ? '<a class="btn btn-ghost btn-sm" href="admin.html">Quản lý</a>' : '') +
-      (here ? '<a class="btn btn-ghost btn-sm" href="./">Trang chấm</a>' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-history">Lịch sử</button>') +
+      (here ? '<a class="btn btn-ghost btn-sm" href="./">Trang chấm</a>' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-classes">Lớp</button><button type="button" class="btn btn-ghost btn-sm" id="btn-history">Lịch sử</button>') +
       '<button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Đăng xuất</button>';
     box.hidden = false;
     box.querySelector('#btn-logout').addEventListener('click', async () => {
