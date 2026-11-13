@@ -14,6 +14,9 @@ làm xong một việc thì chuyển mô tả sang `huong_dan_su_dung.md` và `k
   `tests/test_progress.py`.
 - Báo "kết quả chấm sai" (13/11/2026): `src/reports.py`, `testbank.Bank.reject`, nút báo trên thẻ kết luận, tab Báo
   sai; `tests/test_reports.py`, `tests/test_testbank.py`.
+- Sao lưu, kiểm cấu hình, file triển khai (13/11/2026): `scripts/backup.py`, `scripts/preflight.py`, `deploy/`;
+  `tests/test_backup.py`, `tests/test_preflight.py`. Còn lại: dựng thử `deploy/` trên một máy ảo sạch, ghi thời gian
+  và bước bị vướng (cần người có máy chủ; trong repo chưa làm được).
 
 ## 1. Vai trò của sản phẩm
 
@@ -48,7 +51,7 @@ Từ vai trò này suy ra ba nguyên tắc chọn việc:
 
 Chưa có, là nội dung của các mục dưới:
 
-- Bộ triển khai: `docker/docker-compose.yml` chỉ dựng sandbox; repo không có `.github/`, không có script sao lưu.
+- CI: repo không có `.github/`.
 - Số liệu từ người học thật: mọi số trong `docs/thuc_nghiem.md` đo trên 24 bài benchmark tự soạn lỗi.
 
 ## 3. Giai đoạn 1: dùng được cho một lớp
@@ -66,31 +69,6 @@ Thay đổi:
 Kiểm chứng: đưa cho 2–3 sinh viên chưa từng dùng, đo thời gian tới lượt chấm đầu tiên (mục 6).
 
 ## 4. Giai đoạn 2: vận hành trên máy chủ
-
-### 4.1. Bộ triển khai trọn gói
-
-Hiện trạng: tài liệu nhắc reverse proxy và systemd nhưng repo không có file cấu hình mẫu nào cho chúng.
-
-Thay đổi:
-
-- `deploy/docker-compose.yml`: web server, reverse proxy có HTTPS tự cấp chứng chỉ, sandbox. Một lệnh là chạy.
-- `deploy/.env.example` liệt kê mọi biến bắt buộc, có ghi chú biến nào phải đổi trước khi mở cho người ngoài.
-- Script kiểm tra trước khi mở: sandbox Docker chạy, `DOANTN_ADMIN_EMAILS` đã đặt, HTTPS bật, `DOANTN_TRUST_PROXY`
-  khớp với việc có proxy hay không, trần token mỗi ngày đã đặt.
-- Hướng dẫn cập nhật phiên bản: sao lưu, kéo mã, khởi động lại, kiểm `/api/health`.
-
-Kiểm chứng: dựng trên một máy ảo sạch chỉ bằng tài liệu, ghi lại thời gian và các bước bị vướng.
-
-### 4.2. Sao lưu và khôi phục
-
-Thay đổi:
-
-- `scripts/backup.py`: chép database (SQLite: sao lưu nhất quán khi server đang chạy; Turso: xuất qua API), gói đề,
-  kho test, cấu hình máy LLM vào một file nén có ngày. Giữ 14 bản gần nhất.
-- `scripts/restore.py` và một mục hướng dẫn khôi phục.
-- Lịch chạy hằng ngày trong bộ triển khai.
-
-Kiểm chứng: test sao lưu, xóa thư mục dữ liệu, khôi phục, đăng nhập lại và mở được bài nộp cũ.
 
 ### 4.3. CI, log, cảnh báo
 
@@ -190,14 +168,13 @@ Việc phần mềm cần làm trước buổi thử: nút đánh giá câu tr�
 
 | Thứ tự | Việc | Phụ thuộc | Xong khi |
 |---|---|---|---|
-| 5 | Bộ triển khai, sao lưu (4.1, 4.2) | — | Dựng được trên máy sạch; khôi phục được từ bản sao lưu |
 | 6 | Chính sách dữ liệu (4.4) | — | Có trang thông báo, có nút xóa dữ liệu, khoa đã xem câu chữ |
 | 7 | Trang bắt đầu, hai trang hướng dẫn (3.5) | — | Người mới tới được lượt chấm đầu không cần hỏi |
-| 8 | CI, log, cảnh báo, thử tải (4.3, 4.5) | 5 | Có bảng sức tải; cảnh báo tới được email Quản trị |
-| 9 | Chạy thử với sinh viên (6) | 5–7 | Có số liệu của ít nhất 10 sinh viên |
+| 8 | CI, log, cảnh báo, thử tải (4.3, 4.5) | — | Có bảng sức tải; cảnh báo tới được email Quản trị |
+| 9 | Chạy thử với sinh viên (6) | 6–7 | Có số liệu của ít nhất 10 sinh viên |
 | 10 | Đề VNOJ, duyệt nội dung, ngôn ngữ (5) | — | Tùy kết quả kiểm điều khoản VNOJ và nhu cầu lớp |
 
-Việc 1 (lớp học), 2 (lượt chấm lưu bền), 3 (bảng tiến độ) và 4 (báo kết quả sai) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
+Việc 1 (lớp học), 2 (lượt chấm lưu bền), 3 (bảng tiến độ), 4 (báo kết quả sai) và 5 (sao lưu, triển khai) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
 làm tiếp việc 10 hay quay lại sửa những gì buổi thử chỉ ra.
 
 ## 9. Rủi ro
@@ -207,5 +184,5 @@ làm tiếp việc 10 hay quay lại sửa những gì buổi thử chỉ ra.
 | Oracle sai làm sinh viên sửa code đúng thành sai | Mất lòng tin, học sai | Báo kết quả sai (đã làm); thẻ kết luận ghi rõ nguồn đáp án (lời giải chuẩn hay oracle tự sinh) |
 | Chi phí LLM tăng theo số sinh viên | Hết hạn mức giữa buổi học | Trần token ngày đã có; thêm trần theo người; mọi tính năng có nhánh không LLM |
 | Sinh viên dùng hỏi đáp để xin lời giải | Trái mục tiêu | Bộ lọc đã có; đo bằng `scripts/eval_qa.py` sau mỗi lần sửa prompt |
-| Máy chủ một người vận hành | Hỏng là dừng cả lớp | Mục 4.1, 4.2; tài liệu đủ để người thứ hai dựng lại |
+| Máy chủ một người vận hành | Hỏng là dừng cả lớp | `deploy/README.md`, sao lưu hằng ngày; tài liệu đủ để người thứ hai dựng lại |
 | Lưu `result_json` làm lộ đáp án | Sinh viên đọc được output đúng trước khi đoán | Đã làm: chỉ đọc qua `api_run`, `tests/test_runstore.py` kiểm truy cập chéo |

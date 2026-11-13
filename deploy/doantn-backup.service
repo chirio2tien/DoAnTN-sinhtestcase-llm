@@ -1,0 +1,12 @@
+# Sao lưu một lần (database, Bộ đề CLB, kho test) vào /opt/doantn/backups, giữ 14 bản. Chạy bởi doantn-backup.timer.
+[Unit]
+Description=DoAnTN - sao luu du lieu
+
+[Service]
+Type=oneshot
+User=doantn
+Group=doantn
+WorkingDirectory=/opt/doantn
+EnvironmentFile=/opt/doantn/.env
+ExecStart=/opt/doantn/.venv/bin/python scripts/backup.py --out /opt/doantn/backups --keep 14
+UMask=0077

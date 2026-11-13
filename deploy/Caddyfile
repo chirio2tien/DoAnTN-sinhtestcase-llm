@@ -1,0 +1,21 @@
+# Reverse proxy có HTTPS tự cấp chứng chỉ (Let's Encrypt). Đổi tên miền, chép vào /etc/caddy/Caddyfile.
+# Máy chủ web phải nghe trên 127.0.0.1 (DOANTN_HOST=127.0.0.1) và đặt DOANTN_TRUST_PROXY=1.
+tram.example.edu.vn {
+	encode gzip
+	# Caddy tự thêm X-Forwarded-For (mục cuối là IP thật của khách) và X-Forwarded-Proto: https
+	reverse_proxy 127.0.0.1:8765 {
+		# một lượt chấm có thể mất vài phút (hàng đợi + pipeline)
+		transport http {
+			response_header_timeout 15m
+		}
+	}
+	# thêm test vào Bộ đề CLB gửi file lớn
+	request_body {
+		max_size 64MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+	}
+}

@@ -785,6 +785,31 @@ cài thêm gói. Mỗi câu SQL là một vòng HTTP, nên mỗi yêu cầu web 
 chọn vùng gần máy chủ (ví dụ Singapore cho máy chủ ở Việt Nam). Cấu hình máy LLM cũng lưu trên Turso (bảng `settings`)
 thay cho file `llm.json`. Bộ đề CLB vẫn là thư mục `packages/` trên ổ máy chủ, vì đó là định dạng gói đề của DMOJ.
 
+### 7.10. Chạy trên máy chủ thật: kiểm cấu hình, sao lưu, triển khai
+
+Ba việc cần làm trước khi mở máy chủ cho sinh viên; các bước dựng đầy đủ ở [`deploy/README.md`](../deploy/README.md).
+
+```bash
+python scripts/preflight.py                          # kiểm cấu hình; thoát mã 1 nếu còn mục LỖI
+python scripts/backup.py                             # → backups/doantn-YYYYmmdd-HHMMSS.tar.gz, giữ 14 bản mới nhất
+python scripts/backup.py restore backups/<file>      # xem bản sao lưu có gì (chưa ghi)
+python scripts/backup.py restore backups/<file> --yes   # dừng máy chủ trước; ghi đè dữ liệu hiện tại
+```
+
+`preflight.py` đọc `.env` và trạng thái máy, không sửa gì. Mục LỖI: không có sandbox Docker, tắt đăng nhập, chưa đặt
+`DOANTN_ADMIN_EMAILS`, có API key LLM mà chưa đặt `DOANTN_LLM_DAILY_TOKENS`, bật `DOANTN_DEBUG`, tắt giới hạn lượt, nghe
+trực tiếp trên mạng mà vẫn tin `X-Forwarded-For`, không ghi được thư mục dữ liệu. Mục CẢNH BÁO: chưa có SMTP, nghe
+trên 127.0.0.1 mà chưa bật `DOANTN_TRUST_PROXY`, nghe trực tiếp không HTTPS, đĩa còn dưới 2 GB, bản sao lưu mới nhất
+quá 2 ngày.
+
+Bản sao lưu chứa mọi bảng của database (đọc được cả SQLite lẫn Turso), Bộ đề CLB, kho test và `llm.json`; không chứa
+`.env`. Với SQLite, script chép một ảnh chụp bằng API backup của SQLite nên chạy được khi máy chủ đang phục vụ. Khôi
+phục thay toàn bộ dữ liệu hiện tại bằng nội dung bản sao lưu, và ghi vào database đang cấu hình, nên cũng dùng để
+chuyển SQLite sang Turso hoặc ngược lại.
+
+`deploy/` có file mẫu cho systemd (`doantn.service` chạy `preflight.py` trước khi khởi động), lịch sao lưu 02:30 hằng
+ngày và reverse proxy Caddy có HTTPS. Các file này chưa được dựng thử trên một máy thật.
+
 ---
 
 ## 8. Hỏi đáp về bài nộp

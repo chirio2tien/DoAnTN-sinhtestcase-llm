@@ -49,3 +49,4 @@ packages/
 
 # Tài khoản, phiên, nhật ký sử dụng, cấu hình nhóm máy LLM của web (src/auth.py)
 data/
+backups/

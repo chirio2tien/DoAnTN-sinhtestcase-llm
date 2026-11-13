@@ -1,0 +1,11 @@
+# Sao lưu hằng ngày lúc 02:30. Bật: systemctl enable --now doantn-backup.timer
+[Unit]
+Description=DoAnTN - sao luu hang ngay
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,31 @@
+# Máy chủ web DoAnTN. Chép vào /etc/systemd/system/, sửa User và đường dẫn nếu không cài ở /opt/doantn.
+# Người dùng chạy dịch vụ phải thuộc nhóm docker (mở sandbox): usermod -aG docker doantn
+[Unit]
+Description=DoAnTN - tram kiem thu thuat toan (web + pipeline)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=doantn
+Group=doantn
+WorkingDirectory=/opt/doantn
+EnvironmentFile=/opt/doantn/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/opt/doantn/.venv/bin/python scripts/preflight.py
+ExecStart=/opt/doantn/.venv/bin/python scripts/serve_web.py
+Restart=on-failure
+RestartSec=5
+# Dừng: máy chủ dọn container sandbox của mình trước khi thoát
+TimeoutStopSec=60
+KillSignal=SIGTERM
+# Gia cố. Không đặt ProtectHome / PrivateTmp: sandbox gắn thư mục tạm của máy chủ vào container qua Docker.
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/opt/doantn
+UMask=0027
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

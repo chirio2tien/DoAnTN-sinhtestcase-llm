@@ -106,6 +106,7 @@ Không có LLM: pipeline vẫn chạy (oracle dựng sẵn cho đề demo hoặc
 | Tài liệu | Nội dung |
 |---|---|
 | [`docs/kien_truc.md`](docs/kien_truc.md) | Kiến trúc, luồng xử lý, hai bản build, oracle, sandbox, client LLM, JSON kết quả, Web API, xử lý lỗi, giới hạn |
+| [`deploy/README.md`](deploy/README.md) | Dựng trên máy chủ thật: systemd, HTTPS, kiểm cấu hình, sao lưu và khôi phục, cập nhật phiên bản |
 | [`docs/huong_dan_su_dung.md`](docs/huong_dan_su_dung.md) | Cài đặt Linux/Windows, Docker, biến môi trường, chạy benchmark, web và tính năng học, Bộ đề CLB (DMOJ), hỏi đáp, thực nghiệm, xử lý sự cố |
 | [`docs/thuat_toan.md`](docs/thuat_toan.md) | Thuật toán: sinh test, AST/CFG O(\|V\|+\|E\|), lát cắt, vòng LLM đa mục tiêu, độ phủ biên, SBFL, độ phức tạp, đột biến |
 | [`docs/doi_chieu_de_cuong.md`](docs/doi_chieu_de_cuong.md) | Đối chiếu từng mục đề cương → mã nguồn → cách kiểm chứng → trạng thái |
