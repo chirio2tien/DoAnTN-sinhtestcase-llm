@@ -498,6 +498,19 @@ flowchart TD
 3. Dừng khi có 4 bản qua mọi ví dụ hoặc hết 10 lần gọi. Các bản chạy trên ≤ 40 test nhỏ; đáp án của mỗi test là đáp án
    được quá nửa số bản đồng ý (so bằng trình chấm của đề nếu có). Test không đủ đa số thì không kết luận (JE) thay vì
    tin một bản. Các bản khác nhau ở quá nửa số test thì coi là đề nhiều đáp án và dùng một bản như trước.
+4. Input ngoài bộ test lúc dựng oracle và lớn hơn ngưỡng "nhỏ" (`is_small_input`): `brute.vote_answer` chạy mọi bản
+   đã qua ví dụ (`BruteForceResult.voters`, cần ≥ 2 bản) với trần `VOTE_TIMEOUT_S` = 1 giây mỗi bản và lấy đáp án quá
+   nửa số bản đồng ý; không đủ thì `None`, test thành `no_expected`. `orchestrator._safe_brute` gọi hàm này cho test
+   lớn của bộ sinh và input LLM đề xuất, trong quỹ `BIG_ORACLE_BUDGET_S` = 30 giây mỗi lượt, thôi hỏi sau
+   `BIG_ORACLE_MISSES` = 3 lần hụt liền. *Vì sao:* trước bản sửa, input có giá trị > 30 không bao giờ có đáp án ở chế
+   độ auto, nên WA ở input cỡ vừa không bị bắt dù bộ sinh hay LLM đã ra đúng input đó; một bản brute đơn lẻ thì không
+   đủ tin ở input lớn (tràn số, quá giờ), nên chỉ tin đa số. Đề có vẻ nhiều đáp án thì `voters` rỗng.
+
+**Vòng LLM trên web khi không có coverage.** Bài nộp Python / PyPy, hoặc C++ không dựng được bản coverage, vẫn chạy
+các loại `LLM_NO_COVERAGE` = gen, spec, hunt (`llm_light`); branch, boundary, perf cần llvm-cov nên bị bỏ. Loại gen:
+bộ sinh không cho ra input hợp lệ nào thì `fill_gen` hỏi lại một lần, nối vào prompt lỗi chạy hoặc một input sai ràng
+buộc làm ví dụ; lời hỏi đầu giữ nguyên chữ để trúng cache của cùng đề. `result.llm_branch.checked / unchecked` đếm
+input LLM đề xuất có và không có đáp án để so; `api_run` đưa hai số này vào `llm_tests.note`.
 4. `result.oracle.consensus = {candidates, calls, fixed, tests, agreed, disputed, kinds}`.
 
 Ví dụ trong `tests/test_consensus_oracle.py`: đề 4A, lời giải `w % 2 == 0` qua cả hai ví dụ (8, 7) nhưng sai ở w = 2.

@@ -596,9 +596,13 @@ def fill_gen(statement, constraints, samples, run_gen, try_input, ask=None, k: i
     Prompt chỉ phụ thuộc đề nên lời gọi LLM trúng cache với mọi bài nộp sau của cùng đề."""
     ask = ask or call_llm
     programs: list[str] = []
+    errors: list[str] = []  # lỗi khi chạy bộ sinh (theo từng KIND)
+    printed: list[str] = []  # mọi input bộ sinh in ra, kể cả input sai ràng buộc
+    feedback = [""]
+    seen = set() if seen is None else seen
 
     def prompt(target, tried, attempt):
-        return build_gen_prompt(statement, constraints, samples, attempt), {}
+        return build_gen_prompt(statement, constraints, samples, attempt) + feedback[0], {}
 
     def propose(text):
         out = []
@@ -608,13 +612,34 @@ def fill_gen(statement, constraints, samples, run_gen, try_input, ask=None, k: i
                 r = run_gen(f"SEED = {seed}\nKIND = {kind!r}\n{code}")
                 if r.get("stdout"):
                     out.append(r["stdout"] if r["stdout"].endswith("\n") else r["stdout"] + "\n")
+                elif r.get("error"):
+                    errors.append(f"KIND={kind!r}: {str(r['error'])[-300:]}")
+        printed.extend(out)
         return out
 
-    out = _loop("gen", [{}], constraints, prompt=prompt, propose=propose,
-                achieved=lambda target, results: any(_failed(r) for _, r in results),
-                try_input=try_input, ask=ask, k_max=k, seen=set() if seen is None else seen,
-                max_inputs=len(GEN_PLAN), stop_on_fail=True)
+    def loop():
+        return _loop("gen", [{}], constraints, prompt=prompt, propose=propose,
+                     achieved=lambda target, results: any(_failed(r) for _, r in results),
+                     try_input=try_input, ask=ask, k_max=k, seen=seen, max_inputs=len(GEN_PLAN), stop_on_fail=True)
+
+    out = loop()
+    last = out["rounds"][-1] if out["rounds"] else {}
+    if not out["error"] and not last.get("missing") and not out["added_inputs"] and not last.get("duplicate"):
+        # Bộ sinh không cho ra input hợp lệ nào (không có khối ```gen, chương trình lỗi, hoặc in sai ràng buộc):
+        # hỏi lại MỘT lần kèm lỗi cụ thể. Lời hỏi đầu giữ nguyên chữ nên vẫn trúng cache của cùng đề.
+        bad = [p for p in printed if not validate_input(p, constraints)]
+        why = ("The program raised an error:\n" + "\n".join(dict.fromkeys(errors))[:600] if errors else
+               "It printed inputs that violate the constraints or the input format, for example:\n" + bad[0][:300]
+               if bad else "Your answer had no ```gen fenced block with a program that prints a test.")
+        feedback[0] = f"\n\nYour previous generator produced no valid test. {why}\nFix the program."
+        first, out = out, loop()
+        for r in out["rounds"]:
+            r["round"] += len(first["rounds"])
+        out = {**out, "rounds": first["rounds"] + out["rounds"], "tokens": first["tokens"] + out["tokens"],
+               "llm_calls": first["llm_calls"] + out["llm_calls"], "retried": True}
     out["program"] = programs[-1] if programs else None
+    out["gen_errors"] = list(dict.fromkeys(errors))[:5]
+    out["gen_invalid"] = sum(not validate_input(p, constraints) for p in printed)
     return out
 
 
@@ -723,5 +748,7 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
             "targets": p["targets"], "achieved": p["covered"], "calls": p["llm_calls"], "tokens": p["tokens"],
             "added_inputs": len(p["added_inputs"]), "found_bug": p["found_bug"],
             "dropped_targets": p.get("dropped_targets", 0), "context_reduction": p["context_reduction"],
+            "proposed": sum(r.get("proposed") or 0 for r in p["rounds"]),
+            "invalid": p.get("gen_invalid") or 0, "gen_errors": p.get("gen_errors") or [],
             "note": p.get("note"), "error": p["error"]} for name, p in parts.items()},
     }

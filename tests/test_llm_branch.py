@@ -375,7 +375,10 @@ class ObjectiveTests(unittest.TestCase):
         for name in ("hunt", "branch", "boundary", "perf"):  # loại đọc code không tốn lời gọi nào
             self.assertEqual(out["objectives"][name]["calls"], 0)
             self.assertIn("loại trước đã tìm ra test sai", out["objectives"][name]["note"])
-        self.assertEqual((out["llm_calls"], len(prompts)), (2, 2))  # gen (không ra input) + spec
+        # gen không ra khối ```gen nào: hỏi lại đúng một lần kèm lý do, rồi tới spec
+        self.assertEqual((out["llm_calls"], len(prompts)), (3, 3))
+        self.assertIn("no ```gen fenced block", prompts[1])
+        self.assertEqual(out["objectives"]["gen"]["calls"], 2)
         self.assertEqual({o for o, _ in ran}, {"spec"})
 
     def test_staged_runs_hunt_with_code_when_spec_finds_nothing(self):
@@ -385,7 +388,7 @@ class ObjectiveTests(unittest.TestCase):
         self.assertFalse(out["objectives"]["spec"]["found_bug"])
         self.assertTrue(out["objectives"]["hunt"]["found_bug"])
         self.assertIn(("hunt", "21\n"), ran)
-        hunt_prompt = prompts[2]
+        hunt_prompt = prompts[3]  # gen, gen hỏi lại, spec, hunt
         self.assertIn("  4| ", hunt_prompt)  # mã có đánh số dòng
         self.assertIn("Print 1 if n is 7.", hunt_prompt)
         self.assertIn("Do not write a corrected solution", hunt_prompt)

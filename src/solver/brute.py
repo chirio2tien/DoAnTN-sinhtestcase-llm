@@ -37,6 +37,9 @@ class BruteForceResult:
     answers: dict = field(default_factory=dict)
     disputed: frozenset = frozenset()
     consensus: dict = field(default_factory=dict)
+    # binary của mọi lời giải đã qua ví dụ (≥ 2 mới có): bỏ phiếu cho input không nằm trong bộ test lúc dựng oracle,
+    # kể cả input lớn hơn ngưỡng "nhỏ" (vote_answer). Rỗng khi chỉ có một lời giải hoặc đề có vẻ nhiều đáp án.
+    voters: list = field(default_factory=list)
 
 
 def _why_llm(exc: Exception | None) -> tuple[str, str]:
@@ -612,6 +615,24 @@ def _vote(outputs: list[list[str | None]], tests: list[str], match=None) -> tupl
     return answers, disputed, agree
 
 
+VOTE_TIMEOUT_S = 1.0  # trần mỗi lời giải trên một input ngoài bộ test lúc dựng oracle
+
+
+def vote_answer(result: BruteForceResult, text: str, match=None, timeout_s: float = VOTE_TIMEOUT_S) -> str | None:
+    """Đáp án đa số tuyệt đối của các lời giải đã qua ví dụ trên một input mới; None nếu không đủ lời giải, không
+    đủ đa số, hoặc quá nửa số lời giải quá giờ / lỗi. Dùng cho input lớn hơn ngưỡng "nhỏ": một lời giải LLM viết có
+    thể tràn số hay quá giờ ở đó, nên chỉ tin khi nhiều lời giải độc lập cùng một đáp án."""
+    voters = list(getattr(result, "voters", None) or [])
+    if len(voters) < 2:
+        return None
+    outputs = []
+    for binary in voters:
+        r = sandbox.run_with_input(binary, text, timeout_s=timeout_s)
+        outputs.append([None if (r.get("timed_out") or r.get("exit_code", 1) != 0) else (r.get("stdout") or "")])
+    answers, _, _ = _vote(outputs, [text], match)
+    return answers.get(text.strip())
+
+
 def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str | None = None,
                               want: int = CONSENSUS_WANT, max_calls: int = CONSENSUS_MAX_CALLS) -> BruteForceResult:
     """Nhiều lời giải LLM độc lập → đáp án theo đa số. Không có LLM / không có trình biên dịch C++ → như
@@ -679,11 +700,13 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
         outputs.append([None if (r.get("timed_out") or r.get("exit_code", 1) != 0) else (r.get("stdout") or "")
                         for r in runs])
     answers, disputed, agree = _vote(outputs, tests, match) if len(good) > 1 else ({}, set(), [0])
+    multi_answer = False  # đề có vẻ nhiều đáp án đúng: không bỏ phiếu theo chuỗi, kể cả cho input mới (voters rỗng)
     note = f"oracle đồng thuận: {len(good)} lời giải LLM qua ví dụ ({calls} lần gọi, {fixed} bản phải sửa)"
     if len(good) > 1 and tests and len(disputed) * 2 > len(tests):
         # các bản khác nhau ở quá nửa số test: thường là đề nhiều đáp án đúng → không bỏ phiếu theo chuỗi
         note += f"; khác nhau ở {len(disputed)}/{len(tests)} test (có thể đề nhiều đáp án) → dùng một bản"
         answers, disputed = {}, set()
+        multi_answer = True
     elif len(good) > 1:
         note += f"; {len(answers)}/{len(tests)} test có đáp án đa số, {len(disputed)} test không đủ đa số (bỏ)"
     best = max(range(len(good)), key=lambda i: agree[i])
@@ -693,6 +716,7 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
         source="llm", answers=answers, disputed=frozenset(disputed),
         consensus={"candidates": len(good), "calls": calls, "fixed": fixed, "tests": len(tests),
                    "agreed": len(answers), "disputed": len(disputed), "kinds": [g[2] for g in good]},
+        voters=[g[1] for g in good] if len(good) > 1 and not multi_answer else [],
     )
     _attach_checker(result, problem, work_dir)
     return result

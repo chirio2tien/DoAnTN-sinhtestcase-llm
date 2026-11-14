@@ -1137,6 +1137,19 @@ def compute_live(
             else:
                 note = f"LLM đọc đề rồi đọc code, chưa tìm ra test sai ({cost})." if stage == 2 else \
                     f"LLM chưa tìm ra test sai ({cost})."
+            if ran:
+                # nói rõ LLM đã cho bao nhiêu test và bao nhiêu test thật sự được so đáp án
+                checked, unchecked = int(fill.get("checked") or 0), int(fill.get("unchecked") or 0)
+                note += f" Đã chấm {checked} test LLM đề xuất"
+                if unchecked:
+                    note += (f"; {unchecked} test khác chỉ kiểm được lỗi chạy và quá thời gian vì máy không có đáp "
+                             "án để so ở input cỡ đó")
+                gen = objs.get("gen") or {}
+                if gen.get("calls") and not gen.get("added_inputs"):
+                    note += "; bộ sinh test do LLM viết không cho ra input hợp lệ nào"
+                elif gen.get("invalid"):
+                    note += f"; bỏ {gen['invalid']} input sai ràng buộc của bộ sinh"
+                note += "."
         result["llm_tests"] = {"requested": bool(llm_tests), "active": active, "note": note, "stage": stage}
         memo = dict(
             language=lang,

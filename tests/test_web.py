@@ -876,8 +876,9 @@ class RunP001Tests(unittest.TestCase):
         self.assertEqual(list(objs)[:3], ["gen", "spec", "hunt"])
         self.assertTrue(objs["gen"]["calls"] and objs["spec"]["calls"] and objs["hunt"]["calls"])
         self.assertIn("You write a test generator", prompts[0])
-        self.assertIn("WITHOUT seeing its code", prompts[1])
-        self.assertIn("find an input on which it is WRONG", prompts[2])
+        self.assertIn("Your previous generator produced no valid test", prompts[1])  # LLM giả không trả khối ```gen
+        self.assertIn("WITHOUT seeing its code", prompts[2])
+        self.assertIn("find an input on which it is WRONG", prompts[3])
         self.assertIn("chưa tìm ra test sai", ok["llm_tests"]["note"])
 
     def test_web_runs_default_to_no_llm_loop(self):

@@ -413,8 +413,9 @@ sortedcontainers 2.4.0; PyPy là gói `pypy3` của Ubuntu 22.04 (PyPy 7.3.9, t�
 nhưng không có numpy. Codeforces chấm bằng PyPy 3.10, nên code dùng `match` hay `math.lcm` qua được trên Codeforces
 nhưng báo lỗi ở đây khi chọn PyPy; chọn Python để chạy những bài này. Kết quả bài Python có cùng các thẻ như C++: dòng
 nghi ngờ, độ phủ nhánh (nhãn "đo bằng sys.settrace"), độ phủ biên, độ phức tạp, đồ thị kiểm thử. Ngoại lệ không bắt
-hiện như báo cáo sanitizer, ví dụ "Python: IndexError ở dòng 5" kèm stack. Nút "Sinh test khó (LLM)" không bật được vòng
-LLM cho bài Python; lượt chấm ghi chú "Vòng LLM cần đo độ phủ nhánh (chỉ C++ biên dịch được bản coverage)". Giới hạn
+hiện như báo cáo sanitizer, ví dụ "Python: IndexError ở dòng 5" kèm stack. Nút "Sinh test khó (LLM)" với bài Python chạy ba loại
+không cần đo độ phủ nhánh: LLM viết bộ sinh test từ đề, LLM đề xuất input hiểm từ đề, LLM đọc code tìm input làm sai.
+Ba loại còn lại (phủ nhánh, chạm biên, input xấu nhất về thời gian) chỉ chạy với C++ có bản build coverage. Giới hạn
 của phần phân tích Python: [`kien_truc.md` mục 4.4](kien_truc.md).
 
 **Tải bộ tự kiểm tra** (nút cạnh "Sinh test khó (LLM)" sau lượt chấm) tải một file zip để tự kiểm tra trên máy theo
@@ -505,8 +506,18 @@ thước tối đa, nhằm chạm giới hạn thời gian và bộ nhớ; cột
 
 Nút "Sinh test khó (LLM)" bị vô hiệu khi `/api/health` báo `llm.available = false`, tooltip ghi "Máy chủ chưa cấu hình
 LLM". Cần cấu hình một provider ở mục 5 (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`… hoặc `DOANTN_LLM_BASE_URL`) và
-`DOANTN_LLM_MODE` khác `off`, hoặc dùng `replay` với cache đã có. Vòng LLM chỉ chạy với C++ có bản build coverage; không
-chạy được thì dòng ghi chú dưới nút nêu lý do (`result.llm_tests.note`).
+`DOANTN_LLM_MODE` khác `off`, hoặc dùng `replay` với cache đã có. Dòng ghi chú dưới nút (`result.llm_tests.note`) nêu
+LLM đã làm gì và bao nhiêu test thật sự được so đáp án, ví dụ "LLM chưa tìm ra test sai (5 lời gọi, ~2.900 token). Đã
+chấm 17 test LLM đề xuất; 3 test khác chỉ kiểm được lỗi chạy và quá thời gian vì máy không có đáp án để so ở input cỡ
+đó". Bộ sinh test do LLM viết bị lỗi hoặc in input sai ràng buộc thì hệ thống hỏi lại LLM một lần kèm lỗi cụ thể; vẫn
+hỏng thì ghi chú nói rõ "bộ sinh test do LLM viết không cho ra input hợp lệ nào".
+
+Với đề không có lời giải chuẩn (đề Codeforces, đề dán tay), đáp án đúng do oracle đồng thuận dựng: vài lời giải LLM
+viết, đã qua ví dụ. Input nhỏ (giá trị ≤ 30, ≤ 256 số) lấy đáp án như trước. Input lớn hơn, gồm test lớn của bộ sinh
+và test LLM đề xuất, lấy đáp án khi quá nửa số lời giải cùng một kết quả trong 1 giây mỗi lời giải; không đủ đa số
+hoặc quá giờ thì test đó chỉ kiểm lỗi chạy và quá thời gian. Mỗi lượt chấm dành tối đa 30 giây cho việc này. Test
+chính thức của ban tổ chức vẫn rộng hơn: chúng có đáp án ở mọi cỡ input, còn ở đây input mà các lời giải LLM không
+chạy kịp thì không có đáp án. Code AC ở đây vẫn có thể sai trên Codeforces.
 
 Trên web, vòng LLM chạy theo bậc để tiết kiệm token, dừng ngay khi một bậc tìm ra test sai:
 

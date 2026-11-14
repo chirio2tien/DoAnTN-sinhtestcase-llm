@@ -38,6 +38,7 @@ from src.solver.brute import (
     _verify_samples,
     generate_brute_pair,
     generate_consensus_oracle,
+    vote_answer,
 )
 from src.static_analysis import boundary, complexity, py_boundary, py_cfg
 from src.static_analysis.analyzer import analyze_file
@@ -52,6 +53,9 @@ SAN_TIMEOUT_S = 6.0
 TLE_PROBE_S = 0.5  # input TLE thu nhỏ tới khi bản contest chạy xong trong ngần này rồi mới đo profile
 TLE_INPUT_KEEP = 64 * 1024  # tle_profile.input giữ tối đa ngần này ký tự (UI tải/hiện lại input đã đo)
 CONTEST_TL_S = 2.0  # TL bản contest (sandbox.run_with_input mặc định)
+BIG_ORACLE_BUDGET_S = 30.0  # quỹ thời gian mỗi lượt cho oracle đồng thuận bỏ phiếu trên input lớn hơn ngưỡng "nhỏ"
+LLM_NO_COVERAGE = ("gen", "spec", "hunt")  # loại mục tiêu LLM không cần đo độ phủ nhánh (đọc đề / đọc code)
+BIG_ORACLE_MISSES = 3  # hụt từng ấy lần liền (quá giờ / không đủ đa số) thì thôi hỏi ở lượt này
 # Python: đo dòng nóng của test TLE bằng settrace (chậm ~10–15×) trên input đã thu nhỏ còn ≤ TLE_PROBE_S
 PY_PROFILE_TIMEOUT_S = 20.0
 
@@ -849,6 +853,7 @@ def _run(
     # Cấu hình THỰC TẾ cho thực nghiệm: Python / clang từ chối build → không chạy ASan; clang từ chối build →
     # không có coverage nên cũng không có vòng LLM bù nhánh. Vòng LLM (prompt/ngữ cảnh libclang) chỉ cho C++:
     # Python có coverage pytrace thì chạy vòng guided như C++ khi tắt LLM
+    llm_wanted = llm_on  # người dùng xin test LLM và máy chủ có LLM, chưa xét ngôn ngữ / coverage
     llm_on = llm_on and user_runtime == "cpp"
     result["config"].update(asan=compile_mode == "asan" and user_bin != fast_bin, llm_branch=llm_on and use_cov)
     lap("compile")
@@ -1001,17 +1006,40 @@ def _run(
             return None  # các lời giải không đủ đa số cùng một đáp án → không kết luận đúng/sai
         return (getattr(oracle, "answers", None) or {}).get(key, brute_stdout)
 
+    big_oracle = {"left": BIG_ORACLE_BUDGET_S, "asked": 0, "answered": 0, "misses": 0}
+
+    def _big_oracle_ok() -> bool:
+        """Còn dùng được oracle đồng thuận cho input lớn: có ≥ 2 lời giải, còn quỹ thời gian, và chưa hụt
+        BIG_ORACLE_MISSES lần liền (các lời giải quá chậm hoặc không đồng thuận ở cỡ này)."""
+        return (oracle_mode != "reference" and len(getattr(oracle, "voters", None) or []) >= 2
+                and big_oracle["left"] > 0 and big_oracle["misses"] < BIG_ORACLE_MISSES)
+
     def _safe_brute(inp: str) -> str | None:
         if inp.strip() in sample_expected:
             return sample_expected[inp.strip()]
         # Brute chỉ chạy test nhỏ (có thể rất chậm); bản tham chiếu đủ nhanh cho mọi test
         small_enough = oracle_mode == "reference" or is_small_input(inp, constraints)
-        if not small_enough or not (oracle.verified and oracle.binary_path):
+        if not (oracle.verified and oracle.binary_path):
             return None
         oid = testbank.oracle_id(oracle.code, oracle.runtime) if bank else None
         cached = bank.answer(oid, inp) if bank else None
         if cached is not None:
             return cached
+        if not small_enough:
+            # Input lớn hơn ngưỡng "nhỏ": một lời giải LLM viết không đủ tin (tràn số, quá giờ), nhưng oracle đồng
+            # thuận có nhiều lời giải độc lập → lấy đáp án đa số, trong quỹ thời gian BIG_ORACLE_BUDGET_S mỗi lượt.
+            # Không có thì test lớn / test LLM sinh chỉ bắt được crash và TLE, bỏ sót mọi WA ở input cỡ vừa.
+            if not _big_oracle_ok():
+                return None
+            t_vote = time.time()
+            exp = vote_answer(oracle, inp, match=getattr(problem, "output_match", None))
+            big_oracle["left"] -= time.time() - t_vote
+            big_oracle["asked"] += 1
+            big_oracle["answered"] += exp is not None
+            big_oracle["misses"] = 0 if exp is not None else big_oracle["misses"] + 1
+            if bank and exp is not None:
+                bank.put_answer(oid, inp, exp)
+            return exp
         try:
             br = _run_brute(inp)
             if br.get("timed_out") or br.get("exit_code", 1) != 0:
@@ -1255,8 +1283,8 @@ def _run(
         kind = classify_failure(ur["exit_code"], ur["stdout"], None,
                                 ur.get("asan_report"), ur["timed_out"])
         exp = None
-        if kind == "no_expected" and oracle_mode == "reference":
-            # Bản tham chiếu đủ nhanh → test lớn cũng có Expected (bắt được WA trên test lớn)
+        if kind == "no_expected" and (oracle_mode == "reference" or _big_oracle_ok()):
+            # Bản tham chiếu đủ nhanh, hoặc oracle đồng thuận còn quỹ → test lớn cũng có Expected (bắt được WA)
             exp = _safe_brute(inp)
             if exp is not None:
                 kind = _classify(ur["exit_code"], ur["stdout"], exp, None, False, test_input=inp)
@@ -1378,7 +1406,13 @@ def _run(
     result["coverage_after_suite"] = branch_cov
     lap("coverage")
 
-    if cov_ok and llm_on:
+    # Web (llm_staged), bài nộp Python / PyPy hoặc C++ không dựng được bản coverage: vẫn chạy các loại không cần đo độ
+    # phủ (gen, spec đọc đề; hunt đọc code). Trước đây cả vòng LLM bị bỏ, người nộp Python không bao giờ có test LLM.
+    llm_light = llm_wanted and llm_staged and not (cov_ok and llm_on)
+    if llm_light:
+        objectives = [o for o in objectives if o in LLM_NO_COVERAGE]
+        result["config"].update(llm_branch=True, llm_objectives=objectives, llm_light=True)
+    if (cov_ok and llm_on) or llm_light:
         # LLM bù khoảng trống bộ sinh thuật toán để lại, theo thứ tự các loại mục tiêu (branch → boundary
         # → perf → spec, llm_branch.fill_gaps; K_max vòng / mục tiêu). Vòng LLM có try riêng: lỗi
         # API/sandbox giữa chừng không bị coi là lỗi llvm-cov, và input LLM đã chạy (judged) luôn được đưa
@@ -1434,10 +1468,11 @@ def _run(
         try:
             fill = llm_branch.fill_gaps(
                 source_text, constraints, sample_tests,
-                measure=lambda: sandbox.branch_coverage(str(work), user_bin),
+                measure=(lambda: {"percent": None}) if llm_light
+                else (lambda: sandbox.branch_coverage(str(work), user_bin)),
                 try_input=_try_llm_input,
                 objectives=objectives,
-                tracker=bv_tracker,
+                tracker=None if llm_light else bv_tracker,
                 hot=hot,
                 run_gen=_run_gen,
                 statement=getattr(problem, "statement", ""),
@@ -1465,6 +1500,10 @@ def _run(
                     bugs.append({"input": extra, "kind": kind, "user": ur["stdout"], "brute": exp,
                                  "sanitizer": ur.get("sanitizer")})
                     all_pass = False
+        # input LLM đề xuất đã chạy nhưng không có đáp án để so (input lớn, oracle không trả lời được): chỉ kiểm được
+        # crash / TLE. Trang ghi rõ số này thay vì để người học hiểu là "đã thử hết, không sai".
+        fill["unchecked"] = sum(kind == "no_expected" for _, kind, *_ in judged)
+        fill["checked"] = len(judged) - fill["unchecked"]
         result["llm_branch"] = fill
         if fill.get("error"):
             log("generator", f"LLM bù khoảng trống dừng giữa chừng ({fill['error'][:160]}) — giữ "
@@ -1481,9 +1520,10 @@ def _run(
                              + (f", bỏ {o['dropped_targets']} mục tiêu vượt giới hạn" if o.get("dropped_targets") else ""))
         lap("llm_branch")
         try:
-            cov_info = sandbox.measure_coverage(str(work), user_bin)
-            branch_cov = cov_info.get("branch_percent")
-            result["coverage_llvm"] = cov_info
+            if not llm_light:
+                cov_info = sandbox.measure_coverage(str(work), user_bin)
+                branch_cov = cov_info.get("branch_percent")
+                result["coverage_llvm"] = cov_info
         except Exception as exc:
             log("sandbox", f"llvm-cov skip: {exc}")
     elif cov_ok and fail_fast and _confirmed():
