@@ -10,7 +10,7 @@ Nhận việc: tối đa workers + queue lượt cùng lúc (đang chạy + đan
 không còn 409 cho người nộp sau khi máy còn chỗ chờ.
 
     DOANTN_WORKERS      số worker (mặc định: số CPU, tối đa 4)
-    DOANTN_QUEUE        số lượt được chờ thêm (mặc định 2 × workers)
+    DOANTN_QUEUE        số lượt được chờ thêm (mặc định QUEUE_DEFAULT = 40: cả lớp nộp cùng lúc thì xếp hàng)
     DOANTN_WORKER_MODE  process | thread (mặc định process)
 """
 
@@ -24,6 +24,12 @@ from concurrent.futures.process import BrokenProcessPool
 
 # Sandbox của tiến trình server (dùng bởi /api/try, và bởi lượt chấm ở chế độ thread)
 SANDBOX_LOCK = threading.Lock()
+
+
+# Thử tải 40 sinh viên nộp trong 30 giây (scripts/load_test.py, 4 worker): với hàng đợi 2 × workers = 8, 27 người nhận
+# 503 và phải tự nộp lại, tổng 462 lần. Lượt chờ chỉ giữ một luồng HTTP và code ≤ 64 KB; Caddy chờ tới 15 phút
+# (deploy/Caddyfile), 40 lượt chờ với 2 worker xong trong vài phút.
+QUEUE_DEFAULT = 40
 
 
 class QueueFull(Exception):
@@ -77,7 +83,7 @@ class JobPool:
     def from_env(cls) -> "JobPool":
         default = max(1, min(4, os.cpu_count() or 1))
         workers = int(os.environ.get("DOANTN_WORKERS") or default)
-        queue = int(os.environ.get("DOANTN_QUEUE") or 2 * workers)
+        queue = int(os.environ.get("DOANTN_QUEUE") or QUEUE_DEFAULT)
         return cls(workers, queue, (os.environ.get("DOANTN_WORKER_MODE") or "process").strip().lower())
 
     def warm(self) -> None:

@@ -1070,7 +1070,11 @@
     end: 'Soạn giải thích và gửi kết quả'
   };
 
-  function progressDoing(p, llmTests) {
+  function progressDoing(p, llmTests, queue) {
+    if (!p && queue && queue.position) {
+      const eta = queue.eta_s ? `, ước tính ${fmtElapsed(queue.eta_s)}` : '';
+      return `Đang chờ máy chấm rảnh: thứ ${queue.position} trong hàng${eta}`;
+    }
     if (!p) return 'Đang chờ máy chấm rảnh (có lượt khác đang chấm)';
     const done = p.done || [];
     const last = done[done.length - 1];
@@ -1080,6 +1084,12 @@
     if (PROGRESS_ORDER[i] === 'llm_branch' && !llmTests) i++;
     return PROGRESS_DOING[PROGRESS_ORDER[i] || 'end'];
   }
+
+  /* Máy chủ đầy (503): trang tự gửi lại sau RUN_RETRY_S giây, tối đa RUN_RETRY_MAX lần, thay vì bắt sinh viên bấm
+     "Nộp lại" (thử tải 40 người: mỗi người gặp 503 tới hàng chục lần). Lượt bị 503 không tính vào giới hạn nộp. */
+  const RUN_RETRY_S = 10;
+  const RUN_RETRY_MAX = 30;
+  let runRetryNote = '';
 
   function newProgressId() {
     const b = new Uint8Array(16);
@@ -1101,12 +1111,13 @@
         const s = Math.floor((Date.now() - t0) / 1000);
         $('run-elapsed').textContent = `${label}… ${fmtElapsed(s)}`;
         if (llmBtn.dataset.busy === '1') llmBtn.textContent = `Đang chạy LLM… ${fmtElapsed(s)}`;
-        if (progressId && s > 0 && s % 2 === 0 && !asking) {  // s = 0: POST có thể chưa tới máy chủ
+        if (runRetryNote) step.textContent = runRetryNote;
+        else if (progressId && s > 0 && s % 2 === 0 && !asking) {  // s = 0: POST có thể chưa tới máy chủ
           asking = true;
           fetch(`/api/run/progress?id=${progressId}`, { credentials: 'same-origin' })
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
-              if (d && d.ok && !$('run-busy').hidden) step.textContent = `Bước đang làm: ${progressDoing(d.progress, llmTests)}`;
+              if (d && d.ok && !$('run-busy').hidden && !runRetryNote) step.textContent = `Bước đang làm: ${progressDoing(d.progress, llmTests, d.queue)}`;
             })
             .catch(() => { /* máy chủ cũ / mất mạng: chỉ hiện thời gian */ })
             .finally(() => { asking = false; });
@@ -1190,7 +1201,23 @@
     announce(llmTests ? 'Đang chấm lại, có sinh thêm test bằng LLM…' : 'Đang chấm bài…');
     const key = problemKey(prob);
     try {
-      const data = await api('/api/run', payload);
+      let data;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          data = await api('/api/run', payload);
+          break;
+        } catch (e) {
+          if (e.status !== 503 || !(e.data && e.data.busy) || attempt >= RUN_RETRY_MAX || problemKey() !== key) throw e;
+          const jobs = e.data.jobs || {};
+          for (let left = RUN_RETRY_S; left > 0; left--) {
+            runRetryNote = `Máy chấm đang đầy (${jobs.running ?? '?'} bài đang chấm, ${jobs.waiting ?? '?'} bài chờ) — ` +
+              `tự gửi lại sau ${left} giây (lần ${attempt}/${RUN_RETRY_MAX - 1}), không cần bấm lại.`;
+            $('run-step').textContent = runRetryNote;
+            await new Promise((r) => setTimeout(r, 1000));
+          }
+          runRetryNote = '';
+        }
+      }
       if (problemKey() !== key) {  // đã đổi đề trong lúc chấm: kết quả của đề cũ không được hiện dưới đề mới
         showRunError('Đề đã đổi trong lúc chấm nên kết quả của đề cũ không hiện. Bấm Kiểm tra để chấm đề đang mở.');
         return;
@@ -1207,6 +1234,7 @@
       if (llmTests) $('verdict').scrollIntoView({ behavior: scrollBehavior, block: 'start' });
     } finally {
       running = false;
+      runRetryNote = '';
       setBusy(false);
       refreshHealth();
     }

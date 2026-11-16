@@ -861,7 +861,7 @@ vụ tĩnh thư mục `ui/` và các endpoint JSON. Mọi phản hồi, kể c�
 | `GET /api/problems` | — | `{ok, dmoj, problems: [{id, title, tests, samples}]}`: các gói trong kho `DOANTN_PACKAGES` (mặc định `<repo>/packages`), bỏ gói thiếu `init.yml` hoặc `problem.md`; `dmoj` = có `dmoj-cli` |
 | `GET /api/problem?id=<id>` | `id` khớp `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` | `{ok, problem: {id, title, statement, samples, constraints_yaml}}`; `constraints_yaml` đã bỏ khóa `notes`; không bao giờ kèm `reference.cpp` hay file `.out`; 404 nếu không có gói |
 | `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python"\|"pypy", reference?, package?, llm_tests?, checker?, progress_id?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. `progress_id`: xem `GET /api/run/progress`. `checker` = `{mode: exact\|tokens\|nocase\|float\|unordered\|custom, eps?, code?, language?}` (mục "Trình chấm" bên dưới); cấu hình sai → 400. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ, code trống hoặc ngôn ngữ lạ (`language` không phân biệt hoa thường); 503 khi hàng đợi chấm đầy |
-| `GET /api/run/progress?id=…` | `id` 16–64 ký tự hex do trang chấm sinh, gửi kèm `progress_id` trong `POST /api/run` | `{ok, progress}`: `null` khi lượt chấm còn chờ trong hàng đợi (hoặc id sai dạng), không thì `{done: [giai đoạn đã xong], elapsed}`. Worker ghi `<DOANTN_DATA_DIR>/progress/<id>.json` mỗi khi xong một giai đoạn của `result.timing` (`run_pipeline(progress=…)`); máy chủ xóa tệp khi lượt chấm xong hay lỗi. Không chứa code hay kết quả |
+| `GET /api/run/progress?id=…` | `id` 16–64 ký tự hex do trang chấm sinh, gửi kèm `progress_id` trong `POST /api/run` | `{ok, progress, queue}`: `progress` là `null` khi lượt chấm còn chờ trong hàng đợi (hoặc id sai dạng), không thì `{done: [giai đoạn đã xong], elapsed}`; khi còn chờ, `queue` = `{position, eta_s}` (`serve_web.queue_info`: vị trí tính trên các lượt nhận trước mà chưa vào worker, `eta_s` = trung vị `timing.total` của 20 lượt gần nhất × số đợt `DOANTN_WORKERS` lượt phải chờ, `null` khi chưa có lượt nào xong). Worker ghi `<DOANTN_DATA_DIR>/progress/<id>.json` mỗi khi xong một giai đoạn của `result.timing` (`run_pipeline(progress=…)`); máy chủ xóa tệp khi lượt chấm xong hay lỗi. Không chứa code hay kết quả |
 | `GET /api/kit?run_id=…` | `run_id` còn trong RAM | zip bộ tự kiểm tra (`src/kit.py`): code đã nộp, `gen.py` + `sinh_test_lib.py` (chép `src/generator/generator.py`), `cham.py` + `trinh_cham_lib.py` (chép `src/oracle/checkers.py`), `chay_stress.py`, `tests/`. `trau.*` = lời giải tham chiếu chỉ khi `answer_gate.unlocked` (gói Bộ đề CLB: thêm điều kiện lượt đã AC, `api_run.solution_locked`); chưa mở → khung có dấu `TODO_TU_VIET_CODE_TRAU`, và `.ans` của test bài làm sai bị bỏ. 404 hết phiên |
 | `GET /api/checkers` | — | `{ok, modes: [{id, label}], templates: {cpp, python}}`: kiểu chấm và khung trình chấm tự viết |
 | `GET /api/full?run_id=…&path=…` | `path` dạng chấm, vd `bugs.0.input`, bắt đầu bằng một khóa có thể bị cắt | `text/plain` tải về (`Content-Disposition: attachment`): chuỗi đầy đủ; 404 cho `oracle.*`, `answer_gate.*`, đường dẫn không trỏ tới chuỗi, và kết quả đúng của test sai cùng `explanation` khi lượt còn `withheld` |
@@ -1004,8 +1004,10 @@ ghi được). `DOANTN_RATE_LIMIT=0` tắt giới hạn (đo hiệu năng). URL 
 tên miền con của nó: bản cũ chỉ kiểm tra chuỗi `codeforces.com` có trong URL, nên
 `http://169.254.169.254/?codeforces.com` khiến server tải trang mạng nội bộ (SSRF). `/api/run` đi qua hàng đợi `src/jobs.py`: `DOANTN_WORKERS` worker tiến trình (spawn), mỗi worker một container
 sandbox riêng vì runner giữ một phiên container cho mỗi tiến trình; worker chạy `api_run.compute_live`, tiến trình server
-giữ kết quả (`remember_run`). Tối đa `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chạy hoặc chờ; quá số đó → 503
-`{busy: true, jobs: {running, waiting, …}}`. `/api/try` dùng sandbox của tiến trình server, khóa `jobs.SANDBOX_LOCK`
+giữ kết quả (`remember_run`). Tối đa `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chạy hoặc chờ (`DOANTN_QUEUE` mặc
+định 40, `jobs.QUEUE_DEFAULT`); quá số đó → 503 `{busy: true, jobs: {running, waiting, …}}` và trang tự gửi lại sau 10
+giây, tối đa 29 lần (`RUN_RETRY_S`, `RUN_RETRY_MAX` trong `ui/app.js`).
+`/api/try` dùng sandbox của tiến trình server, khóa `jobs.SANDBOX_LOCK`
 (lượt thứ hai cùng lúc → 409). Server giữ 20 lượt chạy gần nhất trong RAM (`MAX_RUNS`) cho
 `/api/ask`, `/api/hint`, `/api/try`, `/api/full`, `/api/kit`. Lượt của người đã đăng nhập còn được ghi vào bảng `runs`
 (`src/runstore.py`): cột `entry` là phần không đổi (kết quả đầy đủ, code nộp, oracle, đề), cột `state` là phần đổi sau
@@ -1112,16 +1114,18 @@ AC, không chạy đúng mã nộp thì không chấm (`executed_exact=false` �
   container (`DOANTN_MEMORY`); tiến trình bị kill vì hết bộ nhớ thường hiện thành lỗi runtime. Trường
   `icpc.memory_limit_mb` (256) chỉ là nhãn hiển thị.
 - **Web server một máy**: số lượt chấm song song bằng `DOANTN_WORKERS` (một tiến trình + một container mỗi worker),
-  không phân tán sang nhiều máy. Đo trên máy 4 CPU (`scripts/bench_perf.py server`, bài 4A): 8 người nộp cùng lúc đều
-  được chấm, 85 bài/phút, so với 1 thành công + 7 lần 409 khi còn khóa một lượt. Không có xác thực (mặc định nghe
-  `127.0.0.1`, `DOANTN_HOST` để đổi). Lượt chạy, số lần thử input và trạng thái gợi ý nằm trong RAM; lịch sử nộp
-  nằm trong `localStorage` của trình duyệt.
+  không phân tán sang nhiều máy. Thử tải 40 sinh viên × 3 lượt trong 10 phút, có hỏi đáp (`scripts/load_test.py`, máy
+  4 CPU, sandbox Docker, LLM tắt): 4 worker chấm 10,1 lượt/phút, chờ p95 131 giây; 2 worker 6,9 lượt/phút, chờ p95
+  358 giây (bảng ở `deploy/README.md` mục "Sức tải"). Khi máy rảnh, một lượt chấm p001 mất 9,7 giây, p008 19,3
+  giây, phần lớn là chạy từng test trong sandbox (mỗi lần `docker exec` khoảng 0,1 giây) và đo độ phủ từng test cho
+  SBFL.
 - **Máy chấm DMOJ** chỉ chạy trên Linux (cần `dmoj` và libseccomp) và chạy trên máy chủ, ngoài container Docker; DMOJ
   tự cô lập bài nộp bằng seccomp + ptrace. TL của gói cố định 2 s, bộ nhớ 262144 KB (`judge_package`).
 - **Lát cắt ngược** theo tên biến, không theo con trỏ/alias, liên thủ tục không phân biệt ngữ cảnh gọi (bảo thủ, có
   thể thừa dòng). CFG ở mức câu lệnh: `&&`, `||`, `?:` có trong danh sách nhánh nhưng không tách nút CFG.
 - **SBFL** không phân biệt được các dòng mà mọi test đều chạy qua; dòng kết luận trong nhóm hòa là lựa chọn heuristic
-  (kích thước nhóm hòa luôn được công bố).
+  (kích thước nhóm hòa luôn được công bố). Trên web, điểm nhánh tách được dòng điều kiện viết chung một dòng với lệnh
+  của nó (p001); trên 16 bài có test sai, 13 bài vẫn chưa có dòng lỗi ở hạng 1.
 - **Độ phủ biên** "chạm biên ít nhất một lần" là điều kiện cần, chưa đủ.
 - **Oracle auto** chỉ đáng tin trong phạm vi brute đúng trên sample và đối chiếu chéo; độ chính xác được đo riêng
   (`scripts/oracle_accuracy.py`).

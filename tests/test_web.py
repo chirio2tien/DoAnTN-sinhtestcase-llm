@@ -527,7 +527,7 @@ class RunParamTests(unittest.TestCase):
         """Trang chấm hỏi GET /api/run/progress trong lúc chờ: chưa có tệp = còn trong hàng đợi, rồi các giai đoạn đã
         xong theo thứ tự. Xong lượt (kể cả lỗi) thì xóa tệp. Id không đúng dạng hex → không đọc tệp nào."""
         pid, seen = "ab" * 16, []
-        self.assertEqual(call(f"/api/run/progress?id={pid}"), (200, {"ok": True, "progress": None}))
+        self.assertEqual(call(f"/api/run/progress?id={pid}"), (200, {"ok": True, "progress": None, "queue": None}))
 
         def run(root, **kwargs):
             kwargs["progress"]("ingest")
@@ -547,6 +547,21 @@ class RunParamTests(unittest.TestCase):
             self.assertEqual(list(Path(d, "progress").iterdir()), [])
             for bad in ("../../doantn", "AB" * 16, "ab"):
                 self.assertIsNone(api_run._progress_path(bad))
+
+    def test_queue_position_and_estimate(self):
+        """Lượt chưa bắt đầu (chưa có tệp tiến độ) đứng sau các lượt nhận trước mà cũng chưa bắt đầu; ước tính = trung
+        vị thời gian chấm gần đây × số đợt phải chờ (máy thử 1 worker)."""
+        a, b, c = "a" * 32, "b" * 32, "c" * 32
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"DOANTN_DATA_DIR": d}), \
+                mock.patch.dict(web._PENDING, {a: 1.0, b: 2.0, c: 3.0}, clear=True), \
+                mock.patch.object(web, "_RECENT_S", [10.0, 30.0, 20.0]):
+            api_run._progress_writer(a)  # a đã vào worker
+            self.assertEqual(call(f"/api/run/progress?id={c}")[1]["queue"], {"position": 2, "eta_s": 40})
+            self.assertEqual(web.queue_info(b), {"position": 1, "eta_s": 20})
+            self.assertIsNone(web.queue_info(a))  # đang chấm: trang đọc progress, không đọc queue
+            self.assertIsNone(web.queue_info("d" * 32))
+            with mock.patch.object(web, "_RECENT_S", []):
+                self.assertEqual(web.queue_info(c), {"position": 2, "eta_s": None})
 
     def test_progress_order_matches_the_page(self):
         """Trang chấm suy ra bước đang làm từ thứ tự giai đoạn (PROGRESS_ORDER trong ui/app.js): thứ tự run_pipeline

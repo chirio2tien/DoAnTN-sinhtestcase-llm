@@ -179,7 +179,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_HOST` | `127.0.0.1` | Địa chỉ lắng nghe; `0.0.0.0` khi đặt sau reverse proxy hoặc trong container |
 | `DOANTN_PORT` | `8765` | Cổng (tham số dòng lệnh đầu tiên được ưu tiên) |
 | `DOANTN_WORKERS` | số CPU, tối đa 4 | Số lượt chấm chạy song song; mỗi worker là một tiến trình với container sandbox riêng (RAM tối đa `DOANTN_MEMORY` mỗi container) |
-| `DOANTN_QUEUE` | `2 × DOANTN_WORKERS` | Số lượt được chờ thêm khi mọi worker bận; quá số này `/api/run` trả 503 kèm số bài đang chấm/chờ |
+| `DOANTN_QUEUE` | `40` | Số lượt được chờ thêm khi mọi worker bận, đủ cho một lớp bấm Kiểm tra cùng lúc; trang báo vị trí trong hàng và thời gian chờ ước tính. Quá số này `/api/run` trả 503 kèm số bài đang chấm/chờ, trang tự gửi lại sau 10 giây (tối đa 29 lần) |
 | `DOANTN_WORKER_MODE` | `process` | `thread` = một luồng trong tiến trình server (dev; một lượt chấm tại một thời điểm) |
 | `DOANTN_TESTBANK_DIR` | `<repo>/.cache/testbank` | Kho test theo đề (mỗi đề một file JSON); khi triển khai đặt ở ổ được giữ lại giữa các lần khởi động |
 | `DOANTN_TRUST_PROXY` | trống | `1` khi chạy sau reverse proxy: IP người dùng lấy từ mục cuối `X-Forwarded-For` (dùng cho giới hạn lượt) |
@@ -1039,7 +1039,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | TLE chập chờn giữa các lần chạy | Máy đang tải nặng (jobs song song, Ollama, việc khác) | Giảm `--jobs`, dừng tác vụ nặng, dùng `--docker` (`--cpus=1` cho mỗi container) |
 | Web: "Hết phiên — hãy nộp lại bài" (gợi ý, thử input) / "Không tìm thấy run_id" (hỏi đáp) | Lượt chấm đã quá 7 ngày, là lượt của tài khoản khác, hoặc (khi tắt đăng nhập) server đã khởi động lại hay lượt đó bị đẩy khỏi 20 lượt gần nhất giữ trong RAM (`MAX_RUNS`) | Bấm "Kiểm tra" lại |
 | Web: chip trạng thái "Mất kết nối máy chủ" | Mở `ui/index.html` trực tiếp thay vì qua server, hoặc server đã tắt | Chạy `python scripts/serve_web.py` và mở `http://127.0.0.1:8765/` |
-| Web: "Máy chủ đang đầy" (HTTP 503) | Đủ `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chấm hoặc chờ | Đợi rồi nộp lại; trên máy nhiều CPU/RAM hơn tăng `DOANTN_WORKERS` |
+| Web: "Máy chấm đang đầy … tự gửi lại sau N giây", hoặc "Máy chủ đang đầy" (HTTP 503) | Đủ `DOANTN_WORKERS + DOANTN_QUEUE` lượt đang chấm hoặc chờ. Trang tự gửi lại 29 lần, cách nhau 10 giây; hết số lần đó mới hiện ô lỗi | Đợi; trên máy nhiều CPU/RAM hơn tăng `DOANTN_WORKERS`, hoặc tăng `DOANTN_QUEUE` (mỗi lượt chờ chỉ giữ một kết nối HTTP; Caddy chờ tới 15 phút) |
 | Web: "Quá nhiều lượt … — thử lại sau N giây" (HTTP 429) | Tài khoản (tắt đăng nhập: IP) vượt giới hạn trong 10 phút (mục 5, `DOANTN_RATE_LIMIT`) | Đợi N giây. Tắt đăng nhập, sau reverse proxy mà mọi người cùng bị chặn: đặt `DOANTN_TRUST_PROXY=1` (nếu không, mọi yêu cầu mang IP của proxy) |
 | Web: "Dữ liệu gửi quá lớn" (413), "Code quá dài" (400) | Request > 2 MB, code > 64 KB, đề > 30 000 ký tự | Rút gọn; giới hạn code giống Codeforces |
 | `serve_web.py` thoát với "Từ chối mở …: sandbox Docker không chạy" | `DOANTN_HOST` khác `127.0.0.1` mà Docker hoặc image chưa sẵn sàng | Dựng image (mục 4); chỉ đặt `DOANTN_ALLOW_LOCAL_SANDBOX=1` khi máy chỉ mình bạn dùng |

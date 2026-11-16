@@ -115,6 +115,15 @@ class JobPoolTests(unittest.TestCase):
         self.addCleanup(pool.shutdown)
         self.assertEqual((pool.mode, pool.workers, pool.queue), ("thread", 1, 5))  # thread: luôn 1 worker
 
+    def test_default_queue_holds_a_class(self):
+        """Thử tải: 40 sinh viên nộp trong 30 giây, hàng đợi cũ 2 × workers = 8 trả 503 cho 27 người. Mặc định giờ
+        xếp hàng đủ một lớp 40 người."""
+        env = {k: v for k, v in os.environ.items() if k != "DOANTN_QUEUE"}
+        with unittest.mock.patch.dict(os.environ, {**env, "DOANTN_WORKER_MODE": "thread"}, clear=True):
+            pool = jobs.JobPool.from_env()
+        self.addCleanup(pool.shutdown)
+        self.assertEqual(pool.queue, 40)
+
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "đọc trạng thái tiến trình qua /proc")
 class ShutdownTests(unittest.TestCase):

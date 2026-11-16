@@ -20,7 +20,7 @@ Chỉ code của sinh viên và code LLM viết chạy trong container.
 ## Dựng lần đầu
 
 Cần: tên miền trỏ về máy chủ, cổng 80 và 443 mở, tối thiểu 2 CPU và 4 GB RAM (mỗi lượt chấm chạy cùng lúc dùng tới
-1 CPU và 512 MB; số lượt cùng lúc đặt ở `DOANTN_WORKERS`).
+1 CPU và 512 MB; số lượt cùng lúc đặt ở `DOANTN_WORKERS`). Một lớp 40 sinh viên: xem mục "Sức tải" bên dưới.
 
 ```bash
 # 1. Gói hệ thống và người dùng chạy dịch vụ
@@ -55,6 +55,41 @@ LLM, database, đĩa trống, tuổi bản sao lưu. Lần đầu sẽ có cản
 
 Sau khi máy chủ lên: đăng ký bằng email trong `DOANTN_ADMIN_EMAILS`, vào trang Quản lý, bấm "Tạo bộ đề mẫu" hoặc thêm
 đề của lớp, tạo lớp và phát mã cho sinh viên (`docs/huong_dan_su_dung.md` mục 7.8).
+
+## Sức tải
+
+Đo bằng `scripts/load_test.py` ngày 16/11/2026 trên máy 4 CPU, 15 GB RAM, sandbox Docker, LLM tắt (mỗi lượt nộp kèm
+lời giải tham chiếu). Kịch bản theo `docs/ke_hoach_san_pham.md` mục 4.5: 40 sinh viên, mỗi người nộp 3 lượt trong 10
+phút (6 bài benchmark, nửa code sai nửa code đúng) và hỏi trợ giảng sau mỗi lượt. "Chờ" tính từ lúc bấm Kiểm tra tới
+lúc có kết quả, gồm thời gian xếp hàng.
+
+| `DOANTN_WORKERS` | Lượt chấm / phút | Chờ p50 | Chờ p95 | Một lượt chấm (p50) | RAM máy chủ + worker | Số lần 503 |
+|---|---|---|---|---|---|---|
+| 2 | 6,9 | 214 s | 358 s | 17,4 s | 2,2 GB | 0 |
+| 4 | 10,1 | 82 s | 131 s | 23,2 s | 2,7 GB | 0 |
+
+Container sandbox nằm ngoài cột RAM, mỗi cái tối đa `DOANTN_MEMORY` (512 MB), nên với 4 worker cần khoảng
+2,7 + 4 × 0,5 ≈ 4,7 GB. 120 lượt trong 10 phút là 12 lượt/phút, hơn sức chấm của cả hai cấu hình, nên hàng tồn kéo
+dài: hết việc sau 715 giây (4 worker) và 1048 giây (2 worker). Hỏi đáp không qua hàng đợi chấm: 240/240 câu có trả lời,
+chậm nhất 5,7 giây. Số liệu từng lượt: `experiments/report/load_plan_w4.csv`, `load_plan_w2.csv`.
+
+Cả lớp bấm Kiểm tra trong cùng 30 giây (40 lượt, 4 worker): mọi lượt được xếp hàng, vị trí lớn nhất trang báo là 34,
+chờ p95 194 giây (`load_burst_w4.csv`). Trước khi đổi `DOANTN_QUEUE` mặc định từ 2 × workers sang 40, cùng kịch bản cho
+27/40 sinh viên nhận "Máy chủ đang đầy" (`load_burst_w4_queue8.csv`, script nộp lại sau mỗi 5 giây: 462 lần 503).
+
+Đề chưa có lời giải tham chiếu thì mỗi lượt chấm đầu của đề còn chờ LLM viết lời giải (các lời gọi chạy song song,
+khoảng một lần trả lời của LLM, thường 10–20 giây). Thời gian đó giữ một worker nhưng không tốn CPU; lượt sau của cùng
+đề dùng lại câu trả lời trong cache. Cấu hình 2 worker đo trên cùng máy 4 CPU, máy 2 CPU thật có thể chậm hơn.
+
+Khuyến nghị cho một lớp 40 người: 4 CPU, 8 GB RAM, `DOANTN_WORKERS=4`, `DOANTN_QUEUE=40`; lúc cao điểm sinh viên chờ
+1–3 phút và trang hiện vị trí trong hàng cùng thời gian ước tính. Muốn chờ dưới 1 phút ở cùng kịch bản cần nhiều CPU hơn
+(chưa đo).
+
+Chạy lại trên máy chủ thật trước buổi học đầu (script tự mở một máy chủ tạm, không đụng dữ liệu thật):
+
+```bash
+sudo -u doantn .venv/bin/python scripts/load_test.py --workers 4      # khoảng 15 phút
+```
 
 ## Cập nhật phiên bản
 

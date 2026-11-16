@@ -527,7 +527,8 @@ def run_pipeline(
     False (thực nghiệm) → các loại theo DOANTN_LLM_OBJECTIVES, chạy hết.
     fail_fast (web): ví dụ / test nhỏ đã ra test sai (đã xác nhận, không tính JE) → bỏ các bước đắt chỉ để phân
     tích thêm: test lớn, đo biên, vòng guided, đo độ phức tạp (trừ khi lỗi là TLE). Vẫn giữ phản ví dụ, định vị
-    dòng (SBFL), đường đi test và giải thích. False (thực nghiệm) → chạy đủ mọi bước.
+    dòng (SBFL), đường đi test và giải thích. Chỉ thu nhỏ test sai đầu tiên của mỗi loại lỗi. False (thực nghiệm) →
+    chạy đủ mọi bước.
     test_bank (web): dùng kho test theo đề (src/testbank.py) — test từng bắt lỗi chạy ngay sau ví dụ, đáp án oracle
     và output bộ sinh LLM đã có thì không tính lại; cuối lượt lưu test mới bắt được lỗi.
     subtasks (web): thêm nhóm test chạm cận trên của đề (suites.max_cases: n = max, thử thời gian và bộ nhớ) và chấm
@@ -1071,6 +1072,8 @@ def _run(
         except Exception:
             return sample_expected.get(inp.strip())
 
+    minimized_kinds: set[str] = set()
+
     def _minimize(inp: str, original_kind: str) -> str:
         def same_failure(candidate):
             ur = _run_user(candidate)
@@ -1082,6 +1085,10 @@ def _run(
                              test_input=candidate) == original_kind
         if original_kind not in ("logic_mismatch", "runtime_error", "memory_error", "undefined_behavior", "tle"):
             return inp
+        if fail_fast:  # web: chỉ thu nhỏ test sai đầu tiên của mỗi loại lỗi (phản ví dụ người học xem). p008: 3 lần thu
+            if original_kind in minimized_kinds:  # nhỏ mất 10,1 trong 26,5 giây của lượt chấm
+                return inp
+            minimized_kinds.add(original_kind)
         return minimize_input(run_user, run_brute, inp, constraints=constraints,
                               failure_predicate=same_failure)
 

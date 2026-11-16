@@ -252,6 +252,59 @@ const result = (open) => ({
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Máy chủ đầy: /api/run trả 503 (busy) hai lần rồi chấm được. Đồng hồ giả của Playwright thay 2 × 10 giây chờ. In JSON:
+# số lượt gửi, dòng báo trong lúc chờ, ô lỗi có hiện không, kết quả cuối có hiện không.
+BUSY = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: true, answer_gate: { unlocked: false },
+  icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1, protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '5',
+    stdout: '17', stdin_full: '5', stdout_full: '17', expected: null, expected_full: null, expected_hidden: true }] },
+  bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: null, expected_hidden: true, line: 1 }],
+  tests: [{ id: 1, input: '5\n', ok: false, kind: 'logic_mismatch', user: '17', brute: null, expected_hidden: true }],
+  explanation: null };
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.clock.install();
+  const payloads = [];
+  let held = null;
+  await page.route('**/api/run/progress*', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, progress: null, queue: { position: 3, eta_s: 75 } }) }));
+  await page.route('**/api/run', (route) => {
+    payloads.push(JSON.parse(route.request().postData() || '{}'));
+    if (payloads.length === 3) {
+      held = route;  // lượt thứ ba vào hàng đợi: trả kết quả sau khi đọc dòng "thứ 3 trong hàng"
+    } else if (payloads.length < 3) {
+      route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, busy: true,
+        error: 'Máy chủ đang đầy', jobs: { running: 4, waiting: 40 } }) });
+    } else {
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, run_id: 'r1', result }) });
+    }
+  });
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForFunction(() => document.getElementById('run-step').textContent.includes('tự gửi lại'));
+  const waiting = await page.evaluate(() => document.getElementById('run-step').textContent);
+  const errorShown = await page.evaluate(() => !document.getElementById('run-error').hidden);
+  for (let i = 0; i < 3 && payloads.length < 3; i++) await page.clock.runFor(10500);
+  await page.clock.runFor(4500);
+  await page.waitForFunction(() => document.getElementById('run-step').textContent.includes('trong hàng'));
+  const queued = await page.evaluate(() => document.getElementById('run-step').textContent);
+  held.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, run_id: 'r1', result }) });
+  await page.waitForSelector('#f-predict-out');
+  console.log(JSON.stringify({ sent: payloads.length, waiting, queued, error_shown: errorShown,
+    same_id: new Set(payloads.map((p) => p.progress_id)).size === 1, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Lộ trình học: giảng viên lưu lộ trình (POST /api/admin/roadmap; tắt đăng nhập thì máy chính được quyền), sinh viên mở
 # "Lộ trình học" ở tab Bộ đề CLB rồi bấm một bài. In JSON: chữ trong hộp thoại, đề đang mở sau khi bấm.
 ROADMAP = r"""
@@ -376,6 +429,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.typed.write_text(TYPED, encoding="utf-8")
         cls.roadmap = cls.tmp / "roadmap.js"
         cls.roadmap.write_text(ROADMAP, encoding="utf-8")
+        cls.busy = cls.tmp / "busy.js"
+        cls.busy.write_text(BUSY, encoding="utf-8")
         cls.knowledge = cls.tmp / "knowledge.js"
         cls.knowledge.write_text(KNOWLEDGE, encoding="utf-8")
         with socket.socket() as s:
@@ -457,6 +512,17 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("Đếm ô tường", out["judged"] or "")
         self.assertIn("Bộ đề CLB", out["judged"] or "")
 
+
+    def test_full_server_resends_by_itself(self):
+        """Thử tải 40 sinh viên: 27 người gặp 503, mỗi lần phải tự bấm "Nộp lại". Trang giờ tự gửi lại sau 10 giây, ghi
+        số bài đang chấm/chờ và thời gian đếm ngược, không hiện ô lỗi."""
+        out = self.switch("busy", self.busy)
+        self.assertEqual(out["sent"], 3)
+        self.assertIn("4 bài đang chấm, 40 bài chờ", out["waiting"])
+        self.assertIn("tự gửi lại sau 10 giây (lần 1/29)", out["waiting"])
+        self.assertFalse(out["error_shown"])
+        self.assertTrue(out["same_id"])
+        self.assertIn("thứ 3 trong hàng, ước tính 1 phút 15 giây", out["queued"])  # GET /api/run/progress → queue
 
     def test_roadmap_dialog_opens_a_problem(self):
         out = self.switch("roadmap", self.roadmap)

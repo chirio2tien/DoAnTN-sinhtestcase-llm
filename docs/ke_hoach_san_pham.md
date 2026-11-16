@@ -90,6 +90,11 @@ Thay đổi: kịch bản 40 sinh viên nộp trong 10 phút (mỗi người 3 l
 ghi thành bảng "số CPU, RAM → số lượt chấm mỗi phút, thời gian chờ ở phân vị 95". Từ đó đặt số worker và độ dài hàng
 đợi mặc định. Khi hàng đợi đầy, trang báo vị trí trong hàng và thời gian chờ ước tính.
 
+Đã làm (16/11/2026): `scripts/load_test.py` chạy đúng kịch bản trên. Bảng nằm ở `deploy/README.md` mục "Sức tải": trên
+máy 4 CPU, 4 worker chấm 10,1 lượt/phút, chờ p95 131 giây; 2 worker 6,9 lượt/phút, chờ p95 358 giây. `DOANTN_QUEUE`
+mặc định thành 40; trang báo vị trí trong hàng và thời gian ước tính, và tự gửi lại khi máy vẫn đầy. Chưa đo trên máy
+chủ thật của khoa.
+
 ## 5. Giai đoạn 3: nối với OJ và nội dung
 
 ### 5.1. Nhận đề từ VNOJ
@@ -161,7 +166,7 @@ Việc phần mềm cần làm trước buổi thử: nút đánh giá câu tr�
 | 9 | Chạy thử với sinh viên (6) | 7 | Có số liệu của ít nhất 10 sinh viên |
 | 10 | Đề VNOJ, duyệt nội dung, ngôn ngữ (5) | — | Tùy kết quả kiểm điều khoản VNOJ và nhu cầu lớp |
 
-Việc 1 (lớp học), 2 (lượt chấm lưu bền), 3 (bảng tiến độ), 4 (báo kết quả sai), 5 (sao lưu, triển khai) và 6 (chính sách dữ liệu) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
+Việc 1 (lớp học), 2 (lượt chấm lưu bền), 3 (bảng tiến độ), 4 (báo kết quả sai), 5 (sao lưu, triển khai) và 6 (chính sách dữ liệu) đã xong, số thứ tự các việc còn lại giữ nguyên. Của việc 8, phần thử tải (4.5) đã xong, còn CI, log và cảnh báo (4.3). Việc 9 là mốc để quyết định có
 làm tiếp việc 10 hay quay lại sửa những gì buổi thử chỉ ra.
 
 ## 9. Rủi ro

@@ -1,0 +1,121 @@
+user,round,problem,code,status,tries,busy_503,wait_s,server_s,verdict,queue_position_max,ask_s,ask_ok,start_s,end_s
+0,1,4A — Watermelon (ví dụ benchmark),sai,200,1,0,113.2,9.21,PARTIAL,12,0.27,True,151.59,264.79
+0,2,617A — Elephant,đúng,200,1,0,184.0,12.06,AC,22,0.42,True,312.12,496.12
+0,3,546A — Soldier and Bananas,sai,200,1,0,315.21,16.43,PARTIAL,32,0.29,True,496.55,811.75
+1,1,617A — Elephant,sai,200,1,0,38.01,10.83,PARTIAL,4,0.72,True,84.11,122.12
+1,2,546A — Soldier and Bananas,đúng,200,1,0,231.17,18.64,AC,28,0.66,True,332.05,563.22
+1,3,158B — Taxi,sai,200,1,0,363.12,14.89,PARTIAL,36,0.74,True,563.88,927.01
+2,1,546A — Soldier and Bananas,sai,200,1,0,19.58,19.54,PARTIAL,0,0.03,True,51.78,71.36
+2,2,158B — Taxi,đúng,200,1,0,231.63,19.94,AC,26,0.69,True,320.64,552.27
+2,3,1760C — Advantage,sai,200,1,0,360.31,17.96,PARTIAL,36,0.68,True,552.96,913.27
+3,1,158B — Taxi,sai,200,1,0,75.97,15.08,PARTIAL,8,0.75,True,102.26,178.22
+3,2,1760C — Advantage,đúng,200,1,0,309.78,29.1,AC,34,0.39,True,396.1,705.89
+3,3,Original (CF-style) — First Drop,sai,200,1,0,341.59,20.17,RE,38,1.73,True,706.28,1047.87
+4,1,1760C — Advantage,sai,200,1,0,48.13,21.09,PARTIAL,4,0.86,True,80.99,129.11
+4,2,Original (CF-style) — First Drop,đúng,200,1,0,255.77,25.27,AC,29,3.15,True,358.67,614.43
+4,3,4A — Watermelon (ví dụ benchmark),sai,200,1,0,355.29,9.36,PARTIAL,38,0.62,True,617.59,972.87
+5,1,Original (CF-style) — First Drop,sai,200,1,0,119.92,20.11,RE,12,3.31,True,156.76,276.68
+5,2,4A — Watermelon (ví dụ benchmark),đúng,200,1,0,173.66,12.09,AC,21,0.69,True,279.99,453.65
+5,3,617A — Elephant,sai,200,1,0,352.49,9.18,PARTIAL,36,0.25,True,542.47,894.96
+6,1,4A — Watermelon (ví dụ benchmark),đúng,200,1,0,34.47,12.05,AC,3,0.9,True,60.66,95.13
+6,2,617A — Elephant,sai,200,1,0,255.74,9.79,PARTIAL,31,0.3,True,368.49,624.23
+6,3,546A — Soldier and Bananas,đúng,200,1,0,363.31,17.33,AC,38,0.31,True,624.53,987.84
+7,1,617A — Elephant,đúng,200,1,0,48.59,11.56,AC,6,0.29,True,95.32,143.91
+7,2,546A — Soldier and Bananas,sai,200,1,0,168.99,14.89,PARTIAL,18,0.72,True,223.43,392.42
+7,3,158B — Taxi,đúng,200,1,0,311.46,21.96,AC,34,0.32,True,416.27,727.73
+8,1,546A — Soldier and Bananas,đúng,200,1,0,82.01,19.6,AC,8,0.73,True,116.68,198.69
+8,2,158B — Taxi,sai,200,1,0,168.08,14.92,PARTIAL,18,0.41,True,236.06,404.15
+8,3,1760C — Advantage,đúng,200,1,0,337.77,25.69,AC,34,0.03,True,530.16,867.93
+9,1,158B — Taxi,đúng,200,1,0,156.49,20.96,AC,16,0.36,True,181.62,338.12
+9,2,1760C — Advantage,sai,200,1,0,266.31,18.39,PARTIAL,31,0.34,True,376.78,643.08
+9,3,Original (CF-style) — First Drop,đúng,200,1,0,352.38,22.9,AC,37,1.56,True,643.42,995.81
+10,1,1760C — Advantage,đúng,200,1,0,78.28,25.01,AC,7,0.82,True,100.94,179.22
+10,2,Original (CF-style) — First Drop,sai,200,1,0,271.63,20.95,RE,31,3.06,True,392.21,663.83
+10,3,4A — Watermelon (ví dụ benchmark),đúng,200,1,0,343.53,12.65,AC,38,0.77,True,666.89,1010.42
+11,1,Original (CF-style) — First Drop,đúng,200,1,0,44.26,29.23,AC,2,3.56,True,56.37,100.63
+11,2,4A — Watermelon (ví dụ benchmark),sai,200,1,0,229.29,9.08,PARTIAL,28,0.46,True,341.06,570.35
+11,3,617A — Elephant,đúng,200,1,0,353.38,11.08,AC,36,0.33,True,570.81,924.18
+12,1,4A — Watermelon (ví dụ benchmark),sai,200,1,0,104.4,9.18,PARTIAL,11,0.94,True,151.16,255.56
+12,2,617A — Elephant,đúng,200,1,0,179.26,11.65,AC,21,0.36,True,262.29,441.55
+12,3,546A — Soldier and Bananas,sai,200,1,0,336.87,14.41,PARTIAL,34,0.33,True,531.07,867.94
+13,1,617A — Elephant,sai,200,1,0,84.37,9.14,PARTIAL,9,0.38,True,123.68,208.05
+13,2,546A — Soldier and Bananas,đúng,200,1,0,169.08,18.57,AC,18,0.26,True,208.43,377.51
+13,3,158B — Taxi,sai,200,1,0,317.11,16.84,PARTIAL,34,0.9,True,423.78,740.89
+14,1,546A — Soldier and Bananas,sai,200,1,0,19.33,19.3,PARTIAL,0,0.8,True,50.1,69.43
+14,2,158B — Taxi,đúng,200,1,0,283.69,21.95,AC,32,0.33,True,392.77,676.45
+14,3,1760C — Advantage,sai,200,1,0,356.22,22.06,PARTIAL,38,0.39,True,676.78,1033.0
+15,1,158B — Taxi,sai,200,1,0,152.75,16.61,PARTIAL,17,0.9,True,181.95,334.7
+15,2,1760C — Advantage,đúng,200,1,0,238.28,25.75,AC,28,0.34,True,351.1,589.37
+15,3,Original (CF-style) — First Drop,sai,200,1,0,362.61,17.91,RE,38,2.63,True,589.71,952.32
+16,1,1760C — Advantage,sai,200,1,0,175.42,20.73,PARTIAL,20,0.03,True,196.56,371.98
+16,2,Original (CF-style) — First Drop,đúng,200,1,0,270.35,25.16,AC,31,1.43,True,372.01,642.36
+16,3,4A — Watermelon (ví dụ benchmark),sai,200,1,0,353.97,9.89,PARTIAL,38,0.35,True,643.79,997.76
+17,1,Original (CF-style) — First Drop,sai,200,1,0,132.6,17.95,RE,13,1.39,True,162.04,294.64
+17,2,4A — Watermelon (ví dụ benchmark),đúng,200,1,0,217.83,10.77,AC,27,0.3,True,326.75,544.58
+17,3,617A — Elephant,sai,200,1,0,355.97,9.01,PARTIAL,36,0.02,True,544.88,900.85
+18,1,4A — Watermelon (ví dụ benchmark),đúng,200,1,0,137.61,11.35,AC,15,0.27,True,180.43,318.04
+18,2,617A — Elephant,sai,200,1,0,213.94,8.91,PARTIAL,25,0.32,True,318.31,532.26
+18,3,546A — Soldier and Bananas,đúng,200,1,0,353.21,18.03,AC,34,0.26,True,532.57,885.78
+19,1,617A — Elephant,đúng,200,1,0,45.55,12.41,AC,4,0.32,True,62.03,107.58
+19,2,546A — Soldier and Bananas,sai,200,1,0,183.94,14.86,PARTIAL,20,0.43,True,255.13,439.07
+19,3,158B — Taxi,đúng,200,1,0,308.86,20.6,AC,33,0.32,True,439.5,748.36
+20,1,546A — Soldier and Bananas,đúng,200,1,0,110.59,19.27,AC,10,0.29,True,145.97,256.56
+20,2,158B — Taxi,sai,200,1,0,184.92,17.25,PARTIAL,21,0.3,True,271.43,456.35
+20,3,1760C — Advantage,đúng,200,1,0,308.3,25.31,AC,31,0.41,True,474.49,782.79
+21,1,158B — Taxi,đúng,200,1,0,137.37,22.46,AC,14,0.83,True,179.77,317.14
+21,2,1760C — Advantage,sai,200,1,0,215.96,18.17,PARTIAL,24,0.34,True,317.96,533.92
+21,3,Original (CF-style) — First Drop,đúng,200,1,0,357.56,23.88,AC,35,1.6,True,534.26,891.83
+22,1,1760C — Advantage,đúng,200,1,0,100.61,24.49,AC,9,0.4,True,136.8,237.41
+22,2,Original (CF-style) — First Drop,sai,200,1,0,172.01,17.39,RE,19,1.44,True,237.81,409.81
+22,3,4A — Watermelon (ví dụ benchmark),đúng,200,1,0,290.45,11.52,AC,31,0.61,True,469.41,759.86
+23,1,Original (CF-style) — First Drop,đúng,200,1,0,59.46,24.96,AC,5,1.35,True,94.43,153.89
+23,2,4A — Watermelon (ví dụ benchmark),sai,200,1,0,221.71,9.0,PARTIAL,27,0.84,True,339.54,561.25
+23,3,617A — Elephant,đúng,200,1,0,349.98,11.22,AC,35,0.7,True,562.09,912.08
+24,1,4A — Watermelon (ví dụ benchmark),sai,200,1,0,10.66,10.6,PARTIAL,0,0.94,True,20.14,30.8
+24,2,617A — Elephant,đúng,200,1,0,173.01,10.91,AC,20,0.68,True,247.72,420.74
+24,3,546A — Soldier and Bananas,sai,200,1,0,302.6,15.67,PARTIAL,34,0.79,True,421.41,724.02
+25,1,617A — Elephant,sai,200,1,0,45.51,10.22,PARTIAL,5,0.32,True,86.83,132.35
+25,2,546A — Soldier and Bananas,đúng,200,1,0,172.73,17.35,AC,18,0.03,True,216.47,389.2
+25,3,158B — Taxi,sai,200,1,0,301.15,16.24,PARTIAL,31,0.39,True,456.0,757.15
+26,1,546A — Soldier and Bananas,sai,200,1,0,90.41,13.89,PARTIAL,8,0.68,True,122.18,212.59
+26,2,158B — Taxi,đúng,200,1,0,184.34,20.04,AC,20,0.29,True,239.87,424.21
+26,3,1760C — Advantage,sai,200,1,0,357.4,17.76,PARTIAL,37,0.29,True,587.69,945.09
+27,1,158B — Taxi,sai,200,1,0,168.31,16.2,PARTIAL,18,0.39,True,182.6,350.91
+27,2,1760C — Advantage,đúng,200,1,0,245.65,26.27,AC,29,0.02,True,351.3,596.95
+27,3,Original (CF-style) — First Drop,sai,200,1,0,366.55,18.54,RE,38,0.03,True,596.97,963.52
+28,1,1760C — Advantage,sai,200,1,0,165.74,20.41,PARTIAL,19,0.89,True,193.32,359.06
+28,2,Original (CF-style) — First Drop,đúng,200,1,0,310.97,26.1,AC,35,1.35,True,397.36,708.34
+28,3,4A — Watermelon (ví dụ benchmark),sai,200,1,0,333.6,10.48,PARTIAL,38,0.38,True,709.69,1043.29
+29,1,Original (CF-style) — First Drop,sai,200,1,0,67.7,19.18,RE,7,2.63,True,95.4,163.1
+29,2,4A — Watermelon (ví dụ benchmark),đúng,200,1,0,208.15,11.21,AC,24,0.33,True,315.19,523.34
+29,3,617A — Elephant,sai,200,1,0,318.17,9.88,PARTIAL,33,0.82,True,523.66,841.83
+30,1,4A — Watermelon (ví dụ benchmark),đúng,200,1,0,133.62,12.12,AC,15,0.97,True,173.06,306.68
+30,2,617A — Elephant,sai,200,1,0,176.4,9.28,PARTIAL,21,0.93,True,307.65,484.04
+30,3,546A — Soldier and Bananas,đúng,200,1,0,310.33,19.04,AC,32,0.65,True,484.98,795.31
+31,1,617A — Elephant,đúng,200,1,0,30.97,13.63,AC,1,0.79,True,52.1,83.07
+31,2,546A — Soldier and Bananas,sai,200,1,0,196.98,15.98,PARTIAL,23,0.37,True,315.13,512.11
+31,3,158B — Taxi,đúng,200,1,0,315.28,21.84,AC,32,0.38,True,512.48,827.77
+32,1,546A — Soldier and Bananas,đúng,200,1,0,123.33,19.53,AC,13,0.32,True,161.01,284.33
+32,2,158B — Taxi,sai,200,1,0,185.25,16.21,PARTIAL,21,0.03,True,284.65,469.9
+32,3,1760C — Advantage,đúng,200,1,0,336.26,25.56,AC,33,0.41,True,517.43,853.69
+33,1,158B — Taxi,đúng,200,1,0,89.18,20.7,AC,7,0.82,True,109.74,198.92
+33,2,1760C — Advantage,sai,200,1,0,187.8,18.32,PARTIAL,21,0.77,True,300.73,488.53
+33,3,Original (CF-style) — First Drop,đúng,200,1,0,316.59,23.23,AC,32,1.58,True,489.29,805.89
+34,1,1760C — Advantage,đúng,200,1,0,30.17,29.82,AC,0,0.85,True,2.81,32.98
+34,2,Original (CF-style) — First Drop,sai,200,1,0,288.7,18.37,RE,33,1.47,True,393.51,682.21
+34,3,4A — Watermelon (ví dụ benchmark),đúng,200,1,0,344.03,14.76,AC,38,0.39,True,683.67,1027.7
+35,1,Original (CF-style) — First Drop,đúng,200,1,0,102.43,24.45,AC,9,1.5,True,143.94,246.38
+35,2,4A — Watermelon (ví dụ benchmark),sai,200,1,0,182.01,9.15,PARTIAL,21,0.78,True,247.88,429.89
+35,3,617A — Elephant,đúng,200,1,0,352.44,10.21,AC,37,0.32,True,581.97,934.41
+36,1,4A — Watermelon (ví dụ benchmark),sai,200,1,0,31.5,10.63,PARTIAL,3,0.31,True,79.76,111.27
+36,2,617A — Elephant,đúng,200,1,0,275.46,12.11,AC,32,0.68,True,379.01,654.47
+36,3,546A — Soldier and Bananas,sai,200,1,0,357.77,17.08,PARTIAL,38,1.03,True,655.15,1012.92
+37,1,617A — Elephant,sai,200,1,0,129.58,10.21,PARTIAL,14,0.33,True,164.97,294.55
+37,2,546A — Soldier and Bananas,đúng,200,1,0,179.87,18.41,AC,20,0.29,True,294.88,474.76
+37,3,158B — Taxi,sai,200,1,0,301.23,16.37,PARTIAL,32,0.38,True,475.05,776.28
+38,1,546A — Soldier and Bananas,sai,200,1,0,88.28,13.85,PARTIAL,8,0.03,True,133.63,221.91
+38,2,158B — Taxi,đúng,200,1,0,249.55,20.35,AC,30,0.33,True,367.67,617.22
+38,3,1760C — Advantage,sai,200,1,0,353.09,17.97,PARTIAL,37,0.39,True,617.55,970.64
+39,1,158B — Taxi,sai,200,1,0,19.98,19.93,PARTIAL,0,1.06,True,0.23,20.21
+39,2,1760C — Advantage,đúng,200,1,0,202.05,26.86,AC,23,0.86,True,313.51,515.56
+39,3,Original (CF-style) — First Drop,sai,200,1,0,315.52,20.18,RE,32,1.26,True,516.42,831.94

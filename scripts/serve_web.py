@@ -47,6 +47,28 @@ from src.problem_ingest.translate import translate_statement_vi  # noqa: E402
 # server → jobs.SANDBOX_LOCK.
 POOL = jobs.JobPool()
 BUSY_MSG = "Đang chạy thử một input khác — đợi xong rồi thử lại."
+# Lượt chấm đã nhận mà worker chưa bắt đầu (worker ghi tệp tiến độ ngay khi bắt đầu, api_run._progress_writer):
+# progress_id → lúc nhận, theo thứ tự nhận. Trang chấm hỏi /api/run/progress để báo vị trí trong hàng và thời gian
+# chờ ước tính (docs/ke_hoach_san_pham.md mục 4.5).
+_PENDING: dict[str, float] = {}
+_PENDING_LOCK = threading.Lock()
+_RECENT_S: list[float] = []  # thời gian chấm (timing.total) của tối đa 20 lượt gần nhất
+
+
+def queue_info(progress_id: str) -> dict | None:
+    """{position, eta_s} của lượt còn chờ; None khi id không trong hàng. eta_s = trung vị thời gian chấm gần đây ×
+    số đợt phải chờ (mỗi đợt `workers` lượt), None khi chưa có lượt nào xong để ước tính."""
+    with _PENDING_LOCK:
+        ids = list(_PENDING)
+        recent = sorted(_RECENT_S)
+    if progress_id not in ids or api_run.read_progress(progress_id) is not None:  # không chờ / đã vào worker
+        return None
+    ahead = sum(1 for x in ids[:ids.index(progress_id)] if api_run.read_progress(x) is None)
+    per = recent[len(recent) // 2] if recent else None
+    workers = max(1, POOL.status()["workers"])
+    return {"position": ahead + 1, "eta_s": round(per * (ahead // workers + 1)) if per else None}
+
+
 FULL_MSG = "Máy chủ đang đầy ({running} bài đang chấm, {waiting} bài chờ) — thử lại sau ít phút."
 
 HEALTH_TTL_S = 30.0  # docker info / image inspect chậm (tới vài giây) → cache
@@ -350,7 +372,9 @@ class Handler(SimpleHTTPRequestHandler):
             self._handle_full(query)
             return
         if path == "/api/run/progress":  # bước đang làm của lượt chấm đang chờ (id ngẫu nhiên do trang chấm sinh)
-            self._json(200, {"ok": True, "progress": api_run.read_progress((query.get("id") or [""])[0])})
+            pid = (query.get("id") or [""])[0]
+            got = api_run.read_progress(pid)
+            self._json(200, {"ok": True, "progress": got, "queue": None if got else queue_info(pid)})
             return
         if path == "/api/run":  # mở lại kết quả một lượt chấm còn lưu (Lịch sử → Mở code)
             run_id = (query.get("run_id") or [""])[0]
@@ -942,6 +966,9 @@ class Handler(SimpleHTTPRequestHandler):
             LIMITS["run"].undo(self._rate_key())
             return
         progress_id = str(data.get("progress_id") or "")
+        if api_run._progress_path(progress_id):
+            with _PENDING_LOCK:
+                _PENDING[progress_id] = time.time()
         try:
             result, memo = POOL.run(
                 api_run.compute_live,
@@ -968,6 +995,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
         finally:
             api_run.clear_progress(progress_id)
+            with _PENDING_LOCK:
+                _PENDING.pop(progress_id, None)
+        with _PENDING_LOCK:
+            _RECENT_S[:] = (_RECENT_S + [float((result.get("timing") or {}).get("total") or 0)])[-20:]
         api_run.remember_run(result["run_id"], result, code, owner=self._email(), **memo)
         verdict = (result.get("icpc") or {}).get("verdict") or ""
         tokens = sum(int(v.get("tokens") or 0) for v in (result.get("llm_stats") or {}).values())
