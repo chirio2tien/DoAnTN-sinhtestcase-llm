@@ -1701,6 +1701,16 @@ def _run(
             if failing or first_san:
                 picked = (failing + [r for r in runs if r["kind"] in _NOT_FAIL])[:SBFL_MAX_TESTS]
                 covs = _line_cov([r["input"] for r in picked])
+                # Test sai không ghi được profile (lần đầu mở container, máy bận…) thì SBFL thấy mọi dòng 0 điểm và
+                # không chỉ ra dòng nào. Người dùng gặp ở lượt chấm đầu của p001; các lượt sau ra đúng dòng 8.
+                # Đo lại một lần đúng các test sai đó.
+                missing = [i for i, r in enumerate(picked) if r["kind"] not in _NOT_FAIL and not covs[i]]
+                if missing:
+                    again = _line_cov([picked[i]["input"] for i in missing])
+                    for i, cov in zip(missing, again):
+                        covs[i] = cov
+                    log("localize", f"đo lại độ phủ {len(missing)} test sai thiếu số đo: "
+                                    f"{sum(bool(c) for c in again)} đo được")
                 sbfl_cov = {r["input"].strip(): cov for r, cov in zip(picked, covs)}
                 # Test thiếu Expected không biết đúng/sai → không đưa vào phổ SBFL
                 rows = [(cov, r["kind"] not in _NOT_FAIL) for r, cov in zip(picked, covs) if r["kind"] != "no_expected"]
@@ -1708,6 +1718,9 @@ def _run(
                 roles = {"roles": (pycfg["predicates"], pycfg["headers"])} if pycfg else {}
                 loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san,
                                     **roles)
+                no_cov = sum(1 for r, cov in zip(picked, covs) if r["kind"] not in _NOT_FAIL and not cov)
+                if no_cov and no_cov == sum(1 for r in picked if r["kind"] not in _NOT_FAIL):
+                    loc["note"] = "không đo được đường đi của test sai nên chưa xếp hạng được dòng nghi lỗi"
                 result["localization"] = loc
                 top = ", ".join(f"L{r['line']}={r['score']}" for r in loc["ranking"][:5] if r["score"] > 0) or "—"
                 log("localize", f"{loc['method']} → dòng {loc['line']} (nhóm hòa {loc['tie_size']} dòng) | "

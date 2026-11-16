@@ -260,8 +260,10 @@
     }
     if (!model.sbfl && !model.sanitizer && !model.tle) {
       const kind = ((result.bugs || [])[0] || {}).kind;
+      // máy chủ ghi lý do khi không đo được đường đi của test sai (orchestrator: localization.note)
       const why = kind === 'no_expected' ? 'Chưa xếp hạng: thiếu kết quả đúng'
-        : (result.bugs || []).length ? 'Không có dữ liệu xếp hạng' : 'Không có test sai';
+        : (result.localization || {}).note ? `Chưa xếp hạng: ${(result.localization || {}).note}. Bấm Kiểm tra để chấm lại.`
+          : (result.bugs || []).length ? 'Không có dữ liệu xếp hạng' : 'Không có test sai';
       out.push(`<p class="muted small">${esc(why)}</p>`);
     }
     return out.join('');
