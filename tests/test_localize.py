@@ -168,6 +168,45 @@ class SbflMathTests(unittest.TestCase):
                 self.assertEqual([ln for ln, _ in out["ranking_full"]][:6], out["tied_lines"])
                 self.assertEqual(out["ranking_full"][-1], [9, 0.0])
 
+    def test_branch_sbfl_splits_one_line_if(self):
+        """p001 (người dùng chạy thật, chỉ 1 test sai): mọi test đều qua dòng 8 nên theo dòng 6 dòng hòa 0,5. Nhánh
+        TRUE của dòng 8 chỉ test sai và hai test w chẵn khác đi qua: 1/sqrt(1 * 3) = 0,577 > 0,5 → dòng 8 đứng một
+        mình. Điểm theo dòng, phổ ef/ep giữ nguyên; mặc định (thực nghiệm) không đổi."""
+        def cov(even):
+            c = sandbox.LineCoverage({4: 1, 5: 1, 6: 1, 8: 1, 9: 0 if even else 1, 10: 1, 11: 1})
+            c.branches = {(8, "0", "0"): int(even), (8, "0", "1"): int(not even)}
+            return c
+        covs, failed = [cov(True), cov(True), cov(True), cov(False)], [True, False, False, False]
+        line = sbfl.localize(self.P001, covs, failed)
+        self.assertEqual((line["line"], line["tie_size"]), (8, 6))
+        out = sbfl.localize(self.P001, covs, failed, branches=True)
+        self.assertEqual((out["method"], out["line"], out["tied_lines"]), ("sbfl-ochiai", 8, [8]))
+        self.assertEqual(out["ranking"][0], {"line": 8, "score": 0.5, "branch": round(1 / math.sqrt(3), 4),
+                                             "code": 'if (w % 2 == 0) cout << "YES\\n";'})
+        self.assertEqual(sorted(out["spectrum"]), sorted(line["spectrum"]))  # phổ của dòng, không của nhánh
+        self.assertEqual(sorted(out["ranking_full"]), sorted(line["ranking_full"]))  # điểm theo dòng không đổi
+
+    def test_branch_score_never_lifts_a_line_above_a_higher_one(self):
+        """p023/p024/p007: dùng điểm nhánh thay điểm dòng thì một dòng có nhánh vượt dòng lỗi điểm cao hơn. Điểm nhánh
+        chỉ phá hòa: dòng 2 (dòng 0,71, nhánh 1,0) vẫn sau dòng 1 (1,0). Nhánh không test sai nào đi qua, hay điểm
+        không cao hơn điểm dòng → không ghi; coverage dict thường (Python) → như theo dòng."""
+        c1, c2, c3 = (sandbox.LineCoverage({1: 1, 2: 1}), sandbox.LineCoverage({1: 0, 2: 1}),
+                      sandbox.LineCoverage({1: 0, 2: 1}))
+        c1.branches, c2.branches, c3.branches = ({(2, "0", "0"): 1}, {(2, "0", "1"): 1}, {(2, "0", "1"): 1})
+        ranked = sbfl.rank_lines([c1, c2, c3], [True, False, False], branches=True)
+        self.assertEqual([(r["line"], round(r["score"], 3), r.get("branch")) for r in ranked],
+                         [(1, 1.0, None), (2, 0.577, 1.0)])
+        self.assertEqual(sbfl.rank_lines(self.COVS, self.FAILED, branches=True), sbfl.rank_lines(self.COVS, self.FAILED))
+
+    def test_parse_lcov_reads_brda(self):
+        text = ("SF:/usr/include/x.h\nDA:3,9\nBRDA:3,0,0,9\nend_of_record\n"
+                "SF:/work/user.cpp\nDA:8,1\nDA:9,0\nBRDA:8,0,0,1\nBRDA:8,0,1,0\nBRDA:12,1,0,-\n"
+                "end_of_record\n")
+        cov = sandbox._parse_lcov(text, "user.cpp")
+        self.assertEqual(dict(cov), {8: 1, 9: 0})
+        self.assertEqual(cov.branches, {(8, "0", "0"): 1, (8, "0", "1"): 0, (12, "1", "0"): 0})
+        self.assertEqual(json.loads(json.dumps(cov)), {"8": 1, "9": 0})  # lưu vào kết quả như dict cũ
+
     def test_line_roles_regex_fallback(self):
         src = ("int f(int x) {\n  return x ? 1 : 2;\n}\nvector<int> g(const vector<int>& v) {\n"
                "  for (int y : v) cout << \"if (\" << y;\n  // while (x)\n  else if (x) {\n  foo(a, b);\n}\n")

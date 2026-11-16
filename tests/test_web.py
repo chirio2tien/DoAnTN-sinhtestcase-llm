@@ -523,6 +523,50 @@ class RunParamTests(unittest.TestCase):
         self.assertIn("Chưa cấu hình LLM", data["result"]["llm_tests"]["note"])
         self.assertEqual(dict(os.environ), env_before)
 
+    def test_progress_shows_finished_stages_then_is_removed(self):
+        """Trang chấm hỏi GET /api/run/progress trong lúc chờ: chưa có tệp = còn trong hàng đợi, rồi các giai đoạn đã
+        xong theo thứ tự. Xong lượt (kể cả lỗi) thì xóa tệp. Id không đúng dạng hex → không đọc tệp nào."""
+        pid, seen = "ab" * 16, []
+        self.assertEqual(call(f"/api/run/progress?id={pid}"), (200, {"ok": True, "progress": None}))
+
+        def run(root, **kwargs):
+            kwargs["progress"]("ingest")
+            kwargs["progress"]("static")
+            seen.append(call(f"/api/run/progress?id={pid}")[1]["progress"])
+            return self.fake_pipeline([])(root, **kwargs)
+
+        body = {"problem": {"title": "x", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}",
+                "progress_id": pid}
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"DOANTN_DATA_DIR": d}), \
+                mock.patch.object(api_run, "run_pipeline", side_effect=run):
+            self.assertEqual(call("/api/run", body)[0], 200)
+            self.assertEqual(seen[0]["done"], ["ingest", "static"])
+            self.assertEqual(list(Path(d, "progress").iterdir()), [])
+            with mock.patch.object(api_run, "run_pipeline", side_effect=RuntimeError("hỏng")):
+                self.assertEqual(call("/api/run", body)[0], 400)
+            self.assertEqual(list(Path(d, "progress").iterdir()), [])
+            for bad in ("../../doantn", "AB" * 16, "ab"):
+                self.assertIsNone(api_run._progress_path(bad))
+
+    def test_progress_order_matches_the_page(self):
+        """Trang chấm suy ra bước đang làm từ thứ tự giai đoạn (PROGRESS_ORDER trong ui/app.js): thứ tự run_pipeline
+        gọi progress phải là dãy con của danh sách đó."""
+        import contextlib
+        import io
+        import re
+
+        from src import orchestrator
+
+        js = (ROOT / "ui" / "app.js").read_text(encoding="utf-8")
+        order = re.findall(r"'(\w+)'", re.search(r"PROGRESS_ORDER = \[(.*?)\];", js, re.S).group(1))
+        got = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            orchestrator.run_pipeline(str(ROOT / "benchmarks" / "p001_example"), progress=got.append, fail_fast=True)
+        firsts = list(dict.fromkeys(got))
+        self.assertEqual(firsts, [st for st in order if st in firsts])
+        self.assertEqual((firsts[0], firsts[-1]), ("ingest", "judge"))
+        self.assertTrue({"oracle", "small", "localization"} <= set(firsts))
+
     def test_busy_released_when_pipeline_raises(self):
         body = {"problem": {"title": "x", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}
         with mock.patch.object(api_run, "compute_live", side_effect=RuntimeError("hỏng")):

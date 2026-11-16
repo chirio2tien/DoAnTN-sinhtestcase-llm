@@ -504,8 +504,14 @@ def run_pipeline(
     official_tests: list[tuple[str, str]] | None = None,
     reference_private: bool = False,
     print_summary: bool = True,
+    branch_sbfl: bool = False,
+    progress=None,
 ) -> dict:
-    """reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
+    """progress (web): hàm progress(giai_đoạn) gọi khi xong mỗi giai đoạn của result["timing"] (trang chấm hiện bước
+    đang làm trong lúc chờ). Lỗi của hàm này không làm hỏng lượt chấm.
+    branch_sbfl (web): SBFL lấy thêm điểm theo nhánh (sbfl._branch_scores) để tách dòng điều kiện mọi test đều chạy
+    qua; False (thực nghiệm) giữ cách tính theo dòng của các số liệu đã công bố.
+    reference_source: code C++ tham chiếu (UI) → oracle = bản tham chiếu cho lượt chạy này.
     reference_private: reference_source là lời giải chuẩn của gói Bộ đề CLB → code nộp không được đọc (xem
     _reference_oracle).
     official_tests: test có đáp án chính thức (gói Bộ đề CLB: test CLB, test của gói) → output là ground truth như
@@ -580,7 +586,8 @@ def run_pipeline(
             user_requested_hint, language=lang, reference_source=reference_source, t0=t0, llm_loop=llm_loop,
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
             checker=checker, subtasks=subtasks, consensus=consensus, official_tests=official_tests,
-            reference_private=reference_private, print_summary=print_summary,
+            reference_private=reference_private, print_summary=print_summary, branch_sbfl=branch_sbfl,
+            progress=progress,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -593,7 +600,7 @@ def _run(
     test_paths: bool = False, llm_staged: bool = False, fail_fast: bool = False, test_bank: bool = False,
     checker: dict | None = None, subtasks: bool = False, consensus: bool = False,
     official_tests: list[tuple[str, str]] | None = None, reference_private: bool = False,
-    print_summary: bool = True,
+    print_summary: bool = True, branch_sbfl: bool = False, progress=None,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -604,6 +611,11 @@ def _run(
         now = time.time()
         timing[stage] = round(timing.get(stage, 0.0) + now - lap_t[0], 3)
         lap_t[0] = now
+        if progress:
+            try:
+                progress(stage)
+            except Exception:
+                pass
 
     log("ingest", f"{problem.title} | {len(problem.samples)} samples")
     oracle_mode = "reference" if reference_source else "auto"
@@ -1726,6 +1738,8 @@ def _run(
                 rows = [(cov, r["kind"] not in _NOT_FAIL) for r, cov in zip(picked, covs) if r["kind"] != "no_expected"]
                 # Python: phá hòa theo dòng vị từ / dòng def của py_cfg (line_roles chỉ hiểu C++)
                 roles = {"roles": (pycfg["predicates"], pycfg["headers"])} if pycfg else {}
+                if branch_sbfl:  # chỉ web; thực nghiệm giữ đúng lời gọi cũ (scripts/exp_worker.py bọc sbfl.localize)
+                    roles["branches"] = True
                 loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san,
                                     **roles)
                 no_cov = sum(1 for r, cov in zip(picked, covs) if r["kind"] not in _NOT_FAIL and not cov)

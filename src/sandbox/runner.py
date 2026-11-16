@@ -923,9 +923,19 @@ def _pertest_lcov_docker(cid: str, bin_path: Path, inp: str, prof: str, timeout_
     return (r.stdout or "") if r.returncode == 0 else ""
 
 
+class LineCoverage(dict):
+    """{dòng: số lần chạy} như trước, kèm `branches` = {(dòng, khối, nhánh): số lần} từ các dòng BRDA của lcov (nhánh
+    của điều kiện if/while/&&…). Dùng cho SBFL theo nhánh (src/localize/sbfl.py): dòng `if (c) a; else b;` mọi test
+    đều chạy qua, nhưng nhánh TRUE / FALSE của nó thì không."""
+
+    branches: dict
+
+
 def _parse_lcov(text: str, source_name: str) -> dict[int, int]:
-    """'SF:<file>' … 'DA:<dòng>,<số lần>' … 'end_of_record' → {dòng: số lần} của file user."""
-    hits: dict[int, int] = {}
+    """'SF:<file>' … 'DA:<dòng>,<số lần>' … 'BRDA:<dòng>,<khối>,<nhánh>,<số lần | ->' … 'end_of_record' →
+    LineCoverage {dòng: số lần} của file user, kèm .branches."""
+    hits = LineCoverage()
+    hits.branches = {}
     in_user = False
     for line in (text or "").splitlines():
         if line.startswith("SF:"):
@@ -933,6 +943,10 @@ def _parse_lcov(text: str, source_name: str) -> dict[int, int]:
         elif in_user and line.startswith("DA:"):
             ln, cnt = line[3:].split(",")[:2]
             hits[int(ln)] = int(cnt)
+        elif in_user and line.startswith("BRDA:"):
+            parts = line[5:].split(",")
+            if len(parts) >= 4 and parts[0].isdigit():
+                hits.branches[(int(parts[0]), parts[1], parts[2])] = int(parts[3]) if parts[3].isdigit() else 0
     return hits
 
 

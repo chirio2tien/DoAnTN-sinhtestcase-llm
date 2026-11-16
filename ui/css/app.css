@@ -463,6 +463,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 #btn-run { width: 100%; }
 .run-busy { padding: var(--space-3) var(--space-4); border: 1px solid var(--accent); border-radius: var(--radius-control); background: var(--info-bg); }
 .run-busy-text { font-weight: 600; font-size: var(--fs-lg); margin-bottom: var(--space-2); }
+.run-step { margin: 0 0 var(--space-2); }
 .progress-indeterminate { position: relative; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 .progress-indeterminate span {
   position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 3px; background: var(--accent);

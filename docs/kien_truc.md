@@ -496,7 +496,10 @@ flowchart TD
 1. Xen kẽ hai kiểu prompt: prompt brute của thực nghiệm (giữ nguyên chữ, nên cache thực nghiệm không đổi) và prompt
    "vét cạn theo đúng định nghĩa đề, chỉ cần đúng trên input nhỏ". Hai cách nghĩ khác nhau ít khi sai cùng một chỗ.
 2. Bản sai ví dụ được gửi lại cho LLM một lần kèm lỗi cụ thể (`ví dụ 1: in 'NO', đề cần 'YES'`, lỗi biên dịch…) để sửa.
-3. Dừng khi có 4 bản qua mọi ví dụ hoặc hết 10 lần gọi. Các bản chạy trên ≤ 40 test nhỏ; đáp án của mỗi test là đáp án
+3. Các lời gọi LLM của một đợt chạy cùng lúc (`brute._parallel`): sinh đủ số bản còn thiếu, biên dịch và chạy ví
+   dụ từng bản (tuần tự, vì sandbox Docker là một phiên chung của tiến trình), rồi gửi sửa các bản sai cùng lúc.
+   Prompt và số mẫu giống bản tuần tự trước nên câu trả lời đã có trong cache vẫn dùng được. Dừng khi có 4 bản qua
+   mọi ví dụ hoặc hết 10 lần gọi. Các bản chạy trên ≤ 40 test nhỏ; đáp án của mỗi test là đáp án
    được quá nửa số bản đồng ý (so bằng trình chấm của đề nếu có). Test không đủ đa số thì không kết luận (JE) thay vì
    tin một bản. Các bản khác nhau ở quá nửa số test thì coi là đề nhiều đáp án và dùng một bản như trước.
 4. Input ngoài bộ test lúc dựng oracle và lớn hơn ngưỡng "nhỏ" (`is_small_input`): `brute.vote_answer` chạy mọi bản
@@ -668,6 +671,13 @@ Mỗi lỗi trong `bugs[]` được gán `line` và `line_source` theo thứ t�
    `ef / sqrt((ef + nf)(ef + ep))`. Hòa điểm → phá hòa: dòng vị từ (điều kiện) trước, dòng ít test chạy qua trước,
    dòng mở hàm sau cùng, rồi số dòng tăng dần. `localization.tie_size` / `tied_lines` công bố kích thước nhóm hòa để
    không che giấu độ bất định. Không gán dòng SBFL cho lỗi `tle` (bị kill nên không có profile) và `no_expected`.
+   Trên web (`run_pipeline(branch_sbfl=True)`), coverage từng test kèm độ phủ nhánh từ các dòng `BRDA` của lcov
+   (`runner.LineCoverage.branches`). Điểm Ochiai của nhánh chỉ phá hòa: dòng nào có nhánh điểm cao hơn điểm dòng thì
+   ghi `branch` vào `ranking`, hai dòng hòa khi cùng điểm dòng và cùng điểm nhánh (`sbfl.tie_key`). Lý do là dòng kiểu
+   `if (w % 2 == 0) cout << "YES\n";` mà mọi test đều chạy qua: theo dòng nó hòa với cả hàm `main`, còn nhánh TRUE của
+   nó chỉ test sai và test w chẵn đi qua. Đo trên 16 bài benchmark có test sai (`scripts/sbfl_branch_eval.py`): dòng
+   lỗi đứng hạng 1 ở 3 bài thay vì 0; dùng điểm nhánh thay hẳn điểm dòng thì p007, p023, p024 tụt 1–2 hạng nên không
+   chọn. Thực nghiệm giữ cách tính theo dòng để số liệu RQ7 không đổi.
 3. **`profile`** — lỗi TLE: thu nhỏ input (mỗi bước lấy ứng viên dài gần một nửa) tới khi bản contest chạy xong
    trong 0.5 s, chạy bản coverage và lấy dòng có số lần chạy lớn nhất (`result["tle_profile"]`). Đây là heuristic:
    dòng nóng là nơi tốn thời gian, có thể khác lời gọi gây ra nó.
@@ -850,7 +860,8 @@ vụ tĩnh thư mục `ui/` và các endpoint JSON. Mọi phản hồi, kể c�
 | `POST /api/translate/vi` | `{text}` | `{ok, translated, via}`; `via`: `llm` hoặc `mymemory` |
 | `GET /api/problems` | — | `{ok, dmoj, problems: [{id, title, tests, samples}]}`: các gói trong kho `DOANTN_PACKAGES` (mặc định `<repo>/packages`), bỏ gói thiếu `init.yml` hoặc `problem.md`; `dmoj` = có `dmoj-cli` |
 | `GET /api/problem?id=<id>` | `id` khớp `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` | `{ok, problem: {id, title, statement, samples, constraints_yaml}}`; `constraints_yaml` đã bỏ khóa `notes`; không bao giờ kèm `reference.cpp` hay file `.out`; 404 nếu không có gói |
-| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python"\|"pypy", reference?, package?, llm_tests?, checker?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. `checker` = `{mode: exact\|tokens\|nocase\|float\|unordered\|custom, eps?, code?, language?}` (mục "Trình chấm" bên dưới); cấu hình sai → 400. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ, code trống hoặc ngôn ngữ lạ (`language` không phân biệt hoa thường); 503 khi hàng đợi chấm đầy |
+| `POST /api/run` | `{problem: {title, statement, samples, constraints_yaml, url?}, code, language: "cpp"\|"python"\|"pypy", reference?, package?, llm_tests?, checker?, progress_id?}` | `{ok, run_id, result}`. Với `package`, đề và lời giải tham chiếu lấy từ gói (bỏ qua `problem`, `reference`), chấm DMOJ trước rồi phân tích với oracle = `reference.cpp` của gói (`oracle.source = "package"`). `llm_tests` chỉ bật khi đúng `true`. `progress_id`: xem `GET /api/run/progress`. `checker` = `{mode: exact\|tokens\|nocase\|float\|unordered\|custom, eps?, code?, language?}` (mục "Trình chấm" bên dưới); cấu hình sai → 400. Trường `hint` cũ bị bỏ qua. 404 gói lạ; 400 thiếu ví dụ, code trống hoặc ngôn ngữ lạ (`language` không phân biệt hoa thường); 503 khi hàng đợi chấm đầy |
+| `GET /api/run/progress?id=…` | `id` 16–64 ký tự hex do trang chấm sinh, gửi kèm `progress_id` trong `POST /api/run` | `{ok, progress}`: `null` khi lượt chấm còn chờ trong hàng đợi (hoặc id sai dạng), không thì `{done: [giai đoạn đã xong], elapsed}`. Worker ghi `<DOANTN_DATA_DIR>/progress/<id>.json` mỗi khi xong một giai đoạn của `result.timing` (`run_pipeline(progress=…)`); máy chủ xóa tệp khi lượt chấm xong hay lỗi. Không chứa code hay kết quả |
 | `GET /api/kit?run_id=…` | `run_id` còn trong RAM | zip bộ tự kiểm tra (`src/kit.py`): code đã nộp, `gen.py` + `sinh_test_lib.py` (chép `src/generator/generator.py`), `cham.py` + `trinh_cham_lib.py` (chép `src/oracle/checkers.py`), `chay_stress.py`, `tests/`. `trau.*` = lời giải tham chiếu chỉ khi `answer_gate.unlocked` (gói Bộ đề CLB: thêm điều kiện lượt đã AC, `api_run.solution_locked`); chưa mở → khung có dấu `TODO_TU_VIET_CODE_TRAU`, và `.ans` của test bài làm sai bị bỏ. 404 hết phiên |
 | `GET /api/checkers` | — | `{ok, modes: [{id, label}], templates: {cpp, python}}`: kiểu chấm và khung trình chấm tự viết |
 | `GET /api/full?run_id=…&path=…` | `path` dạng chấm, vd `bugs.0.input`, bắt đầu bằng một khóa có thể bị cắt | `text/plain` tải về (`Content-Disposition: attachment`): chuỗi đầy đủ; 404 cho `oracle.*`, `answer_gate.*`, đường dẫn không trỏ tới chuỗi, và kết quả đúng của test sai cùng `explanation` khi lượt còn `withheld` |

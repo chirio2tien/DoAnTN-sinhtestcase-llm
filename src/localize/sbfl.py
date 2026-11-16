@@ -66,7 +66,7 @@ _FORMULAS = {"ochiai": ochiai, "tarantula": tarantula, "dstar": dstar}
 
 def rank_lines(
     coverages: list[dict[int, int]], failed: list[bool], formula: str = "ochiai",
-    predicate_lines=(), header_lines=(),
+    predicate_lines=(), header_lines=(), branches: bool = False,
 ) -> list[dict]:
     """Xếp hạng mọi dòng xuất hiện trong coverage: [{line, score, ef, ep, nf, np}].
 
@@ -89,10 +89,39 @@ def rank_lines(
         nf, np_ = total_failed - ef, total_passed - ep
         ranking.append({"line": ln, "score": score_fn(ef, ep, nf, np_),
                         "ef": ef, "ep": ep, "nf": nf, "np": np_})
+    if branches:
+        _branch_scores(ranking, rows, score_fn, total_failed, total_passed)
     preds, heads = set(predicate_lines), set(header_lines)
-    ranking.sort(key=lambda r: (-r["score"], r["line"] not in preds, r["ef"] + r["ep"],
-                                r["line"] in heads, r["line"]))
+    ranking.sort(key=lambda r: (-r["score"], -r.get("branch", r["score"]), r["line"] not in preds,
+                                r["ef"] + r["ep"], r["line"] in heads, r["line"]))
     return ranking
+
+
+def tie_key(r: dict) -> tuple[float, float]:
+    """Hai dòng hòa khi cùng điểm theo dòng và cùng điểm nhánh (dòng không có điểm nhánh: lấy điểm dòng)."""
+    return r["score"], r.get("branch", r["score"])
+
+
+def _branch_scores(ranking: list[dict], rows, score_fn, total_failed: int, total_passed: int) -> None:
+    """SBFL theo nhánh (web), chỉ để phá hòa: dòng có nhánh mà điểm nhánh cao nhất (cùng công thức, trên phổ của
+    nhánh) lớn hơn điểm theo dòng thì ghi r["branch"]; điểm theo dòng, ef/ep giữ nguyên nên dòng không bao giờ vượt
+    một dòng điểm cao hơn. Người dùng chạy thật: p001 có `if (w % 2 == 0) cout << "YES\n";` trên một dòng, mọi test
+    chạy qua dòng 8 nên theo dòng hòa với 5 dòng khác; nhánh TRUE của dòng 8 chỉ test sai và các test w chẵn đi qua.
+    Trên 16 bài benchmark có test sai (scripts/sbfl_branch_eval.py): dòng lỗi đứng hạng 1 ở 3 bài (theo dòng: 0), không
+    bài nào tụt hạng; dùng điểm nhánh thay hẳn điểm dòng thì 3 bài tụt hạng. Coverage không có .branches (Python, dữ
+    liệu cũ) → như theo dòng."""
+    keys = {k for cov, _ in rows for k in (getattr(cov, "branches", None) or {})}
+    best: dict[int, float] = {}
+    for key in keys:
+        ef = sum(1 for cov, f in rows if f and (getattr(cov, "branches", None) or {}).get(key, 0) > 0)
+        ep = sum(1 for cov, f in rows if not f and (getattr(cov, "branches", None) or {}).get(key, 0) > 0)
+        score = score_fn(ef, ep, total_failed - ef, total_passed - ep)
+        if ef and score > best.get(key[0], -1.0):
+            best[key[0]] = score
+    for r in ranking:
+        got = best.get(r["line"])
+        if got is not None and got > r["score"]:
+            r["branch"] = got
 
 
 def line_roles(source: str) -> tuple[set[int], set[int]]:
@@ -153,14 +182,16 @@ def localize(
     failed: list[bool],
     sanitizer: dict | None = None,
     roles: tuple | None = None,
+    branches: bool = False,
 ) -> dict:
     """Gói kết quả định vị cho báo cáo.
 
     ranking = top TOP_N theo Ochiai (đã phá hòa, xem docstring module) kèm code dòng đó;
     ranking_full = toàn bộ [[dòng, điểm chưa làm tròn]] cùng thứ tự (tính hạng/EXAM).
     line/code = dòng kết luận: ưu tiên vị trí sanitizer (chỗ crash chính xác), không có thì
-    dòng Ochiai cao nhất (> 0) sau phá hòa. tie_size/tied_lines = nhóm dòng cùng điểm cao nhất
-    (> 1: Ochiai không phân biệt được, dòng kết luận chỉ là lựa chọn heuristic trong nhóm).
+    dòng Ochiai cao nhất (> 0) sau phá hòa. tie_size/tied_lines = nhóm dòng cùng điểm cao nhất, cùng cả điểm nhánh
+    khi branches=True (tie_key) (> 1: Ochiai không phân biệt được, dòng kết luận chỉ là lựa chọn heuristic trong nhóm).
+    branches=True (web): ranking có thêm "branch" = điểm nhánh của dòng khi nó cao hơn điểm dòng (_branch_scores).
     spectrum = [[dòng, ef, ep]] cùng thứ tự ranking_full; failed_total/passed_total = số test
     fail/pass có coverage (mẫu số của ef/ep, test coverage rỗng bị bỏ như rank_lines).
     method: "sanitizer" | "sbfl-ochiai" | "none".
@@ -172,13 +203,14 @@ def localize(
         return src_lines[ln - 1].strip() if ln and 0 < ln <= len(src_lines) else ""
 
     preds, heads = roles if roles is not None else line_roles(source)
-    full = rank_lines(coverages, failed, "ochiai", predicate_lines=preds, header_lines=heads)
+    full = rank_lines(coverages, failed, "ochiai", predicate_lines=preds, header_lines=heads, branches=branches)
     ranking = [
-        {"line": r["line"], "score": round(r["score"], 4), "code": code_at(r["line"])}
+        {"line": r["line"], "score": round(r["score"], 4), "code": code_at(r["line"]),
+         **({"branch": round(r["branch"], 4)} if "branch" in r else {})}
         for r in full[:TOP_N]
     ]
     top = full[0]["score"] if full else 0.0
-    tied = [r["line"] for r in full if r["score"] == top] if top > 0 else []
+    tied = [r["line"] for r in full if tie_key(r) == tie_key(full[0])] if top > 0 else []
     if sanitizer and sanitizer.get("line"):
         method, line = "sanitizer", sanitizer["line"]
     elif tied:

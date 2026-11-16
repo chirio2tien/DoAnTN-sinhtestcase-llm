@@ -28,6 +28,7 @@ import unicodedata
 from src.explainer import knowledge
 from src.llm import prompts
 from src.llm.guard import asks_for_prompt, fence, leaks_system, strip_fence_marks
+from src.localize import sbfl
 
 _INTENTS = (  # "*" = khớp tiền tố (optimize/optimise/optimization)
     ("optimize", ("tối ưu", "nhanh", "chậm", "tle", "time limit", "quá thời gian", "độ phức tạp",
@@ -317,13 +318,14 @@ def _suspicious(ranking: list[dict]) -> list[dict]:
     """Top 3 dòng SBFL điểm > 0; nhiều hơn 3 dòng cùng điểm cao nhất thì lấy các dòng hòa đó theo thứ tự dòng (tới
     MAX_TIED): cắt ở 3 thì câu trả lời gọi một dòng là "nghi nhất" dù SBFL không phân biệt được chúng."""
     ranked = [r for r in ranking if (r.get("score") or 0) > 0]
-    tied = [r for r in ranked if r["score"] == ranked[0]["score"]] if ranked else []
+    tied = [r for r in ranked if sbfl.tie_key(r) == sbfl.tie_key(ranked[0])] if ranked else []
     return sorted(tied, key=lambda r: r["line"])[:MAX_TIED] if len(tied) > 3 else ranked[:3]
 
 
 def _tied_count(ranking: list[dict]) -> int:
+    """Số dòng hòa với dòng đầu (cùng điểm dòng và điểm nhánh, sbfl.tie_key)."""
     ranked = [r for r in ranking if (r.get("score") or 0) > 0]
-    return sum(r["score"] == ranked[0]["score"] for r in ranked) if ranked else 0
+    return sum(sbfl.tie_key(r) == sbfl.tie_key(ranked[0]) for r in ranked) if ranked else 0
 
 
 def _hot_line(run: dict) -> dict:
@@ -391,7 +393,7 @@ def _why_wrong(ev: dict, focus: dict | None, source: str) -> list[str]:
         tool = _TOOL_VI.get(san.get("tool"), san.get("tool") or "Sanitizer")
         out.append(f"{tool} báo {san.get('kind', 'lỗi')} tại dòng {san['line']}: "
                    f"`{_code_at(source, san['line'])}` — {_clip(san.get('message'), 160)}")
-    tied = [s for s in sus if s["score"] == sus[0]["score"]] if sus else []
+    tied = [s for s in sus if sbfl.tie_key(s) == sbfl.tie_key(sus[0])] if sus else []
     if len(tied) > 1:
         n = max(ev.get("suspicious_tied") or 0, len(tied))
         shown = "" if n == len(tied) else f" (liệt kê {len(tied)} dòng đầu)"
@@ -403,7 +405,9 @@ def _why_wrong(ev: dict, focus: dict | None, source: str) -> list[str]:
         top = sus[0]
         more = ", ".join(f"dòng {s['line']} ({s['score']:.2f})" for s in sus[1:])
         out.append(f"Dòng nghi lỗi nhất theo SBFL Ochiai (so dòng mà test sai đi qua với test đúng): "
-                   f"dòng {top['line']} (điểm {top['score']:.2f}): `{top.get('code') or _code_at(source, top['line'])}`."
+                   f"dòng {top['line']} (điểm {top['score']:.2f}"
+                   + (f", nhánh của dòng này {top['branch']:.2f}" if top.get("branch") else "")
+                   + f"): `{top.get('code') or _code_at(source, top['line'])}`."
                    + (f" Tiếp theo: {more}." if more else ""))
     if cx and cx["kind"] == "tle":
         out += why_slow(ev["complexity"], ev.get("hot_line"))

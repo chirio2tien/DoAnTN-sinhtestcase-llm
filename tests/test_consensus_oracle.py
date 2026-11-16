@@ -99,6 +99,41 @@ class ConsensusPipelineTests(unittest.TestCase):
         self.assertIn(r["icpc"]["verdict"], ("WA", "PARTIAL"))  # lỗi w = 2 của bài nộp vẫn bị bắt
         self.assertTrue(any(b["input"].strip() == "2" for b in r["bugs"]))
 
+    def test_llm_calls_of_a_round_run_together(self):
+        """Người dùng chạy thật: 37–79 giây mỗi lượt, phần lớn là 4 lời gọi LLM tuần tự của oracle đồng thuận. Giờ các
+        lời gọi một đợt chạy cùng lúc (4 × 0,6 giây xong trong khoảng 1 lần), trong bản sao contextvars của luồng gọi,
+        với cùng prompt và số mẫu như trước (cache cũ dùng lại được)."""
+        import contextvars
+        import threading
+        import time
+
+        from src.problem_ingest.ingest import load_from_benchmark_dir
+
+        mark = contextvars.ContextVar("mark", default="")
+        mark.set("lượt-1")
+        seen, lock = [], threading.Lock()
+
+        def slow(kind):
+            def make(prompt_or_problem, *rest, sample=0):
+                time.sleep(0.6)
+                with lock:  # _ask_code(prompt, purpose, sample) / _call_llm_for_brute(problem, "cpp", sample=k)
+                    seen.append((kind, rest[1] if kind == "ask" else sample, mark.get()))
+                return RIGHT
+            return make
+
+        prob = load_from_benchmark_dir(P001)
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(brute, "_call_llm_for_brute", side_effect=slow("brute")), \
+                mock.patch.object(brute, "_ask_code", side_effect=slow("ask")):
+            t0 = time.time()
+            r = brute.generate_consensus_oracle(prob, ["2\n", "3\n", "4\n"], work_dir=d)
+            took = time.time() - t0
+        self.assertEqual((r.verified, r.consensus["candidates"], r.consensus["calls"]), (True, 4, 4))
+        self.assertLess(took, 4 * 0.6)
+        self.assertEqual(sorted(seen), [("ask", 0, "lượt-1"), ("ask", 1, "lượt-1"),
+                                        ("brute", 0, "lượt-1"), ("brute", 1, "lượt-1")])
+        self.assertEqual(r.answers, {"2": "NO", "3": "NO", "4": "YES"})
+
     def test_experiment_path_unchanged(self):
         from src import orchestrator
 

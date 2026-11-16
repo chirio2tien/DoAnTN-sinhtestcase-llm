@@ -1,0 +1,25 @@
+bench,type,failed,line_rank,line_tie,branch_rank,branch_tie,note
+p001_example,logic,1,6,6,1,1,
+p002_elephant,logic,13,6,6,6,6,
+p003_domino,logic,23,6,6,6,6,
+p004_bananas,logic,4,7,7,7,7,
+p005_bear,logic,4,8,8,8,8,
+p006_taxi,logic,2,3,3,1,1,
+p007_odd_selection,logic,1,2,2,2,2,
+p008_advantage,logic,6,17,17,1,1,
+p009_different_divisors,logic,6,26,2,3,2,
+p010_distracted,logic,0,,,,,không có test sai
+p011_last_year,logic,0,,,,,không có test sai
+p012_make_good,logic,0,,,,,không có test sai
+p013_firstdrop,memory,16,16,0,16,0,
+p014_maxfreq,memory,2,17,0,17,0,
+p015_capitalize,memory,4,12,12,12,12,
+p016_area,ub,1,10,0,10,0,
+p017_water,ub,0,,,,,không có test sai
+p018_stackreduce,memory,8,21,0,21,0,
+p019_tprimes,tle,0,,,,,không có test sai
+p020_distinct_split,tle,0,,,,,không có test sai
+p021_odd_divisor,tle,0,,,,,không có test sai
+p022_alphabetical,logic,0,,,,,không có test sai
+p023_increasing,logic,3,2,2,2,2,
+p024_xxxxx,logic,3,9,9,9,9,

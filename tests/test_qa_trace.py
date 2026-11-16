@@ -95,6 +95,15 @@ class OfflineAnswerTests(OfflineCase):
         self.assertNotIn("nghi lỗi nhất", a)
         self.assertNotIn("chạy tay phản ví dụ trên qua dòng 4,", a)
 
+    def test_branch_score_breaks_the_tie(self):
+        """p001 trên web (SBFL theo nhánh): 6 dòng cùng điểm dòng 0,5 nhưng nhánh của dòng 8 được 0,58 → câu trả lời
+        gọi tên dòng 8, không nói "6 dòng cùng điểm"."""
+        rank = [{"line": 8, "score": 0.5, "branch": 0.5774}] + [{"line": n, "score": 0.5} for n in (4, 5, 6, 10, 11)]
+        run = make_run(localization={"method": "sbfl-ochiai", "ranking": rank, "sanitizer": None, "line": 8})
+        a = qa.answer("tại sao sai", run, SRC)["answer"]
+        self.assertIn("dòng 8 (điểm 0.50, nhánh của dòng này 0.58)", a)
+        self.assertNotIn("cùng điểm cao nhất", a)
+
     def test_tle_why_wrong_names_the_hot_line(self):
         run = make_run(bugs=[{"kind": "tle", "input": "200000\n"}],
                        tle_profile={"line": 6, "code": "for (...)", "hot_lines": [{"line": 6, "hits": 97000295}]})

@@ -1057,17 +1057,60 @@
     return `${Math.floor(s / 60)} phút ${s % 60} giây`;
   }
 
-  function setBusy(on, label) {
+  /* Bước đang làm của lượt chấm (GET /api/run/progress): máy chấm ghi các giai đoạn đã xong theo thứ tự của
+     result.timing; bước đang làm là giai đoạn kế tiếp. Chưa có tệp tiến độ = lượt chấm còn chờ trong hàng đợi. */
+  const PROGRESS_ORDER = ['ingest', 'static', 'generation', 'oracle', 'compile', 'small', 'large', 'boundary', 'coverage',
+    'llm_branch', 'guided', 'localization', 'complexity', 'judge'];
+  const PROGRESS_DOING = {
+    dmoj: 'Chạy test của bộ đề', ingest: 'Đọc đề', static: 'Phân tích tĩnh code', generation: 'Sinh test',
+    oracle: 'Dựng kết quả đúng cho các test (đề chưa có lời giải: nhờ LLM viết lời giải, bước lâu nhất)',
+    compile: 'Biên dịch code', small: 'Chạy test nhỏ', large: 'Chạy test lớn', boundary: 'Đo độ phủ biên',
+    coverage: 'Đo độ phủ', llm_branch: 'LLM sinh test khó', guided: 'Sinh thêm test theo độ phủ',
+    localization: 'Định vị dòng nghi lỗi', complexity: 'Ước lượng độ phức tạp', judge: 'Tổng hợp kết quả',
+    end: 'Soạn giải thích và gửi kết quả'
+  };
+
+  function progressDoing(p, llmTests) {
+    if (!p) return 'Đang chờ máy chấm rảnh (có lượt khác đang chấm)';
+    const done = p.done || [];
+    const last = done[done.length - 1];
+    if (!last) return PROGRESS_DOING.ingest;
+    if (last === 'dmoj') return PROGRESS_DOING.ingest;
+    let i = PROGRESS_ORDER.indexOf(last) + 1;
+    if (PROGRESS_ORDER[i] === 'llm_branch' && !llmTests) i++;
+    return PROGRESS_DOING[PROGRESS_ORDER[i] || 'end'];
+  }
+
+  function newProgressId() {
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+
+  function setBusy(on, label, progressId = '', llmTests = false) {
     $('run-idle').hidden = on;
     $('run-busy').hidden = !on;
     clearInterval(runTimer);
     const llmBtn = $('btn-run-llm');
+    const step = $('run-step');
+    step.textContent = '';
     if (on) {
       const t0 = Date.now();
+      let asking = false;
       const tick = () => {
         const s = Math.floor((Date.now() - t0) / 1000);
         $('run-elapsed').textContent = `${label}… ${fmtElapsed(s)}`;
         if (llmBtn.dataset.busy === '1') llmBtn.textContent = `Đang chạy LLM… ${fmtElapsed(s)}`;
+        if (progressId && s > 0 && s % 2 === 0 && !asking) {  // s = 0: POST có thể chưa tới máy chủ
+          asking = true;
+          fetch(`/api/run/progress?id=${progressId}`, { credentials: 'same-origin' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+              if (d && d.ok && !$('run-busy').hidden) step.textContent = `Bước đang làm: ${progressDoing(d.progress, llmTests)}`;
+            })
+            .catch(() => { /* máy chủ cũ / mất mạng: chỉ hiện thời gian */ })
+            .finally(() => { asking = false; });
+        }
       };
       tick();
       runTimer = setInterval(tick, 1000);
@@ -1132,7 +1175,8 @@
       },
       code,
       language,
-      llm_tests: !!llmTests
+      llm_tests: !!llmTests,
+      progress_id: newProgressId()
     };
     if (prob.package_id) payload.package = prob.package_id;
     const ref = $('code-reference').value;
@@ -1142,7 +1186,7 @@
 
     running = true;
     $('btn-run-llm').dataset.busy = llmTests ? '1' : '';
-    setBusy(true, llmTests ? 'Đang chấm lại với test LLM' : 'Đang chấm');
+    setBusy(true, llmTests ? 'Đang chấm lại với test LLM' : 'Đang chấm', payload.progress_id, !!llmTests);
     announce(llmTests ? 'Đang chấm lại, có sinh thêm test bằng LLM…' : 'Đang chấm bài…');
     const key = problemKey(prob);
     try {
@@ -2641,7 +2685,8 @@
         const loc = Tram.state.lastRun.result.localization || {};
         const why = M.sus.why === 'sanitizer' ? 'sanitizer báo lỗi ở đây'
           : M.sus.why === 'tle' ? 'chạy nhiều nhất trên input quá giờ'
-          : `Ochiai cao nhất${loc.tie_size > 1 ? ` · đồng hạng ${loc.tie_size} dòng, chưa chắc là dòng lỗi` : ''}`;
+          : `Ochiai cao nhất${loc.tie_size > 1 ? ` · đồng hạng ${loc.tie_size} dòng, chưa chắc là dòng lỗi`
+            : ((loc.ranking || [])[0] || {}).branch != null ? ' · tách khỏi các dòng cùng điểm nhờ một nhánh của dòng này' : ''}`;
         html += `<p class="small tg-sus"><strong>Nghi ngờ:</strong> ${escapeHtml(why)}</p>`;
       }
       if (n.kind !== 'entry' && n.kind !== 'exit') html += codeBlock(codeLines(n.start, n.end ?? n.start), 'wrap');

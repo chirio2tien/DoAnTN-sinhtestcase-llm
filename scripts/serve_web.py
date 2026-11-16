@@ -349,6 +349,9 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/full":
             self._handle_full(query)
             return
+        if path == "/api/run/progress":  # bước đang làm của lượt chấm đang chờ (id ngẫu nhiên do trang chấm sinh)
+            self._json(200, {"ok": True, "progress": api_run.read_progress((query.get("id") or [""])[0])})
+            return
         if path == "/api/run":  # mở lại kết quả một lượt chấm còn lưu (Lịch sử → Mở code)
             run_id = (query.get("run_id") or [""])[0]
             entry = api_run.get_run(run_id)
@@ -938,6 +941,7 @@ class Handler(SimpleHTTPRequestHandler):
         if llm_tests and self._limited("llm"):
             LIMITS["run"].undo(self._rate_key())
             return
+        progress_id = str(data.get("progress_id") or "")
         try:
             result, memo = POOL.run(
                 api_run.compute_live,
@@ -953,6 +957,7 @@ class Handler(SimpleHTTPRequestHandler):
                 checker=data.get("checker") or None,
                 user=self._email(),
                 llm_private=bool((self._user() or {}).get("llm_private")),
+                progress_id=progress_id,
             )
         except jobs.QueueFull as full:
             LIMITS["run"].undo(self._rate_key())  # máy đầy không phải lỗi của người nộp: không tính lượt
@@ -961,6 +966,8 @@ class Handler(SimpleHTTPRequestHandler):
             status = full.args[0]
             self._json(503, {"ok": False, "error": FULL_MSG.format(**status), "busy": True, "jobs": status})
             return
+        finally:
+            api_run.clear_progress(progress_id)
         api_run.remember_run(result["run_id"], result, code, owner=self._email(), **memo)
         verdict = (result.get("icpc") or {}).get("verdict") or ""
         tokens = sum(int(v.get("tokens") or 0) for v in (result.get("llm_stats") or {}).values())

@@ -1021,6 +1021,56 @@ def cf_status(handle: str, problem: str) -> dict:
 # ---------------------------------------------------------------- nộp bài
 
 
+_PROGRESS_ID = re.compile(r"^[0-9a-f]{16,64}$")
+
+
+def _progress_path(progress_id: str | None) -> Path | None:
+    """Tệp tiến độ của một lượt chấm đang chạy: <DOANTN_DATA_DIR>/progress/<id>.json. Id do trang chấm sinh ngẫu nhiên
+    (128 bit) và chỉ chứa tên giai đoạn, không chứa code hay kết quả. Worker (tiến trình khác) ghi, máy chủ đọc."""
+    from src import db
+
+    if not progress_id or not _PROGRESS_ID.match(progress_id):
+        return None
+    return db.data_dir() / "progress" / f"{progress_id}.json"
+
+
+def _progress_writer(progress_id: str | None):
+    """Hàm ghi tiến độ cho run_pipeline(progress=…): mỗi giai đoạn xong ghi lại danh sách giai đoạn đã xong. Chưa có
+    tệp = lượt chấm còn chờ trong hàng đợi (src/jobs.py)."""
+    import time
+
+    path = _progress_path(progress_id)
+    if path is None:
+        return None
+    done: list[str] = []
+    t0 = time.time()
+
+    def write(stage: str | None = None) -> None:
+        if stage:
+            done.append(stage)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"done": done, "elapsed": round(time.time() - t0, 1)}), encoding="utf-8")
+        os.replace(tmp, path)
+
+    write()
+    return write
+
+
+def read_progress(progress_id: str | None) -> dict | None:
+    path = _progress_path(progress_id)
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path else None
+    except (OSError, ValueError):
+        return None
+
+
+def clear_progress(progress_id: str | None) -> None:
+    path = _progress_path(progress_id)
+    if path:
+        path.unlink(missing_ok=True)
+
+
 def compute_live(
     *,
     title: str = "",
@@ -1036,6 +1086,7 @@ def compute_live(
     checker: dict | None = None,
     user: str | None = None,
     llm_private: bool = False,
+    progress_id: str | None = None,
 ) -> tuple[dict, dict]:
     """Materialize temp benchmark → gọi run_pipeline → (result, memo); memo = tham số remember_run (oracle, ràng
     buộc…). Không đụng _RUNS nên chạy được trong tiến trình worker (src/jobs.py); run_pipeline_live = compute_live
@@ -1047,7 +1098,8 @@ def compute_live(
     llm_tests: bật vòng LLM sinh thêm test khó cho riêng lượt này (mặc định tắt; tham số của run_pipeline,
     không đổi biến môi trường vì server chạy nhiều luồng).
     user: email người nộp (web có đăng nhập) → lượt gọi LLM của lượt chấm ghi tên người này (src/auth.py).
-    llm_private: người nộp tắt gửi code cho LLM → chỉ các lời gọi chỉ có đề (lời giải tham chiếu, test đọc đề)."""
+    llm_private: người nộp tắt gửi code cho LLM → chỉ các lời gọi chỉ có đề (lời giải tham chiếu, test đọc đề).
+    progress_id: id tiến độ do trang chấm sinh → ghi các giai đoạn đã xong (read_progress); máy chủ xóa khi xong."""
     from src.llm import client as llm_client
 
     llm_client.set_user(user)
@@ -1068,6 +1120,7 @@ def compute_live(
     if lang == "pypy" and not sandbox.docker_status()["active"]:
         sandbox.python_command("pypy")  # chạy local mà thiếu pypy3 → RuntimeError, báo trước khi chạy pipeline
     dmoj_result, official = None, None
+    progress = _progress_writer(progress_id)
     if package:
         prob = load_package(package)
         if prob is None:
@@ -1077,6 +1130,8 @@ def compute_live(
         ref = _package_path(package) / "reference.cpp"
         reference = ref.read_text(encoding="utf-8") if ref.is_file() else None
         dmoj_result = judge_package(package, code, lang)
+        if progress:
+            progress("dmoj")
         official = package_tests(package, (dmoj_result or {}).get("first_fail"))
     if not samples:
         raise ValueError("Chưa có ví dụ — hãy tải hoặc dán đề trước")
@@ -1127,6 +1182,8 @@ def compute_live(
                 official_tests=official,  # gói Bộ đề CLB: test CLB / test của gói có đáp án chính thức
                 reference_private=bool(package),  # lời giải chuẩn của gói: code nộp không đọc được
                 print_summary=False,  # log máy chủ không chứa code lời giải (nhật ký từng giai đoạn vẫn in)
+                branch_sbfl=True,  # SBFL theo nhánh: tách dòng `if (…) a; else b;` mà mọi test đều chạy qua
+                progress=progress,  # trang chấm hiện bước đang làm trong lúc chờ
             )
         if lang == "pypy":
             if result.get("submission"):

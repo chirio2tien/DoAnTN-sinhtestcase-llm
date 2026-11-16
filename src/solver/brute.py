@@ -633,6 +633,26 @@ def vote_answer(result: BruteForceResult, text: str, match=None, timeout_s: floa
     return answers.get(text.strip())
 
 
+def _parallel(jobs: list) -> tuple[list, Exception | None]:
+    """Chạy các lời gọi LLM cùng lúc, giữ thứ tự. Mỗi việc chạy trong bản sao contextvars của luồng gọi (thống kê
+    token, người dùng, chế độ riêng tư của lượt chấm). Việc lỗi → None, kèm ngoại lệ đầu tiên để dừng gọi tiếp."""
+    if not jobs:
+        return [], None
+    import concurrent.futures as cf
+    import contextvars
+
+    with cf.ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        futures = [pool.submit(contextvars.copy_context().run, job) for job in jobs]
+    out, first = [], None
+    for f in futures:
+        try:
+            out.append(f.result())
+        except Exception as exc:
+            out.append(None)
+            first = first or exc
+    return out, first
+
+
 def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str | None = None,
                               want: int = CONSENSUS_WANT, max_calls: int = CONSENSUS_MAX_CALLS) -> BruteForceResult:
     """Nhiều lời giải LLM độc lập → đáp án theo đa số. Không có LLM / không có trình biên dịch C++ → như
@@ -645,38 +665,46 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
     match = getattr(problem, "output_match", None)
     makers = (("brute", lambda k: _call_llm_for_brute(problem, "cpp", sample=k)),
               ("naive", lambda k: _ask_code(_prompt_naive(problem), "brute", k)))
-    good: list[tuple[str, str, str]] = []  # (code, binary, kiểu prompt)
-    calls, k, fixed, last_code, fail, llm_exc = 0, 0, 0, "", {}, None
-    while len(good) < want and calls < max_calls and llm_exc is None:
-        kind, make = makers[k % 2]
+    good: list[tuple[int, str, str, str]] = []  # (thứ tự, code, binary, kiểu prompt)
+    calls, k, fixed, llm_exc = 0, 0, 0, None
+
+    def check(idx: int, round_: int, code: str) -> dict | None:
+        """Biên dịch + chạy ví dụ (tuần tự: sandbox Docker là một phiên chung của tiến trình). Qua → None, sai →
+        lỗi cụ thể cho lời gọi sửa."""
+        src = work / f"consensus_{idx + 1}_{round_}.cpp"
+        src.write_text(code, encoding="utf-8")
+        failed: dict = {}
         try:
-            code = make(k // 2)
+            binary = sandbox.compile_program(str(src), work_dir=str(work))
         except Exception as exc:
-            llm_exc = exc
-            break
-        calls += 1
-        k += 1
-        for round_ in range(2):  # bản gốc, rồi một lần sửa theo lỗi cụ thể
-            last_code = code
-            src = work / f"consensus_{k}_{round_}.cpp"
-            src.write_text(code, encoding="utf-8")
-            fail = {}
-            try:
-                binary = sandbox.compile_program(str(src), work_dir=str(work))
-            except Exception as exc:
-                binary, fail["msg"] = None, f"lỗi biên dịch: {' '.join(str(exc).split())[:300]}"
-            if binary and _verify_samples(binary, problem.samples, match=match, fail=fail):
-                good.append((code, binary, kind if round_ == 0 else kind + "+sửa"))
-                fixed += round_
-                break
-            if round_ or calls >= max_calls:
-                break
-            try:
-                code = _ask_code(_prompt_fix(problem, code, fail.get("msg", "")), "brute", k)
-            except Exception as exc:
-                llm_exc = exc
-                break
-            calls += 1
+            binary, failed["msg"] = None, f"lỗi biên dịch: {' '.join(str(exc).split())[:300]}"
+        if binary and _verify_samples(binary, problem.samples, match=match, fail=failed):
+            kind = makers[idx % 2][0]
+            good.append((idx, code, binary, kind if round_ == 0 else kind + "+sửa"))
+            return None
+        return failed
+
+    # Các lời gọi LLM của một đợt chạy song song (mỗi lời gọi 10–20 giây; tuần tự 4 lời gọi là phần lớn thời gian
+    # chấm đề chưa có lời giải). Mỗi đợt: sinh đủ số bản còn thiếu, kiểm từng bản, rồi sửa các bản sai ví dụ một lần.
+    # Thứ tự prompt và số mẫu (sample) như bản tuần tự trước nên câu trả lời đã có trong cache vẫn dùng lại được.
+    while len(good) < want and calls < max_calls and llm_exc is None:
+        batch = list(range(k, k + min(want - len(good), max_calls - calls)))
+        k += len(batch)
+        codes, llm_exc = _parallel([lambda i=i: makers[i % 2][1](i // 2) for i in batch])
+        calls += sum(c is not None for c in codes)
+        retry = []
+        for idx, code in zip(batch, codes):
+            failed = None if code is None else check(idx, 0, code)
+            if failed is not None:
+                retry.append((idx, code, failed.get("msg", "")))
+        retry = retry[:max_calls - calls] if llm_exc is None else []
+        fixes, fix_exc = _parallel([lambda i=i, c=c, m=m: _ask_code(_prompt_fix(problem, c, m), "brute", i + 1)
+                                    for i, c, m in retry])
+        llm_exc = llm_exc or fix_exc
+        calls += sum(c is not None for c in fixes)
+        fixed += sum(code is not None and check(idx, 1, code) is None for (idx, _, _), code in zip(retry, fixes))
+    good.sort(key=lambda g: g[0])
+    good = [g[1:] for g in good]
     if not good:
         r = generate_brute(problem, work_dir=str(work), max_retries=1, sample_base=100)
         r.attempts += calls
