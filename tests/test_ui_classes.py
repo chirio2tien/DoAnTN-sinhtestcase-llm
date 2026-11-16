@@ -29,7 +29,7 @@ const NAME = '<img src=x onerror="window.pwned=1">KTLT K23';
     page.on('dialog', (d) => d.accept());
     await page.goto(base + '/');
     const status = await page.evaluate(async (email) => (await fetch('/api/auth/register', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) })).status, email);
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: true, email, password: '12345678' }) })).status, email);
     if (status !== 200) throw new Error('register ' + email + ' ' + status);
     await page.goto(base + path);
     return page;
@@ -104,7 +104,7 @@ const json = (body, status) => ({ status: status || 200, contentType: 'applicati
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + '/');
   await page.evaluate(async () => { await fetch('/api/auth/register', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'ls@student.tdmu.edu.vn', password: '12345678' }) }); });
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: true, email: 'ls@student.tdmu.edu.vn', password: '12345678' }) }); });
   const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
     icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1, protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '5',
       stdout: '17', stdin_full: '5', stdout_full: '17', expected: '4', expected_full: '4' }] },
@@ -255,7 +255,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + '/');
   await page.evaluate(async () => { await fetch('/api/auth/register', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'nl@student.tdmu.edu.vn', password: '12345678' }) }); });
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: true, email: 'nl@student.tdmu.edu.vn', password: '12345678' }) }); });
   const result = (needs) => ({ problem: 'Đếm ô tường', withheld: false, oracle: { verified: true },
     answer_gate: { unlocked: !needs, solution_available: true, ...(needs ? { needs_llm: true, llm_available: true } : {}) },
     confidence: { checked_tests: 20, enough: true },
@@ -286,6 +286,76 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Chính sách dữ liệu: trang đọc được khi chưa đăng nhập; đăng ký phải đánh dấu đồng ý; tài khoản cũ thấy lời nhắc;
+# tắt gửi code cho LLM, xóa tài khoản.
+PRIVACY = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.goto(base + '/privacy.html');
+  await page.waitForFunction(() => window.DoanAuth && window.DoanAuth.state.auth !== undefined);
+  await page.waitForTimeout(300);
+  const anon = await page.evaluate(() => ({ dialog: !!(document.getElementById('dlg-auth') || {}).open,
+    login: !document.getElementById('pv-login').hidden, mine: !document.getElementById('pv-mine').hidden,
+    text: document.querySelector('.privacy-text').textContent }));
+  const anonWide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+  await page.goto(base + '/');
+  await page.waitForSelector('#dlg-auth[open]');
+  await page.click('#dlg-auth [data-mode="register"]');
+  const consentShown = await page.isVisible('#auth-consent-field');
+  await page.fill('#auth-email', 'pv@student.tdmu.edu.vn');
+  await page.fill('#auth-password', '12345678');
+  await page.click('#auth-submit');
+  await page.waitForFunction(() => !document.getElementById('auth-error').hidden);
+  const noTick = await page.evaluate(() => document.getElementById('auth-error').textContent);
+  await page.check('#auth-consent');
+  await Promise.all([page.waitForNavigation(), page.click('#auth-submit')]);
+  await page.waitForSelector('#user-box:not([hidden])');
+  const barAfterRegister = await page.evaluate(() => !!document.getElementById('consent-bar'));
+
+  const old = await (await browser.newContext({ viewport: { width: 375, height: 900 } })).newPage();
+  old.on('pageerror', (e) => errors.push(e.message));
+  await old.goto(base + '/');
+  await old.evaluate(async () => { await fetch('/api/auth/login', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'cu@student.tdmu.edu.vn', password: '12345678' }) }); });
+  await old.goto(base + '/');
+  await old.waitForSelector('#consent-bar');
+  const bar = await old.evaluate(() => document.getElementById('consent-bar').textContent);
+  await old.click('#consent-ok');
+  await old.waitForFunction(() => !document.getElementById('consent-bar'));
+  await old.reload();
+  await old.waitForSelector('#user-box:not([hidden])');
+  const barAfterOk = await old.evaluate(() => !!document.getElementById('consent-bar'));
+
+  await page.click('#user-box a[href="privacy.html"]');
+  await page.waitForSelector('#pv-mine:not([hidden])');
+  await page.check('#pv-private');
+  await page.waitForFunction(() => /Đã tắt/.test(document.getElementById('pv-private-note').textContent));
+  const priv = await page.evaluate(async () => (await (await fetch('/api/auth/me')).json()).user.llm_private);
+  const exp = await page.evaluate(async () => { const r = await fetch('/api/me/export'); return [r.status, (await r.json()).account.email]; });
+  const mineWide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.click('details:has(#pv-delete) > summary');
+  await page.fill('#pv-password', 'sai-mat-khau');
+  await page.click('#pv-delete button[type="submit"]');
+  await page.waitForFunction(() => document.getElementById('pv-delete-note').textContent.length > 0);
+  const wrongPw = await page.evaluate(() => document.getElementById('pv-delete-note').textContent);
+  await page.fill('#pv-password', '12345678');
+  await page.click('#pv-delete button[type="submit"]');
+  await page.waitForFunction(() => /Đã xóa/.test(document.getElementById('pv-delete-note').textContent));
+  const me = await page.evaluate(async () => (await (await fetch('/api/auth/me')).json()).user);
+  console.log(JSON.stringify({ anon, anonWide, consentShown, noTick, barAfterRegister, bar, barAfterOk, priv, exp, mineWide,
+    wrongPw, me, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ClassUiTests(unittest.TestCase):
@@ -300,6 +370,8 @@ class ClassUiTests(unittest.TestCase):
         cls.report.write_text(REPORT, encoding="utf-8")
         cls.needs_llm = cls.tmp / "needs_llm.js"
         cls.needs_llm.write_text(NEEDS_LLM, encoding="utf-8")
+        cls.privacy = cls.tmp / "privacy.js"
+        cls.privacy.write_text(PRIVACY, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
         cls.history.write_text(HISTORY, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
@@ -472,6 +544,34 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual(out["llm"], [False, True])  # nút trong thẻ kết luận chấm lại với test LLM
         self.assertEqual((s["title"], s["tone"], s["compare"]), ("Đúng cả 24 test", "success", False))
         self.assertLessEqual(out["wide"], 0)
+
+
+    def test_privacy_page_consent_and_delete(self):
+        from unittest import mock
+
+        from src import auth
+
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": ""}
+        with mock.patch.dict(os.environ, env):
+            auth.register("cu@student.tdmu.edu.vn", "12345678")  # tài khoản tạo trước khi có chính sách
+        r = subprocess.run([NODE, str(self.privacy), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertEqual((out["anon"]["dialog"], out["anon"]["login"], out["anon"]["mine"]), (False, True, False))
+        for part in ("365 ngày", "90 ngày", "7 ngày", "Giảng viên của lớp", "Không gửi"):
+            self.assertIn(part, out["anon"]["text"])
+        self.assertTrue(out["consentShown"])
+        self.assertIn("đánh dấu đồng ý", out["noTick"])
+        self.assertFalse(out["barAfterRegister"])  # đăng ký có đánh dấu: không nhắc lại
+        self.assertIn("Dữ liệu của bạn", out["bar"])
+        self.assertFalse(out["barAfterOk"])
+        self.assertTrue(out["priv"])
+        self.assertEqual(out["exp"], [200, "pv@student.tdmu.edu.vn"])
+        self.assertIn("Mật khẩu không đúng", out["wrongPw"])
+        self.assertIsNone(out["me"])
+        self.assertLessEqual(max(out["anonWide"], out["mineWide"]), 0)
 
 
 if __name__ == "__main__":

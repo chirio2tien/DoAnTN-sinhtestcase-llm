@@ -123,8 +123,8 @@ class TraceServerTests(DataDirCase):
 
     def test_only_staff_receive_the_trace(self):
         gv, sv = self.client(), self.client()
-        self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678"})
-        self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(gv, "/api/auth/register", {"consent": True, "email": "gv@tdmu.edu.vn", "password": "12345678"})
+        self.call(sv, "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "12345678"})
         api_run.remember_run("trace-run", make_run(), SRC)
         api_run.reveal_run("trace-run")
         with mock.patch.object(qa, "_llm", return_value=None), mock.patch.object(qa, "_static", return_value=None):

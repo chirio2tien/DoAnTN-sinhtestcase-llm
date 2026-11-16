@@ -293,14 +293,14 @@ class ServerAuthTests(DataDirCase):
         code, data = self.call(anon, "/api/problems")
         self.assertEqual((code, data.get("auth")), (401, True))
         self.assertEqual(self.call(anon, "/api/run", {"code": "x"})[0], 401)
-        code, data = self.call(anon, "/api/auth/register", {"email": "a@gmail.com", "password": "12345678"})
+        code, data = self.call(anon, "/api/auth/register", {"consent": True, "email": "a@gmail.com", "password": "12345678"})
         self.assertEqual(code, 400)
         self.assertIn("tdmu.edu.vn", data["error"])
 
-        code, data = self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678",
+        code, data = self.call(gv, "/api/auth/register", {"consent": True, "email": "gv@tdmu.edu.vn", "password": "12345678",
                                                           "name": "Thầy A"})
         self.assertEqual((code, data["user"]["role"]), (200, "admin"))
-        code, data = self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+        code, data = self.call(sv, "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "12345678"})
         self.assertEqual((code, data["user"]["role"]), (200, "student"))
         self.assertEqual(self.call(sv, "/api/auth/me")[1]["user"]["email"], "sv@student.tdmu.edu.vn")
         self.assertEqual(self.call(sv, "/api/problems")[0], 200)
@@ -333,7 +333,7 @@ class ServerAuthTests(DataDirCase):
                 mock.patch.object(auth, "send_mail", side_effect=lambda to, subj, body: sent.append(subj)):
             sv = self.client()
             self.assertTrue(self.call(sv, "/api/auth/me")[1]["verify"])
-            code, data = self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+            code, data = self.call(sv, "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "12345678"})
             self.assertEqual((code, data.get("need_verify")), (200, True))
             self.assertEqual(self.call(sv, "/api/problems")[0], 401)  # chưa có phiên
             code, data = self.call(sv, "/api/auth/verify", {"email": "sv@student.tdmu.edu.vn", "code": sent[-1][-6:],
@@ -344,8 +344,8 @@ class ServerAuthTests(DataDirCase):
             self.assertEqual((code, data["user"]["verified"]), (200, True))
             self.assertEqual(self.call(sv, "/api/problems")[0], 200)
             # đăng ký email đã có tài khoản: trả lời y như đăng ký email mới (không lộ email nào đã có tài khoản)
-            old = self.call(self.client(), "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "abcdefgh"})
-            new = self.call(self.client(), "/api/auth/register", {"email": "sv2@student.tdmu.edu.vn", "password": "abcdefgh"})
+            old = self.call(self.client(), "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "abcdefgh"})
+            new = self.call(self.client(), "/api/auth/register", {"consent": True, "email": "sv2@student.tdmu.edu.vn", "password": "abcdefgh"})
             self.assertEqual((old[0], {**old[1], "email": "x"}), (new[0], {**new[1], "email": "x"}))
 
     def test_test_upload_needs_staff_before_body_is_read(self):
@@ -353,8 +353,8 @@ class ServerAuthTests(DataDirCase):
         import http.client
 
         sv, gv = self.client(), self.client()
-        self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678"})
-        self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(gv, "/api/auth/register", {"consent": True, "email": "gv@tdmu.edu.vn", "password": "12345678"})
+        self.call(sv, "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "12345678"})
         cookie = next(iter(next(h for h in sv.handlers if hasattr(h, "cookiejar")).cookiejar))
         conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
         conn.putrequest("POST", "/api/admin/problems/tests")
@@ -373,9 +373,9 @@ class ServerAuthTests(DataDirCase):
         from src import api_run
 
         sv, sv2, gv = self.client(), self.client(), self.client()
-        self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678"})
-        self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
-        self.call(sv2, "/api/auth/register", {"email": "sv2@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(gv, "/api/auth/register", {"consent": True, "email": "gv@tdmu.edu.vn", "password": "12345678"})
+        self.call(sv, "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(sv2, "/api/auth/register", {"consent": True, "email": "sv2@student.tdmu.edu.vn", "password": "12345678"})
         fake = {"problem": "x", "bugs": [], "oracle": {"verified": False}, "answer_gate": {"unlocked": False},
                 "config": {}, "icpc": {"verdict": "PARTIAL", "verdict_name": "Sai kết quả", "tests_passed": 3,
                                        "tests_total": 7},
@@ -404,7 +404,7 @@ class ServerAuthTests(DataDirCase):
     def test_cross_site_posts_are_refused(self):
         """Chống CSRF ngoài cookie SameSite=Lax: form của trang khác (enctype text/plain gửi được thân giống JSON) và
         yêu cầu trình duyệt đánh dấu Sec-Fetch-Site: cross-site đều bị từ chối trước khi chạm tới dữ liệu."""
-        body = json.dumps({"email": "a@student.tdmu.edu.vn", "password": "12345678"}).encode()
+        body = json.dumps({"consent": True, "email": "a@student.tdmu.edu.vn", "password": "12345678"}).encode()
 
         def post(headers):
             req = urllib.request.Request(self.base + "/api/auth/register", data=body, method="POST", headers=headers)
@@ -440,8 +440,8 @@ class ServerAuthTests(DataDirCase):
         from src import api_run
 
         a, b = self.client(), self.client()
-        self.call(a, "/api/auth/register", {"email": "a@student.tdmu.edu.vn", "password": "12345678"})
-        self.call(b, "/api/auth/register", {"email": "b@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(a, "/api/auth/register", {"consent": True, "email": "a@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(b, "/api/auth/register", {"consent": True, "email": "b@student.tdmu.edu.vn", "password": "12345678"})
         api_run.remember_run("try-quota", {"problem": "Bài chung"}, "int main(){}", title="Bài chung")
         body = {"run_id": "try-quota", "input": "1"}
         with mock.patch.object(api_run, "try_input", return_value={"verdict": "RUN"}):
@@ -457,7 +457,7 @@ class ServerAuthTests(DataDirCase):
         from src import api_run
 
         a = self.client()
-        self.call(a, "/api/auth/register", {"email": "a@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(a, "/api/auth/register", {"consent": True, "email": "a@student.tdmu.edu.vn", "password": "12345678"})
         api_run.remember_run("try-day", {"problem": "Bài ngày"}, "int main(){}", title="Bài ngày")
         body = {"run_id": "try-day", "input": "1"}
         with mock.patch.object(api_run, "try_input", return_value={"verdict": "RUN"}):
@@ -479,8 +479,8 @@ class ServerAuthTests(DataDirCase):
         for lim in self.web.LIMITS.values():
             lim._hits.clear()
         a, b, c = self.client(), self.client(), self.client()
-        self.call(a, "/api/auth/register", {"email": "a@student.tdmu.edu.vn", "password": "12345678"})
-        self.call(b, "/api/auth/register", {"email": "b@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(a, "/api/auth/register", {"consent": True, "email": "a@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(b, "/api/auth/register", {"consent": True, "email": "b@student.tdmu.edu.vn", "password": "12345678"})
         fake = {"problem": "x", "bugs": [], "oracle": {}, "answer_gate": {}, "config": {}, "icpc": {"verdict": "AC"}}
         body = {"problem": {"title": "T", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}
         with mock.patch.dict(os.environ, {"DOANTN_RATE_LIMIT": "1"}), \
@@ -498,7 +498,7 @@ class ServerAuthTests(DataDirCase):
 
     def test_activity_limit_is_clamped(self):
         gv = self.client()
-        self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678"})
+        self.call(gv, "/api/auth/register", {"consent": True, "email": "gv@tdmu.edu.vn", "password": "12345678"})
         for i in range(3):
             auth.log_activity("gv@tdmu.edu.vn", "run", str(i))
         self.assertEqual(len(self.call(gv, "/api/admin/activity?limit=2")[1]["activity"]), 2)

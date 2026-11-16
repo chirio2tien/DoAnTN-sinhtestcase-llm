@@ -90,6 +90,9 @@ CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);
 
 # bảng users của bản trước chưa có cột verified (ALTER chạy một lần mỗi tiến trình; đã có cột thì bỏ qua lỗi)
 _MIGRATIONS = ("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",
+               # chính sách dữ liệu: lúc đồng ý (NULL = chưa), không gửi code của người này cho LLM
+               "ALTER TABLE users ADD COLUMN consent REAL",
+               "ALTER TABLE users ADD COLUMN llm_private INTEGER NOT NULL DEFAULT 0",
                # phiên của bản cũ lưu nguyên token (không phải sha256 hex 64 ký tự): xóa, người dùng đăng nhập lại
                "DELETE FROM sessions WHERE length(token) <> 64")
 CODE_TTL_S = 15 * 60
@@ -232,10 +235,19 @@ def _public(row) -> dict:
     role = _role(row)
     return {"email": row["email"], "name": row["name"], "role": role, "role_vi": ROLE_VI[role],
             "perms": sorted(PERMS[role]), "created": row["created"], "last_login": row["last_login"],
-            "disabled": bool(row["disabled"]), "verified": bool(row["verified"])}
+            "disabled": bool(row["disabled"]), "verified": bool(row["verified"]),
+            "consent": bool(_col(row, "consent")), "llm_private": bool(_col(row, "llm_private"))}
 
 
-def register(email: str, password: str, name: str = "") -> dict:
+def _col(row, name: str):
+    """Cột thêm bằng migration: dòng đọc trước khi migration chạy (không có cột) → None."""
+    try:
+        return row[name]
+    except (IndexError, KeyError, ValueError):
+        return None
+
+
+def register(email: str, password: str, name: str = "", consent: bool = False) -> dict:
     """Tạo tài khoản. Bật xác minh (SMTP): tài khoản chưa dùng được tới khi nhập mã gửi tới email (verify_email);
     email đã đăng ký mà chưa xác minh thì đăng ký lại được (ghi đè mật khẩu, gửi mã mới) — người giữ hộp thư thật
     luôn lấy lại được email của mình."""
@@ -255,6 +267,8 @@ def register(email: str, password: str, name: str = "") -> dict:
         elif not old:
             con.execute("INSERT INTO users (email, name, role, salt, pw, created, verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (email, name, _default_role(con, email), salt, _hash(password, salt), time.time(), int(not need)))
+        if consent:
+            con.execute("UPDATE users SET consent = ? WHERE email = ?", (time.time(), email))
         user = _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
     if old and old[0]:  # đã xác minh: không đổi gì, báo cho chủ hộp thư
         _notify_registered(email)
@@ -459,6 +473,111 @@ def log_activity(email: str | None, action: str, detail: str = "", tokens: int =
                         (time.time(), email, action, (detail or "")[:200], int(tokens or 0), ms))
     except db.Error:
         pass
+    purge_old()
+
+
+# ---------------------------------------------------------------- chính sách dữ liệu (ui/privacy.html)
+
+# Thời hạn lưu, ghi trong trang "Dữ liệu của bạn"; đổi ở đây thì sửa cả trang đó. Lượt chấm 7 ngày: src/runstore.py.
+KEEP_DAYS = {"activity": 90, "llm_calls": 90, "submissions": 365, "reports": 365}
+_last_purge = [0.0]
+
+
+def purge_old(force: bool = False) -> dict[str, int]:
+    """Xóa dữ liệu quá thời hạn lưu (KEEP_DAYS), nhiều nhất một lần mỗi giờ. → {bảng: số dòng đã xóa}."""
+    now = time.time()
+    if not force and now - _last_purge[0] < 3600:
+        return {}
+    _last_purge[0] = now
+    out = {}
+    try:
+        with _LOCK, _db() as con:
+            for table, days in KEEP_DAYS.items():
+                cur = con.execute(f"DELETE FROM {table} WHERE ts < ?", (now - days * 86400,))
+                out[table] = max(0, cur.rowcount or 0)
+    except db.Error:
+        return {}
+    return out
+
+
+def set_consent(email: str) -> dict:
+    with _LOCK, _db() as con:
+        con.execute("UPDATE users SET consent = ? WHERE email = ?", (time.time(), email))
+        return _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
+
+
+def set_llm_private(email: str, private: bool) -> dict:
+    """private = True: không gửi code của người này cho LLM (hỏi đáp, giải thích, nhận xét, test LLM đọc code)."""
+    with _LOCK, _db() as con:
+        con.execute("UPDATE users SET llm_private = ? WHERE email = ?", (1 if private else 0, email))
+        return _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
+
+
+def llm_private(email: str | None) -> bool:
+    if not email:
+        return False
+    try:
+        with _db() as con:
+            row = con.execute("SELECT llm_private FROM users WHERE email = ?", (email,)).fetchone()
+    except db.Error:
+        return False
+    return bool(row and row[0])
+
+
+# bảng có cột email chứa dữ liệu của người dùng (users xử lý riêng: bỏ muối và băm mật khẩu)
+_PERSONAL = ("submissions", "class_members", "reports", "activity", "llm_calls", "runs", "sessions", "email_codes")
+_EXPORT_SKIP = {"sessions": None, "email_codes": None, "runs": None}  # khóa phiên, mã xác minh, kết quả chấm thô
+
+
+def export_user(email: str) -> dict:
+    """Mọi dữ liệu của một người, dạng JSON: tài khoản (không có băm mật khẩu), bài nộp kèm code, lớp đã vào, báo
+    cáo, nhật ký, lượt gọi LLM. Không gồm khóa phiên, mã xác minh và kết quả chấm thô của lượt chấm (có đáp án)."""
+    with _db() as con:
+        row = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if row is None:
+            raise AuthError("Không có tài khoản này")
+        out = {"exported": time.time(), "account": _public(row), "consent_ts": _col(row, "consent")}
+        for table in _PERSONAL:
+            if table in _EXPORT_SKIP:
+                continue
+            rows = con.execute(f"SELECT * FROM {table} WHERE email = ?", (email,)).fetchall()
+            out[table] = [dict(r) for r in rows]
+        out["classes"] = [dict(r) for r in con.execute(
+            "SELECT c.id, c.name, c.owner, m.joined FROM class_members m JOIN classes c ON c.id = m.class_id"
+            " WHERE m.email = ?", (email,)).fetchall()]
+    for sub in out["submissions"]:
+        try:
+            sub["summary"] = json.loads(sub.get("summary") or "{}")
+        except ValueError:
+            pass
+    return out
+
+
+def delete_user(email: str, *, by: str | None = None, password: str | None = None) -> dict[str, int]:
+    """Xóa tài khoản và mọi dữ liệu gắn với email đó. Tự xóa (by None) phải nhập đúng mật khẩu. Quản trị xóa người khác
+    (by = email Quản trị): không xóa được tài khoản Quản trị hay chính mình. Lớp do người này tạo vẫn giữ (sinh viên
+    đang ở trong lớp), chuyển sang lưu trữ. → {bảng: số dòng đã xóa}."""
+    email = (email or "").strip().lower()
+    with _LOCK, _db() as con:
+        row = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if row is None:
+            raise AuthError("Không có tài khoản này")
+        if by is None:
+            if not password or not hmac.compare_digest(bytes(row["pw"]), _hash(password, bytes(row["salt"]))):
+                raise AuthError("Mật khẩu không đúng")
+        else:
+            if by == email:
+                raise AuthError("Không tự xóa tài khoản của mình ở trang Quản lý")
+            if _role(row) == "admin":
+                raise AuthError("Không xóa tài khoản Quản trị qua trang Quản lý")
+        out = {}
+        for table in _PERSONAL:
+            out[table] = max(0, con.execute(f"DELETE FROM {table} WHERE email = ?", (email,)).rowcount or 0)
+        con.execute("UPDATE classes SET archived = 1 WHERE owner = ?", (email,))
+        con.execute("DELETE FROM users WHERE email = ?", (email,))
+        out["users"] = 1
+    log_activity(by, "delete_user", email if by else "")
+    return out
 
 
 def log_llm_call(email: str | None, provider: str, model: str, purpose: str, tokens: int, ms: int,

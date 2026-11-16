@@ -1035,6 +1035,7 @@ def compute_live(
     llm_tests: bool = False,
     checker: dict | None = None,
     user: str | None = None,
+    llm_private: bool = False,
 ) -> tuple[dict, dict]:
     """Materialize temp benchmark → gọi run_pipeline → (result, memo); memo = tham số remember_run (oracle, ràng
     buộc…). Không đụng _RUNS nên chạy được trong tiến trình worker (src/jobs.py); run_pipeline_live = compute_live
@@ -1045,10 +1046,12 @@ def compute_live(
     phân tích với oracle = reference.cpp của gói.
     llm_tests: bật vòng LLM sinh thêm test khó cho riêng lượt này (mặc định tắt; tham số của run_pipeline,
     không đổi biến môi trường vì server chạy nhiều luồng).
-    user: email người nộp (web có đăng nhập) → lượt gọi LLM của lượt chấm ghi tên người này (src/auth.py)."""
+    user: email người nộp (web có đăng nhập) → lượt gọi LLM của lượt chấm ghi tên người này (src/auth.py).
+    llm_private: người nộp tắt gửi code cho LLM → chỉ các lời gọi chỉ có đề (lời giải tham chiếu, test đọc đề)."""
     from src.llm import client as llm_client
 
     llm_client.set_user(user)
+    llm_client.set_private(llm_private)
     from src.generator import llm_branch
     from src.problem_ingest.ingest import SampleTest
     from src.sandbox import py_fallback

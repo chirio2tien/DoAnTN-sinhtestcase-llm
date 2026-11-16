@@ -54,7 +54,8 @@ TLE_PROBE_S = 0.5  # input TLE thu nhỏ tới khi bản contest chạy xong tro
 TLE_INPUT_KEEP = 64 * 1024  # tle_profile.input giữ tối đa ngần này ký tự (UI tải/hiện lại input đã đo)
 CONTEST_TL_S = 2.0  # TL bản contest (sandbox.run_with_input mặc định)
 BIG_ORACLE_BUDGET_S = 30.0  # quỹ thời gian mỗi lượt cho oracle đồng thuận bỏ phiếu trên input lớn hơn ngưỡng "nhỏ"
-LLM_NO_COVERAGE = ("gen", "spec", "hunt")  # loại mục tiêu LLM không cần đo độ phủ nhánh (đọc đề / đọc code)
+LLM_NO_COVERAGE = ("gen", "spec", "hunt")
+LLM_STATEMENT_ONLY = ("gen", "spec")  # prompt chỉ có đề, không có code nộp  # loại mục tiêu LLM không cần đo độ phủ nhánh (đọc đề / đọc code)
 BIG_ORACLE_MISSES = 3  # hụt từng ấy lần liền (quá giờ / không đủ đa số) thì thôi hỏi ở lượt này
 # Python: đo dòng nóng của test TLE bằng settrace (chậm ~10–15×) trên input đã thu nhỏ còn ≤ TLE_PROBE_S
 PY_PROFILE_TIMEOUT_S = 20.0
@@ -854,6 +855,13 @@ def _run(
     # không có coverage nên cũng không có vòng LLM bù nhánh. Vòng LLM (prompt/ngữ cảnh libclang) chỉ cho C++:
     # Python có coverage pytrace thì chạy vòng guided như C++ khi tắt LLM
     llm_wanted = llm_on  # người dùng xin test LLM và máy chủ có LLM, chưa xét ngôn ngữ / coverage
+    from src.llm import client as llm_client
+
+    if llm_on and llm_client.private():
+        # người nộp tắt gửi code cho LLM: chỉ các loại đọc đề (gen, spec), không chạy loại đọc code
+        objectives = [o for o in objectives if o in LLM_STATEMENT_ONLY]
+        llm_on = bool(objectives)
+        result["config"].update(llm_private=True, llm_objectives=objectives)
     llm_on = llm_on and user_runtime == "cpp"
     result["config"].update(asan=compile_mode == "asan" and user_bin != fast_bin, llm_branch=llm_on and use_cov)
     lap("compile")
@@ -1411,6 +1419,8 @@ def _run(
     llm_light = llm_wanted and llm_staged and not (cov_ok and llm_on)
     if llm_light:
         objectives = [o for o in objectives if o in LLM_NO_COVERAGE]
+        llm_light = bool(objectives)
+    if llm_light:
         result["config"].update(llm_branch=True, llm_objectives=objectives, llm_light=True)
     if (cov_ok and llm_on) or llm_light:
         # LLM bù khoảng trống bộ sinh thuật toán để lại, theo thứ tự các loại mục tiêu (branch → boundary

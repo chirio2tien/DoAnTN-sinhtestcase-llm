@@ -717,6 +717,13 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .auth-mode [role="tab"][aria-selected="true"] { background: var(--primary); color: var(--on-primary); }
 .auth-submit { width: 100%; min-height: 44px; }
 .auth-links { display: flex; justify-content: space-between; gap: var(--space-2); }
+.auth-consent { display: flex; gap: var(--space-2); align-items: flex-start; }
+.auth-consent input { margin-top: 3px; flex: none; }
+.consent-bar { margin-bottom: var(--space-4); }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: var(--on-primary); }
+.privacy-page { gap: var(--space-4); }
+.privacy-text ul { padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--space-2); }
+#pv-delete { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
 .auth-links:not(:has(:not([hidden]))) { display: none; }
 .btn-link {
   border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: var(--fs-sm);

@@ -370,6 +370,20 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/roadmap":
             self._json(200, {"ok": True, "auth": AUTH_ON, **roadmap.view(self._email())})
             return
+        if path == "/api/me/export":  # mọi dữ liệu của chính mình (ui/privacy.html)
+            me = self._user()
+            if me is None:
+                self._json(400, {"ok": False, "error": "Cần bật đăng nhập (DOANTN_AUTH=1)"})
+                return
+            body = json.dumps(auth.export_user(me["email"]), ensure_ascii=False, indent=1, default=str).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Disposition", 'attachment; filename="du_lieu_cua_toi.json"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/api/classes":  # lớp mình đang tham gia (không kèm mã vào lớp)
             me = self._user()
             self._json(200, {"ok": True, "auth": AUTH_ON, "classes": classroom.joined(me["email"]) if me else []})
@@ -448,6 +462,8 @@ class Handler(SimpleHTTPRequestHandler):
         from src.llm import client as llm_client
 
         llm_client.set_user(self._email())  # lượt gọi LLM của yêu cầu này (hỏi đáp, gợi ý, dịch) ghi tên người dùng
+        me = self._user()
+        llm_client.set_private(bool(me and me.get("llm_private")))  # người dùng tắt gửi code cho LLM
 
         try:
             if path.startswith("/api/auth/"):
@@ -458,6 +474,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if path in ("/api/report", "/api/admin/reports"):
                 self._handle_report(path, data)
+                return
+            if path in ("/api/me/consent", "/api/me/settings", "/api/me/delete"):
+                self._handle_me(path, data)
                 return
             if path in ("/api/classes/join", "/api/classes/leave", "/api/admin/classes"):
                 self._handle_classes(path, data)
@@ -568,7 +587,10 @@ class Handler(SimpleHTTPRequestHandler):
                 self._json(200, {"ok": True, "email": email.strip().lower()})
                 return
             if path == "/api/auth/register":
-                user = auth.register(email, password, str(data.get("name") or ""))
+                if data.get("consent") is not True:
+                    self._json(400, {"ok": False, "error": "Hãy đọc trang Dữ liệu của bạn và đánh dấu đồng ý"})
+                    return
+                user = auth.register(email, password, str(data.get("name") or ""), consent=True)
                 if not user["verified"]:
                     auth.log_activity(user["email"], "register")
                     self._json(200, {"ok": True, "need_verify": True, "email": user["email"]})
@@ -721,6 +743,31 @@ class Handler(SimpleHTTPRequestHandler):
         else:
             self._json(200, {"ok": True, **out})
 
+    def _handle_me(self, path: str, data: dict) -> None:
+        """Dữ liệu của chính mình (ui/privacy.html): đồng ý chính sách, tắt gửi code cho LLM, xóa tài khoản."""
+        me = self._user()
+        if me is None:
+            self._json(400, {"ok": False, "error": "Cần bật đăng nhập (DOANTN_AUTH=1)"})
+            return
+        if path == "/api/me/consent":
+            self._json(200, {"ok": True, "user": auth.set_consent(me["email"])})
+        elif path == "/api/me/settings":
+            if not isinstance(data.get("llm_private"), bool):
+                self._json(400, {"ok": False, "error": "llm_private phải là true hoặc false"})
+                return
+            user = auth.set_llm_private(me["email"], data["llm_private"])
+            self._log("privacy", "tắt gửi code cho LLM" if data["llm_private"] else "bật gửi code cho LLM")
+            self._json(200, {"ok": True, "user": user})
+        else:
+            if self._limited("auth", f"{self._ip()}|{me['email']}"):
+                return
+            try:
+                auth.delete_user(me["email"], password=str(data.get("password") or ""))
+            except auth.AuthError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            self._json(200, {"ok": True}, self._set_cookie("", 0))
+
     def _handle_report(self, path: str, data: dict) -> None:
         """POST /api/report {run_id, reason}: sinh viên báo test sai đầu tiên của lượt chấm là hệ thống chấm sai.
         POST /api/admin/reports {id, status: wrong | right | open, note}: giảng viên kết luận (quyền stats)."""
@@ -795,6 +842,14 @@ class Handler(SimpleHTTPRequestHandler):
 
         if path == "/api/admin/users":
             if not self._admin("users"):
+                return
+            if data.get("delete") is True:  # xóa tài khoản kèm mọi dữ liệu (chính sách dữ liệu)
+                try:
+                    gone = auth.delete_user(str(data.get("email") or ""), by=self._email() or "")
+                except auth.AuthError as exc:
+                    self._json(400, {"ok": False, "error": str(exc)})
+                    return
+                self._json(200, {"ok": True, "deleted": gone})
                 return
             role = data.get("role")
             disabled = data.get("disabled")
@@ -897,6 +952,7 @@ class Handler(SimpleHTTPRequestHandler):
                 llm_tests=llm_tests,
                 checker=data.get("checker") or None,
                 user=self._email(),
+                llm_private=bool((self._user() or {}).get("llm_private")),
             )
         except jobs.QueueFull as full:
             LIMITS["run"].undo(self._rate_key())  # máy đầy không phải lỗi của người nộp: không tính lượt

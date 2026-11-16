@@ -173,8 +173,8 @@ class KnowledgeServerTests(DataDirCase):
 
     def test_staff_edits_and_asks_use_the_saved_library(self):
         gv, sv = self.client(), self.client()
-        self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678"})
-        self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(gv, "/api/auth/register", {"consent": True, "email": "gv@tdmu.edu.vn", "password": "12345678"})
+        self.call(sv, "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "12345678"})
         body = {"notes": [{"id": "rieng", "title": "Ghi chú CLB", "body": "Nội dung.", "groups": ["sai_ket_qua"]}]}
         self.assertEqual(self.call(sv, "/api/admin/knowledge")[0], 403)
         self.assertEqual(self.call(sv, "/api/admin/knowledge", body)[0], 403)

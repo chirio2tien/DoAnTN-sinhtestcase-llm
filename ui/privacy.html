@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dữ liệu của bạn · Trạm kiểm thử thuật toán</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <script>
+    (function () {
+      var t = 'system';
+      try { t = localStorage.getItem('doantn.theme') || 'system'; } catch (e) { /* storage bị chặn */ }
+      document.documentElement.setAttribute('data-theme', t === 'light' || t === 'dark' ? t : 'system');
+    })();
+  </script>
+  <link rel="stylesheet" href="vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<!-- data-auth-optional: đọc được khi chưa đăng nhập (người sắp đăng ký cần đọc trước) -->
+<body data-auth-optional="1">
+  <a class="skip-link" href="#main">Bỏ qua tới nội dung chính</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./">
+        <img class="brand-logo logo-light" src="assets/logo-clb-sang-tao-so.png" alt="" width="72" height="51">
+        <img class="brand-logo logo-dark" src="assets/logo-clb-sang-tao-so-dark.png" alt="" width="72" height="51">
+        <span class="brand-text">
+          <h1 class="brand-title">Dữ liệu của bạn</h1>
+          <span class="brand-sub">Trạm kiểm thử thuật toán · CLB Sáng tạo số</span>
+        </span>
+      </a>
+      <div class="header-tools">
+        <div id="user-box" class="user-box" hidden></div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="page privacy-page" tabindex="-1">
+    <section class="panel privacy-text" aria-labelledby="pv-what">
+      <h2 id="pv-what" class="sub-title">Hệ thống lưu gì</h2>
+      <ul>
+        <li><strong>Tài khoản:</strong> email trường, họ tên, vai trò, thời điểm đăng ký và đăng nhập. Mật khẩu chỉ lưu
+          dạng băm (PBKDF2), không lưu mật khẩu gốc.</li>
+        <li><strong>Bài nộp:</strong> code, ngôn ngữ, đề, kết quả chấm, nhóm lỗi, bậc gợi ý đã mở và số câu đã hỏi.</li>
+        <li><strong>Lượt chấm:</strong> kết quả chi tiết (các test, output) và hội thoại hỏi đáp, để bạn mở lại và hỏi
+          tiếp.</li>
+        <li><strong>Lớp đã vào</strong> và <strong>báo cáo "kết quả chấm sai"</strong> bạn gửi.</li>
+        <li><strong>Nhật ký:</strong> việc bạn làm (chấm bài, hỏi đáp…), thời điểm, số token LLM đã dùng, tên đề và
+          120 ký tự đầu của câu hỏi gửi trợ giảng.</li>
+      </ul>
+
+      <h2 class="sub-title">Giữ bao lâu</h2>
+      <div class="table-scroll"><table class="table adm-table">
+        <thead><tr><th scope="col">Dữ liệu</th><th scope="col">Thời hạn</th></tr></thead>
+        <tbody>
+          <tr><td>Lượt chấm (kết quả chi tiết, hội thoại hỏi đáp)</td><td>7 ngày</td></tr>
+          <tr><td>Nhật ký hoạt động, nhật ký gọi LLM</td><td>90 ngày</td></tr>
+          <tr><td>Bài nộp, báo cáo kết quả sai</td><td>365 ngày</td></tr>
+          <tr><td>Tài khoản</td><td>tới khi bạn xóa, hoặc Quản trị xóa</td></tr>
+          <tr><td>Bản sao lưu của máy chủ</td><td>14 bản gần nhất (thường 14 ngày); dữ liệu đã xóa còn trong các bản này
+            tới khi bản cuối chứa nó bị thay</td></tr>
+        </tbody>
+      </table></div>
+
+      <h2 class="sub-title">Ai xem được</h2>
+      <ul>
+        <li><strong>Bạn:</strong> mọi dữ liệu của mình (nút Tải dữ liệu của tôi bên dưới).</li>
+        <li><strong>Giảng viên của lớp bạn đã vào:</strong> bài nộp kèm code, tiến độ, nhóm lỗi, báo cáo kết quả sai của
+          bạn. Giảng viên không thấy bài của người không ở lớp mình. Rời lớp thì giảng viên đó không thấy bài của bạn
+          nữa.</li>
+        <li><strong>Quản trị (một người quản lý máy chủ):</strong> mọi dữ liệu, để vận hành và xử lý sự cố.</li>
+      </ul>
+
+      <h2 class="sub-title">Gửi gì cho nhà cung cấp LLM</h2>
+      <p>Khi máy chủ bật LLM, một số việc gửi dữ liệu cho nhà cung cấp mô hình ngôn ngữ mà Quản trị cấu hình
+        (<span id="pv-provider">ví dụ DeepSeek</span>). Họ xử lý dữ liệu theo chính sách của họ.</p>
+      <ul>
+        <li><strong>Luôn gửi đề bài</strong> (không kèm code của bạn): dựng lời giải tham chiếu cho đề không có đáp án,
+          viết bộ sinh test, đề xuất input khó, dịch đề.</li>
+        <li><strong>Gửi code của bạn</strong> khi bạn hỏi trợ giảng, khi hệ thống giải thích lỗi hay nhận xét code, và
+          khi "Sinh test khó (LLM)" chạy loại đọc code tìm input làm sai.</li>
+        <li><strong>Không gửi</strong> email, họ tên hay mật khẩu.</li>
+      </ul>
+      <p>Bạn tắt được việc gửi code ở mục bên dưới. Khi tắt, hỏi đáp và giải thích dùng câu trả lời tự động ghép từ kết
+        quả chấm, "Sinh test khó (LLM)" chỉ chạy các loại đọc đề. Đề bài vẫn được gửi.</p>
+
+      <h2 class="sub-title">Quyền của bạn</h2>
+      <p>Tải về mọi dữ liệu của mình, tắt gửi code cho LLM, xóa tài khoản kèm mọi dữ liệu. Câu hỏi khác về dữ liệu: liên
+        hệ Quản trị của máy chủ.</p>
+      <p class="hint">Phiên bản ngày 16/11/2026.</p>
+    </section>
+
+    <section class="panel" id="pv-mine" aria-labelledby="pv-mine-title" hidden>
+      <h2 id="pv-mine-title" class="sub-title">Của bạn</h2>
+      <p id="pv-consent" class="hint"></p>
+      <label class="auth-consent"><input type="checkbox" id="pv-private">
+        <span>Không gửi code của tôi cho LLM</span></label>
+      <p id="pv-private-note" class="hint" aria-live="polite"></p>
+      <div class="action-row">
+        <a class="btn btn-secondary btn-sm" href="/api/me/export" download>Tải dữ liệu của tôi (JSON)</a>
+      </div>
+      <details class="disclosure">
+        <summary>Xóa tài khoản</summary>
+        <form id="pv-delete" autocomplete="off">
+          <p>Xóa tài khoản và mọi dữ liệu của bạn: bài nộp, lượt chấm, lớp đã vào, báo cáo, nhật ký. Không hoàn tác được.
+            Lớp do bạn tạo (giảng viên) được chuyển sang lưu trữ.</p>
+          <label for="pv-password">Nhập mật khẩu để xác nhận</label>
+          <input id="pv-password" type="password" autocomplete="current-password">
+          <p id="pv-delete-note" class="hint" aria-live="polite"></p>
+          <div class="action-row"><button type="submit" class="btn btn-danger btn-sm">Xóa tài khoản</button></div>
+        </form>
+      </details>
+    </section>
+    <p id="pv-login" class="hint" hidden>Đăng nhập ở <a href="./">trang chấm</a> để tải về, tắt gửi code hay xóa dữ liệu
+      của bạn.</p>
+  </main>
+
+  <script src="auth.js"></script>
+  <script src="privacy.js"></script>
+</body>
+</html>

@@ -72,6 +72,11 @@
           <label for="auth-password" id="auth-password-label">Mật khẩu</label>
           <input id="auth-password" type="password" autocomplete="current-password" required minlength="8">
         </div>
+        <label class="auth-consent small" id="auth-consent-field" hidden>
+          <input type="checkbox" id="auth-consent">
+          <span>Tôi đã đọc <a href="privacy.html" target="_blank" rel="noopener">Dữ liệu của bạn</a>: hệ thống lưu bài nộp
+            và có thể gửi đề, code cho nhà cung cấp LLM.</span>
+        </label>
         <p id="auth-error" class="callout callout-danger small" role="alert" hidden></p>
         <button type="submit" id="auth-submit" class="btn btn-primary auth-submit">Đăng nhập</button>
         <div class="auth-links">
@@ -93,6 +98,7 @@
       dlg.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mode === m)));
       q('.auth-mode').hidden = !(m === 'login' || m === 'register');
       q('#auth-name-field').hidden = m !== 'register';
+      q('#auth-consent-field').hidden = m !== 'register';
       q('#auth-email-field').hidden = code;
       q('#auth-code-field').hidden = !code;
       q('#auth-password-field').hidden = m === 'verify' || m === 'reset';
@@ -127,6 +133,7 @@
       const code = q('#auth-code').value.replace(/\s/g, '');
       if (!domainOk(email())) return fail('Chỉ nhận email @student.tdmu.edu.vn hoặc @tdmu.edu.vn');
       if (['login', 'register', 'reset2'].includes(mode) && password.length < 8) return fail('Mật khẩu tối thiểu 8 ký tự');
+      if (mode === 'register' && !q('#auth-consent').checked) return fail('Hãy đọc trang Dữ liệu của bạn và đánh dấu đồng ý');
       if ((mode === 'verify' || mode === 'reset2') && !/^\d{6}$/.test(code)) return fail('Mã gồm 6 chữ số');
       const btn = q('#auth-submit');
       btn.disabled = true;
@@ -137,7 +144,8 @@
           return;
         }
         const path = { login: 'login', register: 'register', verify: 'verify', reset2: 'reset/confirm' }[mode];
-        const data = await post(`/api/auth/${path}`, { email: email(), password, code, name: q('#auth-name').value });
+        const data = await post(`/api/auth/${path}`, { email: email(), password, code, name: q('#auth-name').value,
+          consent: mode === 'register' && q('#auth-consent').checked });
         if (data.need_verify) { setMode('verify', mailInfo(data.email || email())); return; }
         window.location.reload();
       } catch (ex) {
@@ -164,9 +172,11 @@
     const u = state.user;
     if (!state.auth || !u) { box.hidden = true; box.innerHTML = ''; return; }
     const manage = u.perms.includes('stats') || u.perms.includes('problems');
-    const here = /admin\.html$/.test(window.location.pathname);
+    const here = /(admin|privacy)\.html$/.test(window.location.pathname);  // trang không phải trang chấm
+    const privacy = /privacy\.html$/.test(window.location.pathname);
     box.innerHTML = `<span class="user-chip" title="${esc(u.email)}"><span class="user-role">${esc(ROLE_VI[u.role] || u.role)}</span>${esc(u.name || u.email.split('@')[0])}</span>` +
       (manage && !here ? '<a class="btn btn-ghost btn-sm" href="admin.html">Quản lý</a>' : '') +
+      (privacy ? '' : '<a class="btn btn-ghost btn-sm" href="privacy.html">Dữ liệu của tôi</a>') +
       (here ? '<a class="btn btn-ghost btn-sm" href="./">Trang chấm</a>' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-classes">Lớp</button><button type="button" class="btn btn-ghost btn-sm" id="btn-history">Lịch sử</button>') +
       '<button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Đăng xuất</button>';
     box.hidden = false;
@@ -192,8 +202,33 @@
     // khung có thể đã mở trước khi biết máy chủ gửi được mail (trang gặp 401 sớm): cập nhật nút Quên mật khẩu
     const dlg = document.getElementById('dlg-auth');
     if (dlg && dlg.dataset.mode === 'login') dlg.querySelector('#auth-forgot').hidden = !state.verify;
-    if (state.auth && !state.user) show();
+    // trang Dữ liệu của bạn đọc được khi chưa đăng nhập (người sắp đăng ký cần đọc trước)
+    const optional = document.body && document.body.dataset.authOptional === '1';
+    if (state.auth && !state.user && !optional) show();
+    if (state.auth && state.user && !state.user.consent && !optional) askConsent();
     return state;
+  }
+
+  /* Tài khoản tạo trước khi có trang Dữ liệu của bạn: nhắc đọc và đồng ý một lần (không chặn dùng trang). */
+  function askConsent() {
+    if (document.getElementById('consent-bar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'consent-bar';
+    bar.className = 'callout callout-info consent-bar';
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'Chính sách dữ liệu');
+    bar.innerHTML = '<p>Hệ thống lưu bài nộp của bạn và có thể gửi đề, code cho nhà cung cấp LLM. Đọc ' +
+      '<a href="privacy.html">Dữ liệu của bạn</a> (lưu gì, giữ bao lâu, ai xem, cách tắt gửi code, cách xóa dữ liệu).</p>' +
+      '<div class="callout-actions"><button type="button" class="btn btn-primary btn-sm" id="consent-ok">Tôi đã đọc và đồng ý</button></div>';
+    const main = document.getElementById('main') || document.body;
+    main.insertBefore(bar, main.firstChild);
+    bar.querySelector('#consent-ok').addEventListener('click', async () => {
+      try {
+        const d = await post('/api/me/consent');
+        state.user = d.user;
+        bar.remove();
+      } catch (e) { bar.querySelector('p').textContent = e.message; }
+    });
   }
 
   state.ready = document.readyState === 'loading'

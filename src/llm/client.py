@@ -72,6 +72,9 @@ _LOCK = threading.Lock()
 _STATS: contextvars.ContextVar[dict | None] = contextvars.ContextVar("doantn_llm_stats", default=None)
 # người dùng web đang gọi (email) → nhật ký llm_calls
 _USER: contextvars.ContextVar[str | None] = contextvars.ContextVar("doantn_llm_user", default=None)
+# người dùng tắt "gửi code của tôi cho LLM" (ui/privacy.html, auth.set_llm_private): các mục đích gửi code bị chặn
+_PRIVATE: contextvars.ContextVar[bool] = contextvars.ContextVar("doantn_llm_private", default=False)
+CODE_PURPOSES = ("qa", "explain", "scorer")  # prompt luôn chứa code nộp; llm_branch: chặn theo loại mục tiêu
 COOLDOWN_S = 60.0
 # Trần thời gian một lời gọi API: thư viện openai mặc định chờ 600 giây và thử lại 2 lần, máy LLM treo sẽ giữ một lượt
 # chấm (worker) ~30 phút. 120 giây đủ cho câu trả lời dài nhất (lời giải brute).
@@ -139,6 +142,15 @@ def provider() -> dict | None:
 def set_user(email: str | None) -> None:
     """Gắn email người dùng web cho các lượt gọi LLM của context hiện tại (thread / lượt chấm)."""
     _USER.set(email)
+
+
+def set_private(private: bool) -> None:
+    """Context hiện tại không được gửi code người nộp cho LLM (người dùng tắt ở trang Dữ liệu của bạn)."""
+    _PRIVATE.set(bool(private))
+
+
+def private() -> bool:
+    return _PRIVATE.get()
 
 
 def pool_settings() -> dict:
@@ -300,6 +312,8 @@ def available(purpose: str | None = None) -> bool:
     """Có LLM để gọi không; purpose → còn phải được DOANTN_LLM_PURPOSES cho phép."""
     m = mode()
     prov = provider() if m == "live" else None
+    if purpose in CODE_PURPOSES and _PRIVATE.get():
+        return False
     return m != "off" and (m == "replay" or bool(prov and prov["model"])) and (
         purpose is None or purpose_allowed(purpose))
 
@@ -446,6 +460,8 @@ def chat(
         raise RuntimeError("LLM_OFF")
     if not purpose_allowed(purpose):
         raise RuntimeError(f"LLM_PURPOSE_OFF: {purpose or 'other'}")
+    if purpose in CODE_PURPOSES and _PRIVATE.get():  # chặn cả khi module gọi chat mà không hỏi available trước
+        raise RuntimeError(f"LLM_PRIVATE: {purpose}")
     model = _model()
     key = cache_key(model, system, prompt, temperature, sample)
     hit = read_cache(key)

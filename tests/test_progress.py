@@ -211,7 +211,7 @@ class ProgressServerTests(DataDirCase, Fixture):
     def test_hint_and_question_are_recorded_on_the_submission(self):
         auth.register("ad@tdmu.edu.vn", PW)
         sv = self.client()
-        self.call(sv, "/api/auth/register", {"email": "a@student.tdmu.edu.vn", "password": PW})
+        self.call(sv, "/api/auth/register", {"consent": True, "email": "a@student.tdmu.edu.vn", "password": PW})
         result = {**make_run(), "problem": "x", "oracle": {"verified": False}, "config": {}}
         body = {"problem": {"title": "Tổng", "samples": [{"input": "1", "output": "1"}]}, "code": SRC}
         with mock.patch.object(api_run, "run_pipeline", return_value=result):

@@ -162,8 +162,8 @@ class RunStoreServerTests(StoreCase):
 
     def test_25_runs_then_ask_the_first_and_others_get_404(self):
         a, b = self.client(), self.client()
-        self.call(a, "/api/auth/register", {"email": A, "password": "12345678"})
-        self.call(b, "/api/auth/register", {"email": B, "password": "12345678"})
+        self.call(a, "/api/auth/register", {"consent": True, "email": A, "password": "12345678"})
+        self.call(b, "/api/auth/register", {"consent": True, "email": B, "password": "12345678"})
         fake = lambda i: {**_run(""), "problem": "x", "oracle": {"verified": False}, "config": {}}  # noqa: E731
         body = {"problem": {"title": "Tổng", "samples": [{"input": "1", "output": "1"}]}, "code": SRC}
         ids = []

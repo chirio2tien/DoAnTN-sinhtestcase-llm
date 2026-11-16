@@ -105,7 +105,8 @@ Lời cam đoan và phần mô tả phương pháp phải nói thật về công
 ### 2.3. Đối tượng và phạm vi
 
 - Đối tượng: chương trình C++ một file, stdin/stdout, đề CF rating 800–1600 (phạm vi thiết kế); bài Python/PyPy được
-  phân tích như C++ trừ vòng LLM bù khoảng trống ([`kien_truc.md` §4.4](kien_truc.md)). Thực nghiệm 24 bài chỉ dùng C++.
+  phân tích như C++; vòng LLM bù khoảng trống chỉ chạy các loại không cần đo độ phủ (gen, spec, hunt)
+  ([`kien_truc.md` §4.4](kien_truc.md)). Thực nghiệm 24 bài chỉ dùng C++.
 - Loại lỗi: bộ nhớ / vượt mảng, UB, TLE, sai kết quả.
 - **Nói rõ phần thu hẹp so với đề cương:** "logic backend" chưa làm (sai khác D5 trong
   [`doi_chieu_de_cuong.md` mục 9](doi_chieu_de_cuong.md)); thực thi ký hiệu, fuzzing cấp sản phẩm chỉ là công trình

@@ -193,7 +193,7 @@ class ServerAuthTursoTests(ServerAuthTests):
 
     def test_database_down_is_a_clear_503(self):
         sv = self.client()
-        self.call(sv, "/api/auth/register", {"email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+        self.call(sv, "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "12345678"})
         with mock.patch.dict(os.environ, {"TURSO_AUTH_TOKEN": "sai"}):
             code, data = self.call(sv, "/api/problems")
         self.assertEqual(code, 503)

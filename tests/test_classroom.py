@@ -156,7 +156,7 @@ class ClassServerTests(DataDirCase):
 
     def login(self, email):
         c = self.client()
-        self.assertEqual(self.call(c, "/api/auth/register", {"email": email, "password": PW})[0], 200)
+        self.assertEqual(self.call(c, "/api/auth/register", {"consent": True, "email": email, "password": PW})[0], 200)
         return c
 
     def test_class_api_end_to_end(self):

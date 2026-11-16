@@ -802,7 +802,26 @@ cài thêm gói. Mỗi câu SQL là một vòng HTTP, nên mỗi yêu cầu web 
 chọn vùng gần máy chủ (ví dụ Singapore cho máy chủ ở Việt Nam). Cấu hình máy LLM cũng lưu trên Turso (bảng `settings`)
 thay cho file `llm.json`. Bộ đề CLB vẫn là thư mục `packages/` trên ổ máy chủ, vì đó là định dạng gói đề của DMOJ.
 
-### 7.10. Chạy trên máy chủ thật: kiểm cấu hình, sao lưu, triển khai
+### 7.10. Chính sách dữ liệu
+
+Trang **Dữ liệu của bạn** (`privacy.html`, nút "Dữ liệu của tôi" trên header, đọc được khi chưa đăng nhập) ghi hệ thống
+lưu gì, giữ bao lâu, ai xem được và gửi gì cho nhà cung cấp LLM. Câu chữ là bản nháp ngày 16/11/2026, cần người có
+trách nhiệm ở khoa xem lại trước khi mở cho sinh viên.
+
+- Đăng ký phải đánh dấu "Tôi đã đọc Dữ liệu của bạn"; máy chủ từ chối đăng ký thiếu dấu này. Tài khoản tạo trước đó
+  thấy một dòng nhắc ở đầu trang (không chặn dùng) tới khi bấm "Tôi đã đọc và đồng ý".
+- **Không gửi code của tôi cho LLM** (ô đánh dấu trên trang): hỏi đáp, giải thích lỗi và nhận xét code dùng câu trả lời
+  tự động; "Sinh test khó (LLM)" chỉ chạy hai loại đọc đề (viết bộ sinh test, đề xuất input khó). Lời gọi chỉ gửi đề
+  (dựng lời giải tham chiếu, dịch đề) vẫn chạy.
+- **Tải dữ liệu của tôi** trả một file JSON: tài khoản (không có băm mật khẩu), bài nộp kèm code, lớp đã vào, báo cáo,
+  nhật ký, lượt gọi LLM. Không gồm khóa phiên, mã xác minh và kết quả chấm thô (có đáp án).
+- **Xóa tài khoản** (nhập mật khẩu): xóa tài khoản và mọi dữ liệu gắn với email đó. Quản trị xóa được tài khoản khác ở
+  tab Người dùng (không xóa được tài khoản Quản trị hay chính mình). Lớp do người bị xóa tạo được chuyển sang lưu trữ.
+- **Thời hạn lưu**: lượt chấm 7 ngày; nhật ký hoạt động và nhật ký gọi LLM 90 ngày; bài nộp và báo cáo kết quả sai 365
+  ngày. Máy chủ xóa phần quá hạn mỗi giờ một lần (`auth.purge_old`, `auth.KEEP_DAYS`). Bản sao lưu giữ 14 bản nên dữ
+  liệu đã xóa còn trong đó tới khi bản cuối chứa nó bị thay.
+
+### 7.11. Chạy trên máy chủ thật: kiểm cấu hình, sao lưu, triển khai
 
 Ba việc cần làm trước khi mở máy chủ cho sinh viên; các bước dựng đầy đủ ở [`deploy/README.md`](../deploy/README.md).
 

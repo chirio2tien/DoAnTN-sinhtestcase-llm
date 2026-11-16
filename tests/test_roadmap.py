@@ -157,8 +157,8 @@ class RoadmapServerTests(DataDirCase):
 
     def test_staff_edits_students_read(self):
         gv, sv = self.client(), self.client()
-        self.call(gv, "/api/auth/register", {"email": "gv@tdmu.edu.vn", "password": "12345678"})
-        self.call(sv, "/api/auth/register", {"email": SV, "password": "12345678"})
+        self.call(gv, "/api/auth/register", {"consent": True, "email": "gv@tdmu.edu.vn", "password": "12345678"})
+        self.call(sv, "/api/auth/register", {"consent": True, "email": SV, "password": "12345678"})
         body = {"topics": [{"title": "Mảng", "problems": ["b1"], "skills": ["bien_mang"]}]}
         self.assertEqual(self.call(sv, "/api/admin/roadmap", body)[0], 403)
         self.assertEqual(self.call(sv, "/api/admin/roadmap")[0], 403)
@@ -182,7 +182,7 @@ class RoadmapServerTests(DataDirCase):
         from src import api_run
 
         sv = self.client()
-        self.call(sv, "/api/auth/register", {"email": SV, "password": "12345678"})
+        self.call(sv, "/api/auth/register", {"consent": True, "email": SV, "password": "12345678"})
         fake = {"problem": "x", "oracle": {"verified": False}, "answer_gate": {"unlocked": False}, "config": {},
                 "icpc": {"verdict": "WA", "tests_passed": 0, "tests_total": 1},
                 "bugs": [{"kind": "undefined_behavior", "sanitizer": {"kind": "signed-integer-overflow"}}]}

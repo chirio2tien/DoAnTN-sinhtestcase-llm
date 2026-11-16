@@ -14,6 +14,8 @@ làm xong một việc thì chuyển mô tả sang `huong_dan_su_dung.md` và `k
   `tests/test_progress.py`.
 - Báo "kết quả chấm sai" (13/11/2026): `src/reports.py`, `testbank.Bank.reject`, nút báo trên thẻ kết luận, tab Báo
   sai; `tests/test_reports.py`, `tests/test_testbank.py`.
+- Chính sách dữ liệu (16/11/2026): `ui/privacy.html`, đồng ý khi đăng ký, tắt gửi code cho LLM, tải về và xóa dữ liệu,
+  dọn dữ liệu quá hạn; `tests/test_privacy.py`. Còn lại: người có trách nhiệm ở khoa xem lại câu chữ.
 - Sao lưu, kiểm cấu hình, file triển khai (13/11/2026): `scripts/backup.py`, `scripts/preflight.py`, `deploy/`;
   `tests/test_backup.py`, `tests/test_preflight.py`. Còn lại: dựng thử `deploy/` trên một máy ảo sạch, ghi thời gian
   và bước bị vướng (cần người có máy chủ; trong repo chưa làm được).
@@ -78,20 +80,6 @@ Kiểm chứng: đưa cho 2–3 sinh viên chưa từng dùng, đo thời gian t
 - Trang Tổng quan thêm cảnh báo: hàng đợi chấm đầy, mọi máy LLM đang nghỉ, đã dùng trên 80% trần token ngày, sandbox
   không chạy. Gửi email cho Quản trị khi một cảnh báo kéo dài quá 10 phút (đã có gửi mail qua SMTP trong
   `src/auth.py`).
-
-### 4.4. Chính sách dữ liệu
-
-Hiện trạng: hệ thống lưu email trường, code nộp, câu hỏi; code và đề được gửi cho nhà cung cấp LLM khi bật LLM. Chưa
-có trang thông báo nào nói điều này.
-
-Thay đổi:
-
-- Trang "Dữ liệu của bạn": lưu gì, giữ bao lâu, ai xem được (giảng viên của lớp, Quản trị), gửi gì cho bên LLM.
-- Khi đăng ký phải đánh dấu đã đọc. Sinh viên tắt được việc gửi code cho LLM; khi tắt, hỏi đáp và giải thích dùng
-  nhánh tự động.
-- Sinh viên tải về và xóa được dữ liệu của mình; Quản trị xóa được tài khoản kèm bài nộp.
-- Thời hạn lưu: lượt chấm 7 ngày (đã làm, `src/runstore.py`), nhật ký hoạt động 90 ngày, bài nộp tới khi lớp được lưu trữ một năm.
-- Mục này cần người có trách nhiệm ở khoa xem lại câu chữ trước khi mở cho sinh viên.
 
 ### 4.5. Thử tải
 
@@ -168,13 +156,12 @@ Việc phần mềm cần làm trước buổi thử: nút đánh giá câu tr�
 
 | Thứ tự | Việc | Phụ thuộc | Xong khi |
 |---|---|---|---|
-| 6 | Chính sách dữ liệu (4.4) | — | Có trang thông báo, có nút xóa dữ liệu, khoa đã xem câu chữ |
 | 7 | Trang bắt đầu, hai trang hướng dẫn (3.5) | — | Người mới tới được lượt chấm đầu không cần hỏi |
 | 8 | CI, log, cảnh báo, thử tải (4.3, 4.5) | — | Có bảng sức tải; cảnh báo tới được email Quản trị |
-| 9 | Chạy thử với sinh viên (6) | 6–7 | Có số liệu của ít nhất 10 sinh viên |
+| 9 | Chạy thử với sinh viên (6) | 7 | Có số liệu của ít nhất 10 sinh viên |
 | 10 | Đề VNOJ, duyệt nội dung, ngôn ngữ (5) | — | Tùy kết quả kiểm điều khoản VNOJ và nhu cầu lớp |
 
-Việc 1 (lớp học), 2 (lượt chấm lưu bền), 3 (bảng tiến độ), 4 (báo kết quả sai) và 5 (sao lưu, triển khai) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
+Việc 1 (lớp học), 2 (lượt chấm lưu bền), 3 (bảng tiến độ), 4 (báo kết quả sai), 5 (sao lưu, triển khai) và 6 (chính sách dữ liệu) đã xong, số thứ tự các việc còn lại giữ nguyên. Việc 9 là mốc để quyết định có
 làm tiếp việc 10 hay quay lại sửa những gì buổi thử chỉ ra.
 
 ## 9. Rủi ro

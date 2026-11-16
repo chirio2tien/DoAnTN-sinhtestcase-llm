@@ -9,7 +9,7 @@
   const ACTION_VI = { run: 'Chấm bài', ask: 'Hỏi đáp', translate: 'Dịch đề', login: 'Đăng nhập', register: 'Đăng ký',
     add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM',
     roadmap: 'Sửa lộ trình', knowledge: 'Sửa kho ghi chú', class: 'Quản lý lớp', class_join: 'Vào lớp',
-    report: 'Báo kết quả sai', report_resolve: 'Kết luận báo cáo' };
+    report: 'Báo kết quả sai', report_resolve: 'Kết luận báo cáo', delete_user: 'Xóa tài khoản', privacy: 'Đổi cài đặt dữ liệu' };
   const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -87,7 +87,8 @@
       <td><select class="usr-role" aria-label="Vai trò của ${esc(u.email)}"${u.role === 'admin' ? ' disabled' : ''}>
         ${(u.role === 'admin' ? ['admin'] : ['student', 'staff']).map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${esc(window.DoanAuth.ROLE_VI[r])}</option>`).join('')}</select></td>
       <td class="num">${fmt(u.runs)}</td><td class="num">${fmt(u.tokens)}</td><td>${when(u.last_login)}</td>
-      <td><input type="checkbox" class="usr-off" aria-label="Khóa ${esc(u.email)}" ${u.disabled ? 'checked' : ''}${u.role === 'admin' ? ' disabled' : ''}></td></tr>`).join('');
+      <td><input type="checkbox" class="usr-off" aria-label="Khóa ${esc(u.email)}" ${u.disabled ? 'checked' : ''}${u.role === 'admin' ? ' disabled' : ''}></td>
+      <td>${u.role === 'admin' || u.email === S.me ? '' : `<button type="button" class="btn btn-ghost btn-sm usr-del" aria-label="Xóa tài khoản ${esc(u.email)}">Xóa</button>`}</td></tr>`).join('');
   }
 
   async function loadUsers() {
@@ -535,6 +536,16 @@
       if (row && e.target.closest('.sub-open')) showSub(row.dataset.sid).catch((ex) => alert(ex.message));
     });
     $('usr-q').addEventListener('input', renderUsers);
+    $('usr-rows').addEventListener('click', async (e) => {
+      const b = e.target.closest('.usr-del');
+      if (!b) return;
+      const email = b.closest('tr').dataset.email;
+      if (!window.confirm(`Xóa tài khoản ${email} và mọi dữ liệu của người này (bài nộp, lượt chấm, lớp đã vào, báo cáo, nhật ký)? Không hoàn tác được.`)) return;
+      try {
+        await post('/api/admin/users', { email, delete: true });
+        await loadUsers();
+      } catch (ex) { alert(ex.message); }
+    });
     $('usr-rows').addEventListener('change', (e) => {
       const row = e.target.closest('tr[data-email]');
       if (e.target.classList.contains('usr-role')) updateUser(row, { role: e.target.value });

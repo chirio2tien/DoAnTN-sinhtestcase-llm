@@ -27,7 +27,8 @@ Mục lục
 
 ## 1. Bài toán và ánh xạ đề cương → mã nguồn
 
-**Đầu vào:** mã nguồn bài nộp (C++; Python và PyPy 3 được phân tích như C++ trừ vòng LLM, mục 4.4) và đề bài Codeforces
+**Đầu vào:** mã nguồn bài nộp (C++; Python và PyPy 3 được phân tích như C++; vòng LLM chỉ chạy các loại không cần đo
+độ phủ, mục 4.4) và đề bài Codeforces
 (URL, dán tay, thư mục benchmark, hoặc gói đề DMOJ của Bộ đề CLB trên web). **Không** yêu cầu đáp án. **Đầu ra:** verdict kiểu ICPC
 (AC/WA/RE/TLE/CE…), danh sách lỗi kèm **dòng lệnh nghi lỗi** và **testcase tái hiện** (phản ví dụ sai kết quả được thu nhỏ), độ phủ
 nhánh, độ phủ biên, giải thích bằng tiếng Việt, báo cáo JSON + Markdown.
@@ -923,6 +924,14 @@ gợi ý cao nhất đã mở (5 = xem lời giải) và `/api/ask` đếm câu 
 `sid` mà lượt chấm giữ (`api_run.attach_submission`, lưu trong `state` của bảng `runs`). Ngưỡng `STUCK_SUBMITS` = 5,
 `IDLE_DAYS` = 7, `ERROR_DAYS` = 14. CSV có BOM, ô bắt đầu bằng `= + - @` được thêm dấu nháy để Excel không coi là công
 thức.
+Chính sách dữ liệu (`ui/privacy.html`, `ui/privacy.js`): cột `users.consent` (lúc đồng ý) và `users.llm_private`
+(migration). `POST /api/auth/register` cần `consent: true`; `POST /api/me/consent | settings {llm_private} | delete
+{password}`, `GET /api/me/export`; Quản trị xóa tài khoản bằng `POST /api/admin/users {email, delete: true}`
+(`auth.delete_user`: xóa mọi dòng có email đó trong `_PERSONAL`, lưu trữ lớp người đó tạo). `llm_private` đi tới client
+LLM qua contextvar `client.set_private`: `do_POST` đặt cho yêu cầu web, `compute_live(llm_private=…)` đặt trong worker
+chấm. Khi bật, `available()` trả False và `chat()` ném `LLM_PRIVATE` cho `CODE_PURPOSES` = qa, explain, scorer;
+orchestrator chỉ giữ loại LLM `LLM_STATEMENT_ONLY` = gen, spec. `auth.purge_old` (gọi từ `log_activity`, tối đa một lần
+mỗi giờ) xóa dòng quá `KEEP_DAYS`.
 Báo kết quả sai (`src/reports.py`): `POST /api/report {run_id, reason}` chỉ chủ lượt chấm gọi được, sau khi đã đoán
 xong (409 nếu chưa), 5 lượt mỗi 10 phút. Input, output của code nộp và output máy cho là đúng chép từ `bugs[0]` của
 lượt chấm phía máy chủ, không nhận từ trình duyệt; `bank_key` lấy từ `result.test_bank.key`. Giảng viên (quyền stats,
