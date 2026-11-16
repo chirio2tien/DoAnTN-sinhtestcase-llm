@@ -29,10 +29,23 @@ def _env(name: str) -> str:
     return (os.environ.get(name) or "").strip()
 
 
-def checks(sandbox: dict | None = None, backups: Path | None = None) -> list[tuple[str, str, str]]:
-    """[(mức, tên mục, giải thích)]. sandbox: {docker_active, image_present} (mặc định hỏi Docker thật)."""
+def checks(sandbox: dict | None = None, backups: Path | None = None,
+           system: str | None = None) -> list[tuple[str, str, str]]:
+    """[(mức, tên mục, giải thích)]. sandbox: {docker_active, image_present} (mặc định hỏi Docker thật); system: tên hệ
+    điều hành (mặc định platform.system())."""
+    import platform
+
     out: list[tuple[str, str, str]] = []
     add = lambda level, name, text: out.append((level, name, text))  # noqa: E731
+
+    if (system or platform.system()) != "Linux":
+        # Kiểm thử của người dùng trên Windows + Docker Desktop: 6 test cô lập sandbox (tests/test_security.py) hỏng,
+        # có test cho thấy bài nộp ghi đè được chương trình khác, vì thư mục gắn vào container không giữ quyền file.
+        # Trên Linux cùng các test đó qua hết.
+        add(FAIL, "Hệ điều hành", f"Máy chủ chạy {system or platform.system()}: cô lập sandbox chỉ kiểm thử trên "
+                                  "Linux. "
+                                  "Docker Desktop trên Windows không giữ quyền file của thư mục gắn vào container nên "
+                                  "bài nộp ghi đè được chương trình khác. Chỉ dùng để thử trên máy mình.")
 
     if sandbox is None:
         from src.sandbox import runner

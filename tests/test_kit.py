@@ -45,9 +45,10 @@ class KitTests(unittest.TestCase):
         from src.problem_ingest.ingest import parse_pasted
 
         prob = parse_pasted((P006 / "problem.md").read_text(encoding="utf-8"))
-        return self.entry((P006 / "buggy.cpp").read_text(), statement=prob.statement,
+        return self.entry((P006 / "buggy.cpp").read_text(encoding="utf-8"), statement=prob.statement,
                           samples=[{"input": s.input_text, "output": s.output_text} for s in prob.samples],
-                          constraints=(P006 / "constraints.yaml").read_text(), ref=(P006 / "reference.cpp").read_text())
+                          constraints=(P006 / "constraints.yaml").read_text(encoding="utf-8"),
+                          ref=(P006 / "reference.cpp").read_text(encoding="utf-8"))
 
     def unzip(self, entry, unlocked, name="kit"):
         fname, body = kit.build_kit(entry, unlocked)
@@ -59,6 +60,7 @@ class KitTests(unittest.TestCase):
 
     def stress(self, folder, *args):
         return subprocess.run([sys.executable, "chay_stress.py", *args], cwd=folder, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace",
                               timeout=600)
 
     def test_unlocked_kit_finds_bug_like_vnoi_stress(self):
@@ -66,30 +68,33 @@ class KitTests(unittest.TestCase):
         names = {p.name for p in folder.iterdir()}
         self.assertTrue({"README.md", "de_bai.md", "gen.py", "sinh_test_lib.py", "cham.py", "chay_stress.py",
                          "sol.cpp", "trau.cpp", "constraints.json", "tests"} <= names)
-        self.assertIn("int main", (folder / "trau.cpp").read_text())  # đáp án đã mở → lời giải tham chiếu
-        gen = subprocess.run([sys.executable, "gen.py", "7"], cwd=folder, capture_output=True, text=True, check=True)
-        self.assertEqual(gen.stdout, subprocess.run([sys.executable, "gen.py", "7"], cwd=folder, capture_output=True,
-                                                    text=True).stdout)  # cùng seed → cùng test
+        # đáp án đã mở → lời giải tham chiếu
+        self.assertIn("int main", (folder / "trau.cpp").read_text(encoding="utf-8"))
+        gen = subprocess.run([sys.executable, "gen.py", "7"], cwd=folder, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", check=True)
+        again = subprocess.run([sys.executable, "gen.py", "7"], cwd=folder, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
+        self.assertEqual(gen.stdout, again.stdout)  # cùng seed → cùng test
         r = self.stress(folder, "300")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("TÌM THẤY TEST SAI", r.stdout)
-        self.assertTrue((folder / "test_sai.in").read_text().strip())
+        self.assertTrue((folder / "test_sai.in").read_text(encoding="utf-8").strip())
 
     def test_locked_kit_gives_template_not_solution(self):
         entry = self.p006()
         folder = self.unzip(entry, unlocked=False)
-        trau = (folder / "trau.cpp").read_text()
+        trau = (folder / "trau.cpp").read_text(encoding="utf-8")
         self.assertIn(kit.TODO_MARK, trau)
         self.assertNotIn(entry["oracle_code"].strip()[:60], trau)
         failing = {t["input"].strip() for t in entry["result"]["tests"] if not t["ok"]}
         for f in (folder / "tests").glob("*.in"):  # test bài làm sai: không kèm đáp án khi còn khóa
-            if f.read_text().strip() in failing:
+            if f.read_text(encoding="utf-8").strip() in failing:
                 self.assertFalse(f.with_suffix(".ans").exists(), f.name)
         r = self.stress(folder, "50")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Chưa có code trâu", r.stdout)
         # người học tự viết code trâu (ở đây chép lời giải đúng) → stress tìm ra test sai
-        (folder / "trau.cpp").write_text((P006 / "reference.cpp").read_text())
+        (folder / "trau.cpp").write_text((P006 / "reference.cpp").read_text(encoding="utf-8"))
         self.assertEqual(self.stress(folder, "300").returncode, 1)
 
     def test_custom_checker_kit(self):
@@ -107,7 +112,7 @@ class KitTests(unittest.TestCase):
         # không lời giải tham chiếu, đáp án còn khóa: kit chỉ có khung code trâu, trình chấm tự viết vẫn lặp được
         args["ref"] = None
         alone = self.unzip(self.entry(SUM_BUG, **args), unlocked=False, name="alone")
-        self.assertIn(kit.TODO_MARK, (alone / "trau.cpp").read_text())
+        self.assertIn(kit.TODO_MARK, (alone / "trau.cpp").read_text(encoding="utf-8"))
         r = self.stress(alone, "120")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("số phải dương", r.stdout)
@@ -134,6 +139,7 @@ class KitScriptTests(unittest.TestCase):
                           "    max: 1000000000\n")
         for seed in range(1, 30):
             out = subprocess.run([sys.executable, "gen.py", str(seed)], cwd=folder, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace",
                                  check=True).stdout.split()
             n, values = int(out[0]), [int(x) for x in out[1:]]
             self.assertTrue(1 <= n <= 10, out)
@@ -149,11 +155,12 @@ class KitScriptTests(unittest.TestCase):
         for name, text in (("in.txt", "5\n"), ("out.txt", "2 3\n"), ("ans.txt", "1 4\n")):
             (folder / name).write_text(text)
         cham = [sys.executable, "cham.py", "in.txt", "out.txt", "ans.txt"]
-        self.assertEqual(subprocess.run(cham, cwd=folder, capture_output=True, text=True).stdout.strip(), "AC")
+        self.assertEqual(subprocess.run(cham, cwd=folder, capture_output=True, text=True,
+                                        encoding="utf-8", errors="replace").stdout.strip(), "AC")
         src = folder / "cham_rieng.cpp"
-        src.write_text(src.read_text().replace('cout << "AC\\n";', 'cout << "WA\\nluôn sai\\n";'))
+        src.write_text(src.read_text(encoding="utf-8").replace('cout << "AC\\n";', 'cout << "WA\\nluôn sai\\n";'))
         os.utime(src, (src.stat().st_mtime + 5, src.stat().st_mtime + 5))
-        r = subprocess.run(cham, cwd=folder, capture_output=True, text=True)
+        r = subprocess.run(cham, cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual((r.returncode, r.stdout.strip()), (1, "WA luôn sai"))  # bản cũ: vẫn AC (binary cũ)
 
 

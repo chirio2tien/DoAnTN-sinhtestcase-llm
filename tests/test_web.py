@@ -860,17 +860,17 @@ class RunP001Tests(unittest.TestCase):
 
         def run(code):
             return api_run.run_pipeline_live(
-                title="4A", statement=(bench / "problem.md").read_text(),
+                title="4A", statement=(bench / "problem.md").read_text(encoding="utf-8"),
                 samples=[{"input": "8", "output": "YES"}],
-                constraints_yaml=(bench / "constraints.yaml").read_text(), code=code,
-                reference=(bench / "reference.cpp").read_text(), llm_tests=True)
+                constraints_yaml=(bench / "constraints.yaml").read_text(encoding="utf-8"), code=code,
+                reference=(bench / "reference.cpp").read_text(encoding="utf-8"), llm_tests=True)
 
         with mock.patch("src.generator.llm_branch.have_llm", return_value=True), \
                 mock.patch("src.generator.llm_branch.call_llm", side_effect=ask):
-            wa = run((bench / "buggy.cpp").read_text())
+            wa = run((bench / "buggy.cpp").read_text(encoding="utf-8"))
             self.assertEqual((wa["llm_tests"]["stage"], prompts), (0, []))
             self.assertIn("không gọi LLM", wa["llm_tests"]["note"])
-            ok = run((bench / "reference.cpp").read_text())
+            ok = run((bench / "reference.cpp").read_text(encoding="utf-8"))
         self.assertEqual(ok["llm_tests"]["stage"], 2)
         objs = ok["llm_branch"]["objectives"]
         self.assertEqual(list(objs)[:3], ["gen", "spec", "hunt"])

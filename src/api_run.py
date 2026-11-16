@@ -147,6 +147,28 @@ def submission_of(run_id) -> int | None:
     return entry.get("sid") if entry else None
 
 
+def _hold_until_llm(result: dict, package: str | None) -> None:
+    """Đề không có test chính thức (đề Codeforces, đề dán tay) mà AC chỉ nhờ bộ sinh test thuật toán: chưa đủ để coi
+    là đúng. Lỗi người dùng báo khi chạy thật: p010 (lỗi trạng thái rò giữa các test) được báo AC 24/24, mở luôn lời
+    giải; bấm "Sinh test khó (LLM)" thì ra WA. Nên chưa tự mở lời giải, và giao diện nhắc chạy vòng LLM (needs_llm).
+    Đề Bộ đề CLB có test chính thức nên giữ như cũ. Người học vẫn xin được lời giải qua gợi ý bậc cuối."""
+    gate = result.get("answer_gate") or {}
+    lt = result.get("llm_tests") or {}
+    ran = bool(lt.get("active")) and lt.get("stage") in (1, 2)
+    if package or ran or not gate.get("unlocked") or result.get("bugs"):
+        return
+    if (result.get("icpc") or {}).get("verdict") != "AC":
+        return
+    from src.generator import llm_branch
+
+    have = llm_branch.have_llm()
+    gate.update(unlocked=False, can_show_solution=False, solution=None, needs_llm=True, llm_available=have,
+                reason="Bộ test thường chưa tìm ra lỗi, nhưng chưa chạy test do LLM sinh — "
+                       + ("bấm Sinh test khó (LLM) trước khi xem lời giải" if have
+                          else "máy chủ chưa có LLM nên chưa kiểm thêm được"))
+    result["answer_gate"] = gate
+
+
 def run_owner_ok(run_id: str, email: str | None) -> bool:
     """Lượt chấm có chủ (nộp khi đã đăng nhập) chỉ chủ của nó dùng được; lượt không chủ thì ai có run_id cũng dùng
     được như trước. Lượt không tồn tại → True (các API tự trả 404)."""
@@ -1151,6 +1173,7 @@ def compute_live(
                     note += f"; bỏ {gen['invalid']} input sai ràng buộc của bộ sinh"
                 note += "."
         result["llm_tests"] = {"requested": bool(llm_tests), "active": active, "note": note, "stage": stage}
+        _hold_until_llm(result, package)
         memo = dict(
             language=lang,
             oracle_code=oracle.get("code"),

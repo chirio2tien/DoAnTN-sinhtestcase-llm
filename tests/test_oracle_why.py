@@ -54,7 +54,7 @@ class OracleWhyTests(unittest.TestCase):
         self.assertEqual(self.run_live("int main(){ return x; }\n")["why"], "reference_ce")
 
     def test_verified_has_no_why(self):
-        o = self.run_live((P001 / "reference.cpp").read_text())
+        o = self.run_live((P001 / "reference.cpp").read_text(encoding="utf-8"))
         self.assertEqual((o["status"], o["why"]), ("verified", ""))
 
     def test_llm_brute_wrong_on_samples_is_unverified(self):

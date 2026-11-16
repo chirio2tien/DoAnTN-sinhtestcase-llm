@@ -111,7 +111,8 @@ def judge(inp, out, ans):
         if not exe.exists() or exe.stat().st_mtime < src.stat().st_mtime:  # sửa trình chấm → biên dịch lại
             subprocess.run(["g++", "-O2", "-std=c++17", str(HERE / "cham_rieng.cpp"), "-o", str(exe)], check=True)
         cmd = [str(exe)]
-    r = subprocess.run(cmd, input=tc.custom_stdin(inp, out, ans), capture_output=True, text=True, timeout=10)
+    r = subprocess.run(cmd, input=tc.custom_stdin(inp, out, ans), capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=10)
     return tc.parse_custom_verdict(r.stdout)
 
 
@@ -148,7 +149,7 @@ def build(name):
         return [sys.executable, str(HERE / f"{name}.py")]
     exe = HERE / f"{name}{EXE}"
     r = subprocess.run(["g++", "-O2", "-std=c++17", str(HERE / f"{name}.cpp"), "-o", str(exe)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         sys.exit(f"Biên dịch {name}.cpp lỗi:\\n{r.stderr[-2000:]}")
     return [str(exe)]
@@ -157,7 +158,8 @@ def build(name):
 def run(cmd, inp, tl):
     t = time.time()
     try:
-        r = subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=tl)
+        r = subprocess.run(cmd, input=inp, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=tl)
     except subprocess.TimeoutExpired:
         return None, f"quá {tl:g} giây"
     if r.returncode != 0:
@@ -215,7 +217,7 @@ def main():
     print(f"2) Lặp {times} test sinh ngẫu nhiên ({kind}) …")
     for seed in range(1, times + 1):
         inp = subprocess.run([sys.executable, str(HERE / "gen.py"), str(seed), kind],
-                             capture_output=True, text=True, check=True).stdout
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
         ans, info = run(trau, inp, TL_TRAU) if trau else ("", "")
         if ans is None:
             print(f"   seed {seed}: code trâu {info} — bỏ qua test này")

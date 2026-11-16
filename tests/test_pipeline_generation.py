@@ -52,7 +52,7 @@ class PipelineRoutingTests(unittest.TestCase):
                                                         "DOANTN_ASAN": "1" if asan else "0",
                                                         "DOANTN_LLM_MODE": "off"}))
             stack.enter_context(patch.object(pipeline, "PROJECT_ROOT", root))
-            stack.enter_context(patch.object(pipeline, "analyze_file", return_value={"source": source.read_text(), "constants": [], "cfg": {}}))
+            stack.enter_context(patch.object(pipeline, "analyze_file", return_value={"source": source.read_text(encoding="utf-8"), "constants": [], "cfg": {}}))
             stack.enter_context(patch.object(pipeline, "generate_brute_pair", side_effect=make_oracle))
             stack.enter_context(patch.object(pipeline, "explain_bug", return_value="offline explanation"))
             stack.enter_context(patch.object(pipeline.sandbox, "lint_cpp_syntax", return_value=None))
@@ -161,7 +161,7 @@ class TwoBuildRoutingTests(unittest.TestCase):
                                                         **(env or {})}))
             stack.enter_context(patch.object(pipeline, "PROJECT_ROOT", root))
             stack.enter_context(patch.object(pipeline, "analyze_file",
-                                             return_value={"source": source.read_text(), "constants": [], "cfg": {}}))
+                                             return_value={"source": source.read_text(encoding="utf-8"), "constants": [], "cfg": {}}))
             stack.enter_context(patch.object(pipeline, "generate_brute_pair", return_value=oracle))
             stack.enter_context(patch.object(pipeline, "explain_bug", explain or mock.Mock(return_value="offline explanation")))
             stack.enter_context(patch.object(pipeline, "minimize_input", side_effect=minimize))
@@ -508,7 +508,7 @@ class StraightLineTests(unittest.TestCase):
         if not clang_ast.available():
             self.skipTest("cần libclang")
         bench = Path(__file__).resolve().parents[1] / "benchmarks"
-        read = lambda b: clang_ast.analyze_source((bench / b / "buggy.cpp").read_text())
+        read = lambda b: clang_ast.analyze_source((bench / b / "buggy.cpp").read_text(encoding="utf-8"))
         self.assertTrue(pipeline._straight_line(read("p001_example")))
         self.assertFalse(pipeline._straight_line(read("p021_odd_divisor")))
 

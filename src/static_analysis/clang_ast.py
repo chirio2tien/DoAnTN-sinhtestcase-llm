@@ -76,7 +76,8 @@ def _resource_dir() -> str | None:
     if not exe:
         return None
     try:
-        r = subprocess.run([exe, "-print-resource-dir"], capture_output=True, text=True, timeout=10)
+        r = subprocess.run([exe, "-print-resource-dir"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout.strip() or None
@@ -92,6 +93,7 @@ def _system_includes() -> tuple[str, ...]:
             continue
         try:
             r = subprocess.run([exe, "-x", "c++", "-E", "-v", "-"], input="", capture_output=True, text=True,
+                               encoding="utf-8", errors="replace",
                                timeout=10)
         except (OSError, subprocess.TimeoutExpired):
             continue

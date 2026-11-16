@@ -153,6 +153,76 @@ class GeneratorFeedbackTests(BigOracleCase):
         self.assertRegex(r["llm_tests"]["note"], r"\d+ test khác chỉ kiểm được lỗi chạy và quá thời gian")
 
 
+class HoldUntilLlmTests(BigOracleCase):
+    """Lỗi người dùng báo khi chạy thật: p010 (trạng thái rò giữa các test) chỉ chấm bằng bộ test thường được báo AC,
+    mở luôn lời giải; bấm "Sinh test khó (LLM)" thì ra WA. AC không có test LLM không được mở lời giải."""
+
+    def test_ac_without_llm_tests_keeps_the_solution_locked(self):
+        r = self.run_live(REF, [REF], llm_tests=False)
+        gate = r["answer_gate"]
+        self.assertEqual((r["icpc"]["verdict"], gate["unlocked"], gate["solution"]), ("AC", False, None))
+        self.assertTrue(gate["needs_llm"])
+        self.assertIn("Sinh test khó (LLM)", gate["reason"])
+        view = api_run.web_view(r)
+        self.assertTrue(view["answer_gate"]["needs_llm"])
+        self.assertNotIn("solution", view["answer_gate"])
+
+    def test_ac_after_llm_tests_opens_the_solution(self):
+        r = self.run_live(REF, [REF])
+        gate = r["answer_gate"]
+        self.assertEqual((r["icpc"]["verdict"], gate["unlocked"]), ("AC", True))
+        self.assertNotIn("needs_llm", gate)
+        self.assertEqual(gate["solution"], REF)
+
+    def test_reason_when_server_has_no_llm(self):
+        with mock.patch("src.generator.llm_branch.have_llm", return_value=False), \
+                contextlib.redirect_stdout(io.StringIO()):
+            r = api_run.run_pipeline_live(
+                title="4A", statement=(BENCH / "problem.md").read_text(encoding="utf-8"),
+                samples=[{"input": "8", "output": "YES"}],
+                constraints_yaml=(BENCH / "constraints.yaml").read_text(encoding="utf-8"), code=REF,
+                reference=REF)
+        gate = r["answer_gate"]
+        self.assertEqual((gate["unlocked"], gate["llm_available"]), (False, False))
+        self.assertIn("chưa có LLM", gate["reason"])
+
+    def test_wrong_answer_is_unchanged(self):
+        r = self.run_live((BENCH / "buggy.cpp").read_text(encoding="utf-8"), [REF], llm_tests=False)
+        self.assertTrue(r["bugs"])
+        self.assertNotIn("needs_llm", r["answer_gate"])
+
+    def test_bug_only_llm_can_find_is_not_settled_without_it(self):
+        """Code chỉ sai ở 64: bộ test thường không ra 64 nên AC, nhưng chưa được coi là chắc đúng."""
+        r = self.run_live(BUGGY, [REF], llm_tests=False)
+        self.assertEqual((r["icpc"]["verdict"], r["answer_gate"]["needs_llm"]), ("AC", True))
+
+
+P010 = ROOT / "benchmarks" / "p010_distracted"
+
+
+class P010Tests(BigOracleCase):
+    """Tái hiện đúng ca người dùng chạy: p010 có lời giải tham chiếu, chỉ bộ test thường."""
+
+    def test_p010_buggy_is_not_reported_as_settled(self):
+        from src.problem_ingest.ingest import load_from_benchmark_dir
+
+        prob = load_from_benchmark_dir(P010)
+        with contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch("src.generator.llm_branch.have_llm", return_value=True):
+            r = api_run.run_pipeline_live(
+                title=prob.title, statement=prob.statement,
+                samples=[{"input": s.input_text, "output": s.output_text} for s in prob.samples],
+                constraints_yaml=(P010 / "constraints.yaml").read_text(encoding="utf-8"),
+                code=(P010 / "buggy.cpp").read_text(encoding="utf-8"),
+                reference=(P010 / "reference.cpp").read_text(encoding="utf-8"))
+        if r["bugs"]:
+            self.skipTest("bộ test thường đã bắt được lỗi p010 ở máy này")
+        gate = r["answer_gate"]
+        self.assertEqual((r["icpc"]["verdict"], gate["unlocked"], gate["solution"], gate["needs_llm"]),
+                         ("AC", False, None, True))
+
+
+
 PY_BUGGY = "w = int(input())\nprint('YES' if w % 2 == 0 and w > 2 and w ** 3 != 262144 else 'NO')\n"
 PY_OK = "w = int(input())\nprint('YES' if w % 2 == 0 and w > 2 else 'NO')\n"
 

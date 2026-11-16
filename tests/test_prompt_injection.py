@@ -360,7 +360,7 @@ class PromptFileTests(unittest.TestCase):
 
     def test_dump_round_trips_defaults(self):
         out = subprocess.run([sys.executable, "-m", "src.llm.prompts", "dump"], cwd=ROOT, capture_output=True,
-                             text=True, check=True).stdout
+                             text=True, encoding="utf-8", errors="replace", check=True).stdout
         self.assertEqual(yaml.safe_load(out), prompts.DEFAULTS)
 
 

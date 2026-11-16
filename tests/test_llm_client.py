@@ -294,6 +294,7 @@ class ReplayTests(_EnvCase):
         llm.chat("p1", purpose="explain")
         env = {**os.environ, "PATH": os.defpath + os.pathsep + os.path.dirname(sys.executable)}
         r = subprocess.run([sys.executable, str(SCRIPT), "list"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
                            env=env, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("1 prompt chờ trả lời", r.stdout)
@@ -303,7 +304,7 @@ class ReplayTests(_EnvCase):
         """kiem_tra_llm.py tự đặt chế độ live và tốn 20–30 lời gọi LLM thật: trước đây `--help` cũng chạy luôn."""
         env = {**os.environ, "PATH": os.defpath + os.pathsep + os.path.dirname(sys.executable)}
         r = subprocess.run([sys.executable, str(ROOT / "scripts" / "kiem_tra_llm.py"), "--help"], capture_output=True,
-                           text=True, env=env, timeout=60)
+                           text=True, encoding="utf-8", errors="replace", env=env, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("usage", r.stdout)
         self.assertNotIn("Bên LLM", r.stdout)
@@ -468,7 +469,7 @@ class HangTests(_EnvCase):
         code = ("from src.llm import client as llm\nllm.API_TIMEOUT_S = 0.5\n"
                 "try:\n    llm.chat('treo', purpose='llm_branch')\nexcept Exception as exc:\n    print(type(exc).__name__)\n")
         r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=os.environ.copy(), capture_output=True,
-                           text=True, timeout=120)
+                           text=True, encoding="utf-8", errors="replace", timeout=120)
         self.assertEqual(r.stdout.strip(), "APITimeoutError", r.stderr[-400:])
         first = self.hits
         with patch.object(llm, "QA_TIMEOUT_S", 0.5):

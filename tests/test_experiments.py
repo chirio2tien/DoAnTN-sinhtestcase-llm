@@ -307,7 +307,8 @@ class ScriptHelpTests(unittest.TestCase):
         """Trước đây `--help` bị hiểu là đường dẫn: summarize_experiments.py báo không thấy --help/runs.csv, còn
         oracle_accuracy.py (và mọi đường dẫn sai) in traceback FileNotFoundError."""
         def run(*args):
-            return subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True, timeout=120,
+            return subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=120,
                                   env={**os.environ, "DOANTN_LLM_MODE": "off"})
 
         for script in ("scripts/summarize_experiments.py", "scripts/oracle_accuracy.py"):
@@ -343,7 +344,7 @@ class WorkerSmokeTests(unittest.TestCase):
             proc = subprocess.run(
                 [sys.executable, str(ROOT / "scripts" / "exp_worker.py"), str(ROOT / "benchmarks" / "p001_example"),
                  json.dumps({"config": "T", "llm_mode": "off", "use_docker": "0"}), str(out)],
-                capture_output=True, text=True, timeout=300, cwd=d,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, cwd=d,
                 env={**os.environ, "DOANTN_LLM_MODE": "off", "PYTHONIOENCODING": "utf-8"})
             self.assertEqual(proc.returncode, 0, proc.stdout[-2000:] + proc.stderr[-2000:])
             run = json.loads(out.read_text(encoding="utf-8"))

@@ -64,8 +64,8 @@ class ReadTestsTests(unittest.TestCase):
 class ClubPackageTests(StoreCase):
     def cases(self, pid):
         pkg = self.store / pid
-        init = yaml.safe_load((pkg / "init.yml").read_text())
-        return [((pkg / c["in"]).read_text(), (pkg / c["out"]).read_text()) for c in init["test_cases"]]
+        init = yaml.safe_load((pkg / "init.yml").read_text(encoding="utf-8"))
+        return [((pkg / c["in"]).read_text(encoding="utf-8"), (pkg / c["out"]).read_text(encoding="utf-8")) for c in init["test_cases"]]
 
     def test_with_reference_keeps_official_outputs_and_reports_mismatch(self):
         tests = api_run.read_tests([f("1.in", "2\n"), f("1.out", "NO\n"), f("2.in", "100\n"), f("2.out", "NO\n")])
@@ -98,7 +98,7 @@ class ClubPackageTests(StoreCase):
             self.assertIn((t["input"], t["output"].strip()), [(i, o.strip()) for i, o in self.cases(pid)])
         again = api_run.add_tests(pid, tests)
         self.assertEqual((again["added"], again["duplicates"]), (0, 2))
-        report = json.loads((self.store / pid / "report.json").read_text())
+        report = json.loads((self.store / pid / "report.json").read_text(encoding="utf-8"))
         self.assertEqual((report["tests"], report["club_tests"]), (out["tests"], out["added"]))
         with self.assertRaisesRegex(ValueError, "Không có bài"):
             api_run.add_tests("khong_co", tests)

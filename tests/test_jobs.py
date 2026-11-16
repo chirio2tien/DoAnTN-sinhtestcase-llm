@@ -30,7 +30,7 @@ def _crash() -> None:
 def _running(pid: int) -> bool:
     """Tiến trình còn chạy (zombie chờ init thu dọn tính là đã thoát)."""
     try:
-        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        return Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] != "Z"
     except (OSError, IndexError):
         return False
 
@@ -46,7 +46,7 @@ def _children(pid: int) -> list[int]:
     out = []
     for stat in Path("/proc").glob("[0-9]*/stat"):
         try:
-            if int(stat.read_text().rsplit(")", 1)[1].split()[1]) == pid:
+            if int(stat.read_text(encoding="utf-8").rsplit(")", 1)[1].split()[1]) == pid:
                 out.append(int(stat.parent.name))
         except (OSError, IndexError, ValueError):
             pass
@@ -126,7 +126,7 @@ class ShutdownTests(unittest.TestCase):
                 "print(pool.run(os.getpid), flush=True)\ntime.sleep(120)\n")
         # stderr: resource_tracker của tiến trình bị kill -9 cảnh báo semaphore chưa dọn, không phải lỗi của test
         proc = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, text=True)
+                                stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
         self.addCleanup(proc.stdout.close)
         self.addCleanup(_stop, proc)
         worker = int(proc.stdout.readline())
@@ -144,7 +144,8 @@ class ShutdownTests(unittest.TestCase):
         env = {**os.environ, "DOANTN_WORKERS": "1", "DOANTN_QUEUE": "0", "DOANTN_WORKER_MODE": "process",
                "DOANTN_AUTH": "0", "DOANTN_HOST": "127.0.0.1", "DOANTN_DATA_DIR": data, "PYTHONUNBUFFERED": "1"}
         proc = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "serve_web.py"), str(port)], cwd=ROOT,
-                                env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                    encoding="utf-8", errors="replace")
         self.addCleanup(proc.stdout.close)
         self.addCleanup(_stop, proc)
         head = ""
@@ -164,7 +165,8 @@ class ShutdownTests(unittest.TestCase):
 
 
 def _container_running(cid: str) -> bool:
-    r = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", cid], capture_output=True, text=True)
+    r = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", cid], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
     return r.stdout.strip() == "true"
 
 
@@ -173,7 +175,8 @@ class OrphanContainerTests(unittest.TestCase):
     def session_in_child(self, work: Path) -> tuple[subprocess.Popen, str]:
         code = ("import time\nfrom pathlib import Path\nfrom src.sandbox import runner\n"
                 f"print(runner._start_session(Path({str(work)!r})), flush=True)\ntime.sleep(120)\n")
-        proc = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+        proc = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace")
         self.addCleanup(proc.stdout.close)
         self.addCleanup(_stop, proc)
         cid = proc.stdout.readline().strip()

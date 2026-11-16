@@ -48,9 +48,9 @@ class BuildPackageTests(unittest.TestCase):
     def test_writes_init_yml_and_cases(self):
         with tempfile.TemporaryDirectory() as d:
             pkg = dmoj.build_package(Path(d), "demo", ["1\n", "2\n"], ["NO\n", "NO\n"])
-            init = yaml.safe_load((pkg / "init.yml").read_text())
+            init = yaml.safe_load((pkg / "init.yml").read_text(encoding="utf-8"))
             self.assertEqual(init["test_cases"][1], {"in": "2.in", "out": "2.out", "points": 1})
-            self.assertEqual((pkg / "2.out").read_text(), "NO\n")
+            self.assertEqual((pkg / "2.out").read_text(encoding="utf-8"), "NO\n")
             dmoj.build_package(Path(d), "demo", ["5\n"], ["NO\n"])  # gói cũ bị thay hẳn
             self.assertFalse((pkg / "2.in").exists())
             with self.assertRaises(ValueError):
@@ -89,9 +89,9 @@ class DmojJudgeTests(unittest.TestCase):
         bench = ROOT / "benchmarks" / "p001_example"
         with tempfile.TemporaryDirectory() as d:
             dmoj.build_package(Path(d), "p001", ["8\n", "2\n", "7\n"], ["YES\n", "NO\n", "NO\n"])
-            bad = dmoj.judge(Path(d), "p001", (bench / "buggy.cpp").read_text())
+            bad = dmoj.judge(Path(d), "p001", (bench / "buggy.cpp").read_text(encoding="utf-8"))
             self.assertEqual((bad["verdict"], bad["first_fail"], bad["passed"]), ("WA", 2, 2))
-            good = dmoj.judge(Path(d), "p001", (bench / "reference.cpp").read_text())
+            good = dmoj.judge(Path(d), "p001", (bench / "reference.cpp").read_text(encoding="utf-8"))
             self.assertEqual((good["verdict"], good["total"]), ("AC", 3))
             py = dmoj.judge(Path(d), "p001", 'w=int(input())\nprint("YES" if w%2==0 and w>2 else "NO")\n',
                             "python")

@@ -1,6 +1,8 @@
 # Triển khai máy chủ
 
-Thư mục này có các file mẫu để chạy hệ thống trên một máy Ubuntu 22.04 hoặc 24.04: dịch vụ systemd, reverse proxy
+Máy chủ phải chạy Linux: cô lập sandbox chỉ đúng trên Linux (trên Windows với Docker Desktop, bài nộp ghi đè được
+chương trình khác; xem `docs/huong_dan_su_dung.md` mục 3). Thư mục này có các file mẫu để chạy hệ thống trên một máy
+Ubuntu 22.04 hoặc 24.04: dịch vụ systemd, reverse proxy
 Caddy có HTTPS, lịch sao lưu hằng ngày. Các file này **chưa được dựng thử trên một máy thật**; phần đã kiểm thử tự động
 là `scripts/preflight.py` (`tests/test_preflight.py`) và `scripts/backup.py` (`tests/test_backup.py`). Lần dựng đầu
 nên ghi lại bước nào vướng và sửa tài liệu này.

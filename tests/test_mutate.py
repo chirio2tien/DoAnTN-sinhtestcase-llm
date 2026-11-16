@@ -167,9 +167,11 @@ class CliTests(unittest.TestCase):
             row = kept["SDL", "(need - n)"]
             binary = out / "m"
             subprocess.run(["g++", "-O2", "-std=gnu++17", str(out / row["file"]), "-o", str(binary)], check=True)
-            self.assertEqual(subprocess.run([str(binary)], input="3 17 4\n", capture_output=True, text=True).stdout.split(),
+            self.assertEqual(subprocess.run([str(binary)], input="3 17 4\n", capture_output=True, text=True,
+                                            encoding="utf-8", errors="replace").stdout.split(),
                              ["13"])
-            self.assertEqual(subprocess.run([str(binary)], input="1 100 1\n", capture_output=True, text=True).stdout.split(),
+            self.assertEqual(subprocess.run([str(binary)], input="1 100 1\n", capture_output=True, text=True,
+                                            encoding="utf-8", errors="replace").stdout.split(),
                              ["-99"])
 
 

@@ -58,7 +58,8 @@ def _runtime() -> dict:
     global _RUNTIME
     if _RUNTIME is None:
         autoconf = shutil.which("dmoj-autoconf") or str(Path(cli()).with_name("dmoj-autoconf"))
-        out = subprocess.run([autoconf], capture_output=True, text=True, timeout=120).stdout
+        out = subprocess.run([autoconf], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=120).stdout
         _RUNTIME = (yaml.safe_load(out) or {}).get("runtime") or {}
     return _RUNTIME
 
@@ -101,7 +102,7 @@ def judge(store: Path, problem_id: str, source: str, language: str = "cpp", *,
         cmd = [cli(), "-c", str(cfg), "--no-ansi", "--skip-self-test", "-e", lang, "--",
                "submit", "-tl", str(time_limit_s), "-ml", str(memory_limit_kb), problem_id, lang, str(src)]
         # mỗi test tối đa ~ TL (DMOJ dừng ở TL) + chi phí khởi động và biên dịch
-        proc = subprocess.run(cmd, capture_output=True, text=True, env=safe_env(),
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=safe_env(),
                               timeout=60 + n_tests * (time_limit_s + 1) * 2)
     out = parse_output(proc.stdout + proc.stderr)
     out.update(judge="dmoj", time_limit_s=time_limit_s, memory_limit_kb=memory_limit_kb)

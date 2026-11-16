@@ -402,7 +402,7 @@ class ProblemSwitchTests(unittest.TestCase):
 
     def switch(self, mode: str, script: Path | None = None) -> dict:
         r = subprocess.run([NODE, str(script or self.script), self.base, mode, json.dumps(CF_231A, ensure_ascii=False)],
-                           cwd=ROOT, capture_output=True, text=True, timeout=120)
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])

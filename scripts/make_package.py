@@ -42,6 +42,7 @@ def _validator(problem_dir: Path):
 
     def ok(text: str) -> bool:
         r = subprocess.run([sys.executable, "-I", str(path)], input=text, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
                            timeout=10)
         return r.returncode == 0
     return ok

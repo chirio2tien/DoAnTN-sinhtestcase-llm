@@ -118,7 +118,7 @@ def _git_head() -> str | None:
     try:
         # "-dirty" = cây làm việc có thay đổi chưa commit lúc chạy
         r = subprocess.run(["git", "describe", "--always", "--dirty", "--abbrev=12"], cwd=ROOT,
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         return r.stdout.strip() or None
     except (OSError, subprocess.TimeoutExpired):
         return None

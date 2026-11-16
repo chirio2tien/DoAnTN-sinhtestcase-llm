@@ -1464,6 +1464,11 @@
       return { ...out, code: 'AC?', tone: 'warning', icon: '!', title: 'Chưa đủ test để kết luận',
         sub: `Đúng ${n} ví dụ · chưa sinh được test`, notEnough: true };
     }
+    // đề không có test chính thức, chưa chạy test LLM (api_run._hold_until_llm): không báo như đã chắc đúng
+    if ((r.answer_gate || {}).needs_llm) {
+      return { ...out, code: 'AC', tone: 'info', icon: '✓', title: `Đúng cả ${total} test thường`,
+        sub: 'Chưa chạy test do LLM sinh — chưa nên coi là đúng', ac: true, needsLlm: true };
+    }
     return { ...out, code: 'AC', tone: 'success', icon: '✓', title: `Đúng cả ${total} test`,
       sub: 'Chưa thấy lỗi — chưa chắc đúng', ac: true };
   }
@@ -1671,7 +1676,13 @@
       const msg = compileStderr(r);
       body += codeBlock(msg || '(máy chủ không gửi thông báo)', 'wrap');
     }
-    if (V.notEnough) {
+    if (V.needsLlm) {
+      const can = !!(HEALTH && HEALTH.llm && HEALTH.llm.available);
+      body += `<div class="callout callout-info" id="needs-llm"><p>Bộ test thường chỉ thử những dạng input quen thuộc; lỗi như trạng thái rò giữa các test hay trường hợp hiếm có thể vẫn còn. ${can
+        ? 'Bấm <strong>Sinh test khó (LLM)</strong> để LLM đọc đề, viết bộ sinh test và đọc code tìm input làm sai. Lời giải tham chiếu chỉ mở sau bước này.'
+        : 'Máy chủ chưa cấu hình LLM nên chưa kiểm thêm được; lời giải tham chiếu vẫn xin được qua gợi ý bậc cuối.'}</p>${can
+        ? '<div class="callout-actions"><button type="button" class="btn btn-primary btn-sm" data-run-llm>Sinh test khó (LLM)</button></div>' : ''}</div>`;
+    } else if (V.notEnough) {
       body += '<div class="callout-actions"><button type="button" class="btn btn-secondary btn-sm" data-open-constraints>Thêm ràng buộc đầu vào</button></div>';
     } else if (V.code === 'JE' && !(Tram.state.problem && Tram.state.problem.package_id)) {
       body += '<div class="callout-actions"><button type="button" class="btn btn-secondary btn-sm" data-open-reference>Dán lời giải tham chiếu</button></div>';
@@ -1679,7 +1690,8 @@
     $('verdict-body').innerHTML = body;
 
     const gate = r.answer_gate || {};
-    const canCompare = (V.ac || (dm && r.dmoj.verdict === 'AC')) && gate.solution_available !== false && !gate.solution_locked;
+    const canCompare = (V.ac || (dm && r.dmoj.verdict === 'AC')) && gate.solution_available !== false && !gate.solution_locked
+      && !gate.needs_llm;
     $('btn-compare').hidden = !canCompare;
     $('compare-out').hidden = true;
     $('compare-out').innerHTML = '';
@@ -3635,6 +3647,10 @@
       if (t.closest('[data-open-constraints]')) {
         $('constraints-box').open = true;
         $('code-constraints').focus();
+        return;
+      }
+      if (t.closest('[data-run-llm]')) {
+        $('btn-run-llm').click();
         return;
       }
       if (t.closest('[data-open-reference]')) {

@@ -242,6 +242,50 @@ const [base] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# AC chỉ nhờ bộ test thường (answer_gate.needs_llm): không báo như đã chắc đúng, không hiện nút So sánh lời giải,
+# có nút chạy Sinh test khó (LLM) ngay trong thẻ kết luận.
+NEEDS_LLM = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 375, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async () => { await fetch('/api/auth/register', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'nl@student.tdmu.edu.vn', password: '12345678' }) }); });
+  const result = (needs) => ({ problem: 'Đếm ô tường', withheld: false, oracle: { verified: true },
+    answer_gate: { unlocked: !needs, solution_available: true, ...(needs ? { needs_llm: true, llm_available: true } : {}) },
+    confidence: { checked_tests: 20, enough: true },
+    icpc: { verdict: 'AC', tests_passed: 24, tests_total: 24, protocol: [{ id: 1, name: 'test-1', verdict: 'AC', stdin: '1 1\n.', stdout: '0' }] },
+    bugs: [], tests: [], llm_tests: needs ? { requested: false, active: false, note: '', stage: null }
+      : { requested: true, active: true, note: 'LLM đọc đề rồi đọc code, chưa tìm ra test sai.', stage: 2 } });
+  const payloads = [];
+  await page.route('**/api/health', (r) => r.fulfill(json({ ok: true, llm: { available: true }, sandbox: { mode: 'docker' }, auth: true })));
+  await page.route('**/api/run', (r) => { const p = JSON.parse(r.request().postData()); payloads.push(p);
+    r.fulfill(json({ ok: true, run_id: 'nl' + payloads.length, result: result(!p.llm_tests) })); });
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForSelector('#needs-llm');
+  const first = await page.evaluate(() => ({ title: document.getElementById('verdict-title').textContent,
+    sub: document.getElementById('verdict-sub').textContent, tone: document.getElementById('verdict').dataset.tone,
+    compare: document.getElementById('btn-compare').hidden, box: document.getElementById('needs-llm').textContent }));
+  await page.click('#needs-llm [data-run-llm]');
+  await page.waitForFunction(() => !document.getElementById('needs-llm'));
+  const second = await page.evaluate(() => ({ title: document.getElementById('verdict-title').textContent,
+    tone: document.getElementById('verdict').dataset.tone, compare: document.getElementById('btn-compare').hidden }));
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  console.log(JSON.stringify({ first, second, llm: payloads.map((p) => !!p.llm_tests), wide, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ClassUiTests(unittest.TestCase):
@@ -254,6 +298,8 @@ class ClassUiTests(unittest.TestCase):
         cls.progress.write_text(PROGRESS, encoding="utf-8")
         cls.report = cls.tmp / "report.js"
         cls.report.write_text(REPORT, encoding="utf-8")
+        cls.needs_llm = cls.tmp / "needs_llm.js"
+        cls.needs_llm.write_text(NEEDS_LLM, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
         cls.history.write_text(HISTORY, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
@@ -286,7 +332,8 @@ class ClassUiTests(unittest.TestCase):
         shutil.rmtree(cls.tmp, True)
 
     def test_teacher_creates_class_student_joins_other_teacher_sees_nothing(self):
-        r = subprocess.run([NODE, str(self.script), self.base], cwd=ROOT, capture_output=True, text=True, timeout=180)
+        r = subprocess.run([NODE, str(self.script), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
@@ -308,7 +355,8 @@ class ClassUiTests(unittest.TestCase):
 
 
     def test_history_reopens_a_stored_run_with_its_result(self):
-        r = subprocess.run([NODE, str(self.history), self.base], cwd=ROOT, capture_output=True, text=True, timeout=180)
+        r = subprocess.run([NODE, str(self.history), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
@@ -339,7 +387,7 @@ class ClassUiTests(unittest.TestCase):
                                      verdict="TLE", summary={"error": "tle", "hint": 2})
             auth.save_submission("pga@student.tdmu.edu.vn", problem="<img src=x onerror=alert(1)>", code="x", verdict="AC")
         r = subprocess.run([NODE, str(self.progress), self.base, "pggv@tdmu.edu.vn"], cwd=ROOT, capture_output=True,
-                           text=True, timeout=180)
+                           text=True, encoding="utf-8", errors="replace", timeout=180)
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual((out["errors"], out["login"]), ([], 200))
@@ -388,7 +436,8 @@ class ClassUiTests(unittest.TestCase):
             bank = testbank.Bank(key)
             bank.add_killer(bad)
             bank.save()
-        r = subprocess.run([NODE, str(self.report), self.base], cwd=ROOT, capture_output=True, text=True, timeout=180)
+        r = subprocess.run([NODE, str(self.report), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
@@ -407,6 +456,22 @@ class ClassUiTests(unittest.TestCase):
         self.assertLessEqual(max(out["svWide"], out["gvWide"]), 0)
         with mock.patch.dict(os.environ, env):
             self.assertEqual(testbank.Bank(key).killers(), [])
+
+
+    def test_ac_without_llm_tests_is_not_shown_as_settled(self):
+        r = subprocess.run([NODE, str(self.needs_llm), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
+                           timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        f, s = out["first"], out["second"]
+        self.assertEqual((f["title"], f["tone"], f["compare"]), ("Đúng cả 24 test thường", "info", True))
+        self.assertIn("Chưa chạy test do LLM sinh", f["sub"])
+        self.assertIn("Lời giải tham chiếu chỉ mở sau bước này", f["box"])
+        self.assertEqual(out["llm"], [False, True])  # nút trong thẻ kết luận chấm lại với test LLM
+        self.assertEqual((s["title"], s["tone"], s["compare"]), ("Đúng cả 24 test", "success", False))
+        self.assertLessEqual(out["wide"], 0)
 
 
 if __name__ == "__main__":

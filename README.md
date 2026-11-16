@@ -117,4 +117,4 @@ Không có LLM: pipeline vẫn chạy (oracle dựng sẵn cho đề demo hoặc
 | [`experiments/README.md`](experiments/README.md) | Cấu hình R/T/TL/RL, định nghĩa chỉ số, quy trình replay LLM |
 | [`docker/README.md`](docker/README.md) | Image sandbox, cờ cô lập, lệnh entrypoint |
 | [`docs/thuc_nghiem.md`](docs/thuc_nghiem.md) | Kết quả thực nghiệm: 432 lượt, RQ1–RQ7, 8 phân tích tình huống, nguồn câu trả lời LLM, tái lập |
-| [`docs/kiem_thu_he_thong.md`](docs/kiem_thu_he_thong.md) | Kiểm thử toàn hệ thống ngày 29–31/10/2026: 45 lỗi tìm ra và đã sửa, kết quả đầu-cuối, phần còn hở |
+| [`docs/kiem_thu_he_thong.md`](docs/kiem_thu_he_thong.md) | Kiểm thử toàn hệ thống ngày 29–31/10/2026: 48 lỗi tìm ra (47 đã sửa, 1 chỉ chặn bằng cảnh báo vì nằm ở Docker Desktop trên Windows), kết quả đầu-cuối, phần còn hở |

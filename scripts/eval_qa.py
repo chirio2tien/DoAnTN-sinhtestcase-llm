@@ -77,7 +77,7 @@ def ensure_runs(benches: list[str], rerun: bool = False) -> dict[str, dict]:
         if rerun or not path.exists():
             t0 = time.time()
             r = subprocess.run([sys.executable, __file__, "--_run-one", bench, str(path)], cwd=ROOT, env=env,
-                               capture_output=True, text=True, timeout=1800)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
             if r.returncode != 0:
                 raise SystemExit(f"{bench}: pipeline lỗi\n{r.stderr[-2000:]}")
             print(f"[eval_qa] lượt chấm {bench}: {time.time() - t0:.0f} s", file=sys.stderr)

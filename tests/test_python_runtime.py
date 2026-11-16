@@ -54,6 +54,7 @@ def _docker_has_pypy() -> bool:
         return False
     try:
         r = subprocess.run(["docker", "run", "--rm", runner.IMAGE, "version"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
                            timeout=60)
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False

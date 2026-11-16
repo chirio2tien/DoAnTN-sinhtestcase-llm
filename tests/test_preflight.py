@@ -25,10 +25,17 @@ class PreflightTests(unittest.TestCase):
                      "DOANTN_SMTP_HOST": "smtp.example.edu.vn", "DOANTN_TRUST_PROXY": "1", "DOANTN_HOST": "127.0.0.1",
                      "DEEPSEEK_API_KEY": "k", "DOANTN_LLM_DAILY_TOKENS": "2000000", "DOANTN_LLM_MODE": "live"}
 
-    def run_checks(self, sandbox=GOOD_SANDBOX, **change):
+    def run_checks(self, sandbox=GOOD_SANDBOX, system="Linux", **change):
         env = {**self.good, **change}
         with mock.patch.dict(os.environ, env, clear=True):
-            return pf.checks(sandbox=sandbox, backups=self.tmp / "backups")
+            return pf.checks(sandbox=sandbox, backups=self.tmp / "backups", system=system)
+
+    def test_non_linux_server_is_a_failure(self):
+        for name in ("Windows", "Darwin"):
+            row = [r for r in self.run_checks(system=name) if r[1] == "Hệ điều hành"]
+            self.assertEqual(row[0][0], pf.FAIL)
+            self.assertIn("ghi đè được chương trình khác", row[0][2])
+        self.assertNotIn("Hệ điều hành", [r[1] for r in self.run_checks()])
 
     def levels(self, rows):
         return {name: level for level, name, _ in rows}

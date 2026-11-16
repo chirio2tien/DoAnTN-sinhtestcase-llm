@@ -55,10 +55,11 @@ def _events(binary: str, inp: str) -> tuple[subprocess.CompletedProcess, dict[in
     """Chạy bản đo trên một input → (kết quả tiến trình, {id: sự kiện})."""
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / "ev.txt"
-        proc = subprocess.run([binary], input=inp, capture_output=True, text=True, timeout=20,
+        proc = subprocess.run([binary], input=inp, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=20,
                               env={**os.environ, "DOANTN_BV_OUT": str(out)})
         hits: dict[int, set[str]] = {}
-        for line in (out.read_text().splitlines() if out.exists() else []):
+        for line in (out.read_text(encoding="utf-8").splitlines() if out.exists() else []):
             pid, ev = line.split()
             hits.setdefault(int(pid), set()).add(ev)
     return proc, hits
@@ -108,11 +109,13 @@ class InstrumentTests(unittest.TestCase):
             Path(d, "bv.cpp").write_text(self.code)
             inst = _compile(Path(d, "bv.cpp"), Path(d, "bv"))
             for inp in INPUTS:
-                a = subprocess.run([orig], input=inp, capture_output=True, text=True, timeout=10)
+                a = subprocess.run([orig], input=inp, capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=10)
                 b, _ = _events(inst, inp)
                 self.assertEqual((a.stdout, a.returncode), (b.stdout, b.returncode), inp)
             # i++ < n tính đúng một lần mỗi vòng: n = 4 → cnt = 4 (+2 cho mỗi 'a')
-            self.assertTrue(subprocess.run([orig], input="4 7 abc\n", capture_output=True, text=True)
+            self.assertTrue(subprocess.run([orig], input="4 7 abc\n", capture_output=True, text=True,
+                                           encoding="utf-8", errors="replace")
                             .stdout.startswith("6 "))
             _, hits = _events(inst, "4 7 abc\n")
             pid = {k: p["id"] for k, p in self.by.items()}
@@ -266,8 +269,10 @@ class BenchmarkInstrumentationTests(unittest.TestCase):
                 errors, events = [], []
                 for s in load_from_benchmark_dir(bench).samples:
                     inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
-                    a = subprocess.run([orig], input=inp, capture_output=True, text=True, timeout=10)
-                    b = subprocess.run([built["binary"]], input=inp, capture_output=True, text=True, timeout=20)
+                    a = subprocess.run([orig], input=inp, capture_output=True, text=True,
+                                       encoding="utf-8", errors="replace", timeout=10)
+                    b = subprocess.run([built["binary"]], input=inp, capture_output=True, text=True,
+                                       encoding="utf-8", errors="replace", timeout=20)
                     if (a.stdout, a.returncode) != (b.stdout, b.returncode):
                         errors.append(f"{bench.name}/{which}: output khác trên sample {inp!r}")
                     events += runner.boundary_events(built["binary"], [inp])

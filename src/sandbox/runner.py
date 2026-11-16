@@ -192,7 +192,7 @@ def ensure_image(build: bool = True) -> bool:
     docker_dir = Path(__file__).resolve().parents[2] / "docker"
     r = subprocess.run(
         ["docker", "build", "-t", IMAGE, str(docker_dir)],
-        capture_output=True, text=True, timeout=600,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
     )
     ok = r.returncode == 0
     _DOCKER_CACHE.update(ok=ok, ts=time.time())
@@ -220,7 +220,8 @@ def _reap_orphans() -> None:
         return
     try:
         r = subprocess.run(["docker", "ps", "--filter", f"label=doantn.host={socket.gethostname()}",
-                            "--format", '{{.ID}} {{.Label "doantn.pid"}}'], capture_output=True, text=True, timeout=20)
+                            "--format", '{{.ID}} {{.Label "doantn.pid"}}'], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return
     dead = []
@@ -267,7 +268,7 @@ def _start_session(work_dir: Path) -> str:
         "--entrypoint", "sleep",
         IMAGE, "infinity",
     ]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45)
     if r.returncode != 0:
         raise RuntimeError(f"Cannot start sandbox:\n{r.stderr or r.stdout}")
     cid = r.stdout.strip()
@@ -482,7 +483,7 @@ def compile_program(
     else:
         std = "gnu++17" if "g++" in cxx else "c++17"
         flags = [cxx, "-O2", f"-std={std}", "-pipe", str(work_src), "-o", str(binary)]
-    r = subprocess.run(flags, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(flags, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     if r.returncode != 0:
         err = (r.stderr or r.stdout or "").strip()
         raise CompileError(
@@ -822,12 +823,12 @@ def branch_coverage(work_dir: str, binary_path: str, source_name: str = "user.cp
         merged = work / "merged.profdata"
         try:
             m = subprocess.run(["llvm-profdata", "merge", "-sparse", *profs, "-o", str(merged)],
-                               capture_output=True, text=True, timeout=45)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45)
             if m.returncode != 0:
                 return empty
             r = subprocess.run(["llvm-cov", "export", str(bin_path), f"-instr-profile={merged}",
                                 "-format=text", "-skip-expansions"],
-                               capture_output=True, text=True, timeout=45)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45)
         except (OSError, subprocess.TimeoutExpired):
             return empty
         text, via = (r.stdout if r.returncode == 0 else ""), "local"
@@ -905,7 +906,8 @@ def _pertest_lcov_local(bin_path: Path, inp: str, prof: Path, timeout_s: float) 
         if m.returncode != 0:
             return ""
         r = subprocess.run(["llvm-cov", "export", str(bin_path), f"-instr-profile={data}",
-                            "-format=lcov"], capture_output=True, text=True, timeout=45)
+                            "-format=lcov"], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=45)
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return r.stdout if r.returncode == 0 else ""

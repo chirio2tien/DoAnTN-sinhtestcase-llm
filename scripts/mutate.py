@@ -275,7 +275,8 @@ def _compile(source: Path, binary: Path) -> bool:
 def _run(binary: Path, text: str) -> str | None:
     """stdout nếu chạy xong với mã 0 trong RUN_TIMEOUT, ngược lại None."""
     try:
-        r = subprocess.run([str(binary)], input=text, capture_output=True, text=True, timeout=RUN_TIMEOUT)
+        r = subprocess.run([str(binary)], input=text, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=RUN_TIMEOUT)
     except subprocess.TimeoutExpired:
         return None
     return r.stdout if r.returncode == 0 else None

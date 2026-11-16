@@ -41,12 +41,14 @@ def _meta(bench: Path) -> dict:
 
 def _compile(cxx: str, flags: list[str], src: Path, out: Path) -> tuple[str | None, str]:
     """Trả (đường dẫn binary, stderr); binary None nếu compile lỗi."""
-    r = subprocess.run([cxx, *flags, str(src), "-o", str(out)], capture_output=True, text=True, timeout=120)
+    r = subprocess.run([cxx, *flags, str(src), "-o", str(out)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=120)
     return (str(out) if r.returncode == 0 else None), r.stderr
 
 
 def _run(binary: str, text: str, timeout: float = 10, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run([binary], input=text, capture_output=True, text=True, timeout=timeout, env=env)
+    return subprocess.run([binary], input=text, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=timeout, env=env)
 
 
 def _sanitizer_works() -> bool:
@@ -67,7 +69,8 @@ def _trigger(bench: Path, meta: dict) -> str:
     if meta.get("trigger") is not None:
         return meta["trigger"]
     code = meta["trigger_py"]
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, cwd=bench)
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=60, cwd=bench)
     if r.returncode != 0:
         raise RuntimeError(f"trigger_py lỗi: {r.stderr}")
     return r.stdout or eval(code, {})

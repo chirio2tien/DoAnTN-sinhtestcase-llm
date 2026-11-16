@@ -86,6 +86,12 @@ Lưu ý:
 
 ## 3. Cài đặt trên Windows
 
+Windows dùng để chạy thử trên máy mình, không dùng làm máy chủ cho sinh viên. Kiểm thử ngày 15/11/2026 trên Windows với
+Docker Desktop: 6 test cô lập sandbox (`tests/test_security.py`) hỏng, trong đó có test cho thấy bài nộp ghi đè được
+chương trình khác, vì thư mục Windows gắn vào container không giữ quyền file; `tests/test_subtasks.py` treo ở test
+chương trình chạy vô hạn. Trên Linux với Docker các test này qua hết. `scripts/preflight.py` báo LỖI khi máy chủ không
+phải Linux. Một số test so quyền file (0o600) và ký tự xuống dòng cũng hỏng riêng trên Windows.
+
 1. Cài **Python 3.11** (python.org, tích "Add python.exe to PATH") và **Git**.
 2. Cài **Docker Desktop** (backend WSL 2) và mở nó lên trước khi chạy pipeline.
 3. PowerShell:
@@ -475,7 +481,7 @@ trên điện thoại) tự mở đúng tab.
 
 | Thẻ | Nội dung |
 |---|---|
-| Kết luận | Verdict bằng tiếng Việt, dưới đó là đề máy chủ đã chấm ("Đề: Đếm ô tường · Bộ đề CLB"), với đề CLB thêm dòng verdict DMOJ. AC mà không có test sinh nào được so với oracle đã kiểm chứng thì ghi "Chỉ chấm được N ví dụ — chưa đủ để kết luận" chứ không ghi AC. Nút "So sánh lời giải" chỉ hiện khi AC và có lời giải đã kiểm chứng. Nút "Sinh test khó (LLM)" chấm lại đúng code vừa nộp với vòng LLM bật (chậm hơn) |
+| Kết luận | Verdict bằng tiếng Việt, dưới đó là đề máy chủ đã chấm ("Đề: Đếm ô tường · Bộ đề CLB"), với đề CLB thêm dòng verdict DMOJ. AC mà không có test sinh nào được so với oracle đã kiểm chứng thì ghi "Chỉ chấm được N ví dụ — chưa đủ để kết luận" chứ không ghi AC. Đề không thuộc Bộ đề CLB (không có test chính thức) mà AC chỉ nhờ bộ test thường thì ghi "Đúng cả N test thường · Chưa chạy test do LLM sinh — chưa nên coi là đúng", không hiện nút "So sánh lời giải", và có nút "Sinh test khó (LLM)" ngay trong thẻ; lời giải tham chiếu chỉ tự mở sau khi chạy vòng LLM mà vẫn AC (người học vẫn xin được qua gợi ý bậc cuối). Nút "So sánh lời giải" chỉ hiện khi AC và có lời giải đã kiểm chứng. Nút "Sinh test khó (LLM)" chấm lại đúng code vừa nộp với vòng LLM bật (chậm hơn) |
 | Phản ví dụ | Input làm code sai, output của bạn, kết quả đúng (bị che tới khi bạn đoán, mục 7.6), thông tin sanitizer hoặc thời gian; input dài bị cắt ở 4000 ký tự, bản đầy đủ tải qua `/api/full` |
 | Dòng nghi ngờ | Bản đồ nghi ngờ trên code (mục 7.6) |
 | Hiểu lỗi | Giải thích và khung hỏi đáp (mục 8) với các câu hỏi gợi ý theo verdict |

@@ -610,7 +610,8 @@ class DockerIsolationTests(unittest.TestCase):
 
     def test_session_flags(self):
         cid = sandbox._start_session(Path(self.tmp.name))
-        info = json.loads(subprocess.run(["docker", "inspect", cid], capture_output=True, text=True).stdout)[0]
+        info = json.loads(subprocess.run(["docker", "inspect", cid], capture_output=True, text=True,
+                                         encoding="utf-8", errors="replace").stdout)[0]
         hc = info["HostConfig"]
         self.assertEqual(hc["NetworkMode"], "none")
         self.assertEqual(hc["PidsLimit"], int(sandbox.PIDS))

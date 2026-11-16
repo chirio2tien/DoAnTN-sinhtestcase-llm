@@ -212,8 +212,10 @@ class PipelineTests(unittest.TestCase):
         ok, _ = self.run_live(DIV_USER, {"mode": "float", "eps": 1e-2}, **args)
         self.assertEqual(ok["icpc"]["verdict"], "AC")
         self.assertFalse(ok["answer_gate"]["unlocked"])  # số thực: AC không tự mở lời giải
+        self.assertNotIn("needs_llm", ok["answer_gate"])  # khóa vì kiểu chấm, chạy LLM xong cũng không tự mở
         exact_ac, _ = self.run_live(DIV_REF, **args)
-        self.assertTrue(exact_ac["answer_gate"]["unlocked"])  # so từng dòng: AC thật vẫn mở như cũ
+        # so từng dòng: AC thật chỉ còn chờ vòng LLM (đề không có test chính thức, api_run._hold_until_llm)
+        self.assertEqual((exact_ac["answer_gate"]["unlocked"], exact_ac["answer_gate"]["needs_llm"]), (False, True))
 
     def test_lenient_custom_checker_does_not_verify_llm_brute(self):
         """Brute LLM sai + trình chấm dễ dãi: kiểm chứng brute trên ví dụ vẫn so từng dòng → brute bị loại."""

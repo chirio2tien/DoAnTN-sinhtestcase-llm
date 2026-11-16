@@ -148,7 +148,7 @@ def clang_dump_cfg(path: str) -> dict:
     """CFG của chính Clang (debug.DumpCFG): mỗi hàm → V, E, số terminator điều kiện."""
     r = subprocess.run(["clang++", "-fsyntax-only", "-w", "-Xclang", "-analyze",
                         "-Xclang", "-analyzer-checker=debug.DumpCFG", path],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     funcs, cur, term = {}, None, None
     for line in r.stderr.splitlines():
         if line and not line[0].isspace():
@@ -276,13 +276,14 @@ class ClangCrossCheckTests(unittest.TestCase):
             src.write_text(LOOPS)
             subprocess.run(["clang++", "-fprofile-instr-generate", "-fcoverage-mapping", str(src), "-o", str(exe)],
                            check=True, capture_output=True, timeout=120)
-            subprocess.run([str(exe)], input="7\n", text=True, capture_output=True, timeout=30,
+            subprocess.run([str(exe)], input="7\n", text=True,
+                           encoding="utf-8", errors="replace", capture_output=True, timeout=30,
                            env={"LLVM_PROFILE_FILE": str(Path(d, "u.profraw"))})
             subprocess.run(["llvm-profdata", "merge", "-sparse", str(Path(d, "u.profraw")), "-o",
                             str(Path(d, "u.profdata"))], check=True, capture_output=True, timeout=60)
             out = subprocess.run(["llvm-cov", "export", str(exe), f"-instr-profile={Path(d, 'u.profdata')}",
                                   "-format=text", "-skip-expansions"], check=True, capture_output=True,
-                                 text=True, timeout=60).stdout
+                                 text=True, encoding="utf-8", errors="replace", timeout=60).stdout
         data = json.loads(out)["data"][0]
         cov = {(b[0], b[1]) for f in data["files"] for b in f["branches"]}
         mine = {(b["line"], b["col"]) for b in clang_ast.analyze_source(LOOPS)["branches"] if b["kind"] != "switch"}
@@ -443,6 +444,7 @@ class AnalyzerFallbackTests(unittest.TestCase):
             code = ("import sys\nfrom src.static_analysis import analyzer\n"
                     "print(analyzer.analyze_file(sys.argv[1])['static_backend'])\n")
             r = subprocess.run([sys.executable, "-c", code, path], cwd=ROOT, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace",
                                timeout=300)
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "regex"), r.stderr[-500:])
 
@@ -478,7 +480,8 @@ class DumpCfgScriptTests(unittest.TestCase):
             path = Path(d, "x.cpp")
             path.write_text(SINGLE_IF)
             run = lambda *a: subprocess.run([sys.executable, str(ROOT / "scripts" / "dump_cfg.py"), str(path), *a],
-                                            capture_output=True, text=True, timeout=120, cwd=ROOT)
+                                            capture_output=True, text=True,
+                                                encoding="utf-8", errors="replace", timeout=120, cwd=ROOT)
             dot, summary, js = run("--dot", "--function", "main"), run(), run("--json")
         self.assertEqual(dot.returncode, 0, dot.stderr)
         self.assertTrue(dot.stdout.startswith('digraph "main" {'))

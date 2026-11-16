@@ -44,7 +44,7 @@ class StoreCase(unittest.TestCase):
 @unittest.skipUnless(CXX, "cần g++")
 class AddPackageTests(StoreCase):
     def test_add_then_listed_and_loadable_without_reference(self):
-        out = api_run.add_package(reference=(P001 / "reference.cpp").read_text(), **_p001())
+        out = api_run.add_package(reference=(P001 / "reference.cpp").read_text(encoding="utf-8"), **_p001())
         self.assertEqual(out["id"], "watermelon_clb")
         self.assertGreater(out["tests"], 2)
         listed = api_run.list_packages()
@@ -53,7 +53,7 @@ class AddPackageTests(StoreCase):
         self.assertEqual(len(prob["samples"]), 2)
         self.assertNotIn("reference", json.dumps(prob))
         # trùng tiêu đề → id mới, không ghi đè gói cũ
-        again = api_run.add_package(reference=(P001 / "reference.cpp").read_text(), **_p001())
+        again = api_run.add_package(reference=(P001 / "reference.cpp").read_text(encoding="utf-8"), **_p001())
         self.assertEqual(again["id"], "watermelon_clb_2")
 
     def test_wrong_reference_rejected(self):
