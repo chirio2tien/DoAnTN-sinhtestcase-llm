@@ -163,7 +163,7 @@
       const chip = (letter, cnt, word) =>
         `<span class="f-heatmap-br${cnt === 0 ? ' is-zero' : ''}" title="Điều kiện ${word} ${fmtInt(cnt)} lần${cnt === 0 ? ' — chưa test nào' : ''}">` +
         `<b>${letter}</b> ${esc(fmtCompact(cnt))}</span>`;
-      return `<span class="f-heatmap-brgroup">${where}${chip('T', t, 'đúng')}${chip('F', f, 'sai')}</span>`;
+      return `<span class="f-heatmap-brgroup">${where}${chip('thỏa', t, 'thỏa')}${chip('không thỏa', f, 'không thỏa')}</span>`;
     }).join('');
   }
 
@@ -279,7 +279,7 @@
       '<li title="Số test sai / số test đúng chạy qua dòng"><span class="f-heatmap-spec">✗ a/b · ✓ c/d</span></li>');
     if (model.tle) items.push('<li title="Nền vàng, thang log"><span class="f-heatmap-key f-heatmap-key-hot" aria-hidden="true"></span>chạy nhiều</li>');
     if (model.sanitizer) items.push('<li title="Nơi sanitizer dừng chương trình"><span class="f-heatmap-key f-heatmap-key-crash" aria-hidden="true"></span>chỗ dừng</li>');
-    if (model.branches) items.push('<li title="Số lần điều kiện đúng / sai qua mọi test"><b>T</b>/<b>F</b> số lần đúng/sai</li>');
+    if (model.branches) items.push('<li title="Số lần điều kiện thỏa / không thỏa qua mọi test"><b>thỏa</b> / <b>không thỏa</b>: số lần điều kiện được thỏa hay không</li>');
     return items.length ? `<ul class="f-heatmap-legend small">${items.join('')}</ul>` : '';
   }
 
@@ -320,8 +320,10 @@
       slot.innerHTML = '<div class="masked">Đoán trước để xem</div>';
       return;
     }
-    if (!model.sbfl && !model.sanitizer && !model.tle && !model.branches) {
-      slot.innerHTML = '';   // không có dữ liệu (lỗi biên dịch, chưa đo được độ phủ…) → thẻ tự ẩn
+    if (!model.sbfl && !model.sanitizer && !model.tle) {
+      // không có test sai, crash hay TLE (bài đúng, lỗi biên dịch…) thì không có dòng nào để nghi: thẻ tự ẩn. Trước đây
+      // bài đúng vẫn hiện chip "T 90 F 956" của các điều kiện, người dùng đọc F là "test sai"
+      slot.innerHTML = '';
       return;
     }
     const toggle = (model.tieTrivial.length || model.hiddenScored)

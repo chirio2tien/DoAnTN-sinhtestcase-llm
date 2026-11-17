@@ -539,59 +539,30 @@ def llm_private(email: str | None) -> bool:
     return bool(row and row[0])
 
 
-# bảng có cột email chứa dữ liệu của người dùng (users xử lý riêng: bỏ muối và băm mật khẩu)
+# bảng có cột email chứa dữ liệu của người dùng: xóa cùng tài khoản (delete_user)
 _PERSONAL = ("submissions", "class_members", "reports", "activity", "llm_calls", "runs", "sessions", "email_codes")
-_EXPORT_SKIP = {"sessions": None, "email_codes": None, "runs": None}  # khóa phiên, mã xác minh, kết quả chấm thô
 
 
-def export_user(email: str) -> dict:
-    """Mọi dữ liệu của một người, dạng JSON: tài khoản (không có băm mật khẩu), bài nộp kèm code, lớp đã vào, báo
-    cáo, nhật ký, lượt gọi LLM. Không gồm khóa phiên, mã xác minh và kết quả chấm thô của lượt chấm (có đáp án)."""
-    with _db() as con:
-        row = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        if row is None:
-            raise AuthError("Không có tài khoản này")
-        out = {"exported": time.time(), "account": _public(row), "consent_ts": _col(row, "consent")}
-        for table in _PERSONAL:
-            if table in _EXPORT_SKIP:
-                continue
-            rows = con.execute(f"SELECT * FROM {table} WHERE email = ?", (email,)).fetchall()
-            out[table] = [dict(r) for r in rows]
-        out["classes"] = [dict(r) for r in con.execute(
-            "SELECT c.id, c.name, c.owner, m.joined FROM class_members m JOIN classes c ON c.id = m.class_id"
-            " WHERE m.email = ?", (email,)).fetchall()]
-    for sub in out["submissions"]:
-        try:
-            sub["summary"] = json.loads(sub.get("summary") or "{}")
-        except ValueError:
-            pass
-    return out
-
-
-def delete_user(email: str, *, by: str | None = None, password: str | None = None) -> dict[str, int]:
-    """Xóa tài khoản và mọi dữ liệu gắn với email đó. Tự xóa (by None) phải nhập đúng mật khẩu. Quản trị xóa người khác
-    (by = email Quản trị): không xóa được tài khoản Quản trị hay chính mình. Lớp do người này tạo vẫn giữ (sinh viên
+def delete_user(email: str, *, by: str) -> dict[str, int]:
+    """Quản trị (by) xóa tài khoản và mọi dữ liệu gắn với email đó; không xóa được tài khoản Quản trị hay chính mình.
+    Người dùng không tự xóa được (bỏ theo yêu cầu, 17/11/2026). Lớp do người này tạo vẫn giữ (sinh viên
     đang ở trong lớp), chuyển sang lưu trữ. → {bảng: số dòng đã xóa}."""
     email = (email or "").strip().lower()
     with _LOCK, _db() as con:
         row = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         if row is None:
             raise AuthError("Không có tài khoản này")
-        if by is None:
-            if not password or not hmac.compare_digest(bytes(row["pw"]), _hash(password, bytes(row["salt"]))):
-                raise AuthError("Mật khẩu không đúng")
-        else:
-            if by == email:
-                raise AuthError("Không tự xóa tài khoản của mình ở trang Quản lý")
-            if _role(row) == "admin":
-                raise AuthError("Không xóa tài khoản Quản trị qua trang Quản lý")
+        if by == email:
+            raise AuthError("Không tự xóa tài khoản của mình ở trang Quản lý")
+        if _role(row) == "admin":
+            raise AuthError("Không xóa tài khoản Quản trị qua trang Quản lý")
         out = {}
         for table in _PERSONAL:
             out[table] = max(0, con.execute(f"DELETE FROM {table} WHERE email = ?", (email,)).rowcount or 0)
         con.execute("UPDATE classes SET archived = 1 WHERE owner = ?", (email,))
         con.execute("DELETE FROM users WHERE email = ?", (email,))
         out["users"] = 1
-    log_activity(by, "delete_user", email if by else "")
+    log_activity(by, "delete_user", email)
     return out
 
 

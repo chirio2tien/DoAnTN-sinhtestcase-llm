@@ -402,20 +402,6 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/roadmap":
             self._json(200, {"ok": True, "auth": AUTH_ON, **roadmap.view(self._email())})
             return
-        if path == "/api/me/export":  # mọi dữ liệu của chính mình (ui/privacy.html)
-            me = self._user()
-            if me is None:
-                self._json(400, {"ok": False, "error": "Cần bật đăng nhập (DOANTN_AUTH=1)"})
-                return
-            body = json.dumps(auth.export_user(me["email"]), ensure_ascii=False, indent=1, default=str).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Content-Disposition", 'attachment; filename="du_lieu_cua_toi.json"')
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
-            return
         if path == "/api/classes":  # lớp mình đang tham gia (không kèm mã vào lớp)
             me = self._user()
             self._json(200, {"ok": True, "auth": AUTH_ON, "classes": classroom.joined(me["email"]) if me else []})
@@ -507,7 +493,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path in ("/api/report", "/api/admin/reports"):
                 self._handle_report(path, data)
                 return
-            if path in ("/api/me/consent", "/api/me/settings", "/api/me/welcome", "/api/me/delete"):
+            if path in ("/api/me/consent", "/api/me/settings", "/api/me/welcome"):
                 self._handle_me(path, data)
                 return
             if path in ("/api/classes/join", "/api/classes/leave", "/api/admin/classes"):
@@ -794,8 +780,9 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, **out})
 
     def _handle_me(self, path: str, data: dict) -> None:
-        """Dữ liệu của chính mình (ui/privacy.html): đồng ý chính sách, tắt gửi code cho LLM, xóa tài khoản; đã xem
-        thông báo hướng dẫn người mới (ui/welcome.js)."""
+        """Dữ liệu của chính mình (ui/privacy.html): đồng ý chính sách, tắt gửi code cho LLM; đã xem thông báo hướng dẫn
+        người mới (ui/welcome.js). Không còn tự tải về hay tự xóa tài khoản (người dùng yêu cầu bỏ): xóa do Quản trị làm,
+        POST /api/admin/users {email, delete: true}."""
         me = self._user()
         if me is None:
             self._json(400, {"ok": False, "error": "Cần bật đăng nhập (DOANTN_AUTH=1)"})
@@ -815,15 +802,6 @@ class Handler(SimpleHTTPRequestHandler):
             user = auth.set_llm_private(me["email"], data["llm_private"])
             self._log("privacy", "tắt gửi code cho LLM" if data["llm_private"] else "bật gửi code cho LLM")
             self._json(200, {"ok": True, "user": user})
-        else:
-            if self._limited("auth", f"{self._ip()}|{me['email']}"):
-                return
-            try:
-                auth.delete_user(me["email"], password=str(data.get("password") or ""))
-            except auth.AuthError as exc:
-                self._json(400, {"ok": False, "error": str(exc)})
-                return
-            self._json(200, {"ok": True}, self._set_cookie("", 0))
 
     def _handle_report(self, path: str, data: dict) -> None:
         """POST /api/report {run_id, reason}: sinh viên báo test sai đầu tiên của lượt chấm là hệ thống chấm sai.

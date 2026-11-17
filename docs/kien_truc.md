@@ -936,8 +936,9 @@ gợi ý cao nhất đã mở (5 = xem lời giải) và `/api/ask` đếm câu 
 `IDLE_DAYS` = 7, `ERROR_DAYS` = 14. CSV có BOM, ô bắt đầu bằng `= + - @` được thêm dấu nháy để Excel không coi là công
 thức.
 Chính sách dữ liệu (`ui/privacy.html`, `ui/privacy.js`): cột `users.consent` (lúc đồng ý) và `users.llm_private`
-(migration). `POST /api/auth/register` cần `consent: true`; `POST /api/me/consent | settings {llm_private} | delete
-{password}`, `GET /api/me/export`; Quản trị xóa tài khoản bằng `POST /api/admin/users {email, delete: true}`
+(migration). `POST /api/auth/register` cần `consent: true`; `POST /api/me/consent | settings {llm_private}`. Người dùng
+không tự tải dữ liệu hay tự xóa tài khoản (bỏ `GET /api/me/export`, `POST /api/me/delete` theo góp ý ngày 17/11/2026);
+Quản trị xóa tài khoản bằng `POST /api/admin/users {email, delete: true}`
 (`auth.delete_user`: xóa mọi dòng có email đó trong `_PERSONAL`, lưu trữ lớp người đó tạo). `llm_private` đi tới client
 LLM qua contextvar `client.set_private`: `do_POST` đặt cho yêu cầu web, `compute_live(llm_private=…)` đặt trong worker
 chấm. Khi bật, `available()` trả False và `chat()` ném `LLM_PRIVATE` cho `CODE_PURPOSES` = qa, explain, scorer;
@@ -1068,7 +1069,7 @@ bám tài liệu đã duyệt.
 chứng, ghi chú RAG đã tra (nhóm lỗi, điểm), lời gọi LLM (tên các phần lời dặn hệ thống, độ dài, prompt phần người dùng,
 model, token, cache, câu trả lời thô hoặc lỗi), bộ lọc đã chạy (cắt độ dài, ẩn code sửa). `/api/ask` chỉ thêm `trace`
 khi phiên có quyền `stats` (Giảng viên trở lên; `Handler._may`, không trả 403), vì câu trả lời thô có thể chứa code sửa
-mà bộ lọc đã ẩn với sinh viên. Nội dung lời dặn hệ thống không nằm trong vết, chỉ có tên phần (giữ nguyên quy ước của
+mà bộ lọc đã ẩn với sinh viên. Trang chấm không hiện vết này (và không hiện bằng chứng JSON) từ 17/11/2026. Nội dung lời dặn hệ thống không nằm trong vết, chỉ có tên phần (giữ nguyên quy ước của
 `src/llm/prompts.py`: không API nào trả lời dặn). Bộ đánh giá `scripts/eval_qa.py` dùng chính vết này để lấy câu trả lời
 thô, token và trạng thái cache.
 

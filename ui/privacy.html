@@ -57,7 +57,7 @@
           <tr><td>Lượt chấm (kết quả chi tiết, hội thoại hỏi đáp)</td><td>7 ngày</td></tr>
           <tr><td>Nhật ký hoạt động, nhật ký gọi LLM</td><td>90 ngày</td></tr>
           <tr><td>Bài nộp, báo cáo kết quả sai</td><td>365 ngày</td></tr>
-          <tr><td>Tài khoản</td><td>tới khi bạn xóa, hoặc Quản trị xóa</td></tr>
+          <tr><td>Tài khoản</td><td>tới khi Quản trị xóa (theo yêu cầu của bạn hoặc khi rà soát)</td></tr>
           <tr><td>Số liệu tải của máy chấm (thời gian chờ, hàng đợi; không có email hay code)</td><td>365 ngày</td></tr>
           <tr><td>Bản sao lưu của máy chủ</td><td>14 bản gần nhất (thường 14 ngày); dữ liệu đã xóa còn trong các bản này
             tới khi bản cuối chứa nó bị thay</td></tr>
@@ -66,7 +66,7 @@
 
       <h2 class="sub-title">Ai xem được</h2>
       <ul>
-        <li><strong>Bạn:</strong> mọi dữ liệu của mình (nút Tải dữ liệu của tôi bên dưới).</li>
+        <li><strong>Bạn:</strong> bài nộp và lượt chấm của mình (nút Lịch sử ở trang chấm).</li>
         <li><strong>Giảng viên của lớp bạn đã vào:</strong> bài nộp kèm code, tiến độ, nhóm lỗi, báo cáo kết quả sai của
           bạn. Giảng viên không thấy bài của người không ở lớp mình. Rời lớp thì giảng viên đó không thấy bài của bạn
           nữa.</li>
@@ -87,9 +87,9 @@
         quả chấm, "Sinh test khó (LLM)" chỉ chạy các loại đọc đề. Đề bài vẫn được gửi.</p>
 
       <h2 class="sub-title">Quyền của bạn</h2>
-      <p>Tải về mọi dữ liệu của mình, tắt gửi code cho LLM, xóa tài khoản kèm mọi dữ liệu. Câu hỏi khác về dữ liệu: liên
-        hệ Quản trị của máy chủ.</p>
-      <p class="hint">Phiên bản ngày 16/11/2026.</p>
+      <p>Tắt gửi code cho LLM ở mục bên dưới. Muốn xóa tài khoản kèm mọi dữ liệu, hay hỏi thêm về dữ liệu của mình: liên
+        hệ Quản trị của máy chủ; Quản trị xóa ở trang Quản lý.</p>
+      <p class="hint">Phiên bản ngày 17/11/2026.</p>
     </section>
 
     <section class="panel" id="pv-mine" aria-labelledby="pv-mine-title" hidden>
@@ -98,23 +98,8 @@
       <label class="auth-consent"><input type="checkbox" id="pv-private">
         <span>Không gửi code của tôi cho LLM</span></label>
       <p id="pv-private-note" class="hint" aria-live="polite"></p>
-      <div class="action-row">
-        <a class="btn btn-secondary btn-sm" href="/api/me/export" download>Tải dữ liệu của tôi (JSON)</a>
-      </div>
-      <details class="disclosure">
-        <summary>Xóa tài khoản</summary>
-        <form id="pv-delete" autocomplete="off">
-          <p>Xóa tài khoản và mọi dữ liệu của bạn: bài nộp, lượt chấm, lớp đã vào, báo cáo, nhật ký. Không hoàn tác được.
-            Lớp do bạn tạo (giảng viên) được chuyển sang lưu trữ.</p>
-          <label for="pv-password">Nhập mật khẩu để xác nhận</label>
-          <input id="pv-password" type="password" autocomplete="current-password">
-          <p id="pv-delete-note" class="hint" aria-live="polite"></p>
-          <div class="action-row"><button type="submit" class="btn btn-danger btn-sm">Xóa tài khoản</button></div>
-        </form>
-      </details>
     </section>
-    <p id="pv-login" class="hint" hidden>Đăng nhập ở <a href="./">trang chấm</a> để tải về, tắt gửi code hay xóa dữ liệu
-      của bạn.</p>
+    <p id="pv-login" class="hint" hidden>Đăng nhập ở <a href="./">trang chấm</a> để tắt gửi code của bạn cho LLM.</p>
   </main>
 
   <script src="auth.js"></script>

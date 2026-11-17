@@ -293,7 +293,7 @@ def collect_evidence(run: dict, source: str, *, focus: dict | None = None,
     flow = _flow(source, static, functions, lo, hi)
     return {
         "verdict": icpc.get("verdict") or (run.get("scorecard") or {}).get("verdict"),
-        "tests": {"passed": icpc.get("tests_passed"), "total": icpc["tests_total"]} if "tests_total" in icpc else None,
+        "tests": _test_counts(run),
         "compile_error": _clip(ce.get("stderr"), 1200) if ce else None,
         "counterexample": _counterexample(run),
         "tle_inputs": [_clip(b.get("input"), 120) for b in run.get("bugs") or [] if b.get("kind") == "tle"][:2],
@@ -309,6 +309,18 @@ def collect_evidence(run: dict, source: str, *, focus: dict | None = None,
         "focus": {k: focus[k] for k in ("kind", "function", "start", "end", "lines")} if focus else None,
         **({"hot_line": _hot_line(run)} if run.get("tle_profile") else {}),
     }
+
+
+def _test_counts(run: dict) -> dict | None:
+    """{passed, total, unchecked}: cùng cách đếm với bảng subtask và thẻ kết quả (ui/app.js testCounts). Người dùng thấy
+    thẻ ghi 33/33 mà trợ giảng nói 55/55: hai nơi đếm hai tập test khác nhau. total = test có đáp án để so."""
+    st = (run.get("subtasks") or {}).get("subtasks") or []
+    if st:
+        ok, fail = sum(int(x.get("ok") or 0) for x in st), sum(int(x.get("fail") or 0) for x in st)
+        return {"passed": ok, "total": ok + fail, "unchecked": sum(int(x.get("unchecked") or 0) for x in st)}
+    icpc = run.get("icpc") or {}
+    return {"passed": icpc.get("tests_passed"), "total": icpc["tests_total"], "unchecked": 0} \
+        if "tests_total" in icpc else None
 
 
 MAX_TIED = 12  # SBFL hòa điểm: liệt kê tối đa từng ấy dòng đồng hạng với dòng đầu
@@ -374,7 +386,8 @@ def _verdict_line(ev: dict) -> str:
     if not ev["verdict"]:
         return ""
     t = ev["tests"]
-    return f"Kết quả chấm: {ev['verdict']}" + (f" ({t['passed']}/{t['total']} test đúng)." if t else ".")
+    more = f", {t['unchecked']} test chưa có đáp án để so" if t and t.get("unchecked") else ""
+    return f"Kết quả chấm: {ev['verdict']}" + (f" ({t['passed']}/{t['total']} test có đáp án đúng{more})." if t else ".")
 
 
 def _why_wrong(ev: dict, focus: dict | None, source: str) -> list[str]:

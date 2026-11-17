@@ -257,8 +257,7 @@
       btn.setAttribute('aria-pressed', String(on));
       document.documentElement.classList.toggle('present', on);
       if (on) {
-        document.querySelectorAll('#advanced, #advanced details').forEach((d) => { d.open = true; });
-        announce('Đã bật chế độ trình bày: chữ lớn hơn, mở mọi phần phân tích nâng cao.');
+        announce('Đã bật chế độ trình bày: chữ lớn hơn.');
       } else {
         announce('Đã tắt chế độ trình bày.');
       }
@@ -494,9 +493,6 @@
       '<tr><td colspan="3" class="muted">Chưa có ví dụ</td></tr>';
     $('code-constraints').value = p.constraints_yaml || '';
     updateConstraintsWarn();
-    const cfId = cfProblemId(p.url);
-    $('cf-check').hidden = !cfId;
-    $('cf-status-out').textContent = '';
   }
 
   function statementIsVietnamese(text) {
@@ -572,7 +568,7 @@
   function updateConstraintsWarn() {
     const empty = isEmptyConstraints($('code-constraints').value);
     $('constraints-warn').hidden = !empty;
-    if (empty && Tram.state.problem) $('constraints-box').open = true;
+    if (empty && Tram.state.problem) $('opts-box').open = true;
   }
 
   function setSource(src) {
@@ -894,44 +890,6 @@
     }
   }
 
-  async function fetchCfStatus() {
-    const p = Tram.state.problem;
-    const handle = $('cf-handle').value.trim();
-    const out = $('cf-status-out');
-    if (!handle) { out.textContent = 'Nhập handle trước.'; $('cf-handle').focus(); return; }
-    const pid = cfProblemId(p && p.url);
-    if (!pid) { out.textContent = 'Đề này không có link Codeforces.'; return; }
-    storeSet('doantn.cf_handle', handle);
-    const btn = $('btn-cf-status');
-    btn.disabled = true;
-    out.textContent = 'Đang hỏi Codeforces…';
-    try {
-      const d = await api(`/api/cf_status?handle=${encodeURIComponent(handle)}&problem=${encodeURIComponent(pid)}`);
-      if (!d.verdict && !d.submission_id) {
-        out.textContent = `Chưa thấy lần nộp nào của ${handle} cho bài ${pid}.`;
-      } else {
-        const names = {
-          OK: 'Accepted — đúng', WRONG_ANSWER: 'Sai kết quả (WA)', TIME_LIMIT_EXCEEDED: 'Quá thời gian (TLE)',
-          MEMORY_LIMIT_EXCEEDED: 'Quá bộ nhớ (MLE)', RUNTIME_ERROR: 'Lỗi khi chạy (RE)', COMPILATION_ERROR: 'Lỗi biên dịch (CE)',
-          TESTING: 'Đang chấm', IDLENESS_LIMIT_EXCEEDED: 'Quá thời gian chờ', SKIPPED: 'Bị bỏ qua', CHALLENGED: 'Bị hack'
-        };
-        let when = '';
-        if (d.when) {
-          const dt = typeof d.when === 'number' ? new Date(d.when * 1000) : new Date(d.when);
-          when = Number.isNaN(dt.getTime()) ? String(d.when) : dt.toLocaleString('vi-VN');
-        }
-        const short = { AC: 'OK', WA: 'WRONG_ANSWER', TLE: 'TIME_LIMIT_EXCEEDED', MLE: 'MEMORY_LIMIT_EXCEEDED', RE: 'RUNTIME_ERROR', CE: 'COMPILATION_ERROR', ILE: 'IDLENESS_LIMIT_EXCEEDED' };
-        const key = d.cf_verdict || short[d.verdict] || d.verdict;
-        out.textContent = `Codeforces${d.problem_name ? ` (${d.problem_name})` : ''}, lần nộp gần nhất${d.submission_id ? ` #${d.submission_id}` : ''}${when ? ` (${when})` : ''}: ` +
-          `${names[key] || d.verdict || 'chưa rõ'}${d.passed_tests != null ? ` · qua ${d.passed_tests} test` : ''}.`;
-      }
-    } catch (e) {
-      out.textContent = e.message || 'Không kết nối được Codeforces.';
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
   function initProblem() {
     document.querySelectorAll('input[name="src"]').forEach((r) => r.addEventListener('change', () => { if (r.checked) setSource(r.value); }));
     $('btn-fetch').addEventListener('click', fetchFromUrl);
@@ -954,8 +912,6 @@
       const row = e.target.closest('tr[data-sid]');
       if (row && e.target.closest('.sub-open')) openSubmission(row.dataset.sid);
     });
-    $('btn-cf-status').addEventListener('click', fetchCfStatus);
-    $('cf-handle').value = storeGet('doantn.cf_handle') || '';
     $('code-constraints').addEventListener('input', () => {
       if (Tram.state.problem) Tram.state.problem.constraints_yaml = $('code-constraints').value;
       $('constraints-warn').hidden = !isEmptyConstraints($('code-constraints').value);
@@ -1274,7 +1230,7 @@
     if (checkerAuto && (!hint || hint.mode === 'custom')) { $('checker-mode').value = 'exact'; checkerAuto = false; }
     note.hidden = !hint;
     if (!hint) {
-      if (checkerOpened) $('checker-box').open = false; // chỉ đóng hộp do chính bước này mở
+      if (checkerOpened) $('opts-box').open = false; // chỉ đóng hộp do chính bước này mở
       checkerOpened = false;
       syncChecker();
       return;
@@ -1289,8 +1245,10 @@
       checkerAuto = true;
       note.textContent = `Tự chọn "${$('checker-mode').selectedOptions[0].textContent}"${eps ? ` (${eps})` : ''}. ${quote}`;
     }
-    $('checker-box').open = true;
-    checkerOpened = true;
+    if (!$('opts-box').open) {
+      $('opts-box').open = true;
+      checkerOpened = true;
+    }
     syncChecker();
   }
 
@@ -1376,8 +1334,10 @@
     const note = $('llm-note');
     const lr = Tram.state.lastRun;
     const avail = !!(HEALTH && HEALTH.llm && HEALTH.llm.available);
-    const ce = lr && classify(lr.result).code === 'CE';
-    btn.hidden = !lr || ce;
+    const V = lr ? classify(lr.result) : null;
+    const ce = V && V.code === 'CE';
+    // khung "chưa nên coi là đúng" đã có nút này (needs-llm): không hiện thêm một nút giống hệt bên dưới
+    btn.hidden = !lr || ce || !!(V && V.needsLlm && avail);
     $('btn-kit').hidden = !lr || ce;
     updateReport();
     const disabled = !avail || running;
@@ -1482,6 +1442,21 @@
   }
 
   /** Phân loại một lượt chấm thành câu verdict tiếng Việt. */
+  /* Số test của lượt chấm, cùng cách đếm với bảng subtask ở tab Tất cả test (và với trợ giảng, qa._test_counts):
+     run = mọi test đã chạy, checked = test so được với đáp án, ok = test đúng trong số đó, unchecked = chưa có đáp án.
+     Trước đây thẻ kết quả ghi "33/33 test đúng · 53 tự sinh · 32 đã so" từ ba bộ đếm khác nhau. */
+  function testCounts(r) {
+    const st = ((r || {}).subtasks || {}).subtasks;
+    if (Array.isArray(st) && st.length) {
+      const sum = (k) => st.reduce((a, x) => a + (Number(x[k]) || 0), 0);
+      const ok = sum('ok'), fail = sum('fail'), unchecked = sum('unchecked');
+      return { ok, checked: ok + fail, unchecked, run: sum('tests') };
+    }
+    const icpc = (r || {}).icpc || {};
+    if (icpc.tests_total == null) return null;
+    return { ok: icpc.tests_passed || 0, checked: icpc.tests_total, unchecked: 0, run: icpc.tests_total };
+  }
+
   function classify(r) {
     r = r || {};
     const bugs = r.bugs || [];
@@ -1537,12 +1512,15 @@
         sub: `Đúng ${n} ví dụ · chưa sinh được test`, notEnough: true };
     }
     // đề không có test chính thức, chưa chạy test LLM (api_run._hold_until_llm): không báo như đã chắc đúng
+    const tc = testCounts(r);
+    const n = tc ? tc.checked : total;
+    const more = tc && tc.unchecked ? ` · ${tc.unchecked} test chưa có đáp án để so` : '';
     if ((r.answer_gate || {}).needs_llm) {
-      return { ...out, code: 'AC', tone: 'info', icon: '✓', title: `Đúng cả ${total} test thường`,
-        sub: 'Chưa chạy test do LLM sinh — chưa nên coi là đúng', ac: true, needsLlm: true };
+      return { ...out, code: 'AC', tone: 'info', icon: '✓', title: `Đúng cả ${n} test có đáp án`,
+        sub: `Chưa chạy test do LLM sinh — chưa nên coi là đúng${more}`, ac: true, needsLlm: true };
     }
-    return { ...out, code: 'AC', tone: 'success', icon: '✓', title: `Đúng cả ${total} test`,
-      sub: 'Chưa thấy lỗi — chưa chắc đúng', ac: true };
+    return { ...out, code: 'AC', tone: 'success', icon: '✓', title: `Đúng cả ${n} test có đáp án`,
+      sub: `Chưa thấy lỗi — chưa chắc đúng${more}`, ac: true };
   }
 
   function dmojSummary(d) {
@@ -1724,20 +1702,22 @@
 
     renderJeReason(r, V);
 
-    const conf = confidenceOf(r);
-    const gen = r.generation || {};
-    const genN = (gen.small || 0) + (gen.large || 0) + (gen.max || 0) + (gen.llm || 0);
     const stats = [];
     if (V.code !== 'CE') {
-      stats.push([`${V.passed}/${V.total}`, dm ? 'đúng (hệ thống)' : 'test đúng']);
-      if (r.generation) stats.push([fmtInt(genN), 'tự sinh']);
+      const tc = testCounts(r);
+      if (tc && !dm) {
+        stats.push([`${tc.ok}/${tc.checked}`, 'test đúng', 'Trên số test có đáp án để so (ví dụ, kho test, test tự sinh)']);
+        stats.push([fmtInt(tc.run), 'test đã chạy', 'Gồm cả test chưa có đáp án']);
+        if (tc.unchecked) stats.push([fmtInt(tc.unchecked), 'chưa so được', 'Test chạy xong nhưng chưa có đáp án đúng để so']);
+      } else {
+        stats.push([`${V.passed}/${V.total}`, dm ? 'đúng (hệ thống)' : 'test đúng']);
+      }
       const st = r.subtasks;
       if (st && st.subtasks && st.subtasks.length) {
         stats.push([`${st.score_known ? '' : '≥ '}${st.score}/100`, 'điểm subtask',
           st.score_known ? 'Chấm theo subtask: mỗi nhóm chỉ được điểm khi đúng mọi test (tab Tất cả test)'
             : 'Có nhóm chưa so được đáp án nên điểm có thể cao hơn (tab Tất cả test)']);
       }
-      if (conf.checked_tests != null && !conf._derived) stats.push([fmtInt(conf.checked_tests), 'đã so', 'Số test so được với kết quả đúng']);
       const fb = r.first_bug;
       if (fb && fb.tests_executed_before != null && (r.bugs || []).length) {
         stats.push([fmtInt(fb.tests_executed_before), 'test trước lỗi', `Số test đã chạy trước khi lộ lỗi (${STAGE_VI[fb.stage] || fb.stage || '—'})`]);
@@ -1915,44 +1895,18 @@
   }
 
   // vết xử lý của một câu trả lời (src/explainer/qa.py answer(trace=True)); máy chủ chỉ gửi cho Giảng viên trở lên
-  const TRACE_KEY = { result: 'Kết quả', intent: 'Ý định', focus: 'Vùng code', library: 'Số ghi chú trong kho',
-    error_group: 'Nhóm lỗi của lượt chấm', notes: 'Ghi chú lấy được (điểm)', used: 'Đã dùng câu trả lời LLM', model: 'Model',
-    tokens: 'Token', cached: 'Lấy từ cache', missing: 'Thiếu cache', skipped: 'Không gọi', error: 'Lỗi khi gọi',
-    system_parts: 'Lời dặn hệ thống (tên phần)', system_chars: 'Độ dài lời dặn (ký tự)', checks: 'Bộ lọc đã chạy' };
-
-  function traceHtml(steps) {
-    const val = (k, v) => {
-      if (k === 'notes') return v.length ? v.map((n) => `${escapeHtml(n.title)} (${escapeHtml(n.score)})`).join(' · ')
-        : 'không có ghi chú nào đạt ngưỡng';
-      if (Array.isArray(v)) return escapeHtml(v.join(' · ') || '—');
-      if (typeof v === 'boolean') return v ? 'có' : 'không';
-      return escapeHtml(v == null || v === '' ? '—' : String(v));
-    };
-    const total = steps.reduce((a, s) => a + (Number(s.ms) || 0), 0);
-    const items = steps.map((s) => {
-      const kv = Object.entries(s).filter(([k]) => !['step', 'ms', 'evidence', 'prompt', 'raw'].includes(k))
-        .map(([k, v]) => `<div class="trace-kv"><span class="hint">${escapeHtml(TRACE_KEY[k] || k)}:</span> ${val(k, v)}</div>`).join('');
-      const blocks = [['evidence', 'Bằng chứng'], ['prompt', 'Prompt gửi LLM (phần người dùng)'], ['raw', 'Câu trả lời thô của LLM (trước bộ lọc)']]
-        .filter(([k]) => s[k] != null && s[k] !== '')
-        .map(([k, label]) => `<details><summary>${label}</summary>${codeBlock(typeof s[k] === 'string' ? s[k] : JSON.stringify(s[k], null, 2), 'wrap')}</details>`).join('');
-      return `<li><strong>${escapeHtml(s.step)}</strong> <span class="hint">${escapeHtml(Number(s.ms).toFixed(1))} ms</span>${kv}${blocks}</li>`;
-    }).join('');
-    return `<details class="small chat-trace"><summary>Vết xử lý (giảng viên) · ${steps.length} bước · ${escapeHtml(total.toFixed(0))} ms</summary><ol>${items}</ol></details>`;
-  }
-
   function answerHtml(d) {
     const label = d.llm ? 'LLM' : 'Tự động';
     const who = `Trợ giảng · ${escapeHtml(INTENT_VI[d.intent] || d.intent || 'Trả lời')} · <span class="badge ${d.llm ? 'badge-info' : ''}">${escapeHtml(label)}</span>`;
     const lines = (d.focus_lines || []).filter((n) => Number.isInteger(Number(n)));
     const focus = lines.length ? `<div class="focus-lines">${lines.map((n) =>
       `<button type="button" class="btn btn-ghost btn-sm" data-open-line="${escapeAttr(n)}">Mở dòng ${escapeHtml(n)}</button>`).join('')}</div>` : '';
-    const evi = d.evidence ? `<details class="small"><summary>Bằng chứng (JSON)</summary>${codeBlock(JSON.stringify(d.evidence, null, 2), 'wrap')}</details>` : '';
     // ghi chú kho kiến thức mà câu trả lời đã tra (src/explainer/knowledge.py)
     const notes = Array.isArray(d.notes) ? d.notes.filter((n) => n && n.title) : [];
     const refs = notes.length ? `<details class="small chat-refs"><summary>Tham khảo: ${notes.map((n) => escapeHtml(n.title)).join(' · ')}</summary>${
       notes.map((n) => `<p><strong>${escapeHtml(n.title)}.</strong> ${escapeHtml(n.body || '')}</p>`).join('')}</details>` : '';
-    const trace = Array.isArray(d.trace) && d.trace.length ? traceHtml(d.trace) : '';
-    return { who, html: `<div class="rich">${renderMd(d.answer || '', { keepBreaks: true, baseLevel: 5 })}</div>${focus}${refs}${trace}${evi}` };
+    // bằng chứng JSON và vết xử lý vẫn có trong phản hồi /api/ask (giảng viên) nhưng không hiện: người dùng thấy rối
+    return { who, html: `<div class="rich">${renderMd(d.answer || '', { keepBreaks: true, baseLevel: 5 })}</div>${focus}${refs}` };
   }
 
   async function doAsk(q) {
@@ -2136,65 +2090,6 @@
     });
   }
 
-  /* ---------- Phân tích nâng cao ---------- */
-
-  const STAGE_NAME_VI = {
-    ingest: 'Đọc đề', static: 'Phân tích tĩnh', judge: 'Máy chấm', generator: 'Sinh test', gen: 'Sinh test',
-    solver: 'Dựng kết quả đúng', oracle: 'Kết quả đúng', sandbox: 'Chạy trong sandbox', boundary: 'Độ phủ biên',
-    localize: 'Định vị dòng nghi ngờ', complexity: 'Độ phức tạp', explainer: 'Giải thích', answer_gate: 'Khóa lời giải',
-    scorer: 'Chấm điểm chi tiết', report: 'Ghi báo cáo', dmoj: 'Máy chấm DMOJ', llm: 'Vòng LLM', llm_branch: 'Vòng LLM', tle: 'Đo thời gian',
-    generation: 'Sinh test', compile: 'Biên dịch', small: 'Chạy bộ test nhỏ', large: 'Chạy bộ test lớn', guided: 'Sinh test theo nhánh',
-    coverage: 'Đo độ phủ', localization: 'Định vị dòng nghi ngờ'
-  };
-
-  function lineCoverage(r) {
-    const map = new Map();
-    const g = r.cfg_graph;
-    if (g && Array.isArray(g.functions)) {
-      g.functions.forEach((fn) => (fn.nodes || []).forEach((n) => {
-        if (n.kind === 'entry' || n.kind === 'exit' || n.covered == null) return;
-        for (let l = n.start; l <= (n.end || n.start); l++) {
-          const prev = map.get(l);
-          map.set(l, prev === true || n.covered === true);
-        }
-      }));
-    }
-    return map;
-  }
-
-  function renderAdvCoverage(r) {
-    const lr = Tram.state.lastRun;
-    const pct = r.coverage_estimate;
-    const src = r.coverage_source || '';
-    const label = src === 'llvm-cov' ? 'Độ phủ nhánh (đo bằng llvm-cov)'
-      : src === 'pytrace' ? 'Độ phủ nhánh (đo bằng sys.settrace)' : 'Tỉ lệ test đúng (không đo được độ phủ)';
-    let html = typeof pct === 'number'
-      ? `<p class="small muted">${escapeHtml(label)}</p><div class="gauge"><span class="gauge-num">${escapeHtml(pct)}%</span><div class="gauge-bar" role="img" aria-label="${escapeAttr(`${label}: ${pct}%`)}"><span style="width:${Math.max(0, Math.min(100, Number(pct)))}%"></span></div></div>`
-      : '<p class="muted">Lượt chấm này không có số liệu độ phủ.</p>';
-    const cov = lineCoverage(r);
-    const branches = new Map(((r.coverage_llvm && r.coverage_llvm.branches) || []).map((b) => [b.line, b]));
-    const sus = r.localization && r.localization.line;
-    if (cov.size) {
-      const lines = String(lr.source || '').split('\n');
-      const unc = [...cov.values()].filter((v) => v === false).length;
-      html += `<h3 class="sub-title">Từng dòng code</h3><p class="small muted">${unc ? `${unc} dòng chưa test nào chạy tới.` : 'Mọi khối lệnh đều đã được chạy ít nhất một lần.'}${sus ? ` Dòng nghi ngờ nhất: ${escapeHtml(sus)}.` : ''}</p>` +
-        (unc ? '<label class="small cov-filter"><input type="checkbox" id="cov-only-unc"> Chỉ hiện dòng chưa chạy và dòng nghi ngờ</label>' : '');
-      html += '<ol class="cov-list" aria-label="Độ phủ từng dòng">' + lines.map((code, i) => {
-        const ln = i + 1;
-        const st = cov.get(ln);
-        const b = branches.get(ln);
-        const stText = st === true ? '✓ đã chạy' : st === false ? '✗ chưa chạy' : '';
-        const bText = b ? ` · nhánh đúng ${fmtInt(b.true_count)} / sai ${fmtInt(b.false_count)} lần` : '';
-        return `<li class="${st === false ? 'unc' : ''}${ln === sus ? ' sus' : ''}"><span class="ln">${ln}</span>` +
-          `<span class="st ${st === true ? 'st-cov' : st === false ? 'st-unc' : ''}">${escapeHtml(stText)}${ln === sus ? ' · nghi ngờ' : ''}</span>` +
-          `<span>${escapeHtml(code)}${bText ? `<span class="br-count">${escapeHtml(bText)}</span>` : ''}</span></li>`;
-      }).join('') + '</ol>';
-    }
-    $('adv-coverage-body').innerHTML = html;
-    const only = $('cov-only-unc');
-    if (only) only.addEventListener('change', () => $('adv-coverage-body').querySelector('.cov-list').classList.toggle('only-unc', only.checked));
-  }
-
   function dl(pairs) {
     const items = pairs.filter(([, v]) => v !== undefined && v !== null && v !== '');
     if (!items.length) return '<p class="muted small">Không có dữ liệu.</p>';
@@ -2202,177 +2097,6 @@
   }
 
   const SKIP_NOTE = 'Bỏ qua: test nhỏ đã tìm ra lỗi (tiết kiệm thời gian chấm).';
-
-  function renderAdvMetrics(r) {
-    const bd = r.boundary;
-    const cx = r.complexity;
-    const skipped = (r.fail_fast && r.fail_fast.skipped) || [];
-    const fill = r.llm_branch;
-    let html = '<h3 class="sub-title">Độ phủ biên</h3>';
-    html += bd ? dl([
-      ['Số điểm biên', bd.points],
-      ['Đã chạm biên (trước vòng LLM)', bd.percent_before != null ? `${bd.percent_before}%` : null],
-      ['Đã chạm biên (cuối)', bd.percent_after != null ? `${bd.percent_after}% (${bd.eq_hit_after}/${bd.evaluated})` : null],
-      ['Lệch 1 đơn vị', bd.near_percent != null ? `${bd.near_percent}%` : null],
-      ['Ghi chú', bd.note]
-    ]) : `<p class="muted small">${skipped.includes('boundary') ? SKIP_NOTE : 'Không đo được (lỗi biên dịch/cú pháp).'}</p>`;
-    html += '<h3 class="sub-title">Độ phức tạp thực nghiệm</h3>';
-    const hideTime = !Tram.state.revealed && ((r.bugs || [])[0] || {}).kind === 'tle';
-    html += hideTime ? maskHtml() : cx ? dl([
-      ['Bậc ước lượng', cx.label || 'không phân biệt được bậc'],
-      ['Hệ số mũ k', cx.slope],
-      ['R²', cx.r2],
-      ['Số điểm đo', (cx.points || []).length],
-      ['Biến kích thước', cx.size_var],
-      ['n lớn nhất', cx.max_n != null ? fmtInt(cx.max_n) : null],
-      ['Ước lượng ở n lớn nhất', cx.predicted_seconds != null ? fmtSeconds(cx.predicted_seconds) : null],
-      ['Giới hạn thời gian', cx.time_limit_s != null ? fmtSeconds(cx.time_limit_s) : null],
-      ['Ghi chú', cx.note]
-    ]) : `<p class="muted small">${skipped.includes('complexity') ? SKIP_NOTE : 'Không đo.'}</p>`;
-    html += '<h3 class="sub-title">Vòng LLM</h3>';
-    if (fill) {
-      html += dl([
-        ['Mục tiêu đạt', `${fill.covered}/${fill.targets}`],
-        ['Độ phủ nhánh', `${fill.percent_before}% → ${fill.percent_after}%`],
-        ['Số lần gọi LLM', fill.llm_calls],
-        ['Token', fill.tokens != null ? fmtInt(fill.tokens) : null],
-        ['Input mới', (fill.added_inputs || []).length]
-      ]);
-      const objs = Object.entries(fill.objectives || {});
-      if (objs.length) {
-        html += `<ul class="small">${objs.map(([name, o]) => `<li>${escapeHtml(name)}: đạt ${escapeHtml(o.achieved)}/${escapeHtml(o.targets)}, ${escapeHtml(o.calls)} lần gọi, ${escapeHtml(o.added_inputs)} input${o.found_bug ? ' — làm lộ lỗi' : ''}</li>`).join('')}</ul>`;
-      }
-    } else {
-      html += '<p class="muted small">Không chạy.</p>';
-    }
-    const ls = Object.entries(r.llm_stats || {}).filter(([, v]) => v && typeof v === 'object');
-    if (ls.length) {
-      // {mục đích: {calls, cached, missing, tokens}} — trước đây bị lọc mất vì giá trị là object
-      html += '<h3 class="sub-title">Lời gọi LLM theo mục đích</h3><div class="table-wrap"><table class="adv-table"><thead><tr>' +
-        '<th scope="col">Mục đích</th><th scope="col" class="num">Lời gọi</th><th scope="col" class="num">Từ cache</th>' +
-        '<th scope="col" class="num">Thiếu</th><th scope="col" class="num">Token</th></tr></thead><tbody>' +
-        ls.map(([k, v]) => `<tr><th scope="row">${escapeHtml(PURPOSE_VI[k] || k)}</th><td class="num">${escapeHtml(fmtInt(v.calls || 0))}</td>` +
-          `<td class="num">${escapeHtml(fmtInt(v.cached || 0))}</td><td class="num">${escapeHtml(fmtInt(v.missing || 0))}</td>` +
-          `<td class="num">${escapeHtml(fmtInt(v.tokens || 0))}</td></tr>`).join('') + '</tbody></table></div>';
-    }
-    $('adv-metrics-body').innerHTML = html;
-  }
-
-  /* Thời gian từng bước (result.timing, giây): thanh ngang một màu, dài theo phần trăm tổng; số ghi ngay cạnh thanh
-     (đọc được không cần màu). Bước bị dừng sớm bỏ qua (fail_fast) ghi chữ, không vẽ thanh. */
-  function timingHtml(r) {
-    const t = r.timing || {};
-    const total = Number(t.total) || 0;
-    if (!total) return '';
-    const skipped = new Set(((r.fail_fast && r.fail_fast.skipped) || []).map((s) => String(s).split(' ')[0]));
-    const rows = Object.entries(t).filter(([k, v]) => k !== 'total' && typeof v === 'number')
-      .sort((a, b) => b[1] - a[1]);
-    const items = rows.map(([k, v]) => {
-      const name = STAGE_NAME_VI[k] || k;
-      const pct = (100 * v) / total;
-      if (v < 0.0005) {
-        return skipped.has(k) ? `<li class="t-skip"><span>${escapeHtml(name)}</span><span class="small muted">bỏ qua — test rẻ đã tìm ra lỗi</span></li>` : '';
-      }
-      const label = `${fmtSeconds(v)} · ${pct.toLocaleString('vi-VN', { maximumFractionDigits: pct < 10 ? 1 : 0 })}%`;
-      return `<li title="${escapeAttr(`${name}: ${label}`)}"><span>${escapeHtml(name)}</span>` +
-        `<span class="t-bar" aria-hidden="true"><span style="width:${Math.max(1, pct)}%"></span></span>` +
-        `<span class="t-val">${escapeHtml(label)}</span></li>`;
-    }).join('');
-    return `<h3 class="sub-title">Thời gian từng bước</h3><p class="small muted">Tổng ${escapeHtml(fmtSeconds(total))}; thanh dài theo phần trăm tổng thời gian.</p>` +
-      `<ol class="timing-list" aria-label="Thời gian từng bước chấm, từ lâu nhất">${items}</ol>`;
-  }
-
-  const SKIP_VI = { large: 'bộ test lớn', boundary: 'đo độ phủ biên', guided: 'vòng sinh test theo nhánh', complexity: 'đo độ phức tạp' };
-  const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải brute force', checker: 'Viết trình chấm', explain: 'Giải thích lỗi',
-    scorer: 'Nhận xét phong cách', qa: 'Hỏi đáp', translate: 'Dịch đề' };
-
-  function renderAdvSaving(r) {
-    const ff = (r.fail_fast && r.fail_fast.skipped) || [];
-    const tb = r.test_bank;
-    const lt = r.llm_tests || {};
-    let html = '<h3 class="sub-title">Dừng sớm</h3>';
-    html += ff.length ? `<p class="small">Test rẻ đã tìm ra lỗi nên bỏ qua: ${escapeHtml(ff.map((s) => {
-      const [k, ...rest] = String(s).split(' ');
-      return (SKIP_VI[k] || k) + (rest.length ? ' ' + rest.join(' ') : '');
-    }).join('; '))}.</p>` : '<p class="muted small">Không bỏ bước nào (chưa có test sai trước các bước đắt).</p>';
-    html += '<h3 class="sub-title">Kho test của đề</h3>';
-    html += tb ? dl([
-      ['Test từng bắt lỗi bài nộp trước', `${fmtInt(tb.killers_loaded || 0)} nạp, ${fmtInt(tb.killers_hit || 0)} làm bài này sai`],
-      ['Test mới lưu vào kho', fmtInt(tb.killers_saved || 0)],
-      ['Đáp án lấy lại (không chạy lời giải đúng)', fmtInt(tb.answers_reused || 0)],
-      ['Output bộ sinh LLM lấy lại', fmtInt(tb.gen_reused || 0)]
-    ]) : '<p class="muted small">Lượt này không dùng kho test.</p>';
-    html += '<h3 class="sub-title">Sinh test khó bằng LLM</h3>';
-    const STAGE_VI = { 0: 'bậc 0 — bộ test thường đã tìm ra lỗi, không gọi LLM', 1: 'bậc 1 — LLM đọc đề / viết bộ sinh test', 2: 'bậc 2 — LLM đọc code tìm input làm sai' };
-    html += lt.requested ? dl([
-      ['Đã chạy tới', lt.stage != null ? STAGE_VI[lt.stage] || lt.stage : null],
-      ['Kết quả', lt.note || null]
-    ]) : '<p class="muted small">Không bật cho lượt này.</p>';
-    $('adv-saving-body').innerHTML = html;
-  }
-
-  function renderAdvLog(r) {
-    const stages = r.stages || [];
-    let html = timingHtml(r);
-    html += stages.length ? '<h3 class="sub-title">Nhật ký</h3>' : '';
-    html += stages.length ? `<ol class="log-list">${stages.map((s) =>
-      `<li><span class="stage">${escapeHtml(STAGE_NAME_VI[s.stage] || s.stage)}</span><span class="msg-t">${escapeHtml(s.msg)}</span></li>`).join('')}</ol>`
-      : '<p class="muted small">Không có nhật ký.</p>';
-    $('adv-log-body').innerHTML = html;
-  }
-
-  function renderAdvRubric(r) {
-    const sc = r.scorecard;
-    if (!sc) { $('adv-rubric-body').innerHTML = '<p class="muted small">Không có.</p>'; return; }
-    const labels = { correctness: 'Đúng đắn', edge_cases: 'Trường hợp biên', robustness: 'Độ bền (không crash/quá giờ)', contest_style: 'Phong cách thi đấu' };
-    const dims = sc.dimensions || {};
-    let html = `<p class="small muted">Tổng: ${escapeHtml(sc.total ?? '—')}/100 (thang điểm báo cáo, không phải verdict)</p>`;
-    html += `<div class="rubric">${Object.keys(dims).map((k) => {
-      const d = dims[k] || {};
-      const pct = Math.max(0, Math.min(100, (100 * (d.score || 0)) / Math.max(d.max || 1, 1)));
-      return `<div class="rubric-item"><div><strong>${escapeHtml(labels[k] || k)}</strong> <span class="muted">${escapeHtml(d.score)}/${escapeHtml(d.max)}</span></div>` +
-        `<div class="rubric-bar" aria-hidden="true"><span style="width:${pct}%"></span></div><p class="small muted">${escapeHtml(d.note || '')}</p></div>`;
-    }).join('')}</div>`;
-    $('adv-rubric-body').innerHTML = html;
-  }
-
-  function renderAdvTech(r) {
-    const icpc = r.icpc || {};
-    const sub = r.submission || {};
-    const gate = r.answer_gate || {};
-    const o = r.oracle || {};
-    $('adv-tech-body').innerHTML = dl([
-      ['Mã lượt chấm', Tram.state.lastRun.run_id],
-      ['Ngôn ngữ', icpc.language || sub.language],
-      ['Lệnh biên dịch', icpc.compiler],
-      ['Giới hạn', icpc.time_limit_ms ? `${icpc.time_limit_ms} ms · ${icpc.memory_limit_mb || '—'} MB` : null],
-      ['SHA-256 code đã chấm', icpc.source_sha256 || sub.sha256],
-      ['Kích thước code', sub.bytes != null ? `${fmtInt(sub.bytes)} byte, ${sub.lines} dòng` : null],
-      ['Nguồn kết quả đúng', gate.solution_source || o.note],
-      ['Trạng thái kết quả đúng', { verified: 'đã kiểm chứng trên ví dụ', unverified: 'chưa kiểm chứng', none: 'không có' }[oracleStatus(r)]],
-      ['Đo độ phủ', r.coverage_source],
-      ['Sandbox', HEALTH && HEALTH.sandbox ? (HEALTH.sandbox.mode === 'docker' ? 'Docker' : 'chạy cục bộ') : null],
-      ['Chuỗi bị cắt khi gửi về trình duyệt', (r.truncated || []).length ? (r.truncated || []).map((t) => `${t.path} (${fmtInt(t.chars)} ký tự)`).join('; ') : null],
-      ['LLM của máy chủ', llmLine()],
-      ['Lời dặn hệ thống (system prompt)', HEALTH && HEALTH.llm && HEALTH.llm.prompts ? (HEALTH.llm.prompts === 'file' ? 'bản riêng của máy chủ (không công khai)' : 'bản mặc định') : null]
-    ]) + '<p class="adv-actions"><button type="button" class="btn btn-secondary btn-sm" id="adv-download">Tải kết quả (JSON)</button></p>';
-    $('adv-download').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `ket-qua-${Tram.state.lastRun.run_id}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    });
-  }
-
-  function llmLine() {
-    const l = HEALTH && HEALTH.llm;
-    if (!l) return null;
-    if (!l.available) return 'không dùng (chỉ phân tích tất định)';
-    const used = l.daily_tokens ? ` · hôm nay ${fmtInt(l.used_today || 0)}/${fmtInt(l.daily_tokens)} token` : '';
-    return `${l.provider || l.mode}${l.model ? ` (${l.model})` : ''}${used}`;
-  }
 
   /* ---------- [03] Đồ thị kiểm thử: mạng test (mặc định) hoặc CFG của code + các test gom cụm theo đường đi ----------
      Mô hình (cụm, phía nhánh, node nghi ngờ) tính thuần JS; danh sách + bảng chi tiết là DOM nên vẫn dùng
@@ -2392,7 +2116,9 @@
   const CFG_TILT = { x: 0.16, y: -0.42 };
   const KIND_VI = { entry: 'vào hàm', exit: 'ra khỏi hàm', block: 'khối lệnh', cond: 'điều kiện', loop: 'vòng lặp' };
   const SRC_VI = { sample: 'ví dụ trong đề', bank: 'test từng bắt lỗi bài nộp trước', small: 'bộ test nhỏ tự sinh', large: 'bộ test lớn', llm: 'vòng LLM' };
-  const SIDE_VI = { T: 'đúng', F: 'sai', TF: 'cả hai phía' };
+  const SIDE_VI = { T: 'điều kiện thỏa', F: 'điều kiện không thỏa', TF: 'cả hai phía' };
+  // nhãn ngắn của phía nhánh: "F" từng bị đọc thành "test sai"
+  const SIDE_SHORT = { T: 'thỏa', F: 'không thỏa', TF: 'cả hai' };
   const LOOP_SIDE_VI = { T: 'vào vòng lặp', F: 'không vào vòng lặp', TF: 'lặp rồi thoát' };
 
   function loadThree() {
@@ -2630,8 +2356,7 @@
     const parts = [`${c.tests.length} test`];
     if (c.fail) parts.push(`${c.fail} sai`);
     if (c.je) parts.push(`${c.je} JE`);
-    const rs = [...c.sides.entries()].map(([key, side]) => `${lineRef(M.nodeByKey.get(key))}: ${side === 'TF' ? 'T+F' : side}`);
-    return parts.join(' · ') + (rs.length ? ` · rẽ ${rs.join(', ')}` : '');
+    return parts.join(' · ');
   }
 
   function tgRenderLists() {
@@ -2642,14 +2367,6 @@
       `<span class="tg-cluster-meta">${escapeHtml(clusterMeta(c, M))}</span></div>` +
       `<ul class="tg-tests" aria-label="${escapeAttr(c.name)}">${c.tests.map((t) => testBtn(t, false)).join('')}</ul></div>`).join('') ||
       '<p class="muted small">Không có test.</p>';
-    const order = { cond: 0, loop: 1, block: 2, entry: 3, exit: 4 };
-    const ns = [...M.nodes].sort((a, b) => (order[a.n.kind] - order[b.n.kind]) || (a.n.start - b.n.start));
-    $('tg-nodes').hidden = !ns.length;
-    $('cfg-list').innerHTML = ns.map((o) => {
-      const cov = o.n.covered === false ? ' · chưa chạy' : '';
-      return `<button type="button" class="btn btn-ghost btn-sm" data-tg-node="${escapeAttr(o.key)}" aria-pressed="false">` +
-        `${escapeHtml(o.fn.name)} · ${escapeHtml(KIND_VI[o.n.kind] || o.n.kind)} · ${escapeHtml(lineRef(o))} · ${o.tests.length} test${cov}</button>`;
-    }).join('');
   }
 
   function tgLegend() {
@@ -2688,14 +2405,8 @@
       const c = t.cluster;
       const v = t.v;
       let html = `<h3>Test #${escapeHtml(t.id)} <span class="vtag ${vClass(v)}">${Tram.term(v, v)}</span> <span class="small muted">${escapeHtml(PROTO_VI[v] || '')}</span></h3>`;
-      html += `<p class="small muted">${escapeHtml(c.name)} · ${escapeHtml(clusterMeta(c, M).split(' · rẽ')[0])}${t.src ? ` · ${escapeHtml(SRC_VI[t.src] || t.src)}` : ''}</p>`;
-      if (t.sides && t.sides.size) {
-        const rs = [...t.sides.entries()].filter(([, s]) => s).map(([key, s]) => {
-          const o = M.nodeByKey.get(key);
-          return `<li>${escapeHtml(lineRef(o))} <code>${escapeHtml(String(o.n.label || '').slice(0, 40))}</code>: <span class="tg-side-label">${s === 'TF' ? 'T+F' : s}</span> ${escapeHtml(sideText(o, s))}</li>`;
-        });
-        if (rs.length) html += `<h4 class="sub-title">Chỗ rẽ</h4><ul class="small">${rs.join('')}</ul>`;
-      } else if (!t.lines && M.mode !== 'verdict') {
+      html += `<p class="small muted">${escapeHtml(c.name)} · ${escapeHtml(clusterMeta(c, M))}${t.src ? ` · ${escapeHtml(SRC_VI[t.src] || t.src)}` : ''}</p>`;
+      if (!(t.sides && t.sides.size) && !t.lines && M.mode !== 'verdict') {
         html += '<p class="small muted">Không đo được đường đi</p>';
       }
       html += protoDetailHtml(currentRow(t.row));
@@ -2727,7 +2438,7 @@
           const ts = by[side];
           if (!ts.length) return '';
           const bad = ts.filter((t) => t.status === 'fail');
-          return `<li><span><span class="tg-side-label">${side === 'TF' ? 'T+F' : side || '?'}</span> ${escapeHtml(label)}: ${ts.length} test${bad.length ? ` (${bad.length} sai)` : ''}</span>` +
+          return `<li><span>${escapeHtml(label)}: ${ts.length} test${bad.length ? ` (${bad.length} sai)` : ''}</span>` +
             `${bad.length ? `<ul class="tg-tests">${bad.map((t) => testBtn(t, false)).join('')}</ul>` : ''}</li>`;
         };
         html += `<ul class="tg-branch">${li('T', sideText(o, 'T'))}${li('F', sideText(o, 'F'))}${li('TF', sideText(o, 'TF'))}${li('', 'không rõ phía')}</ul>`;
@@ -2736,7 +2447,7 @@
       }
       const b = M.branches.filter((x) => x.line >= n.start && x.line <= (n.end ?? n.start));
       if (b.length && (n.kind === 'cond' || n.kind === 'loop')) {
-        html += `<p class="small muted" title="Cả bộ test, đo bằng llvm-cov">${b.map((x) => `T ${fmtInt(x.true_count)} lần · F ${fmtInt(x.false_count)} lần`).join('; ')}</p>`;
+        html += `<p class="small muted" title="Cả bộ test, đo bằng llvm-cov">${b.map((x) => `điều kiện thỏa ${fmtInt(x.true_count)} lần · không thỏa ${fmtInt(x.false_count)} lần`).join('; ')}</p>`;
       }
       if (n.kind !== 'entry' && n.kind !== 'exit') html += `<p><button type="button" class="link-btn" data-open-line="${escapeAttr(n.start)}" aria-label="Mở dòng ${escapeAttr(n.start)} trong bài làm">Mở dòng ${escapeHtml(n.start)}</button></p>`;
       return html;
@@ -2767,9 +2478,6 @@
     document.querySelectorAll('#panel-graph [data-tg-test]').forEach((b) => {
       b.setAttribute('aria-pressed', String(!!sel && sel.type === 'test' && String(sel.id) === b.dataset.tgTest));
       b.classList.toggle('is-dim', !!through && !through.has(b.dataset.tgTest) && !b.closest('#cfg-panel'));
-    });
-    document.querySelectorAll('#cfg-list [data-tg-node]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(!!sel && sel.type === 'node' && sel.key === b.dataset.tgNode));
     });
   }
 
@@ -3203,7 +2911,7 @@
         obj.add(s, cone);
         obj.userData.base = C.edge;
         if (e.label === 'T' || e.label === 'F') {
-          const lab = textSprite(T, e.label, { size: 0.2, color: '--muted', bg: true, weight: 700 });
+          const lab = textSprite(T, SIDE_SHORT[e.label], { size: 0.2, color: '--muted', bg: true, weight: 700 });
           lab.position.copy(a).lerp(b, 0.3).add(new T.Vector3(0.14, 0, 0));
           root.add(lab);
         }
@@ -3336,7 +3044,7 @@
         line.computeLineDistances();
         root.add(line);
         // nhãn phía nhánh đặt ngay ngoài quỹ đạo của cụm: "cụm này đi phía T/F ở node kia"
-        const lab = textSprite(T, side === 'TF' ? 'T+F' : side, { size: 0.22, color: '--text', weight: 700 });
+        const lab = textSprite(T, SIDE_SHORT[side] || side, { size: 0.22, color: '--text', weight: 700 });
         lab.position.copy(d.hub).addScaledVector(new T.Vector3().subVectors(p, d.hub).normalize(), d.R + 0.28);
         root.add(lab);
         TG.links.push({ c: d.c, key, line, lab });
@@ -3590,7 +3298,6 @@
     renderCounterexample(r, V);
     renderExplain(r, V);
     renderProtocol(r);
-    renderAdvMetrics(r);
   }
 
   let revealing = null;  // lượt POST /api/reveal đang chờ
@@ -3663,11 +3370,6 @@
 
     const V = classify(result);
     renderRevealable();
-    renderAdvCoverage(result);
-    renderAdvSaving(result);
-    renderAdvLog(result);
-    renderAdvRubric(result);
-    renderAdvTech(result);
 
     $('panel-graph').hidden = V.code === 'CE';
     if (V.code !== 'CE') tgBuild();
@@ -3718,7 +3420,7 @@
       const proto = t.closest('[data-proto]');
       if (proto) { toggleProtoRow(proto); return; }
       if (t.closest('[data-open-constraints]')) {
-        $('constraints-box').open = true;
+        $('opts-box').open = true;
         $('code-constraints').focus();
         return;
       }
@@ -3727,7 +3429,7 @@
         return;
       }
       if (t.closest('[data-open-reference]')) {
-        $('reference-box').open = true;
+        $('opts-box').open = true;
         $('code-reference').focus();
       }
     });

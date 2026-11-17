@@ -296,7 +296,7 @@ cần mạng: tải đề theo URL Codeforces, lấy verdict Codeforces theo han
 
 Thanh trên cùng có chip trạng thái máy chủ (`Sẵn sàng · LLM bật` hoặc `LLM tắt`, `Đang bận` khi có lượt đang chấm; rê
 chuột để xem có g++, clang++, llvm-cov, libclang hay không), nút "Hướng dẫn", nút "Thuật ngữ" (mục 7.6), nút "Trình
-bày" (chữ lớn hơn, mở sẵn mọi mục "Phân tích nâng cao", dùng khi chiếu lên màn hình) và bộ chọn giao diện "Sáng / Tối /
+bày" (chữ lớn hơn, dùng khi chiếu lên màn hình) và bộ chọn giao diện "Sáng / Tối /
 Tự động" (theo hệ điều hành, lưu trong trình duyệt). Thanh bước dưới header nhảy tới từng phần.
 
 Lần đầu vào trang chấm, một hộp thông báo hiện bốn bước: chọn đề, dán code và bấm Kiểm tra, đọc phản ví dụ, hỏi trợ
@@ -351,10 +351,10 @@ ví dụ trong đề" và hệ thống không sinh được test. Tab **Tiếng 
 bản dịch gắn nhãn "Bản dịch máy"); LLM lỗi hoặc treo thì cũng chuyển sang MyMemory. Đề đã viết bằng tiếng Việt thì
 không có hai tab này.
 
-Với đề có link Codeforces (kể cả Ví dụ mẫu), mục **Verdict trên Codeforces** cho nhập handle rồi bấm **Lấy verdict**:
-server gọi API `user.status` của Codeforces, tìm lần nộp mới nhất cho đúng bài trong 50 lần nộp gần nhất của handle và
-in verdict, số test đã qua, mã lần nộp, thời điểm. Máy chủ phải ra được Internet tới `codeforces.com`; không kết nối
-được thì trang báo "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)".
+Ràng buộc đầu vào (YAML), lời giải tham chiếu và cách chấm output nằm chung trong mục thu gọn **Tùy chọn nâng cao**
+dưới nút Kiểm tra. Đề chưa có ràng buộc thì trang hiện một dòng cảnh báo và tự mở mục này; đề có câu kiểu "in đáp án bất
+kỳ" hay "sai số 1e-6" thì cách chấm được chọn sẵn và mục cũng tự mở. Mục "Verdict trên Codeforces" (lấy verdict theo
+handle) đã bỏ khỏi trang theo góp ý của người dùng; API `/api/cf_status` vẫn còn.
 
 ### 7.3. [02] Bài làm
 
@@ -468,8 +468,9 @@ hai vòng quỹ đạo; các cụm xen kẽ trước và sau phần CFG. Đườ
 sai xếp trước (`SBFL_MAX_TESTS`, `src/orchestrator.py`); test TLE bị dừng giữa chừng nên không có đường đi.
 
 Kéo để xoay, Ctrl/⌘ + cuộn để phóng to, nút "+", "−", "Đặt lại"; bấm một chấm hoặc một node để xem chi tiết và
-nút "Mở dòng N" (chọn dòng đó trong editor). Danh sách "Các đường đi" và "Danh sách node" bên cạnh cho phép chọn bằng
-bàn phím. Với Python, phần code ngoài mọi hàm là một đồ thị riêng tên "ngoài hàm". Trường hợp không vẽ được: thiếu
+nút "Mở dòng N" (chọn dòng đó trong editor). Danh sách "Các đường đi" bên cạnh cho phép chọn bằng bàn phím. Phía của
+một điều kiện ghi là "thỏa" / "không thỏa" (trước là T/F, người dùng đọc F thành "test sai"); danh sách node và mục
+"Chỗ rẽ" đã bỏ vì khó hiểu. Với Python, phần code ngoài mọi hàm là một đồ thị riêng tên "ngoài hàm". Trường hợp không vẽ được: thiếu
 libclang gom theo dòng đã chạy; trình duyệt không bật được WebGL thì chỉ dùng danh sách. Lượt CE không có bảng này.
 
 Code kiểu Codeforces `#define int long long` kèm `main()` không ghi kiểu: g++ chỉ cảnh báo nên bài vẫn chấm, nhưng Clang
@@ -480,14 +481,14 @@ số dòng; file của bạn không đổi (`clang_compat` trong `src/sandbox/ru
 ### 7.5. [04] Kết quả
 
 Thẻ Kết luận luôn hiện ở trên; các thẻ còn lại chia vào bảy tab theo thứ tự: Phản ví dụ, Dòng nghi ngờ, Đồ thị, Hỏi &
-gợi ý (Hiểu lỗi + Gợi ý), Thử input, Tất cả test (kèm Lịch sử nộp), Phân tích thêm (Biên trong code, Độ phức tạp, Phân
-tích nâng cao). Tab không có nội dung ở lượt đó thì ẩn. Mỗi lượt chấm mở tab đầu tiên có nội dung, thường là Phản ví dụ.
+gợi ý (Hiểu lỗi + Gợi ý), Thử input, Tất cả test (kèm Lịch sử nộp), Biên & độ phức tạp. Tab không có nội dung ở lượt
+đó thì ẩn; "Dòng nghi ngờ" chỉ hiện khi có test sai, crash hay TLE. Mỗi lượt chấm mở tab đầu tiên có nội dung, thường là Phản ví dụ.
 Đổi tab bằng chuột hoặc phím mũi tên trái/phải; các nút dẫn sang thẻ ở tab khác (Đoán, Hỏi từ dòng nghi ngờ, lối tắt
 trên điện thoại) tự mở đúng tab.
 
 | Thẻ | Nội dung |
 |---|---|
-| Kết luận | Verdict bằng tiếng Việt, dưới đó là đề máy chủ đã chấm ("Đề: Đếm ô tường · Bộ đề CLB"), với đề CLB thêm dòng verdict DMOJ. AC mà không có test sinh nào được so với oracle đã kiểm chứng thì ghi "Chỉ chấm được N ví dụ — chưa đủ để kết luận" chứ không ghi AC. Đề không thuộc Bộ đề CLB (không có test chính thức) mà AC chỉ nhờ bộ test thường thì ghi "Đúng cả N test thường · Chưa chạy test do LLM sinh — chưa nên coi là đúng", không hiện nút "So sánh lời giải", và có nút "Sinh test khó (LLM)" ngay trong thẻ; lời giải tham chiếu chỉ tự mở sau khi chạy vòng LLM mà vẫn AC (người học vẫn xin được qua gợi ý bậc cuối). Nút "So sánh lời giải" chỉ hiện khi AC và có lời giải đã kiểm chứng. Nút "Sinh test khó (LLM)" chấm lại đúng code vừa nộp với vòng LLM bật (chậm hơn) |
+| Kết luận | Số test đếm như bảng subtask: "X/Y test đúng" trên số test có đáp án để so, "test đã chạy", và "chưa so được" khi có test chạy xong mà chưa có đáp án. Verdict bằng tiếng Việt, dưới đó là đề máy chủ đã chấm ("Đề: Đếm ô tường · Bộ đề CLB"), với đề CLB thêm dòng verdict DMOJ. AC mà không có test sinh nào được so với oracle đã kiểm chứng thì ghi "Chỉ chấm được N ví dụ — chưa đủ để kết luận" chứ không ghi AC. Đề không thuộc Bộ đề CLB (không có test chính thức) mà AC chỉ nhờ bộ test thường thì ghi "Đúng cả N test có đáp án · Chưa chạy test do LLM sinh — chưa nên coi là đúng", không hiện nút "So sánh lời giải", và có nút "Sinh test khó (LLM)" ngay trong thẻ (nút cùng tên bên dưới ẩn đi để khỏi trùng); lời giải tham chiếu chỉ tự mở sau khi chạy vòng LLM mà vẫn AC (người học vẫn xin được qua gợi ý bậc cuối). Nút "So sánh lời giải" chỉ hiện khi AC và có lời giải đã kiểm chứng. Nút "Sinh test khó (LLM)" chấm lại đúng code vừa nộp với vòng LLM bật (chậm hơn) |
 | Phản ví dụ | Input làm code sai, output của bạn, kết quả đúng (bị che tới khi bạn đoán, mục 7.6), thông tin sanitizer hoặc thời gian; input dài bị cắt ở 4000 ký tự, bản đầy đủ tải qua `/api/full` |
 | Dòng nghi ngờ | Bản đồ nghi ngờ trên code (mục 7.6) |
 | Hiểu lỗi | Giải thích và khung hỏi đáp (mục 8) với các câu hỏi gợi ý theo verdict |
@@ -496,7 +497,6 @@ trên điện thoại) tự mở đúng tab.
 | Biên trong code, Độ phức tạp | Danh sách kiểm tra biên và huấn luyện độ phức tạp (mục 7.6) |
 | Tất cả test | Bảng subtask (bên dưới), rồi bảng từng test, mặc định lọc "Chỉ test sai"; bấm một dòng để xem input, output, kết quả đúng |
 | Lịch sử nộp | Các lần nộp trước của cùng bài (mục 7.6) |
-| Phân tích nâng cao | Tiết kiệm & kho test và Nhật ký chấm nằm đầu. Độ phủ code (số lần chạy mỗi phía nhánh, lọc chỉ dòng chưa chạy); Số liệu thô (biên, độ phức tạp, vòng LLM, bảng lời gọi LLM theo mục đích); Tiết kiệm & kho test (bước bị bỏ do dừng sớm, test từng bắt lỗi bài nộp trước, đáp án lấy lại, bậc sinh test LLM); Nhật ký chấm (biểu đồ thời gian từng bước rồi nhật ký); Thang điểm; Thông tin kỹ thuật (LLM của máy chủ, ngân sách token hôm nay, lời dặn mặc định hay bản riêng, nút tải kết quả JSON) |
 
 **Chấm theo subtask.** Như đề olympic, test chia bốn nhóm kích thước tăng dần, mỗi nhóm được điểm khi đúng mọi test:
 
@@ -825,10 +825,9 @@ trách nhiệm ở khoa xem lại trước khi mở cho sinh viên.
 - **Không gửi code của tôi cho LLM** (ô đánh dấu trên trang): hỏi đáp, giải thích lỗi và nhận xét code dùng câu trả lời
   tự động; "Sinh test khó (LLM)" chỉ chạy hai loại đọc đề (viết bộ sinh test, đề xuất input khó). Lời gọi chỉ gửi đề
   (dựng lời giải tham chiếu, dịch đề) vẫn chạy.
-- **Tải dữ liệu của tôi** trả một file JSON: tài khoản (không có băm mật khẩu), bài nộp kèm code, lớp đã vào, báo cáo,
-  nhật ký, lượt gọi LLM. Không gồm khóa phiên, mã xác minh và kết quả chấm thô (có đáp án).
-- **Xóa tài khoản** (nhập mật khẩu): xóa tài khoản và mọi dữ liệu gắn với email đó. Quản trị xóa được tài khoản khác ở
-  tab Người dùng (không xóa được tài khoản Quản trị hay chính mình). Lớp do người bị xóa tạo được chuyển sang lưu trữ.
+- Người dùng không tự tải dữ liệu (JSON) hay tự xóa tài khoản được nữa (bỏ theo góp ý, 17/11/2026). Muốn xóa thì báo
+  Quản trị; Quản trị xóa ở tab Người dùng (không xóa được tài khoản Quản trị hay chính mình): mất tài khoản và mọi dữ
+  liệu gắn với email đó, lớp do người bị xóa tạo được chuyển sang lưu trữ.
 - **Thời hạn lưu**: lượt chấm 7 ngày; nhật ký hoạt động và nhật ký gọi LLM 90 ngày; bài nộp và báo cáo kết quả sai 365
   ngày. Máy chủ xóa phần quá hạn mỗi giờ một lần (`auth.purge_old`, `auth.KEEP_DAYS`). Bản sao lưu giữ 14 bản nên dữ
   liệu đã xóa còn trong đó tới khi bản cuối chứa nó bị thay.
@@ -872,8 +871,7 @@ gợi ý (Vì sao sai?, Chạy tay, Biên tương tự?, Cách nhanh hơn?). Ví
 - "Tối ưu được không?" / "vì sao TLE?" → `optimize`: độ phức tạp đo thực nghiệm, độ sâu vòng lặp, dòng nóng.
 - Nhắc vị trí cụ thể: "dòng 12", "line 10-14", "dòng 10 đến 14", hoặc tên một hàm có trong code.
 
-Câu trả lời chỉ dựa trên bằng chứng của lượt chạy (mở "Bằng chứng (JSON)" để xem), kèm nút "Mở dòng N" chọn dòng đó
-trong editor. Khi đáp án còn khóa, hệ thống không đưa chương trình hoàn chỉnh và thay khối code sửa bằng dòng
+Câu trả lời chỉ dựa trên bằng chứng của lượt chạy, kèm nút "Mở dòng N" chọn dòng đó trong editor. Khi đáp án còn khóa, hệ thống không đưa chương trình hoàn chỉnh và thay khối code sửa bằng dòng
 "[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]", kể cả code viết ngoài khối ``` hay đặt trong dấu `` ` ``.
 Trợ giảng chỉ trả lời về bài này và code đã nộp: câu hỏi đòi xem lời dặn hệ thống ("system prompt của bạn là gì")
 hoặc câu hỏi ngoài lề (thời tiết, làm thơ…) nhận lời từ chối, nhãn "Ngoài phạm vi", không tốn token LLM.
@@ -890,12 +888,9 @@ chú. Có LLM: ghi chú đi vào prompt như tài liệu tham khảo, bằng ch�
 trả lời tự động thêm một dòng "Tự kiểm tra (…)" lấy từ ghi chú đầu. Tên các ghi chú đã dùng hiện ở dòng "Tham khảo" dưới
 câu trả lời, mở ra đọc được nội dung. Giảng viên sửa kho ở trang Quản lý (mục 7.8).
 
-Tài khoản Giảng viên trở lên (hoặc máy chạy server khi tắt đăng nhập) thấy thêm mục **Vết xử lý (giảng viên)** dưới
-mỗi câu trả lời: 7 bước kèm thời gian từng bước (kiểm phạm vi, ý định, vùng code được hỏi, bằng chứng từ lượt chấm, ghi
-chú RAG đã tra kèm điểm, lời gọi LLM, bộ lọc câu trả lời). Bước gọi LLM có prompt đã gửi (phần chứa bằng chứng, code và
-câu hỏi), model, số token, có lấy từ cache không, và câu trả lời thô của LLM trước bộ lọc, nên thấy được bộ lọc đã ẩn
-đoạn code sửa nào. Lời dặn hệ thống chỉ hiện tên các phần (`qa.system`, `qa.locked`…), không hiện nội dung. Sinh viên
-không nhận mục này.
+Khung trợ giảng không hiện bằng chứng JSON hay vết xử lý (bỏ theo góp ý: làm khung rối). Với tài khoản Giảng viên trở
+lên, phản hồi `/api/ask` vẫn kèm `trace` (7 bước: kiểm phạm vi, ý định, vùng code được hỏi, bằng chứng, ghi chú RAG,
+lời gọi LLM, bộ lọc) để `scripts/eval_qa.py` và người kiểm tra đọc qua API.
 
 Gọi API trực tiếp (`run_id` lấy từ phản hồi của `/api/run`; lượt chấm của người đã đăng nhập được lưu 7 ngày, lượt chấm khi tắt đăng
 nhập chỉ nằm trong RAM, 20 lượt gần nhất):

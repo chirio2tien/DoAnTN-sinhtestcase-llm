@@ -399,7 +399,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   await page.route('**/api/run', (r) => r.fulfill(json({ ok: true, run_id: 'r1', result: hidden })));
   await page.route('**/api/reveal', (r) => r.fulfill(json({ ok: true, result })));
   await page.route('**/api/ask', (r) => r.fulfill(json({ ok: true, intent: 'why_wrong', answer: 'Dòng 1 sai.', llm: false,
-    evidence: null, focus_lines: [], notes: [{ id: 'x', title: '<img src=x onerror=alert(1)>Biên', body: 'Nội dung <b>ghi chú</b>.' }],
+    evidence: { verdict: 'WA' }, focus_lines: [], notes: [{ id: 'x', title: '<img src=x onerror=alert(1)>Biên', body: 'Nội dung <b>ghi chú</b>.' }],
     trace: [{ step: 'Phân loại ý định', ms: 1.2, intent: 'why_wrong' },
       { step: 'Gọi LLM', ms: 812.4, used: true, model: 'm', tokens: 40, system_parts: ['qa.system', 'qa.locked'],
         prompt: 'LOẠI CÂU HỎI: why_wrong', raw: '<script>window.pwned = 1</script>Dòng 1 sai.' }] })));
@@ -419,6 +419,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   const trace = await page.evaluate(() => { const el = document.querySelector('.chat-trace');
     return el && { summary: el.querySelector('summary').textContent, text: el.textContent, steps: el.querySelectorAll('ol > li').length,
       pwned: window.pwned === 1, scripts: el.querySelectorAll('script').length }; });
+  const json_shown = await page.evaluate(() => document.getElementById('chat-box').textContent.includes('Bằng chứng'));
   const refs = await page.evaluate(() => ({ summary: document.querySelector('.chat-refs summary').textContent,
     body: document.querySelector('.chat-refs').textContent, imgs: document.querySelectorAll('.chat-refs img, .chat-refs b').length }));
 
@@ -444,7 +445,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   await page.click('#kb-reset');
   await page.waitForFunction(() => /mặc định/.test(document.getElementById('kb-note').textContent));
   const after = await page.evaluate(async () => (await (await fetch('/api/admin/knowledge')).json()).custom);
-  console.log(JSON.stringify({ refs, trace, count, wide, note, after, errors,
+  console.log(JSON.stringify({ refs, trace, json_shown, count, wide, note, after, errors,
     titles: saved.notes.map((x) => x.title), last: saved.notes[saved.notes.length - 1], custom: saved.custom }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
@@ -590,11 +591,9 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("Tham khảo: <img src=x onerror=alert(1)>Biên", out["refs"]["summary"])  # hiện thành chữ
         self.assertIn("Nội dung <b>ghi chú</b>.", out["refs"]["body"])
         self.assertEqual(out["refs"]["imgs"], 0)
-        tr = out["trace"]  # vết xử lý (máy chủ chỉ gửi cho Giảng viên): câu trả lời thô có thẻ script hiện thành chữ
-        self.assertIn("Vết xử lý (giảng viên) · 2 bước · 814 ms", tr["summary"])
-        self.assertEqual((tr["steps"], tr["scripts"], tr["pwned"]), (2, 0, False))
-        self.assertIn("<script>window.pwned = 1</script>", tr["text"])
-        self.assertIn("qa.system · qa.locked", tr["text"])
+        # người dùng góp ý: vết xử lý và bằng chứng JSON làm khung trợ giảng rối → không hiện, kể cả khi máy chủ gửi
+        self.assertIsNone(out["trace"])
+        self.assertFalse(out["json_shown"])
         self.assertEqual(out["count"], 20)
         self.assertLessEqual(out["wide"], 0)  # 375px: không tràn ngang
         self.assertIn("Đã lưu 20 ghi chú", out["note"])  # 20 + 1 mới − 1 xóa

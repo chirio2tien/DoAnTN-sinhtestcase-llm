@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Chính sách dữ liệu (ui/privacy.html): đồng ý khi đăng ký, tắt gửi code cho LLM, tải về, tự xóa và Quản trị xóa
 tài khoản, dọn dữ liệu quá hạn. Database tạm (SQLite) và Turso giả lập; LLM giả lập."""
-import json
 import threading
 import time
 import unittest
@@ -51,31 +50,12 @@ class AccountTests(DataDirCase):
         self.assertEqual((auth.llm_private(A), auth.llm_private(B), auth.llm_private(None)), (True, False, False))
         self.assertTrue(auth.login(A, PW)[1]["llm_private"])
 
-    def test_export_has_my_data_and_no_secrets(self):
-        auth.register(A, PW, "Nguyễn An", consent=True)
-        _fill(A)
-        token, _ = auth.login(A, PW)
-        out = auth.export_user(A)
-        self.assertEqual(out["account"]["name"], "Nguyễn An")
-        self.assertIsNotNone(out["consent_ts"])
-        self.assertEqual(out["submissions"][0]["code"], "int main() { /* bí mật */ }")
-        self.assertEqual(out["submissions"][0]["summary"]["error"], "tran_so")
-        self.assertEqual([c["name"] for c in out["classes"]], ["Lớp"])
-        self.assertEqual(len(out["reports"]), 1)
-        self.assertTrue(out["activity"] and out["llm_calls"])
-        text = json.dumps(out, default=str)
-        for secret in ("salt", '"pw"', token, "sessions", "email_codes"):
-            self.assertNotIn(secret, text)
-        self.assertNotIn("runs", out)  # kết quả chấm thô (có đáp án) không đưa ra
-
-    def test_self_delete_removes_everything(self):
+    def test_admin_delete_removes_everything(self):
         auth.register(A, PW, consent=True)
         auth.register(B, PW, consent=True)
         _fill(A)
         _fill(B)
-        with self.assertRaisesRegex(auth.AuthError, "Mật khẩu không đúng"):
-            auth.delete_user(A, password="sai mật khẩu")
-        gone = auth.delete_user(A, password=PW)
+        gone = auth.delete_user(A, by="gv@tdmu.edu.vn")
         self.assertEqual((gone["users"], gone["submissions"], gone["reports"], gone["class_members"], gone["runs"]),
                          (1, 1, 1, 1, 1))
         with auth._db() as con:
@@ -216,23 +196,15 @@ class PrivacyServerTests(DataDirCase):
         self.assertEqual((code, data["llm"]), (200, True))
         fake.chat.assert_called_once()
 
-    def test_export_and_self_delete(self):
+    def test_no_self_export_or_self_delete(self):
+        """Người dùng yêu cầu bỏ tự tải dữ liệu (JSON) và tự xóa tài khoản: hai API không còn; Quản trị vẫn xóa được."""
         auth.register("gv@tdmu.edu.vn", PW)
         c = self.client()
         self.call(c, "/api/auth/register", {"email": A, "password": PW, "consent": True})
-        _fill(A)
-        with c.open(urllib.request.Request(self.base + "/api/me/export"), timeout=30) as r:
-            self.assertIn("attachment", r.headers["Content-Disposition"])
-            out = json.loads(r.read().decode("utf-8"))
-        self.assertEqual(out["account"]["email"], A)
-        self.assertEqual(out["submissions"][0]["code"], "int main() { /* bí mật */ }")
-        self.assertEqual(self.call(self.client(), "/api/me/export")[0], 401)
-        code, data = self.call(c, "/api/me/delete", {"password": "sai"})
-        self.assertEqual((code, "Mật khẩu" in data["error"]), (400, True))
-        self.assertEqual(self.call(c, "/api/me/delete", {"password": PW})[0], 200)
-        self.assertEqual(self.call(c, "/api/auth/me")[1]["user"], None)  # phiên đã mất
-        self.assertEqual(self.call(self.client(), "/api/auth/login", {"email": A, "password": PW})[0], 400)
-        self.assertEqual(auth.list_submissions(A), [])
+        self.assertEqual(self.call(c, "/api/me/export")[0], 404)
+        self.assertEqual(self.call(c, "/api/me/delete", {"password": PW})[0], 404)
+        self.assertEqual(self.call(c, "/api/auth/me")[1]["user"]["email"], A)  # tài khoản còn nguyên
+        self.assertFalse(hasattr(auth, "export_user"))
 
     def test_welcome_seen_is_stored_on_the_account(self):
         """Thông báo hướng dẫn người mới (ui/welcome.js) hiện một lần mỗi tài khoản: máy khác trong phòng lab không hiện
@@ -246,7 +218,7 @@ class PrivacyServerTests(DataDirCase):
         self.assertEqual(self.call(c, "/api/me/welcome", {"version": 1})[1]["user"]["welcome"], 2)  # tab cũ, bản cũ
         other = self.client()  # máy khác
         self.assertEqual(self.call(other, "/api/auth/login", {"email": A, "password": PW})[1]["user"]["welcome"], 2)
-        self.assertEqual(auth.export_user(A)["account"]["welcome"], 2)
+        self.assertEqual(auth.login(A, PW)[1]["welcome"], 2)
         self.assertEqual(self.call(self.client(), "/api/me/welcome", {"version": 1})[0], 401)
 
     def test_admin_deletes_accounts_staff_cannot(self):
@@ -270,11 +242,11 @@ class PrivacyOnTursoTests(TursoCase):
             api_run._RUNS.clear()
         auth.register(A, PW, "Tiếng Việt", consent=True)
         _fill(A)
-        self.assertEqual(auth.export_user(A)["account"]["name"], "Tiếng Việt")
+        self.assertEqual(auth.login(A, PW)[1]["name"], "Tiếng Việt")
         self.assertTrue(auth.set_llm_private(A, True)["llm_private"])
         self.assertTrue(auth.llm_private(A))
         auth.purge_old(force=True)
-        gone = auth.delete_user(A, password=PW)
+        gone = auth.delete_user(A, by="gv@tdmu.edu.vn")
         self.assertEqual((gone["users"], gone["submissions"]), (1, 1))
         self.assertFalse((auth.data_dir() / "doantn.db").exists())
 

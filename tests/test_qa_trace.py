@@ -104,6 +104,16 @@ class OfflineAnswerTests(OfflineCase):
         self.assertIn("dòng 8 (điểm 0.50, nhánh của dòng này 0.58)", a)
         self.assertNotIn("cùng điểm cao nhất", a)
 
+    def test_test_counts_follow_the_subtask_table(self):
+        """Người dùng: thẻ kết quả ghi 33/33 mà trợ giảng nói 55/55. Cả hai giờ đếm như bảng subtask: đúng trên số test có
+        đáp án, kèm số test chưa so được."""
+        st = {"subtasks": [{"tests": 1, "ok": 1, "fail": 0, "unchecked": 0}, {"tests": 35, "ok": 35, "fail": 0, "unchecked": 0},
+                           {"tests": 21, "ok": 0, "fail": 0, "unchecked": 21}, {"tests": 2, "ok": 0, "fail": 0, "unchecked": 2}]}
+        self.assertEqual(qa._test_counts(make_run(subtasks=st)), {"passed": 36, "total": 36, "unchecked": 23})
+        self.assertEqual(qa._test_counts({"icpc": {"tests_passed": 3, "tests_total": 4}}),
+                         {"passed": 3, "total": 4, "unchecked": 0})
+        self.assertIsNone(qa._test_counts({}))
+
     def test_tle_why_wrong_names_the_hot_line(self):
         run = make_run(bugs=[{"kind": "tle", "input": "200000\n"}],
                        tle_profile={"line": 6, "code": "for (...)", "hot_lines": [{"line": 6, "hits": 97000295}]})

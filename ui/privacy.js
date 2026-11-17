@@ -1,5 +1,5 @@
-/* Trang Dữ liệu của bạn (privacy.html): phần "Của bạn" khi đã đăng nhập — tắt gửi code cho LLM, tải về, xóa tài khoản.
-   API: POST /api/me/settings, GET /api/me/export, POST /api/me/delete, POST /api/me/consent (scripts/serve_web.py). */
+/* Trang Dữ liệu của bạn (privacy.html): phần "Của bạn" khi đã đăng nhập — đồng ý chính sách, tắt gửi code cho LLM.
+   API: POST /api/me/settings, POST /api/me/consent (scripts/serve_web.py). Xóa tài khoản do Quản trị làm. */
 (function () {
   'use strict';
 
@@ -42,16 +42,6 @@
         e.target.checked = !e.target.checked;
         note.textContent = ex.message;
       }
-    });
-    $('pv-delete').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const note = $('pv-delete-note');
-      if (!window.confirm('Xóa tài khoản và mọi dữ liệu? Không hoàn tác được.')) return;
-      try {
-        await post('/api/me/delete', { password: $('pv-password').value });
-        note.textContent = 'Đã xóa tài khoản và dữ liệu của bạn.';
-        window.setTimeout(() => { window.location.href = './'; }, 1500);
-      } catch (ex) { note.textContent = ex.message; }
     });
   }
 

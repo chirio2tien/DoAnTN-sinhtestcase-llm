@@ -259,6 +259,9 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   const result = (needs) => ({ problem: 'Đếm ô tường', withheld: false, oracle: { verified: true },
     answer_gate: { unlocked: !needs, solution_available: true, ...(needs ? { needs_llm: true, llm_available: true } : {}) },
     confidence: { checked_tests: 20, enough: true },
+    subtasks: { score: 40, score_known: false, subtasks: [{ id: 1, tests: 1, ok: 1, fail: 0, unchecked: 0 },
+      { id: 2, tests: 35, ok: 35, fail: 0, unchecked: 0 }, { id: 3, tests: 21, ok: 0, fail: 0, unchecked: 21 },
+      { id: 4, tests: 2, ok: 0, fail: 0, unchecked: 2 }] },
     icpc: { verdict: 'AC', tests_passed: 24, tests_total: 24, protocol: [{ id: 1, name: 'test-1', verdict: 'AC', stdin: '1 1\n.', stdout: '0' }] },
     bugs: [], tests: [], llm_tests: needs ? { requested: false, active: false, note: '', stage: null }
       : { requested: true, active: true, note: 'LLM đọc đề rồi đọc code, chưa tìm ra test sai.', stage: 2 } });
@@ -275,7 +278,9 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   await page.waitForSelector('#needs-llm');
   const first = await page.evaluate(() => ({ title: document.getElementById('verdict-title').textContent,
     sub: document.getElementById('verdict-sub').textContent, tone: document.getElementById('verdict').dataset.tone,
-    compare: document.getElementById('btn-compare').hidden, box: document.getElementById('needs-llm').textContent }));
+    compare: document.getElementById('btn-compare').hidden, box: document.getElementById('needs-llm').textContent,
+    dupHidden: document.getElementById('btn-run-llm').hidden,
+    stats: Array.from(document.querySelectorAll('#verdict-body .stats li')).map((li) => li.textContent) }));
   await page.click('#needs-llm [data-run-llm]');
   await page.waitForFunction(() => !document.getElementById('needs-llm'));
   const second = await page.evaluate(() => ({ title: document.getElementById('verdict-title').textContent,
@@ -339,19 +344,12 @@ const [base] = process.argv.slice(2);
   await page.check('#pv-private');
   await page.waitForFunction(() => /Đã tắt/.test(document.getElementById('pv-private-note').textContent));
   const priv = await page.evaluate(async () => (await (await fetch('/api/auth/me')).json()).user.llm_private);
-  const exp = await page.evaluate(async () => { const r = await fetch('/api/me/export'); return [r.status, (await r.json()).account.email]; });
+  const exp = await page.evaluate(async () => (await fetch('/api/me/export')).status);
   const mineWide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  await page.click('details:has(#pv-delete) > summary');
-  await page.fill('#pv-password', 'sai-mat-khau');
-  await page.click('#pv-delete button[type="submit"]');
-  await page.waitForFunction(() => document.getElementById('pv-delete-note').textContent.length > 0);
-  const wrongPw = await page.evaluate(() => document.getElementById('pv-delete-note').textContent);
-  await page.fill('#pv-password', '12345678');
-  await page.click('#pv-delete button[type="submit"]');
-  await page.waitForFunction(() => /Đã xóa/.test(document.getElementById('pv-delete-note').textContent));
-  const me = await page.evaluate(async () => (await (await fetch('/api/auth/me')).json()).user);
+  const mineText = await page.evaluate(() => document.getElementById('pv-mine').textContent);
+  const me = await page.evaluate(async () => (await (await fetch('/api/auth/me')).json()).user.email);
   console.log(JSON.stringify({ anon, anonWide, consentShown, noTick, barAfterRegister, bar, barAfterOk, priv, exp, mineWide,
-    wrongPw, me, errors }));
+    mineText, me, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -709,11 +707,15 @@ class ClassUiTests(unittest.TestCase):
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
         f, s = out["first"], out["second"]
-        self.assertEqual((f["title"], f["tone"], f["compare"]), ("Đúng cả 24 test thường", "info", True))
+        # số đếm như bảng subtask (người dùng: "33/33 test đúng · 53 tự sinh · 32 đã so" khó hiểu)
+        self.assertEqual((f["title"], f["tone"], f["compare"]), ("Đúng cả 36 test có đáp án", "info", True))
         self.assertIn("Chưa chạy test do LLM sinh", f["sub"])
+        self.assertIn("23 test chưa có đáp án để so", f["sub"])
+        self.assertEqual(f["stats"][:3], ["36/36test đúng", "59test đã chạy", "23chưa so được"])
+        self.assertTrue(f["dupHidden"])  # khung nhắc đã có nút Sinh test khó (LLM): không thêm nút thứ hai
         self.assertIn("Lời giải tham chiếu chỉ mở sau bước này", f["box"])
         self.assertEqual(out["llm"], [False, True])  # nút trong thẻ kết luận chấm lại với test LLM
-        self.assertEqual((s["title"], s["tone"], s["compare"]), ("Đúng cả 24 test", "success", False))
+        self.assertEqual((s["title"], s["tone"], s["compare"]), ("Đúng cả 36 test có đáp án", "success", False))
         self.assertLessEqual(out["wide"], 0)
 
 
@@ -739,9 +741,10 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("Dữ liệu của bạn", out["bar"])
         self.assertFalse(out["barAfterOk"])
         self.assertTrue(out["priv"])
-        self.assertEqual(out["exp"], [200, "pv@student.tdmu.edu.vn"])
-        self.assertIn("Mật khẩu không đúng", out["wrongPw"])
-        self.assertIsNone(out["me"])
+        self.assertEqual(out["exp"], 404)  # bỏ tự tải dữ liệu và tự xóa tài khoản (người dùng yêu cầu)
+        self.assertNotIn("Xóa tài khoản", out["mineText"])
+        self.assertNotIn("Tải dữ liệu", out["mineText"])
+        self.assertEqual(out["me"], "pv@student.tdmu.edu.vn")
         self.assertLessEqual(max(out["anonWide"], out["mineWide"]), 0)
 
 

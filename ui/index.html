@@ -162,25 +162,6 @@
                 </table>
               </div>
             </div>
-            <details id="constraints-box" class="disclosure">
-              <summary>Ràng buộc đầu vào (YAML)</summary>
-              <div class="field">
-                <label for="code-constraints" class="visually-hidden">Ràng buộc đầu vào (YAML)</label>
-                <textarea id="code-constraints" class="code-input" rows="7" spellcheck="false" title="Bộ sinh test dùng để tạo input hợp lệ và test biên"></textarea>
-              </div>
-              <p id="constraints-warn" class="callout callout-warning small" hidden>Chưa có ràng buộc: chỉ chấm ví dụ trong đề.</p>
-            </details>
-            <details id="cf-check" class="disclosure" hidden>
-              <summary>Verdict trên Codeforces</summary>
-              <div class="field">
-                <label for="cf-handle">Handle</label>
-                <div class="input-row">
-                  <input id="cf-handle" type="text" autocomplete="username" spellcheck="false" placeholder="vd. tourist">
-                  <button type="button" id="btn-cf-status" class="btn btn-secondary" title="Lần nộp gần nhất của handle này">Lấy verdict</button>
-                </div>
-              </div>
-              <p id="cf-status-out" class="status-line" role="status" aria-live="polite"></p>
-            </details>
           </div>
         </div>
       </div>
@@ -229,49 +210,62 @@
             <div id="run-error" class="callout callout-danger" role="alert" hidden></div>
           </div>
           <p id="run-target" class="hint" hidden></p>
-          <details id="reference-box" class="disclosure">
-            <summary>Lời giải tham chiếu (tùy chọn)</summary>
-            <div class="field">
-              <label for="code-reference" class="visually-hidden">Lời giải tham chiếu (C++)</label>
-              <textarea id="code-reference" class="code-input" rows="8" spellcheck="false" wrap="off" placeholder="Lời giải đúng (C++) để so"></textarea>
-            </div>
-            <div class="action-row">
-              <button type="button" id="btn-pkg-add" class="btn btn-secondary btn-sm">Thêm đề này vào Bộ đề CLB</button>
-            </div>
-            <p class="hint" id="pkg-add-status" aria-live="polite" hidden></p>
-          </details>
-          <p id="reference-pkg-note" class="hint" hidden>Đề CLB đã có lời giải tham chiếu.</p>
-          <details id="checker-box" class="disclosure">
-            <summary>Cách chấm output (đề nhiều đáp án / số thực)</summary>
-            <p id="checker-auto" class="hint" aria-live="polite" hidden></p>
-            <div class="field">
-              <label for="checker-mode">Kiểu chấm</label>
-              <select id="checker-mode">
-                <option value="exact">So từng dòng (mặc định)</option>
-                <option value="tokens">So từng từ, bỏ qua khoảng trắng</option>
-                <option value="nocase">So từng từ, không phân biệt hoa thường (YES/yes)</option>
-                <option value="float">Số thực, cho phép sai số</option>
-                <option value="unordered">Các dòng theo thứ tự tùy ý</option>
-                <option value="custom">Trình chấm tự viết (C++ / Python)</option>
-              </select>
-            </div>
-            <div class="field" id="checker-eps-field" hidden>
-              <label for="checker-eps">Sai số cho phép (tuyệt đối hoặc tương đối)</label>
-              <input id="checker-eps" type="text" inputmode="decimal" value="1e-6" spellcheck="false">
-            </div>
-            <div id="checker-custom" hidden>
-              <div class="field checker-row">
-                <label for="checker-lang">Ngôn ngữ</label>
-                <select id="checker-lang"><option value="cpp">C++</option><option value="python">Python</option></select>
-                <button type="button" id="checker-template" class="btn btn-ghost btn-sm">Chèn khung mẫu</button>
+          <p id="constraints-warn" class="callout callout-warning small" hidden>Chưa có ràng buộc đầu vào: chỉ chấm ví dụ trong
+            đề. Mở "Tùy chọn nâng cao" để điền.</p>
+          <details id="opts-box" class="disclosure">
+            <summary>Tùy chọn nâng cao <span class="hint">· ràng buộc đầu vào, lời giải tham chiếu, cách chấm</span></summary>
+            <section id="constraints-box" class="opt-sec" aria-labelledby="h-opt-constraints">
+              <h3 id="h-opt-constraints" class="sub-title">Ràng buộc đầu vào (YAML)</h3>
+              <p class="hint">Tự lấy từ đề. Bộ sinh test dựa vào đây để tạo input hợp lệ, gồm cả test chạm giới hạn của đề.</p>
+              <div class="field">
+                <label for="code-constraints" class="visually-hidden">Ràng buộc đầu vào (YAML)</label>
+                <textarea id="code-constraints" class="code-input" rows="7" spellcheck="false" title="Bộ sinh test dùng để tạo input hợp lệ và test biên"></textarea>
               </div>
-              <p class="hint">Trình chấm đọc stdin gồm ba phần <code>===INPUT===</code>, <code>===OUTPUT===</code> (của bài nộp),
-                <code>===ANSWER===</code> (của lời giải đúng); in <code>AC</code> nếu output hợp lệ, ngược lại <code>WA</code> rồi lý do
-                ở dòng sau. Trình chấm phải chấp nhận chính output của các ví dụ trong đề.</p>
-              <label for="checker-code" class="visually-hidden">Code trình chấm</label>
-              <textarea id="checker-code" class="code-input" rows="10" spellcheck="false" wrap="off"
-                        placeholder="Bấm Chèn khung mẫu để bắt đầu"></textarea>
-            </div>
+            </section>
+            <section id="reference-box" class="opt-sec" aria-labelledby="h-opt-ref">
+              <h3 id="h-opt-ref" class="sub-title">Lời giải tham chiếu (tùy chọn)</h3>
+              <div class="field">
+                <label for="code-reference" class="visually-hidden">Lời giải tham chiếu (C++)</label>
+                <textarea id="code-reference" class="code-input" rows="8" spellcheck="false" wrap="off" placeholder="Lời giải đúng (C++) để so"></textarea>
+              </div>
+              <div class="action-row">
+                <button type="button" id="btn-pkg-add" class="btn btn-secondary btn-sm">Thêm đề này vào Bộ đề CLB</button>
+              </div>
+              <p class="hint" id="pkg-add-status" aria-live="polite" hidden></p>
+            </section>
+            <p id="reference-pkg-note" class="hint" hidden>Đề CLB đã có lời giải tham chiếu.</p>
+            <section id="checker-box" class="opt-sec" aria-labelledby="h-opt-checker">
+              <h3 id="h-opt-checker" class="sub-title">Cách chấm output (đề nhiều đáp án / số thực)</h3>
+              <p id="checker-auto" class="hint" aria-live="polite" hidden></p>
+              <div class="field">
+                <label for="checker-mode">Kiểu chấm</label>
+                <select id="checker-mode">
+                  <option value="exact">So từng dòng (mặc định)</option>
+                  <option value="tokens">So từng từ, bỏ qua khoảng trắng</option>
+                  <option value="nocase">So từng từ, không phân biệt hoa thường (YES/yes)</option>
+                  <option value="float">Số thực, cho phép sai số</option>
+                  <option value="unordered">Các dòng theo thứ tự tùy ý</option>
+                  <option value="custom">Trình chấm tự viết (C++ / Python)</option>
+                </select>
+              </div>
+              <div class="field" id="checker-eps-field" hidden>
+                <label for="checker-eps">Sai số cho phép (tuyệt đối hoặc tương đối)</label>
+                <input id="checker-eps" type="text" inputmode="decimal" value="1e-6" spellcheck="false">
+              </div>
+              <div id="checker-custom" hidden>
+                <div class="field checker-row">
+                  <label for="checker-lang">Ngôn ngữ</label>
+                  <select id="checker-lang"><option value="cpp">C++</option><option value="python">Python</option></select>
+                  <button type="button" id="checker-template" class="btn btn-ghost btn-sm">Chèn khung mẫu</button>
+                </div>
+                <p class="hint">Trình chấm đọc stdin gồm ba phần <code>===INPUT===</code>, <code>===OUTPUT===</code> (của bài nộp),
+                  <code>===ANSWER===</code> (của lời giải đúng); in <code>AC</code> nếu output hợp lệ, ngược lại <code>WA</code> rồi lý do
+                  ở dòng sau. Trình chấm phải chấp nhận chính output của các ví dụ trong đề.</p>
+                <label for="checker-code" class="visually-hidden">Code trình chấm</label>
+                <textarea id="checker-code" class="code-input" rows="10" spellcheck="false" wrap="off"
+                          placeholder="Bấm Chèn khung mẫu để bắt đầu"></textarea>
+              </div>
+            </section>
           </details>
         </div>
       </div>
@@ -314,7 +308,7 @@
         <button type="button" role="tab" data-tab="learn" aria-controls="card-learn">Hỏi &amp; gợi ý</button>
         <button type="button" role="tab" data-tab="try" aria-controls="slot-card-try">Thử input</button>
         <button type="button" role="tab" data-tab="tests" aria-controls="icpc-protocol">Tất cả test</button>
-        <button type="button" role="tab" data-tab="more" aria-controls="advanced">Phân tích thêm</button>
+        <button type="button" role="tab" data-tab="more" aria-controls="slot-card-complexity">Biên &amp; độ phức tạp</button>
       </div>
 
       <section id="panel-graph" class="card panel-graph" data-pane="graph" aria-labelledby="h-graph" hidden>
@@ -339,10 +333,6 @@
             <div class="tg-lists">
               <h3 class="sub-title" id="tg-clusters-title">Các đường đi</h3>
               <div id="tg-clusters" class="tg-clusters" role="group" aria-labelledby="tg-clusters-title"></div>
-              <details id="tg-nodes" class="disclosure">
-                <summary>Danh sách node</summary>
-                <div id="cfg-list" class="cfg-list"></div>
-              </details>
             </div>
           </div>
         </div>
@@ -426,35 +416,6 @@
         <div data-slot="history"></div>
       </section>
 
-      <details id="advanced" class="card advanced" data-pane="more">
-        <summary title="Độ phủ từng dòng, số liệu thô, nhật ký, thông tin kỹ thuật"><h2 class="section-title-inline">Phân tích nâng cao</h2></summary>
-        <div class="adv-grid">
-          <details class="disclosure adv-item" id="adv-saving">
-            <summary>Tiết kiệm &amp; kho test</summary>
-            <div id="adv-saving-body"></div>
-          </details>
-          <details class="disclosure adv-item" id="adv-log">
-            <summary>Nhật ký chấm</summary>
-            <div id="adv-log-body"></div>
-          </details>
-          <details class="disclosure adv-item" id="adv-coverage">
-            <summary>Độ phủ code</summary>
-            <div id="adv-coverage-body"></div>
-          </details>
-          <details class="disclosure adv-item" id="adv-metrics">
-            <summary>Số liệu thô</summary>
-            <div id="adv-metrics-body"></div>
-          </details>
-          <details class="disclosure adv-item" id="adv-rubric">
-            <summary>Thang điểm</summary>
-            <div id="adv-rubric-body"></div>
-          </details>
-          <details class="disclosure adv-item" id="adv-tech">
-            <summary>Thông tin kỹ thuật</summary>
-            <div id="adv-tech-body"></div>
-          </details>
-        </div>
-      </details>
     </section>
   </main>
 
