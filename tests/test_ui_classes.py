@@ -13,7 +13,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 
-from tests.test_ui import GRID, NODE, ROOT, _have_playwright
+from tests.test_ui import GRID, NODE, ROOT, SKIP_WELCOME, _have_playwright
 
 SCRIPT = r"""
 const { chromium } = require('playwright');
@@ -357,23 +357,82 @@ const [base] = process.argv.slice(2);
 """
 
 
+# Thông báo hướng dẫn người mới (ui/welcome.js): sinh viên đăng ký → hộp hiện ngay trên trang chấm (không phải trang
+# riêng), 4 bước, không có phần giảng viên; "Thử ngay với ví dụ mẫu" tải đề mẫu; tải lại trang (hay máy khác) không hiện
+# lại; nút Hướng dẫn mở lại; bấm một bước thì cuộn tới phần đó. Giảng viên thấy thêm phần quản lý. In JSON.
+WELCOME = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+async function register(browser, email, name, viewport) {
+  const ctx = await browser.newContext({ viewport });
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async ([email, name]) => fetch('/api/auth/register', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ consent: true, email, password: '12345678', name }) }), [email, name]);
+  await page.goto(base + '/');
+  await page.waitForSelector('#dlg-welcome[open]', { timeout: 15000 });
+  return page;
+}
+(async () => {
+  const browser = await chromium.launch();
+  const sv = await register(browser, 'moi@student.tdmu.edu.vn', 'Phạm Thị Mới', { width: 1200, height: 900 });
+  const text = await sv.$eval('#dlg-welcome', (d) => d.innerText);
+  const steps = await sv.$$eval('#dlg-welcome [data-welcome-step]', (b) => b.length);
+  await sv.click('[data-welcome="demo"]');
+  await sv.waitForFunction(() => document.getElementById('problem-title').textContent.includes('Watermelon'));
+  const closed = await sv.$eval('#dlg-welcome', (d) => !d.open);
+  await sv.waitForTimeout(300);
+  await sv.reload();
+  await sv.waitForSelector('#btn-welcome:not([hidden])');
+  await sv.waitForTimeout(800);
+  const again = await sv.evaluate(() => !!document.querySelector('#dlg-welcome[open]'));
+  const other = await browser.newContext({ viewport: { width: 375, height: 760 } });
+  const op = await other.newPage();
+  await op.goto(base + '/');
+  await op.evaluate(async () => fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'moi@student.tdmu.edu.vn', password: '12345678' }) }));
+  await op.goto(base + '/');
+  await op.waitForSelector('#btn-welcome:not([hidden])');
+  await op.waitForTimeout(800);
+  const otherMachine = await op.evaluate(() => !!document.querySelector('#dlg-welcome[open]'));
+  await sv.click('#btn-welcome');
+  await sv.waitForSelector('#dlg-welcome[open]');
+  await sv.click('[data-welcome-step="1"]');
+  await sv.waitForTimeout(400);
+  const flashed = await sv.$eval('#card-code', (e) => e.classList.contains('welcome-flash'));
+  const gv = await register(browser, 'gvmoi@tdmu.edu.vn', 'Lê Văn Thầy', { width: 375, height: 760 });
+  const gvText = await gv.$eval('#dlg-welcome', (d) => d.innerText);
+  const top = await gv.$eval('#dlg-welcome', (d) => d.scrollTop);
+  const wide = await gv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  console.log(JSON.stringify({ text, steps, closed, again, otherMachine, flashed, gvText, top, wide,
+    errors: [...sv.errors, ...gv.errors] }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ClassUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp(prefix="doantn_ui_cls_"))
         cls.script = cls.tmp / "classes.js"
-        cls.script.write_text(SCRIPT, encoding="utf-8")
+        cls.script.write_text(SKIP_WELCOME + SCRIPT, encoding="utf-8")
         cls.progress = cls.tmp / "progress.js"
-        cls.progress.write_text(PROGRESS, encoding="utf-8")
+        cls.progress.write_text(SKIP_WELCOME + PROGRESS, encoding="utf-8")
         cls.report = cls.tmp / "report.js"
-        cls.report.write_text(REPORT, encoding="utf-8")
+        cls.report.write_text(SKIP_WELCOME + REPORT, encoding="utf-8")
         cls.needs_llm = cls.tmp / "needs_llm.js"
-        cls.needs_llm.write_text(NEEDS_LLM, encoding="utf-8")
+        cls.needs_llm.write_text(SKIP_WELCOME + NEEDS_LLM, encoding="utf-8")
         cls.privacy = cls.tmp / "privacy.js"
-        cls.privacy.write_text(PRIVACY, encoding="utf-8")
+        cls.privacy.write_text(SKIP_WELCOME + PRIVACY, encoding="utf-8")
+        cls.welcome = cls.tmp / "welcome.js"
+        cls.welcome.write_text(WELCOME, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
-        cls.history.write_text(HISTORY, encoding="utf-8")
+        cls.history.write_text(SKIP_WELCOME + HISTORY, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
         pkg.mkdir(parents=True)
         (pkg / "problem.md").write_text(GRID, encoding="utf-8")
@@ -402,6 +461,26 @@ class ClassUiTests(unittest.TestCase):
         cls.server.terminate()
         cls.server.wait(30)
         shutil.rmtree(cls.tmp, True)
+
+    def test_welcome_announcement_on_the_judging_page(self):
+        r = subprocess.run([NODE, str(self.welcome), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertEqual(out["steps"], 4)
+        for part in ("Chào bạn, Mới!", "Chọn đề", "Dán code, bấm Kiểm tra", "Đọc phản ví dụ", "Hỏi trợ giảng",
+                     "không giải hộ"):
+            self.assertIn(part, out["text"])
+        self.assertNotIn("Dành cho giảng viên", out["text"])
+        self.assertTrue(out["closed"])  # ví dụ mẫu: đóng thông báo, tải đề 4A
+        self.assertFalse(out["again"])  # tải lại trang: không hiện lại
+        self.assertFalse(out["otherMachine"])  # đăng nhập ở máy khác: không hiện lại
+        self.assertTrue(out["flashed"])  # bấm bước 02: cuộn tới phần code, nháy viền
+        self.assertIn("Dành cho giảng viên", out["gvText"])
+        self.assertIn("Lớp học", out["gvText"])
+        self.assertEqual(out["top"], 0)  # màn hẹp: mở ra ở phần đầu hộp
+        self.assertLessEqual(out["wide"], 0)
 
     def test_teacher_creates_class_student_joins_other_teacher_sees_nothing(self):
         r = subprocess.run([NODE, str(self.script), self.base], cwd=ROOT, capture_output=True, text=True,

@@ -93,6 +93,8 @@ _MIGRATIONS = ("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0
                # chính sách dữ liệu: lúc đồng ý (NULL = chưa), không gửi code của người này cho LLM
                "ALTER TABLE users ADD COLUMN consent REAL",
                "ALTER TABLE users ADD COLUMN llm_private INTEGER NOT NULL DEFAULT 0",
+               # phiên bản thông báo hướng dẫn người mới đã xem (ui/welcome.js); 0 = chưa xem
+               "ALTER TABLE users ADD COLUMN welcome INTEGER NOT NULL DEFAULT 0",
                # phiên của bản cũ lưu nguyên token (không phải sha256 hex 64 ký tự): xóa, người dùng đăng nhập lại
                "DELETE FROM sessions WHERE length(token) <> 64")
 CODE_TTL_S = 15 * 60
@@ -236,7 +238,8 @@ def _public(row) -> dict:
     return {"email": row["email"], "name": row["name"], "role": role, "role_vi": ROLE_VI[role],
             "perms": sorted(PERMS[role]), "created": row["created"], "last_login": row["last_login"],
             "disabled": bool(row["disabled"]), "verified": bool(row["verified"]),
-            "consent": bool(_col(row, "consent")), "llm_private": bool(_col(row, "llm_private"))}
+            "consent": bool(_col(row, "consent")), "llm_private": bool(_col(row, "llm_private")),
+            "welcome": int(_col(row, "welcome") or 0)}
 
 
 def _col(row, name: str):
@@ -510,6 +513,13 @@ def set_llm_private(email: str, private: bool) -> dict:
     """private = True: không gửi code của người này cho LLM (hỏi đáp, giải thích, nhận xét, test LLM đọc code)."""
     with _LOCK, _db() as con:
         con.execute("UPDATE users SET llm_private = ? WHERE email = ?", (1 if private else 0, email))
+        return _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
+
+
+def set_welcome(email: str, version: int) -> dict:
+    """Đã xem thông báo hướng dẫn phiên bản `version` (giữ số lớn nhất: tab cũ đóng bản cũ không làm hiện lại bản mới)."""
+    with _LOCK, _db() as con:
+        con.execute("UPDATE users SET welcome = MAX(welcome, ?) WHERE email = ?", (int(version), email))
         return _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
 
 

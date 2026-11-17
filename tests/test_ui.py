@@ -18,6 +18,27 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 
 
+# Đầu chung cho các script kiểm chức năng khác: thông báo hướng dẫn người mới (ui/welcome.js) là hộp modal hiện ngay khi
+# vào trang chấm lần đầu, nên trang nào mở ra cũng đóng nó như người dùng bấm "Tự khám phá". Test của chính thông báo
+# (WELCOME) không dùng đầu này.
+SKIP_WELCOME = r"""
+const __pw = require('playwright');
+const __skip = () => document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
+  const d = document.getElementById('dlg-welcome');
+  if (d && d.open) d.close();
+}).observe(document.body, { childList: true }));
+const __launch = __pw.chromium.launch.bind(__pw.chromium);
+__pw.chromium.launch = async (...a) => {
+  const b = await __launch(...a);
+  const nc = b.newContext.bind(b);
+  b.newContext = async (...o) => { const c = await nc(...o); await c.addInitScript(__skip); return c; };
+  const np = b.newPage.bind(b);
+  b.newPage = async (...o) => { const p = await np(...o); await p.addInitScript(__skip); return p; };
+  return b;
+};
+"""
+
+
 def _have_playwright() -> bool:
     if not NODE:
         return False
@@ -305,6 +326,31 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Thông báo hướng dẫn người mới khi tắt đăng nhập: nhớ "đã xem" trong localStorage của trình duyệt. In JSON.
+WELCOME_ANON = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.waitForSelector('#dlg-welcome[open]');
+  const staff = await page.$eval('#dlg-welcome', (d) => d.innerText.includes('Dành cho giảng viên'));
+  await page.keyboard.press('Escape');  // Esc cũng tính là đã xem
+  await page.waitForFunction(() => !document.getElementById('dlg-welcome').open);
+  await page.waitForFunction(() => localStorage.getItem('doantn.welcome') !== null, null, { timeout: 3000 }).catch(() => {});
+  const stored = await page.evaluate(() => localStorage.getItem('doantn.welcome'));
+  await page.reload();
+  await page.waitForSelector('#btn-welcome:not([hidden])');
+  await page.waitForTimeout(500);
+  const again = await page.evaluate(() => !!document.querySelector('#dlg-welcome[open]'));
+  console.log(JSON.stringify({ staff, stored, again, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Lộ trình học: giảng viên lưu lộ trình (POST /api/admin/roadmap; tắt đăng nhập thì máy chính được quyền), sinh viên mở
 # "Lộ trình học" ở tab Bộ đề CLB rồi bấm một bài. In JSON: chữ trong hộp thoại, đề đang mở sau khi bấm.
 ROADMAP = r"""
@@ -420,19 +466,21 @@ class ProblemSwitchTests(unittest.TestCase):
         (pkg / "1.out").write_text("0\n", encoding="utf-8")
         (pkg / "init.yml").write_text("test_cases:\n- in: 1.in\n  out: 1.out\n  points: 1\n", encoding="utf-8")
         cls.script = cls.tmp / "switch.js"
-        cls.script.write_text(SCRIPT, encoding="utf-8")
+        cls.script.write_text(SKIP_WELCOME + SCRIPT, encoding="utf-8")
         cls.race = cls.tmp / "race.js"
-        cls.race.write_text(RACE, encoding="utf-8")
+        cls.race.write_text(SKIP_WELCOME + RACE, encoding="utf-8")
         cls.guess = cls.tmp / "guess.js"
-        cls.guess.write_text(GUESS, encoding="utf-8")
+        cls.guess.write_text(SKIP_WELCOME + GUESS, encoding="utf-8")
         cls.typed = cls.tmp / "typed.js"
-        cls.typed.write_text(TYPED, encoding="utf-8")
+        cls.typed.write_text(SKIP_WELCOME + TYPED, encoding="utf-8")
         cls.roadmap = cls.tmp / "roadmap.js"
-        cls.roadmap.write_text(ROADMAP, encoding="utf-8")
+        cls.roadmap.write_text(SKIP_WELCOME + ROADMAP, encoding="utf-8")
+        cls.welcome = cls.tmp / "welcome.js"
+        cls.welcome.write_text(WELCOME_ANON, encoding="utf-8")
         cls.busy = cls.tmp / "busy.js"
-        cls.busy.write_text(BUSY, encoding="utf-8")
+        cls.busy.write_text(SKIP_WELCOME + BUSY, encoding="utf-8")
         cls.knowledge = cls.tmp / "knowledge.js"
-        cls.knowledge.write_text(KNOWLEDGE, encoding="utf-8")
+        cls.knowledge.write_text(SKIP_WELCOME + KNOWLEDGE, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -512,6 +560,10 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("Đếm ô tường", out["judged"] or "")
         self.assertIn("Bộ đề CLB", out["judged"] or "")
 
+
+    def test_welcome_without_login_is_remembered_by_the_browser(self):
+        out = self.switch("welcome", self.welcome)
+        self.assertEqual((out["staff"], out["stored"], out["again"]), (False, "1", False))
 
     def test_full_server_resends_by_itself(self):
         """Thử tải 40 sinh viên: 27 người gặp 503, mỗi lần phải tự bấm "Nộp lại". Trang giờ tự gửi lại sau 10 giây, ghi

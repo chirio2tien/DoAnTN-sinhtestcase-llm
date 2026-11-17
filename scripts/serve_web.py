@@ -502,7 +502,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path in ("/api/report", "/api/admin/reports"):
                 self._handle_report(path, data)
                 return
-            if path in ("/api/me/consent", "/api/me/settings", "/api/me/delete"):
+            if path in ("/api/me/consent", "/api/me/settings", "/api/me/welcome", "/api/me/delete"):
                 self._handle_me(path, data)
                 return
             if path in ("/api/classes/join", "/api/classes/leave", "/api/admin/classes"):
@@ -771,13 +771,20 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, **out})
 
     def _handle_me(self, path: str, data: dict) -> None:
-        """Dữ liệu của chính mình (ui/privacy.html): đồng ý chính sách, tắt gửi code cho LLM, xóa tài khoản."""
+        """Dữ liệu của chính mình (ui/privacy.html): đồng ý chính sách, tắt gửi code cho LLM, xóa tài khoản; đã xem
+        thông báo hướng dẫn người mới (ui/welcome.js)."""
         me = self._user()
         if me is None:
             self._json(400, {"ok": False, "error": "Cần bật đăng nhập (DOANTN_AUTH=1)"})
             return
         if path == "/api/me/consent":
             self._json(200, {"ok": True, "user": auth.set_consent(me["email"])})
+        elif path == "/api/me/welcome":  # đã xem thông báo hướng dẫn người mới (ui/welcome.js)
+            version = data.get("version")
+            if not isinstance(version, int) or isinstance(version, bool) or not 0 <= version <= 1000:
+                self._json(400, {"ok": False, "error": "version phải là số nguyên 0–1000"})
+                return
+            self._json(200, {"ok": True, "user": auth.set_welcome(me["email"], version)})
         elif path == "/api/me/settings":
             if not isinstance(data.get("llm_private"), bool):
                 self._json(400, {"ok": False, "error": "llm_private phải là true hoặc false"})

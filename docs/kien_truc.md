@@ -943,6 +943,10 @@ LLM qua contextvar `client.set_private`: `do_POST` đặt cho yêu cầu web, `c
 chấm. Khi bật, `available()` trả False và `chat()` ném `LLM_PRIVATE` cho `CODE_PURPOSES` = qa, explain, scorer;
 orchestrator chỉ giữ loại LLM `LLM_STATEMENT_ONLY` = gen, spec. `auth.purge_old` (gọi từ `log_activity`, tối đa một lần
 mỗi giờ) xóa dòng quá `KEEP_DAYS`.
+Thông báo hướng dẫn người mới (`ui/welcome.js`, hộp `dlg-welcome` trên trang chấm, không phải trang riêng): hiện khi
+`users.welcome` < `VERSION` của script; đóng hộp → `POST /api/me/welcome {version}` (`auth.set_welcome` giữ số lớn
+nhất). Tắt đăng nhập thì nhớ bằng `localStorage["doantn.welcome"]`. Đổi nội dung thì tăng `VERSION` để mọi người thấy
+bản mới.
 Báo kết quả sai (`src/reports.py`): `POST /api/report {run_id, reason}` chỉ chủ lượt chấm gọi được, sau khi đã đoán
 xong (409 nếu chưa), 5 lượt mỗi 10 phút. Input, output của code nộp và output máy cho là đúng chép từ `bugs[0]` của
 lượt chấm phía máy chủ, không nhận từ trình duyệt; `bank_key` lấy từ `result.test_bank.key`. Giảng viên (quyền stats,

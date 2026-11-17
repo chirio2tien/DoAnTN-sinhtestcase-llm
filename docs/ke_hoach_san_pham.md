@@ -70,6 +70,10 @@ Thay đổi:
 
 Kiểm chứng: đưa cho 2–3 sinh viên chưa từng dùng, đo thời gian tới lượt chấm đầu tiên (mục 6).
 
+Đã làm (17/11/2026), theo yêu cầu không thêm trang mới: hướng dẫn là hộp thông báo trên trang chấm (`ui/welcome.js`),
+hiện lần đầu, bỏ qua được, mở lại ở nút "Hướng dẫn". Bốn bước cho sinh viên; giảng viên thấy thêm năm việc ở trang Quản
+lý thay cho `huong_dan_giang_vien.md`. Chưa viết hai tệp hướng dẫn riêng, chưa đo thời gian tới lượt chấm đầu.
+
 ## 4. Giai đoạn 2: vận hành trên máy chủ
 
 ### 4.3. CI, log, cảnh báo
@@ -166,7 +170,8 @@ Việc phần mềm cần làm trước buổi thử: nút đánh giá câu tr�
 | 9 | Chạy thử với sinh viên (6) | 7 | Có số liệu của ít nhất 10 sinh viên |
 | 10 | Đề VNOJ, duyệt nội dung, ngôn ngữ (5) | — | Tùy kết quả kiểm điều khoản VNOJ và nhu cầu lớp |
 
-Việc 1 (lớp học), 2 (lượt chấm lưu bền), 3 (bảng tiến độ), 4 (báo kết quả sai), 5 (sao lưu, triển khai) và 6 (chính sách dữ liệu) đã xong, số thứ tự các việc còn lại giữ nguyên. Của việc 8, phần thử tải (4.5) đã xong, còn CI, log và cảnh báo (4.3). Việc 9 là mốc để quyết định có
+Việc 1 (lớp học), 2 (lượt chấm lưu bền), 3 (bảng tiến độ), 4 (báo kết quả sai), 5 (sao lưu, triển khai) và 6 (chính sách dữ liệu) đã xong, số thứ tự các việc còn lại giữ nguyên. Của việc 8, phần thử tải (4.5) đã xong, còn CI, log và cảnh báo (4.3). Việc 7 đã có thông báo hướng dẫn trên trang
+chấm, còn phép đo với sinh viên chưa từng dùng (làm cùng việc 9). Việc 9 là mốc để quyết định có
 làm tiếp việc 10 hay quay lại sửa những gì buổi thử chỉ ra.
 
 ## 9. Rủi ro

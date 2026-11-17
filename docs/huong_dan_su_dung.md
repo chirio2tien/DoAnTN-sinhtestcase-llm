@@ -295,9 +295,15 @@ giấy phép MIT), logo CLB Sáng tạo số TDMU (`ui/assets/`). Trang vì vậ
 cần mạng: tải đề theo URL Codeforces, lấy verdict Codeforces theo handle (mục 7.2) và LLM gọi API thật.
 
 Thanh trên cùng có chip trạng thái máy chủ (`Sẵn sàng · LLM bật` hoặc `LLM tắt`, `Đang bận` khi có lượt đang chấm; rê
-chuột để xem có g++, clang++, llvm-cov, libclang hay không), nút "Thuật ngữ" (mục 7.6), nút "Trình bày" (chữ lớn hơn,
-mở sẵn mọi mục "Phân tích nâng cao", dùng khi chiếu lên màn hình) và bộ chọn giao diện "Sáng / Tối / Tự động" (theo hệ
-điều hành, lưu trong trình duyệt). Thanh bước dưới header nhảy tới từng phần.
+chuột để xem có g++, clang++, llvm-cov, libclang hay không), nút "Hướng dẫn", nút "Thuật ngữ" (mục 7.6), nút "Trình
+bày" (chữ lớn hơn, mở sẵn mọi mục "Phân tích nâng cao", dùng khi chiếu lên màn hình) và bộ chọn giao diện "Sáng / Tối /
+Tự động" (theo hệ điều hành, lưu trong trình duyệt). Thanh bước dưới header nhảy tới từng phần.
+
+Lần đầu vào trang chấm, một hộp thông báo hiện bốn bước: chọn đề, dán code và bấm Kiểm tra, đọc phản ví dụ, hỏi trợ
+giảng. Bấm một bước thì trang cuộn tới phần đó; "Thử ngay với ví dụ mẫu" tải đề 4A kèm code có lỗi. Giảng viên và Quản
+trị thấy thêm danh sách việc ở trang Quản lý (lớp học, Bộ đề CLB, lộ trình học, tiến độ, kho ghi chú). Đóng hộp bằng
+cách nào cũng tính là đã xem; tài khoản nhớ điều đó nên đổi máy không hiện lại (tắt đăng nhập thì trình duyệt nhớ). Nút
+"Hướng dẫn" mở lại.
 
 Bố cục gom vào khoảng hai màn hình: trên màn hình rộng hơn 1100 px, [01] Đề bài và [02] Bài làm nằm cạnh nhau, mỗi cột
 cao tối đa một màn hình và tự cuộn bên trong (đọc đề bên trái, sửa code bên phải). Màn hình hẹp hơn thì hai bảng xếp

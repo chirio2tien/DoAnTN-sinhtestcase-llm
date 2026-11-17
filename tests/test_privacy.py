@@ -233,6 +233,21 @@ class PrivacyServerTests(DataDirCase):
         self.assertEqual(self.call(self.client(), "/api/auth/login", {"email": A, "password": PW})[0], 400)
         self.assertEqual(auth.list_submissions(A), [])
 
+    def test_welcome_seen_is_stored_on_the_account(self):
+        """Thông báo hướng dẫn người mới (ui/welcome.js) hiện một lần mỗi tài khoản: máy khác trong phòng lab không hiện
+        lại. Giữ phiên bản lớn nhất; sai kiểu → 400; chưa đăng nhập → 401."""
+        c = self.client()
+        code, data = self.call(c, "/api/auth/register", {"email": A, "password": PW, "consent": True})
+        self.assertEqual((code, data["user"]["welcome"]), (200, 0))
+        for bad in ("1", True, -1, 1001, None):
+            self.assertEqual(self.call(c, "/api/me/welcome", {"version": bad})[0], 400, bad)
+        self.assertEqual(self.call(c, "/api/me/welcome", {"version": 2})[1]["user"]["welcome"], 2)
+        self.assertEqual(self.call(c, "/api/me/welcome", {"version": 1})[1]["user"]["welcome"], 2)  # tab cũ, bản cũ
+        other = self.client()  # máy khác
+        self.assertEqual(self.call(other, "/api/auth/login", {"email": A, "password": PW})[1]["user"]["welcome"], 2)
+        self.assertEqual(auth.export_user(A)["account"]["welcome"], 2)
+        self.assertEqual(self.call(self.client(), "/api/me/welcome", {"version": 1})[0], 401)
+
     def test_admin_deletes_accounts_staff_cannot(self):
         ad = self.client()
         self.call(ad, "/api/auth/register", {"email": "ad@tdmu.edu.vn", "password": PW, "consent": True})
