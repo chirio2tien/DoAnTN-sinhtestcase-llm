@@ -85,6 +85,11 @@ lý thay cho `huong_dan_giang_vien.md`. Chưa viết hai tệp hướng dẫn ri
   không chạy. Gửi email cho Quản trị khi một cảnh báo kéo dài quá 10 phút (đã có gửi mail qua SMTP trong
   `src/auth.py`).
 
+Đã làm một phần (17/11/2026): mục "Lưu lượng chấm bài" trong tab Tổng quan (`src/traffic.py`) lưu từng lượt chấm và
+từng lần máy đầy, hiện chờ / xếp hàng / chấm p50–p95, hàng đợi dài nhất, giờ cao điểm, tải CSV, và cảnh báo khi chờ p95
+trong 24 giờ qua vượt 2 phút hoặc có lần máy đầy. Số trên trang khớp số đo phía người dùng khi thử tải
+(`kiem_thu_he_thong.md` mục 3). Còn lại: CI, log xoay vòng, cảnh báo LLM / token / sandbox, gửi email.
+
 ### 4.5. Thử tải
 
 Hiện trạng: `experiments/report/perf_server.csv` và `perf_server_pool.csv` có số đo, chưa có kết luận dùng được cho

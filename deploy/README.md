@@ -85,11 +85,21 @@ Khuyến nghị cho một lớp 40 người: 4 CPU, 8 GB RAM, `DOANTN_WORKERS=4`
 1–3 phút và trang hiện vị trí trong hàng cùng thời gian ước tính. Muốn chờ dưới 1 phút ở cùng kịch bản cần nhiều CPU hơn
 (chưa đo).
 
-Chạy lại trên máy chủ thật trước buổi học đầu (script tự mở một máy chủ tạm, không đụng dữ liệu thật):
+Ngày 17/11/2026, cùng kịch bản với 4 worker trên một máy ảo khác cho 11,6 lượt/phút, chờ p95 45 giây
+(`load_dashboard_w4.csv`). Máy đó chấm một lượt p008 nhanh hơn chừng 10% (16,9 so với 19,3 giây), và vì kịch bản đòi
+12 lượt/phút, sát sức chấm, chừng đó đủ làm hàng đợi gần như không tồn. Thời gian chờ lúc đông vì vậy phụ thuộc mạnh vào
+máy: hãy đo trên chính máy chủ sẽ dùng.
+
+Chạy lại trên máy chủ thật trước buổi học đầu (script tự mở một máy chủ tạm, không đụng dữ liệu thật). Cuối lượt, script
+in bảng đối chiếu số nó đo với số trên trang Quản lý của máy chủ tạm, và lưu CSV của trang cạnh CSV của script:
 
 ```bash
 sudo -u doantn .venv/bin/python scripts/load_test.py --workers 4      # khoảng 15 phút
 ```
+
+Khi đã dạy thật, theo dõi ở trang Quản lý → Tổng quan → "Lưu lượng chấm bài": chọn "1 giờ" trong buổi học, xem chờ p95
+và số lần máy đầy; trang tự cảnh báo khi chờ p95 trong 24 giờ qua vượt 2 phút hoặc có lần máy đầy. "Tải CSV" cho số liệu
+từng lượt để đưa vào báo cáo.
 
 ## Cập nhật phiên bản
 

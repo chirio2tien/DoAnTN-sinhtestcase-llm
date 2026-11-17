@@ -13,6 +13,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 import urllib.error
 import uuid
 import zipfile
@@ -1037,8 +1038,6 @@ def _progress_path(progress_id: str | None) -> Path | None:
 def _progress_writer(progress_id: str | None):
     """Hàm ghi tiến độ cho run_pipeline(progress=…): mỗi giai đoạn xong ghi lại danh sách giai đoạn đã xong. Chưa có
     tệp = lượt chấm còn chờ trong hàng đợi (src/jobs.py)."""
-    import time
-
     path = _progress_path(progress_id)
     if path is None:
         return None
@@ -1102,6 +1101,7 @@ def compute_live(
     progress_id: id tiến độ do trang chấm sinh → ghi các giai đoạn đã xong (read_progress); máy chủ xóa khi xong."""
     from src.llm import client as llm_client
 
+    started_at = time.time()  # worker bắt đầu: máy chủ tách thời gian chờ hàng (src/traffic.py)
     llm_client.set_user(user)
     llm_client.set_private(llm_private)
     from src.generator import llm_branch
@@ -1246,6 +1246,7 @@ def compute_live(
             statement=statement or "",
             samples=[{"input": s.input_text, "output": s.output_text} for s in sample_objs],
         )
+        result["started_at"] = started_at
         return result, memo
     finally:
         shutil.rmtree(root, ignore_errors=True)

@@ -57,6 +57,32 @@
         <div><h2 class="sub-title">Dùng nhiều token nhất (7 ngày)</h2><div id="ov-top"></div></div>
         <div><h2 class="sub-title">Token theo việc (7 ngày)</h2><div id="ov-purpose"></div></div>
       </div>
+      <section class="tf" aria-labelledby="tf-title">
+        <div class="adm-bar">
+          <h2 id="tf-title" class="sub-title tf-title">Lưu lượng chấm bài</h2>
+          <fieldset class="segmented segmented-sm" id="tf-days">
+            <legend class="visually-hidden">Khoảng thời gian</legend>
+            <input type="radio" name="tf-days" id="tf-h1" value="h1"><label for="tf-h1">1 giờ</label>
+            <input type="radio" name="tf-days" id="tf-d1" value="1" checked><label for="tf-d1">24 giờ</label>
+            <input type="radio" name="tf-days" id="tf-d7" value="7"><label for="tf-d7">7 ngày</label>
+            <input type="radio" name="tf-days" id="tf-d30" value="30"><label for="tf-d30">30 ngày</label>
+          </fieldset>
+          <a id="tf-csv" class="btn btn-ghost btn-sm" href="/api/admin/traffic.csv?days=1" download>Tải CSV</a>
+        </div>
+        <div id="tf-warn"></div>
+        <ul id="tf-tiles" class="adm-tiles"></ul>
+        <figure class="tf-figure">
+          <figcaption id="tf-cap" class="stat-lab">Lượt chấm mỗi giờ</figcaption>
+          <div id="tf-chart" class="tf-chart"></div>
+          <div id="tf-tip" class="tf-tip" role="status" hidden></div>
+        </figure>
+        <details class="disclosure">
+          <summary id="tf-unit">Bảng số liệu theo giờ</summary>
+          <div id="tf-table" class="table-scroll"></div>
+        </details>
+        <p class="hint">Chờ = từ lúc máy chủ nhận bài tới lúc có kết quả, chưa tính mạng; gồm xếp hàng (đợi worker rảnh)
+          và chấm (worker làm). Phân vị theo hạng gần nhất, như <code>scripts/load_test.py</code>. Không lưu email.</p>
+      </section>
     </section>
 
     <section class="panel adm-pane" data-pane="progress" aria-label="Tiến độ" hidden>

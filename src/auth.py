@@ -82,6 +82,10 @@ CREATE TABLE IF NOT EXISTS reports (
   input_full TEXT NOT NULL DEFAULT '', user_out TEXT NOT NULL DEFAULT '', expected TEXT NOT NULL DEFAULT '',
   kind TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolved_by TEXT,
   resolved_ts REAL, note TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS traffic (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, kind TEXT NOT NULL, wait_ms INTEGER, serve_ms INTEGER,
+  total_ms INTEGER, pipeline_ms INTEGER, queue INTEGER, workers INTEGER, llm INTEGER NOT NULL DEFAULT 0, language TEXT);
+CREATE INDEX IF NOT EXISTS traffic_ts ON traffic(ts);
 CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
 CREATE INDEX IF NOT EXISTS llm_calls_ts ON llm_calls(ts);
 CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);
@@ -482,7 +486,8 @@ def log_activity(email: str | None, action: str, detail: str = "", tokens: int =
 # ---------------------------------------------------------------- chính sách dữ liệu (ui/privacy.html)
 
 # Thời hạn lưu, ghi trong trang "Dữ liệu của bạn"; đổi ở đây thì sửa cả trang đó. Lượt chấm 7 ngày: src/runstore.py.
-KEEP_DAYS = {"activity": 90, "llm_calls": 90, "submissions": 365, "reports": 365}
+KEEP_DAYS = {"activity": 90, "llm_calls": 90, "submissions": 365, "reports": 365,
+             "traffic": 365}  # traffic: số liệu tải (src/traffic.py), không có email
 _last_purge = [0.0]
 
 

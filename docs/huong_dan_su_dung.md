@@ -723,6 +723,12 @@ sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị 
 
 - **Tổng quan**: số người dùng theo vai trò, số người hoạt động, lượt chấm và câu hỏi hôm nay, token hôm nay và 7 ngày,
   hàng đợi chấm, số đề; ai dùng nhiều token nhất và token theo việc (viết lời giải, sinh test, giải thích…).
+  Mục "Lưu lượng chấm bài" bên dưới chọn 1 giờ (khung 5 phút, để xem một buổi học), 24 giờ (theo giờ), 7 hoặc 30
+  ngày (theo ngày). Ô số: lượt chấm và số lượt/phút của 10 phút đông nhất; chờ p50/p95, tức từ lúc sinh viên gửi tới lúc
+  có kết quả, kèm phần xếp hàng; thời gian chấm p50/p95; số lần máy đầy (503) và lượt lỗi; hàng đợi dài nhất; giờ cao
+  điểm. Biểu đồ cột theo khung thời gian (rê chuột hay Tab vào cột để xem số), bảng số liệu, nút "Tải CSV" xuất từng
+  lượt (không có email). Chờ p95 trong 24 giờ qua vượt 120 giây, hay có lần máy đầy, thì trang hiện cảnh báo kèm cách
+  xử lý (tăng `DOANTN_WORKERS`, `DOANTN_QUEUE` hoặc thêm CPU).
 - **Máy LLM**: mỗi bên có API key trong `.env` là một máy (DeepSeek, OpenAI, Claude…). Bật nhiều máy thì mỗi lượt gọi
   chọn máy đang ít lượt chạy nhất, máy lỗi nghỉ 60 giây (mọi tiến trình của máy chủ cùng biết) và lượt đó chuyển
   sang máy kế tiếp, nên một máy quá tải hay hết hạn mức không làm hỏng lượt chấm. Mỗi lời gọi chờ trả lời tối đa

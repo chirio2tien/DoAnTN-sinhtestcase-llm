@@ -414,6 +414,53 @@ async function register(browser, email, name, viewport) {
 """
 
 
+# Lưu lượng chấm bài (tab Tổng quan của trang Quản lý): ô số, cột theo giờ, rê chuột ra số của giờ đó, bảng số liệu,
+# đổi sang 7 ngày, cảnh báo, màn hẹp. Số liệu do test ghi sẵn vào bảng traffic. In JSON.
+TRAFFIC = r"""
+const { chromium } = require('playwright');
+const [base, email] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const out = {};
+  for (const width of [1200, 375]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(base + '/');
+    await page.evaluate(async (email) => fetch('/api/auth/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }), email);
+    await page.goto(base + '/admin.html');
+    await page.waitForSelector('#tf-chart svg');
+    const r = { errors };
+    r.tiles = await page.$eval('#tf-tiles', (e) => e.innerText);
+    r.warn = await page.$eval('#tf-warn', (e) => e.innerText);
+    r.bars = await page.$$eval('#tf-chart .tf-bar', (b) => b.filter((x) => x.getAttribute('d')).length);
+    r.slots = await page.$$eval('#tf-chart .tf-hit', (b) => b.length);
+    const busiest = await page.$$eval('#tf-chart .tf-hit', (b) => {
+      let best = 0, at = 0;
+      b.forEach((x, i) => { const n = Number((x.getAttribute('aria-label').match(/(\d+) lượt/) || [0, 0])[1]); if (n > best) { best = n; at = i; } });
+      return at;
+    });
+    await page.hover(`#tf-chart .tf-hit[data-i="${busiest}"]`);
+    r.tip = await page.$eval('#tf-tip', (e) => (e.hidden ? '' : e.innerText));
+    await page.click('#tf-table').catch(() => {});
+    await page.click('#tf-unit');
+    r.rows = await page.$$eval('#tf-table tbody tr', (t) => t.length);
+    r.csv = await page.$eval('#tf-csv', (a) => a.getAttribute('href'));
+    await page.click('label[for="tf-d7"]');
+    await page.waitForFunction(() => document.getElementById('tf-cap').textContent.includes('ngày'));
+    r.cap7 = await page.$eval('#tf-cap', (e) => e.textContent);
+    r.csv7 = await page.$eval('#tf-csv', (a) => a.getAttribute('href'));
+    r.wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    out[width] = r;
+    await page.close();
+  }
+  console.log(JSON.stringify(out));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ClassUiTests(unittest.TestCase):
     @classmethod
@@ -429,6 +476,8 @@ class ClassUiTests(unittest.TestCase):
         cls.needs_llm.write_text(SKIP_WELCOME + NEEDS_LLM, encoding="utf-8")
         cls.privacy = cls.tmp / "privacy.js"
         cls.privacy.write_text(SKIP_WELCOME + PRIVACY, encoding="utf-8")
+        cls.traffic = cls.tmp / "traffic.js"
+        cls.traffic.write_text(SKIP_WELCOME + TRAFFIC, encoding="utf-8")
         cls.welcome = cls.tmp / "welcome.js"
         cls.welcome.write_text(WELCOME, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
@@ -461,6 +510,49 @@ class ClassUiTests(unittest.TestCase):
         cls.server.terminate()
         cls.server.wait(30)
         shutil.rmtree(cls.tmp, True)
+
+    def test_traffic_section_on_the_admin_overview(self):
+        """Quản trị xem lưu lượng: 3 giờ có lượt chấm (2, 5, 1 lượt), một lần máy đầy và chờ p95 > 120 giây → cảnh báo."""
+        import time as _time
+        from unittest import mock
+
+        from src import auth, traffic
+
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": ""}
+        now = _time.time()
+        with mock.patch.dict(os.environ, env):
+            try:
+                auth.register("tfad@tdmu.edu.vn", "12345678")
+            except auth.AuthError:
+                pass
+            with auth._db() as con:
+                con.execute("UPDATE users SET role = 'admin' WHERE email = 'tfad@tdmu.edu.vn'")
+                con.execute("DELETE FROM traffic")
+            for hours_ago, n in ((5, 2), (2, 5), (0, 1)):
+                for k in range(n):
+                    traffic.record("run", ts=now - hours_ago * 3600 - k * 30, wait_ms=(k + 1) * 60_000,
+                                   serve_ms=20_000, total_ms=(k + 1) * 60_000 + 20_000, queue=k, workers=4)
+            traffic.record("busy", ts=now - 2 * 3600, total_ms=5, queue=44, workers=4)
+        r = subprocess.run([NODE, str(self.traffic), self.base, "tfad@tdmu.edu.vn"], cwd=ROOT, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        for width, v in out.items():
+            with self.subTest(width=width):
+                self.assertEqual(v["errors"], [])
+                self.assertIn("8\nlượt chấm", v["tiles"])
+                self.assertIn("1\nlần máy đầy (503)", v["tiles"])
+                self.assertIn("44\nhàng đợi dài nhất", v["tiles"])
+                self.assertIn("Chờ p95", v["warn"])
+                self.assertIn("1 lần máy đầy", v["warn"])
+                self.assertEqual((v["bars"], v["rows"]), (3, 3))
+                self.assertGreaterEqual(v["slots"], 24)
+                self.assertIn("5 lượt chấm", v["tip"])
+                self.assertIn("chờ p50", v["tip"])
+                self.assertIn("1 lần máy đầy", v["tip"])
+                self.assertEqual((v["csv"], v["csv7"]), ("/api/admin/traffic.csv?days=1", "/api/admin/traffic.csv?days=7"))
+                self.assertEqual(v["cap7"], "Lượt chấm mỗi ngày")
+                self.assertLessEqual(v["wide"], 0)
 
     def test_welcome_announcement_on_the_judging_page(self):
         r = subprocess.run([NODE, str(self.welcome), self.base], cwd=ROOT, capture_output=True, text=True,

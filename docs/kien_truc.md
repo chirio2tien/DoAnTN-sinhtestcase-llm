@@ -918,7 +918,7 @@ run, ask cho mọi tài khoản; problems (Bộ đề CLB, lộ trình học), s
 system (`/api/admin/overview`, `/api/admin/activity`), users, llm chỉ cho Quản trị. Vai trò có hiệu lực tính ở
 `auth._role`: có `DOANTN_ADMIN_EMAILS` thì chỉ các email đó là admin, admin khác trong database thành staff;
 `set_user` không cấp admin và không đổi vai trò hay khóa tài khoản admin. API quản lý: `GET /api/admin/
-overview | activity | submissions | users | llm | roadmap | knowledge | classes | classes/members`, `POST /api/admin/users | llm | roadmap | knowledge | classes | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
+overview | traffic | traffic.csv | activity | submissions | users | llm | roadmap | knowledge | classes | classes/members`, `POST /api/admin/users | llm | roadmap | knowledge | classes | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
 `GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats).
 Lớp học (`src/classroom.py`): giảng viên (quyền problems) tạo lớp qua `POST /api/admin/classes {action: create |
 rename | new_code | archive | unarchive | remove}`; sinh viên `POST /api/classes/join {code}`, `/api/classes/leave`,
@@ -943,6 +943,14 @@ LLM qua contextvar `client.set_private`: `do_POST` đặt cho yêu cầu web, `c
 chấm. Khi bật, `available()` trả False và `chat()` ném `LLM_PRIVATE` cho `CODE_PURPOSES` = qa, explain, scorer;
 orchestrator chỉ giữ loại LLM `LLM_STATEMENT_ONLY` = gen, spec. `auth.purge_old` (gọi từ `log_activity`, tối đa một lần
 mỗi giờ) xóa dòng quá `KEEP_DAYS`.
+Lưu lượng chấm bài (`src/traffic.py`, quyền system): mỗi `POST /api/run` khi bật đăng nhập ghi một dòng bảng `traffic`
+không có email: `kind` run | busy (503) | error, `wait_ms` xếp hàng (máy chủ nhận → worker bắt đầu, `result.started_at`
+do `compute_live` ghi), `serve_ms` worker làm, `total_ms` máy chủ nhận → trả lời, `pipeline_ms` (= `timing.total`),
+`queue` (số lượt đang chấm + chờ lúc tới), `workers`, `llm`, `language`. `traffic.summary` gom theo 5 phút
+(`?hours=1..6`), giờ (`?days=1..2`) hay ngày, phân vị theo hạng gần nhất như `scripts/load_test.py`; `rate_peak` = số
+lượt xong nhiều nhất trong 10 phút / 10; cảnh báo khi chờ p95 (`total_ms`) của 24 giờ qua > `WAIT_WARN_S` = 120 giây hoặc có
+503. `GET /api/admin/traffic[.csv]?days=|hours=`. Giữ 365 ngày (`KEEP_DAYS["traffic"]`). Đối chiếu với số đo phía người
+dùng: `kiem_thu_he_thong.md` mục 3.
 Thông báo hướng dẫn người mới (`ui/welcome.js`, hộp `dlg-welcome` trên trang chấm, không phải trang riêng): hiện khi
 `users.welcome` < `VERSION` của script; đóng hộp → `POST /api/me/welcome {version}` (`auth.set_welcome` giữ số lớn
 nhất). Tắt đăng nhập thì nhớ bằng `localStorage["doantn.welcome"]`. Đổi nội dung thì tăng `VERSION` để mọi người thấy

@@ -79,6 +79,8 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 51 | trung bình | Một lượt chấm đề chưa có lời giải mất 37–79 giây, trang chỉ hiện đồng hồ đếm. Oracle đồng thuận gọi LLM 4 lần nối tiếp nhau; với LLM giả trả lời sau 6 giây, bước này chiếm 25,7 trong 28,4 giây của lượt chấm p001 | Người dùng chạy thật và nêu trước khi cho sinh viên dùng; đo `result.timing` từng giai đoạn | Các lời gọi của một đợt chạy cùng lúc (`brute._parallel`, giữ contextvars của lượt chấm, giữ prompt và số mẫu nên cache cũ dùng lại được); biên dịch và chạy ví dụ vẫn tuần tự. Cùng phép đo: bước dựng lời giải 25,7 → 7,6 giây, cả lượt 28,4 → 10,1 giây. Trang hiện bước đang làm (`GET /api/run/progress`), kể cả khi lượt chấm còn chờ trong hàng đợi | `test_llm_calls_of_a_round_run_together`, `test_progress_shows_finished_stages_then_is_removed`, `test_progress_order_matches_the_page` |
 | 52 | cao | Cả lớp bấm Kiểm tra cùng lúc thì phần lớn nhận "Máy chủ đang đầy" và phải tự bấm Nộp lại. Hàng đợi mặc định chỉ có 2 × workers chỗ: 40 sinh viên nộp trong 30 giây trên máy 4 worker, 27 người gặp 503, tổng 462 lần (script nộp lại sau mỗi 5 giây) | Thử tải theo mục 4.5 của kế hoạch (`scripts/load_test.py`, đăng nhập bật, sandbox Docker) | `DOANTN_QUEUE` mặc định 40 (`jobs.QUEUE_DEFAULT`); trang báo vị trí trong hàng và thời gian ước tính (`serve_web.queue_info`); vẫn 503 thì trang tự gửi lại sau 10 giây, tối đa 29 lần. Cùng kịch bản sau khi sửa: 0 lần 503, vị trí lớn nhất 34 | `test_default_queue_holds_a_class`, `test_queue_position_and_estimate`, `test_full_server_resends_by_itself` (Chromium, đồng hồ giả) |
 | 53 | thấp | Trên web, mọi test sai của bộ test nhỏ đều được thu nhỏ input, mỗi lần vài chục lượt chạy trong sandbox. p008: 3 lần thu nhỏ mất 10,1 trong 26,5 giây của lượt chấm, dù người học chỉ cần một phản ví dụ gọn cho mỗi loại lỗi | Đếm lời gọi sandbox của một lượt chấm p008 khi tìm vì sao thử tải chỉ đạt 9,5 lượt/phút | Web (`fail_fast`) chỉ thu nhỏ test sai đầu tiên của mỗi loại lỗi; thực nghiệm giữ nguyên. p008: 26,5 → 19,3 giây; kịch bản 40 × 3 lượt với 4 worker: 9,5 → 10,1 lượt/phút, chờ p95 164 → 131 giây; bảng SBFL 24 bài không đổi | `tests/test_fail_fast_minimize.py` (2 test) |
+| 54 | trung bình | Mục "Lưu lượng" (bản đầu) ghi ô "chờ p50" là 2,1 giây trong khi chú thích định nghĩa chờ là từ lúc gửi tới lúc có kết quả: số đó là thời gian xếp hàng. Script đo 21,3 giây. Cảnh báo chờ lâu cũng tính theo thời gian xếp hàng nên báo muộn | Đối chiếu ảnh chụp trang với số `scripts/load_test.py` đo phía người dùng | "Chờ" là `total_ms`, "xếp hàng" là `wait_ms` hiện riêng; cảnh báo theo chờ p95 | `test_day_buckets_and_warnings`, `test_traffic_section_on_the_admin_overview` |
+| 55 | thấp | Rê chuột đúng vào cột của biểu đồ lưu lượng thì chú thích số liệu tắt: cột vẽ đè lên vùng nhận chuột | Test Chromium rê chuột vào cột cao nhất (Playwright báo cột chặn sự kiện) | Cột `pointer-events: none` | `test_traffic_section_on_the_admin_overview` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -90,7 +92,8 @@ Lỗi 41–43 tìm ra khi xử lý ba câu hỏi tiếp theo của cùng ngườ
 sinh ra không, vì test `1 1` / `.` vẫn hiện khi nộp 231A. Không biết máy của họ đi đường nào (server của họ có thể chưa
 có bản sửa lỗi 40–41), nên các đường khác dẫn tới việc chấm nhầm bài CLB được rà lại; đường còn hở ghi ở mục 4.
 Lỗi 50–53 tìm ra khi làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một
-test sai, thời gian chấm và thử tải. Bảng sức tải nằm ở `deploy/README.md` mục "Sức tải".
+test sai, thời gian chấm và thử tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm
+ở `deploy/README.md` mục "Sức tải".
 Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
@@ -181,6 +184,34 @@ Bộ test tự động trên bản cuối (ASan bật, Docker bật, LLM tắt):
 43, 2 cho lỗi 44), trước đó là 497. Các lượt
 trước bỏ qua `DmojPypyTests.test_pypy3_executor` vì executor PYPY3 của DMOJ không chạy được trên máy thử; máy thử khởi
 động lại ngày 31/10 có `pypy3` 7.3.15 và test này qua.
+
+### Đối chiếu số liệu lưu lượng trên trang Quản lý
+
+Mục "Lưu lượng" (tab Tổng quan) đọc bảng `traffic` do máy chủ ghi cho mỗi yêu cầu chấm (`src/traffic.py`). Để biết số
+trên trang đúng, đồ án chạy kịch bản thử tải 40 sinh viên × 3 lượt trong 10 phút (`scripts/load_test.py --workers 4`,
+ngày 17/11/2026, 20:07–20:17, sandbox Docker, LLM tắt) rồi so số trang báo với số script đo từ phía người dùng:
+
+| Chỉ số | Script đo (phía người dùng) | Trang Quản lý (máy chủ đo) |
+|---|---|---|
+| Lượt chấm xong | 120 | 120 |
+| Lần máy đầy (503) | 0 | 0 |
+| Chờ p50 | 21,3 s | 21,3 s |
+| Chờ p95 | 44,9 s | 44,9 s |
+| Chờ lâu nhất | 51,21 s | 51,15 s |
+
+Sắp xếp 120 thời gian chờ của mỗi bên rồi ghép từng cặp: script luôn lớn hơn, chênh 0,009–0,262 giây, trung bình
+0,052 giây. Đó là thời gian mạng và đọc JSON ở máy khách, phần trang ghi rõ là không tính. Trang còn tách được phần
+script không thấy: xếp hàng p50 2,1 s, p95 26,3 s; chấm p50 16,6 s, p95 25,2 s; hàng đợi dài nhất 10 lượt; 10 phút
+đông nhất đạt 11,9 lượt/phút. Số liệu: `experiments/report/load_dashboard_w4.csv` (script),
+`load_dashboard_w4.server.csv` (bảng `traffic`, tải bằng nút "Tải CSV"), `load_dashboard_w4.traffic.json` (API của
+trang). Ảnh: `experiments/report/charts/dashboard_traffic_1h.png` (khung 5 phút: 22, 61, 37 lượt),
+`dashboard_traffic.png`, `dashboard_traffic_dark.png`, `dashboard_traffic_mobile.png`.
+
+Cùng kịch bản ngày 16/11 cho 10,1 lượt/phút và chờ p95 131 giây (`load_plan_w4.csv`). Hai lượt chạy trên hai máy ảo
+khác nhau (kernel `6.18.44-fc-v470` và `fc-v553`); một lượt chấm p008 lúc máy rảnh mất 19,3 giây trên máy đầu và 16,9
+giây trên máy sau. Kịch bản đòi 12 lượt/phút, sát sức chấm của 4 worker, nên máy nhanh hơn chừng 10% đã đủ làm hàng
+đợi gần như không tồn: chờ p95 giảm từ 131 xuống 45 giây. Gần đầy tải, thời gian chờ rất nhạy với tốc độ máy, nên bảng
+sức tải phải đo lại trên chính máy chủ sẽ dùng.
 
 ## 4. Chưa kiểm được hoặc còn hở
 

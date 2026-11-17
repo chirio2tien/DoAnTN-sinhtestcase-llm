@@ -156,6 +156,11 @@ def main() -> int:
         threading.Thread(target=watch, daemon=True).start()
 
     tag = f"{random.randrange(16 ** 6):06x}"
+    admin = None
+    if server:  # máy chủ tạm: tài khoản @tdmu.edu.vn đầu tiên là Quản trị → đọc được trang Quản lý để đối chiếu
+        admin = Student(base, 0, tag)
+        admin.email = f"lt-admin-{tag}@tdmu.edu.vn"
+        admin.register()
     students = [Student(base, i, tag) for i in range(args.users)]
     for st in students:
         st.register()
@@ -216,6 +221,15 @@ def main() -> int:
         t.start()
     for t in threads:
         t.join()
+    dash = None
+    if admin:  # số trên trang Quản lý (src/traffic.py) của chính lượt thử này
+        code, dash = admin.call("/api/admin/traffic?days=1")
+        dash = dash if code == 200 else None
+        req = urllib.request.Request(base + "/api/admin/traffic.csv?days=1")
+        with admin.opener.open(req, timeout=60) as r:
+            Path(args.out).with_suffix(".server.csv").write_bytes(r.read())
+        Path(args.out).with_suffix(".traffic.json").write_text(json.dumps(dash, ensure_ascii=False, indent=1),
+                                                                encoding="utf-8")
     if server:
         server.terminate()
         try:
@@ -251,6 +265,19 @@ def main() -> int:
             print("  lỗi:", r)
     if server:
         print(f"RAM lớn nhất máy chủ + worker: {peak[0]:.0f} MB")
+    if dash and ok:
+        t = dash["totals"]
+        print("đối chiếu với trang Quản lý (máy chủ đo, 24 giờ):")
+        print(f"  lượt chấm      script {len(ok):>6}   trang {t['runs']:>6}")
+        print(f"  máy đầy (503)  script {sum(r['busy_503'] for r in rows):>6}   trang {t['busy']:>6}")
+        print(f"  chờ p50        script {_pct(waits, .5):>6.1f}   trang {t['total_p50']:>6.1f}  (giây)")
+        print(f"  chờ p95        script {_pct(waits, .95):>6.1f}   trang {t['total_p95']:>6.1f}  (giây)")
+        print(f"  lúc đông nhất  {dash['rate_peak']} lượt/phút; hàng đợi dài nhất {t['queue_max']}; "
+              f"chờ hàng p95 {t['wait_p95']} s, chấm p95 {t['serve_p95']} s")
+        print(f"  trang Quản lý: {Path(args.out).with_suffix('.traffic.json')}, "
+              f"{Path(args.out).with_suffix('.server.csv')}")
+        print(f"  mở lại trang Quản lý: DOANTN_DATA_DIR={data_dir} python scripts/serve_web.py, đăng nhập "
+              f"{admin.email} / thu-tai-12345")
     print(f"chi tiết: {args.out}")
     return 0 if len(ok) == len(rows) else 1
 

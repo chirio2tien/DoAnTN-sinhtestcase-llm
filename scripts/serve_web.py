@@ -30,7 +30,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, auth, classroom, db, jobs, progress, reports, roadmap  # noqa: E402
+from src import api_run, auth, classroom, db, jobs, progress, reports, roadmap, traffic  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer import knowledge  # noqa: E402
@@ -276,6 +276,11 @@ class Handler(SimpleHTTPRequestHandler):
     def _log(self, action: str, detail: str = "", tokens: int = 0, ms: int | None = None) -> None:
         if AUTH_ON:  # tắt đăng nhập: không biết ai dùng, không ghi nhật ký (cũng không ghi vào data/ khi chạy test)
             auth.log_activity(self._email(), action, detail, tokens, ms)
+
+    def _traffic(self, kind: str, **values) -> None:
+        """Một dòng số liệu tải (src/traffic.py). Như _log: tắt đăng nhập thì không ghi."""
+        if AUTH_ON:
+            traffic.record(kind, **values)
 
     def _may(self, perm: str) -> bool:
         """Có quyền `perm` không (luật của _admin), không trả 403 — cho chỗ chỉ thêm dữ liệu theo quyền."""
@@ -649,6 +654,23 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/admin/overview" and self._admin("system"):
             self._json(200, {"ok": True, **auth.overview(), "jobs": POOL.status(),
                              "problems": len(api_run.list_packages())})
+        elif path in ("/api/admin/traffic", "/api/admin/traffic.csv") and self._admin("system"):
+            raw, raw_h = (query.get("days") or [""])[0], (query.get("hours") or [""])[0]
+            days = max(1, min(365, int(raw))) if raw.isdigit() else 1
+            hours = max(1, min(6, int(raw_h))) if raw_h.isdigit() else None  # khung 5 phút: xem một buổi học
+            if path == "/api/admin/traffic":
+                self._json(200, {"ok": True, **traffic.summary(days, hours=hours), "jobs": POOL.status(),
+                                 "auth": AUTH_ON})
+                return
+            span = f"{hours}_gio" if hours else f"{days}_ngay"
+            body = traffic.to_csv(time.time() - (hours * 3600 if hours else days * 86400)).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Disposition", f'attachment; filename="luu_luong_{span}.csv"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/api/admin/activity" and self._admin("system"):
             raw = (query.get("limit") or [""])[0]
             limit = max(1, min(500, int(raw))) if raw.lstrip("-").isdigit() else 100  # SQLite: LIMIT âm = mọi dòng
@@ -737,7 +759,8 @@ class Handler(SimpleHTTPRequestHandler):
                                                               "/api/admin/llm", "/api/admin/roadmap",
                                                               "/api/admin/knowledge", "/api/admin/classes",
                                                               "/api/admin/progress", "/api/admin/progress.csv",
-                                                              "/api/admin/reports",
+                                                              "/api/admin/reports", "/api/admin/traffic",
+                                                              "/api/admin/traffic.csv",
                                                               "/api/admin/classes/members"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
@@ -973,6 +996,9 @@ class Handler(SimpleHTTPRequestHandler):
             LIMITS["run"].undo(self._rate_key())
             return
         progress_id = str(data.get("progress_id") or "")
+        t_recv, before = time.time(), POOL.status()
+        traffic_base = {"queue": before["running"] + before["waiting"], "workers": before["workers"], "llm": llm_tests,
+                        "language": language}
         if api_run._progress_path(progress_id):
             with _PENDING_LOCK:
                 _PENDING[progress_id] = time.time()
@@ -998,14 +1024,23 @@ class Handler(SimpleHTTPRequestHandler):
             if llm_tests:
                 LIMITS["llm"].undo(self._rate_key())
             status = full.args[0]
+            self._traffic("busy", total_ms=round((time.time() - t_recv) * 1000), **traffic_base)
             self._json(503, {"ok": False, "error": FULL_MSG.format(**status), "busy": True, "jobs": status})
             return
+        except Exception:
+            self._traffic("error", total_ms=round((time.time() - t_recv) * 1000), **traffic_base)
+            raise
         finally:
             api_run.clear_progress(progress_id)
             with _PENDING_LOCK:
                 _PENDING.pop(progress_id, None)
         with _PENDING_LOCK:
             _RECENT_S[:] = (_RECENT_S + [float((result.get("timing") or {}).get("total") or 0)])[-20:]
+        t_done = time.time()
+        started = min(max(float(result.pop("started_at", None) or t_recv), t_recv), t_done)  # worker cùng máy
+        self._traffic("run", wait_ms=round((started - t_recv) * 1000), serve_ms=round((t_done - started) * 1000),
+                      total_ms=round((t_done - t_recv) * 1000),
+                      pipeline_ms=round(float((result.get("timing") or {}).get("total") or 0) * 1000), **traffic_base)
         api_run.remember_run(result["run_id"], result, code, owner=self._email(), **memo)
         verdict = (result.get("icpc") or {}).get("verdict") or ""
         tokens = sum(int(v.get("tokens") or 0) for v in (result.get("llm_stats") or {}).values())

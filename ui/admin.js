@@ -49,6 +49,105 @@
       { get: (r) => esc(r.email) }, { num: true, get: (r) => `${fmt(r.tokens)} token` }, { num: true, get: (r) => `${fmt(r.calls)} lượt` }]);
     const purpose = Object.entries(d.tokens_by_purpose || {}).sort((a, b) => b[1] - a[1]);
     $('ov-purpose').innerHTML = table(purpose, [{ get: (r) => esc(PURPOSE_VI[r[0]] || r[0]) }, { num: true, get: (r) => fmt(r[1]) }]);
+    await loadTraffic();
+  }
+
+  /* ---------- Lưu lượng chấm bài (GET /api/admin/traffic, src/traffic.py) ----------
+     chờ = total (sinh viên đợi bao lâu) = xếp hàng (wait) + chấm (serve). */
+  const secs = (v) => (v == null ? '—' : `${String(v).replace('.', ',')} s`);
+  const p2 = (n) => String(n).padStart(2, '0');
+  const dmy = (ts) => { const d = new Date(ts * 1000); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`; };
+  const hm = (ts) => { const d = new Date(ts * 1000); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const BUCKET = {
+    '5min': { unit: '5 phút', cap: 'Lượt chấm mỗi 5 phút', peak: 'khung 5 phút đông nhất', short: hm, long: (t) => `${dmy(t)} ${hm(t)}` },
+    hour: { unit: 'giờ', cap: 'Lượt chấm mỗi giờ', peak: 'giờ cao điểm', short: hm, long: (t) => `${dmy(t)} ${hm(t)}` },
+    day: { unit: 'ngày', cap: 'Lượt chấm mỗi ngày', peak: 'ngày cao điểm', short: dmy, long: dmy }
+  };
+
+  async function loadTraffic() {
+    const pick = document.querySelector('input[name="tf-days"]:checked').value;
+    const q = pick.startsWith('h') ? `hours=${pick.slice(1)}` : `days=${pick}`;
+    $('tf-csv').href = `/api/admin/traffic.csv?${q}`;
+    const d = await get(`/api/admin/traffic?${q}`);
+    const k = BUCKET[d.bucket];
+    const t = d.totals;
+    $('tf-warn').innerHTML = (d.warnings || []).map((w) => `<p class="callout callout-warning small">${esc(w)}</p>`).join('');
+    const tiles = [
+      [fmt(t.runs), 'lượt chấm', `lúc đông nhất ${String(d.rate_peak).replace('.', ',')} lượt/phút (10 phút)`],
+      [secs(t.total_p50), 'chờ p50', `p95 ${secs(t.total_p95)} · xếp hàng p95 ${secs(t.wait_p95)}`],
+      [secs(t.serve_p50), 'chấm p50', `p95 ${secs(t.serve_p95)}`],
+      [fmt(t.busy), 'lần máy đầy (503)', `${fmt(t.errors)} lượt lỗi · ${fmt(t.llm)} lượt có LLM`],
+      [fmt(t.queue_max), 'hàng đợi dài nhất', `lúc này ${d.jobs.running}/${d.jobs.workers} đang chấm, ${d.jobs.waiting} chờ`],
+      [d.peak ? k.long(d.peak.start) : '—', k.peak, d.peak ? `${fmt(d.peak.runs)} lượt` : 'chưa có lượt chấm']
+    ];
+    $('tf-tiles').innerHTML = tiles.map(([n, l, sub]) => `<li><span class="stat-num">${esc(n)}</span><span class="stat-lab">${esc(l)}</span><span class="hint">${esc(sub)}</span></li>`).join('');
+    $('tf-cap').textContent = k.cap;
+    $('tf-unit').textContent = `Bảng số liệu theo ${k.unit}`;
+    drawTraffic(d.buckets, k);
+    $('tf-table').innerHTML = `<table class="table adm-table"><thead><tr><th scope="col">Từ</th>
+      <th scope="col" class="num">Lượt chấm</th><th scope="col" class="num">Chờ p50</th><th scope="col" class="num">Chờ p95</th>
+      <th scope="col" class="num">Xếp hàng p95</th><th scope="col" class="num">Chấm p50</th><th scope="col" class="num">Chấm p95</th>
+      <th scope="col" class="num">Máy đầy</th><th scope="col" class="num">Lỗi</th><th scope="col" class="num">Hàng đợi dài nhất</th></tr></thead><tbody>${
+      d.buckets.filter((b) => b.runs || b.busy || b.errors).map((b) => `<tr><th scope="row">${esc(k.long(b.start))}</th>
+        <td class="num">${fmt(b.runs)}</td><td class="num">${secs(b.total_p50)}</td><td class="num">${secs(b.total_p95)}</td>
+        <td class="num">${secs(b.wait_p95)}</td><td class="num">${secs(b.serve_p50)}</td><td class="num">${secs(b.serve_p95)}</td>
+        <td class="num">${fmt(b.busy)}</td><td class="num">${fmt(b.errors)}</td><td class="num">${fmt(b.queue_max)}</td></tr>`).join('') ||
+      '<tr><td colspan="10">Chưa có lượt chấm trong khoảng này.</td></tr>'}</tbody></table>`;
+  }
+
+  /* Cột một màu (--chart-bar, đã kiểm bằng validate_palette sáng/tối): rộng tối đa 24 px, đầu cột bo 4 px, đáy vuông
+     trên một đường gốc; lưới ngang mờ; rê chuột hoặc Tab vào cột hiện số của khung đó; bảng số liệu bên dưới. */
+  function drawTraffic(buckets, k) {
+    const box = $('tf-chart');
+    const tip = $('tf-tip');
+    tip.hidden = true;
+    if (!buckets.some((b) => b.runs)) {
+      box.innerHTML = '<p class="tf-empty">Chưa có lượt chấm trong khoảng này.</p>';
+      return;
+    }
+    const W = Math.max(320, box.clientWidth || 640);
+    const H = 220, L = 36, R = 8, T = 10, B = 24;
+    const max = Math.max(...buckets.map((b) => b.runs));
+    const step = max <= 4 ? 1 : Math.ceil(max / 4 / (max > 40 ? 10 : 1)) * (max > 40 ? 10 : 1);
+    const top = Math.ceil(max / step) * step;
+    const slot = (W - L - R) / buckets.length;
+    const bw = Math.max(2, Math.min(24, slot - 2));
+    const y = (v) => T + (H - T - B) * (1 - v / top);
+    const every = Math.ceil(buckets.length / Math.max(2, Math.floor((W - L - R) / 56)));
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(k.cap)}: tối đa ${max} lượt trong một khung ${k.unit}; số liệu đầy đủ ở bảng bên dưới">`;
+    for (let v = 0; v <= top; v += step) {
+      svg += `<line class="${v ? 'tf-grid' : 'tf-base'}" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`;
+      svg += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    }
+    buckets.forEach((b, i) => {
+      const x = L + i * slot + (slot - bw) / 2;
+      const label = `${k.long(b.start)}: ${b.runs} lượt chấm`;
+      svg += `<rect class="tf-hit" data-i="${i}" x="${L + i * slot}" y="${T}" width="${slot}" height="${H - T - B}" tabindex="0" aria-label="${esc(label)}"/>`;
+      if (b.runs) {
+        const h = Math.max(2, (H - T - B) - (y(b.runs) - T)), yt = y(b.runs), r = Math.min(4, bw / 2, h);
+        svg += `<path class="tf-bar" d="M${x},${yt + h}V${yt + r}Q${x},${yt} ${x + r},${yt}H${x + bw - r}Q${x + bw},${yt} ${x + bw},${yt + r}V${yt + h}Z"/>`;
+      } else {
+        svg += '<path class="tf-bar" d=""/>';
+      }
+      if (i % every === 0) svg += `<text x="${L + i * slot + slot / 2}" y="${H - 6}" text-anchor="middle">${k.short(b.start)}</text>`;
+    });
+    box.innerHTML = svg + '</svg>';
+    const show = (el) => {
+      const b = buckets[Number(el.dataset.i)];
+      tip.innerHTML = `<strong>${esc(k.long(b.start))}</strong>${fmt(b.runs)} lượt chấm` +
+        `<br>chờ p50 ${secs(b.total_p50)} · p95 ${secs(b.total_p95)}<br>xếp hàng p95 ${secs(b.wait_p95)} · chấm p50 ${secs(b.serve_p50)}` +
+        (b.busy ? `<br>${fmt(b.busy)} lần máy đầy` : '') + (b.errors ? `<br>${fmt(b.errors)} lượt lỗi` : '');
+      tip.hidden = false;
+      const r = el.getBoundingClientRect(), f = box.getBoundingClientRect();
+      const left = Math.min(Math.max(0, r.left - f.left + r.width / 2 - 90), f.width - tip.offsetWidth);
+      tip.style.left = `${left}px`;
+    };
+    box.querySelectorAll('.tf-hit').forEach((el) => {
+      el.addEventListener('mouseenter', () => show(el));
+      el.addEventListener('focus', () => show(el));
+      el.addEventListener('mouseleave', () => { tip.hidden = true; });
+      el.addEventListener('blur', () => { tip.hidden = true; });
+    });
   }
 
   /* ---------- Máy LLM ---------- */
@@ -601,6 +700,7 @@
       inputs[inputs.length - 1].focus();
     });
     $('pg-class').addEventListener('change', () => loadProgress().catch((ex) => { $('pg-note').textContent = ex.message; }));
+    $('tf-days').addEventListener('change', () => loadTraffic().catch((ex) => { $('tf-warn').textContent = ex.message; }));
     $('pg-rows').addEventListener('click', (e) => {
       const b = e.target.closest('.pg-btn');
       if (b) showSub(b.dataset.sid).catch((ex) => { $('pg-note').textContent = ex.message; });
