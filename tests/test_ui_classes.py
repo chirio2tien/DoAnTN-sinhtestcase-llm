@@ -290,6 +290,47 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Dòng nghi ngờ khi mọi test đều sai (✓ 0): không tô cả chương trình "đồng hạng", chỉ tô dòng in khớp phần in thừa.
+NOPASS = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+const CODE = 'int main(){int n;cin>>n;long long s=0;\nfor(int i=0;i<n;i++){int x;cin>>x;s+=x;\nif(i==0){cout<<x<<" ";}\n}\ncout<<s;}\n';
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 375, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: true },
+    icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1, protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '2\n1 1',
+      stdout: '1 2', expected: '2', stdin_full: '2\n1 1\n', stdout_full: '1 2', expected_full: '2' }] },
+    bugs: [{ input: '2\n1 1\n', kind: 'logic_mismatch', user: '1 2', brute: '2', line: 3 }], tests: [],
+    localization: { method: 'sbfl-ochiai', line: 1, tie_size: 5, tied_lines: [1, 2, 3, 4, 5], failed_total: 9, passed_total: 0,
+      ranking_full: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]], spectrum: [[1, 9, 0], [2, 9, 0], [3, 9, 0], [4, 9, 0], [5, 9, 0]],
+      ranking: [], output_check: { tests: 9, extra: 9, missing: 0, same_count: false,
+        suspects: [{ line: 3, code: 'if(i==0)', k: 1, matched: 9 }],
+        example: { input: '2\n1 1\n', user: '1 2', expected: '2', extra: [{ pos: 1, value: '1' }] } } } };
+  await page.route('**/api/run', (r) => r.fulfill(json({ ok: true, run_id: 'np1', result })));
+  await page.goto(base + '/');
+  await page.evaluate(async () => { await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ consent: true, email: 'np@student.tdmu.edu.vn', password: '12345678' }) }); });
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', CODE);
+  await page.click('#btn-run');
+  await page.waitForSelector('#panel-results:not([hidden])');
+  await page.click('[data-tab="heat"]');
+  await page.waitForSelector('.f-heatmap-sum');
+  const sum = await page.$$eval('.f-heatmap-sum', (x) => x.map((e) => e.textContent).join(' | '));
+  const tied = await page.$$eval('.badge', (b) => b.filter((x) => /đồng hạng/.test(x.textContent)).length);
+  const marked = await page.$$eval('.badge', (b) => b.filter((x) => /in khớp phần thừa/.test(x.textContent)).length);
+  console.log(JSON.stringify({ sum, tied, marked, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Lịch sử → Mở code: lượt chấm còn lưu trên máy chủ thì mở lại cả kết quả (GET /api/run), hỏi đáp tiếp được.
 HISTORY = r"""
 const { chromium } = require('playwright');
@@ -751,6 +792,8 @@ class ClassUiTests(unittest.TestCase):
         cls.traffic.write_text(SKIP_WELCOME + TRAFFIC, encoding="utf-8")
         cls.welcome = cls.tmp / "welcome.js"
         cls.welcome.write_text(WELCOME, encoding="utf-8")
+        cls.nopass = cls.tmp / "nopass.js"
+        cls.nopass.write_text(SKIP_WELCOME + NOPASS, encoding="utf-8")
         cls.proto = cls.tmp / "proto.js"
         cls.proto.write_text(SKIP_WELCOME + PROTO, encoding="utf-8")
         cls.assumed = cls.tmp / "assumed.js"
@@ -950,6 +993,18 @@ class ClassUiTests(unittest.TestCase):
         self.assertNotIn("làm tiếp", out["svBank"])  # kho đề chung: không có thứ tự lớp
         self.assertIn("giao bộ đề lớp", out["desc"])  # mỗi tab có một dòng nói tab để làm gì
 
+
+    def test_suspect_lines_when_every_test_fails(self):
+        r = subprocess.run([NODE, str(self.nopass), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertIn("Mọi test đều sai", out["sum"])
+        self.assertIn("in thừa", out["sum"])
+        self.assertIn("thừa 1 (giá trị thứ 1)", out["sum"])
+        self.assertNotIn("chưa tách được dòng lỗi", out["sum"])  # không liệt kê cả nhóm đồng hạng
+        self.assertEqual((out["tied"], out["marked"]), (0, 1))
 
     def test_tests_grouped_by_subtask_with_big_tests_and_tests_only_download(self):
         r = subprocess.run([NODE, str(self.proto), self.base], cwd=ROOT, capture_output=True, text=True,

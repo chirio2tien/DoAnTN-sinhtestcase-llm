@@ -223,3 +223,70 @@ def localize(
             "tie_size": len(tied), "tied_lines": tied, "sanitizer": sanitizer,
             "spectrum": [[r["line"], r["ef"], r["ep"]] for r in full],
             "failed_total": sum(measured), "passed_total": len(measured) - sum(measured)}
+
+
+# ---------------------------------------------------------------- khi không có test đúng (góp ý 18/11/2026)
+# Mọi test đều sai (✓ 0): Ochiai = sqrt(ef / F) cho mọi dòng chạy trong mọi test, nên mọi dòng chạy qua cùng điểm 1,00
+# và "dòng nghi ngờ" là cả chương trình. Tín hiệu còn lại là chính output: in thừa giá trị (dòng in debug, in trong
+# vòng lặp) là lỗi hay gặp làm sai MỌI test. Dòng in mà số lần chạy khớp đúng số giá trị in thừa ở mọi test thì là
+# nghi phạm cụ thể.
+
+_OUTPUT_CALL = re.compile(r"\bcout\b|\bprintf\s*\(|\bputs\s*\(|\bputchar\s*\(|\bprint\s*\(|\bsys\.stdout\.write\s*\("
+                          r"|\bwrite\s*\(\s*1\b")
+OUTPUT_MATCH = 0.9  # tỉ lệ test sai tối thiểu mà số lần chạy của dòng giải thích đúng phần in thừa
+
+
+def _extra_tokens(user: str, expected: str) -> list[tuple[int, str]]:
+    """(vị trí, giá trị) các giá trị bạn in mà không khớp kết quả đúng khi dò lần lượt (kết quả đúng là dãy con)."""
+    got, want, j, extra = str(user or "").split(), str(expected or "").split(), 0, []
+    for i, tok in enumerate(got):
+        if j < len(want) and tok == want[j]:
+            j += 1
+        else:
+            extra.append((i, tok))
+    return extra
+
+
+def output_check(source: str, coverages: list, users: list, expected: list, inputs: list | None = None) -> dict:
+    """coverages / users / expected: của các test SAI có đáp án (expected None thì bỏ). surplus = số giá trị (tách
+    theo khoảng trắng) bạn in − số giá trị của kết quả đúng. Dòng nghi = dòng có lệnh in mà với một k ≥ 1 cố định,
+    surplus = k × số lần chạy (dòng, hoặc một nhánh trên dòng đó: `if (i == 0) cout << a[i];` chạy n lần nhưng chỉ in
+    1 lần) ở ≥ OUTPUT_MATCH số test. Nhiều dòng cùng khớp (dòng in debug và dòng in kết quả cùng chạy một lần mỗi test)
+    thì nêu cả nhóm, không tự chọn. example: test sai có input ngắn nhất, kèm các giá trị in thừa (kết quả đúng là dãy
+    con của output) để người học thấy ngay thừa cái gì; ưu tiên test mà giá trị thừa không trùng kết quả đúng.
+    → {tests, extra, missing, same_count, suspects: [{line, code, k, matched}], example}."""
+    src_lines = source.splitlines()
+    rows = [(cov or {}, len(str(u or "").split()) - len(str(e).split()))
+            for cov, u, e in zip(coverages, users, expected) if e is not None and cov]
+    out = {"tests": len(rows), "extra": sum(s > 0 for _, s in rows), "missing": sum(s < 0 for _, s in rows),
+           "same_count": bool(rows) and all(s == 0 for _, s in rows), "suspects": []}
+    if inputs:
+        def blurred(u, e):  # giá trị thừa trùng một giá trị của kết quả đúng ("1 1" so với "1"): ví dụ khó đọc
+            want = set(str(e).split())
+            return any(t in want for _, t in _extra_tokens(u, e))
+
+        cand = [(blurred(u, e), len(str(i or "")), i, u, e) for i, u, e in zip(inputs, users, expected) if e is not None]
+        if cand:
+            *_, inp, u, e = min(cand, key=lambda c: c[:2])
+            out["example"] = {"input": str(inp)[:300], "user": str(u or "")[:300], "expected": str(e)[:300],
+                              "extra": [{"pos": i + 1, "value": t[:40]} for i, t in _extra_tokens(u, e)[:5]]
+                              if len(str(u or "").split()) > len(str(e).split()) else []}
+    if not rows or not out["extra"]:
+        return out
+    lines = [i for i, t in enumerate(src_lines, 1) if _OUTPUT_CALL.search(re.sub(r"//.*$|#.*$", "", t))]
+    for ln in lines:
+        options = [lambda cov, ln=ln: int(cov.get(ln, 0) or 0)]
+        keys = {k for cov, _ in rows for k in (getattr(cov, "branches", None) or {}) if k[0] == ln}
+        options += [lambda cov, k=k: int((getattr(cov, "branches", None) or {}).get(k, 0) or 0) for k in sorted(keys)]
+        best = None
+        for count in options:
+            ks = [s // c for cov, s in rows if (c := count(cov)) > 0 and s > 0 and s % c == 0]
+            for k in sorted(set(ks)):
+                matched = sum(1 for cov, s in rows if s == k * count(cov))
+                if any(count(cov) > 0 for cov, _ in rows) and matched >= OUTPUT_MATCH * len(rows):
+                    if best is None or (matched, -k) > (best["matched"], -best["k"]):
+                        best = {"line": ln, "code": src_lines[ln - 1].strip(), "k": k, "matched": matched}
+        if best:
+            out["suspects"].append(best)
+    out["suspects"].sort(key=lambda r: (-r["matched"], r["k"], r["line"]))
+    return out

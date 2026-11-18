@@ -341,6 +341,9 @@ def _without_expected(view: dict) -> None:
         view["scorecard"] = {**view["scorecard"], "judge": first_fail(view["scorecard"]["judge"])}
     if "explanation" in view:
         view["explanation"] = None
+    oc = (view.get("localization") or {}).get("output_check") if isinstance(view.get("localization"), dict) else None
+    if isinstance(oc, dict) and "example" in oc:  # ví dụ có kết quả đúng của test sai: chỉ hiện sau khi đoán / mở
+        view["localization"] = {**view["localization"], "output_check": {k: v for k, v in oc.items() if k != "example"}}
 
 
 def web_view(result: dict, revealed: bool = False) -> dict:

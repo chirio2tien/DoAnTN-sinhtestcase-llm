@@ -103,6 +103,19 @@
       }
     }
 
+    // Mọi test đều sai (✓ 0): điểm Ochiai mọi dòng chạy qua bằng nhau, tô cả chương trình chỉ gây rối. Bỏ tô theo
+    // Ochiai; chỉ tô các dòng in mà số lần chạy khớp số giá trị in thừa (localization.output_check)
+    const oc = L && L.output_check;
+    model.noPass = model.sbfl && !model.passed && !!oc;
+    if (model.noPass) {
+      info.forEach((rec) => { rec.sbflNote = false; rec.score = 0; rec.tied = false; });
+      (oc.suspects || []).map((x) => x.line).filter(valid).forEach((ln) => {
+        const rec = at(ln);
+        rec.outSuspect = true;
+        rec.score = model.maxScore;
+      });
+    }
+
     // Sanitizer: dòng dừng + các khung gọi
     // Cổng đoán trước còn đóng: chỗ sanitizer dừng và dòng nóng TLE là đáp án của câu đố → chưa vẽ
     const gated = !Tram.state.revealed;
@@ -179,6 +192,10 @@
         parts.push(`<span class="badge">#${esc(fr.idx)} <code>${esc(shortFunc(fr.func))}</code></span>`);
       });
     }
+    if (rec.outSuspect) {
+      parts.push('<span class="badge badge-warning" title="Ở các test sai, số giá trị bạn in thừa bằng số lần dòng này in">' +
+        'in khớp phần thừa</span>');
+    }
     if (rec.sbflNote) {
       if (rec.tied) parts.push(`<span class="badge badge-warning">${Tram.term('đồng hạng', 'đồng hạng')} ×${esc(model.L.tie_size)}</span>`);
       else if (rec.top) parts.push('<span class="badge badge-warning">cao nhất</span>');
@@ -214,7 +231,7 @@
   }
 
   function hasNote(rec) {
-    return !!(rec && (rec.crash || rec.frames || rec.sbflNote || rec.hits || rec.branches.length));
+    return !!(rec && (rec.crash || rec.frames || rec.sbflNote || rec.outSuspect || rec.hits || rec.branches.length));
   }
 
   function lineButtons(nums) {
@@ -233,7 +250,8 @@
         (frames.length ? `<ol class="f-heatmap-frames">${frames.map((f) =>
           `<li><code>${esc(shortFunc(f.func))}</code> — ${lineButtons([f.line])}</li>`).join('')}</ol>` : '') + '</div>');
     }
-    if (model.sbfl) {
+    if (model.noPass) out.push(noPassHtml(model, L.output_check));
+    if (model.sbfl && !model.noPass) {
       const tieN = Number(L.tie_size) || 0;
       let txt = `<span class="muted">${Tram.term('Ochiai', 'Ochiai')} · ✗ ${esc(model.failed)} · ✓ ${esc(model.passed)} test</span> `;
       if (tieN > 1) {
@@ -267,6 +285,35 @@
       out.push(`<p class="muted small">${esc(why)}</p>`);
     }
     return out.join('');
+  }
+
+  /* Mọi test đều sai (✓ 0, góp ý 18/11/2026 "dòng nghi ngờ đưa ra không đúng trọng tâm"): không có test đúng để so nên
+     Ochiai cho mọi dòng chạy qua cùng điểm. Nói thẳng điều đó, rồi dựa vào output (localization.output_check). */
+  function noPassHtml(model, oc) {
+    const parts = [`<p><strong>Mọi test đều sai</strong> (✗ ${esc(model.failed)} · ✓ 0): không có test đúng để so, nên ` +
+      `${Tram.term('Ochiai', 'Ochiai')} cho mọi dòng chạy qua cùng điểm. Xếp hạng dòng bên dưới không chỉ ra được chỗ sai; ` +
+      'xem output trước.</p>'];
+    const sus = (oc.suspects || []).map((x) => x.line);
+    if (sus.length) {
+      parts.push(`<p>Bạn <strong>in thừa</strong> giá trị ở ${esc(oc.extra)}/${esc(oc.tests)} test sai. Số giá trị thừa khớp ` +
+        `đúng số lần chạy của ${lineButtons(sus)}: xem dòng in nào in thứ đề không yêu cầu (in để dò lỗi, in trong vòng lặp, ` +
+        'in thêm dấu cách hay số phụ).</p>');
+    } else if (oc.extra) {
+      parts.push(`<p>Bạn <strong>in thừa</strong> giá trị ở ${esc(oc.extra)}/${esc(oc.tests)} test sai: kiểm tra các lệnh in.</p>`);
+    } else if (oc.missing) {
+      parts.push(`<p>Bạn <strong>in thiếu</strong> giá trị ở ${esc(oc.missing)}/${esc(oc.tests)} test sai: kiểm tra vòng lặp in ` +
+        'kết quả và điều kiện làm bỏ qua lệnh in.</p>');
+    } else if (oc.same_count) {
+      parts.push('<p>Bạn in <strong>đúng số giá trị</strong> nhưng sai giá trị ở mọi test: lỗi nằm ở phần tính toán mà mọi ' +
+        'input đều đi qua (đọc input, khởi tạo, công thức). So từng bước với test nhỏ nhất ở tab Phản ví dụ.</p>');
+    }
+    const ex = oc.example;
+    if (ex && (ex.extra || []).length) {
+      parts.push(`<p class="small">Ví dụ, input <code>${esc(ex.input.trim().replace(/\n/g, ' ↵ '))}</code>: bạn in ` +
+        `<code>${esc(ex.user.trim())}</code>, kết quả đúng <code>${esc(ex.expected.trim())}</code> → thừa ` +
+        `${ex.extra.map((t) => `<code>${esc(t.value)}</code> (giá trị thứ ${esc(t.pos)})`).join(', ')}.</p>`);
+    }
+    return `<div class="f-heatmap-sum is-crash">${parts.join('')}</div>`;
   }
 
   function toolName(t) {
@@ -339,6 +386,7 @@
 
     // cuộn khung code tới dòng đáng chú ý đầu tiên (không cuộn trang)
     const first = model.sanitizer && model.sanitizer.line ? model.sanitizer.line
+      : model.noPass ? ((model.L.output_check.suspects || [])[0] || {}).line || 0
       : model.sbfl ? (model.tie[0] || (model.L.ranking_full[0] || [])[0]) : model.hot.length ? model.hot[0].line : 0;
     if (first) scrollToLine(first, false);
   }
@@ -407,7 +455,8 @@
 
   Tram.register('heatmap', {
     onResult(ctx) { render(ctx); },
-    onReveal() { if (lastCtx) render(lastCtx); },
+    // mở đáp án thay lastRun.result bằng bản đầy đủ (có ví dụ output_check): vẽ lại trên bản đó, không phải bản đang ẩn
+    onReveal() { if (lastCtx) render({ ...lastCtx, result: (Tram.state.lastRun && Tram.state.lastRun.result) || lastCtx.result }); },
     onReset() { lastCtx = null; if (slot) slot.innerHTML = ''; }
   });
 })();

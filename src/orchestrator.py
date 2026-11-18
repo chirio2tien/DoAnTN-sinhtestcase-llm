@@ -1763,6 +1763,13 @@ def _run(
                     roles["branches"] = True
                 loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san,
                                     **roles)
+                if branch_sbfl and not loc.get("passed_total") and loc.get("failed_total"):
+                    # Mọi test đều sai (✓ 0): Ochiai cho mọi dòng chạy qua cùng điểm, xếp hạng vô nghĩa. Xét output:
+                    # dòng in mà số lần chạy khớp đúng số giá trị in thừa (sbfl.output_check; chỉ web)
+                    bad = [(r, cov) for r, cov in zip(picked, covs) if r["kind"] not in _NOT_FAIL]
+                    loc["output_check"] = sbfl.output_check(
+                        source_text, [c for _, c in bad], [r.get("user") for r, _ in bad],
+                        [r.get("brute") for r, _ in bad], [r["input"] for r, _ in bad])
                 no_cov = sum(1 for r, cov in zip(picked, covs) if r["kind"] not in _NOT_FAIL and not cov)
                 # sanitizer đã chỉ ra dòng (crash trước khi ghi được profile, p013 / p016) thì không nói "chưa xếp hạng"
                 if no_cov and no_cov == sum(1 for r in picked if r["kind"] not in _NOT_FAIL) and loc.get("line") is None:

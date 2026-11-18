@@ -687,6 +687,15 @@ Mỗi lỗi trong `bugs[]` được gán `line` và `line_source` theo thứ t�
    nó chỉ test sai và test w chẵn đi qua. Đo trên 16 bài benchmark có test sai (`scripts/sbfl_branch_eval.py`): dòng
    lỗi đứng hạng 1 ở 3 bài thay vì 0; dùng điểm nhánh thay hẳn điểm dòng thì p007, p023, p024 tụt 1–2 hạng nên không
    chọn. Thực nghiệm giữ cách tính theo dòng để số liệu RQ7 không đổi.
+   Mọi test đều sai (`passed_total` = 0, góp ý ngày 18/11/2026 "dòng nghi ngờ không đúng trọng tâm": ✗ 34 · ✓ 0, 25
+   dòng đồng hạng): Ochiai = √(ef/F) nên mọi dòng chạy qua cùng điểm 1,00. Web ghi thêm `localization.output_check`
+   (`sbfl.output_check`): số giá trị in thừa / thiếu so với kết quả đúng ở từng test sai, và các dòng có lệnh in
+   (`cout`, `printf`, `puts`, `print`…) mà với một k ≥ 1 cố định, số giá trị thừa = k × số lần chạy của dòng (hoặc của
+   một nhánh trên dòng đó) ở ≥ 90% test sai. Nhiều dòng cùng khớp (dòng in debug và dòng in kết quả cùng chạy một lần
+   mỗi test) thì nêu cả nhóm, không tự chọn. `example` là test sai có giá trị thừa không trùng kết quả đúng, input ngắn
+   nhất, kèm các giá trị thừa; nó chứa kết quả đúng nên `api_run._without_expected` bỏ khi đáp án còn ẩn. Trang chấm
+   khi ✓ 0 không tô Ochiai cho cả chương trình nữa, chỉ tô các dòng in khớp phần thừa; output cùng số giá trị mà sai giá
+   trị thì nói lỗi nằm ở phần tính toán mọi input đều đi qua, không chỉ dòng. Thực nghiệm không đổi.
 3. **`profile`** — lỗi TLE: thu nhỏ input (mỗi bước lấy ứng viên dài gần một nửa) tới khi bản contest chạy xong
    trong 0.5 s, chạy bản coverage và lấy dòng có số lần chạy lớn nhất (`result["tle_profile"]`). Đây là heuristic:
    dòng nóng là nơi tốn thời gian, có thể khác lời gọi gây ra nó.
