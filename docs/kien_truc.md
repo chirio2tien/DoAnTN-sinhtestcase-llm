@@ -952,6 +952,13 @@ do `compute_live` ghi), `serve_ms` worker làm, `total_ms` máy chủ nhận →
 lượt xong nhiều nhất trong 10 phút / 10; cảnh báo khi chờ p95 (`total_ms`) của 24 giờ qua > `WAIT_WARN_S` = 120 giây hoặc có
 503. `GET /api/admin/traffic[.csv]?days=|hours=`. Giữ 365 ngày (`KEEP_DAYS["traffic"]`). Đối chiếu với số đo phía người
 dùng: `kiem_thu_he_thong.md` mục 3.
+Kho đề (`src/problemset.py`): tệp đề nằm trong thư mục gói như trước; bảng `problem_meta` giữ người đăng, `visibility`
+(public = kho chung, private = kho riêng), mô tả, chủ đề, độ khó 1–5, nguồn. Đề chưa có dòng nào coi là public, không
+người đăng. Xem: public cho mọi người; private cho người đăng, Quản trị và người trong lớp được giao đề (`class_problems`).
+Sửa (`POST /api/admin/problems/meta`), thêm test, xóa: người đăng còn quyền problems hoặc Quản trị (`can_edit`), ngược
+lại 403. `/api/problems` chỉ liệt kê đề xem được (`annotate`), `/api/problem` và `/api/run {package}` trả 404 với đề
+riêng của người khác. `POST /api/packages/add {meta}` ghi người đăng, mặc định kho riêng. Tắt đăng nhập: thấy và sửa mọi
+đề, không đọc database.
 Thông báo hướng dẫn người mới (`ui/welcome.js`, hộp `dlg-welcome` trên trang chấm, không phải trang riêng): hiện khi
 `users.welcome` < `VERSION` của script; đóng hộp → `POST /api/me/welcome {version}` (`auth.set_welcome` giữ số lớn
 nhất). Tắt đăng nhập thì nhớ bằng `localStorage["doantn.welcome"]`. Đổi nội dung thì tăng `VERSION` để mọi người thấy

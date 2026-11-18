@@ -759,7 +759,12 @@ sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị 
   hết hiệu lực, người đã vào lớp không bị ảnh hưởng) và Lưu trữ (lớp đóng, mã không dùng được nữa). Giới hạn: 50 lớp
   đang mở mỗi giảng viên, 300 sinh viên mỗi lớp, 10 lần nhập mã sai trong 10 phút. Giảng viên chỉ thấy lớp mình tạo;
   Quản trị thấy mọi lớp. Lớp dùng để theo dõi việc học, không dùng để chấm điểm.
-- **Bộ đề CLB**: danh sách, xóa, thêm đề (dán cả đề + lời giải đúng), tạo bộ đề mẫu.
+- **Kho đề** (trước là Bộ đề CLB): kho chung (mọi người thấy) và kho riêng của từng giảng viên (chỉ người đăng, Quản
+  trị và lớp được giao đề thấy). Khi thêm đề (dán cả đề + lời giải đúng hoặc test CLB) chọn kho, mô tả ngắn, chủ đề, độ
+  khó 1–5, nguồn; mặc định kho riêng. Nút "Sửa thông tin" đổi các mục đó, kể cả đưa đề ra kho chung. Chỉ người đăng
+  (còn quyền Giảng viên) hoặc Quản trị sửa, thêm test, xóa được đề; đề có sẵn từ trước (bộ đề mẫu) chỉ Quản trị sửa. Lọc
+  theo kho và tìm theo tên, chủ đề, người đăng. Trên trang chấm, nút "Thêm đề này vào kho riêng của tôi" (mục Tùy chọn
+  nâng cao) thêm đề đang mở vào kho riêng.
 - **Kho ghi chú**: ghi chú kiến thức mà trợ giảng hỏi đáp tra trước khi trả lời (mục 8). Mỗi ghi chú có tên, nội dung
   (tối đa 800 ký tự), câu tự kiểm tra, từ khóa, nhóm lỗi dùng tới và ngôn ngữ (mọi ngôn ngữ, chỉ C++ hoặc chỉ Python).
   **Dùng kho mặc định** bỏ bản đang sửa và quay về 20 ghi chú có sẵn.

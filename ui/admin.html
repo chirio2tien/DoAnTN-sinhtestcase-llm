@@ -45,7 +45,7 @@
       <button type="button" role="tab" data-tab="classes" data-perm="problems">Lớp học</button>
       <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
       <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
-      <button type="button" role="tab" data-tab="problems" data-perm="problems">Bộ đề CLB</button>
+      <button type="button" role="tab" data-tab="problems" data-perm="problems">Kho đề</button>
       <button type="button" role="tab" data-tab="roadmap" data-perm="problems">Lộ trình học</button>
       <button type="button" role="tab" data-tab="knowledge" data-perm="problems">Kho ghi chú</button>
       <button type="button" role="tab" data-tab="activity" data-perm="system">Nhật ký</button>
@@ -141,6 +141,29 @@
       <p class="hint" id="sub-db"></p>
     </section>
 
+    <dialog id="dlg-pb" class="dialog" aria-labelledby="dlg-pb-title">
+      <form id="pbm-form" class="adm-form">
+        <h2 id="dlg-pb-title" class="dialog-title">Thông tin đề</h2>
+        <div class="field"><label for="pbm-vis">Đưa vào</label>
+            <select id="pbm-vis"><option value="private">Kho riêng: chỉ tôi và lớp tôi giao đề</option>
+              <option value="public">Kho chung: mọi giảng viên, sinh viên thấy</option></select></div>
+          <div class="field"><label for="pbm-desc">Mô tả ngắn</label>
+            <input id="pbm-desc" type="text" maxlength="500" placeholder="Bài luyện gì, cho ai"></div>
+          <div class="pb-meta-row">
+            <div class="field"><label for="pbm-topic">Chủ đề</label>
+              <input id="pbm-topic" type="text" maxlength="60" placeholder="vd. Mảng, Tham lam" list="pb-topics"></div>
+            <div class="field"><label for="pbm-diff">Độ khó</label>
+              <select id="pbm-diff"><option value="">—</option><option value="1">1 · dễ</option><option value="2">2</option>
+                <option value="3">3</option><option value="4">4</option><option value="5">5 · khó</option></select></div>
+          </div>
+          <div class="field"><label for="pbm-src">Nguồn</label>
+            <input id="pbm-src" type="text" maxlength="200" placeholder="vd. Codeforces 4A, đề thi HK1"></div>
+        <p id="pbm-note" class="hint" aria-live="polite"></p>
+        <div class="dialog-actions"><button type="button" class="btn btn-ghost" id="pbm-cancel">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu</button></div>
+      </form>
+    </dialog>
+
     <dialog id="dlg-sub" class="dialog history-dialog" aria-labelledby="dlg-sub-title">
       <div class="dialog-head"><h2 id="dlg-sub-title" class="dialog-title"></h2>
         <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
@@ -175,12 +198,21 @@
         người dùng và máy LLM. Quyền Quản trị không cấp được ở đây.</p>
     </section>
 
-    <section class="panel adm-pane" data-pane="problems" aria-label="Bộ đề CLB" hidden>
+    <section class="panel adm-pane" data-pane="problems" aria-label="Kho đề" hidden>
       <div class="adm-cols">
         <div>
-          <h2 class="sub-title">Đề trong bộ (<span id="pb-count">0</span>)</h2>
+          <h2 class="sub-title">Đề trong kho (<span id="pb-count">0</span>)</h2>
+          <div class="adm-bar">
+            <label class="visually-hidden" for="pb-filter">Lọc kho</label>
+            <select id="pb-filter"><option value="">Mọi đề tôi xem được</option><option value="public">Kho chung</option>
+              <option value="mine">Kho riêng của tôi</option><option value="private">Đề riêng được giao cho lớp</option></select>
+            <label class="visually-hidden" for="pb-q">Tìm đề</label>
+            <input id="pb-q" type="search" placeholder="Tìm theo tên, chủ đề, người đăng">
+          </div>
+          <datalist id="pb-topics"></datalist>
           <div class="table-scroll"><table class="table adm-table">
-            <thead><tr><th scope="col">Đề</th><th scope="col" class="num">Test</th><th scope="col"><span class="visually-hidden">Thao tác</span></th></tr></thead>
+            <thead><tr><th scope="col">Đề</th><th scope="col">Kho</th><th scope="col">Chủ đề · độ khó</th>
+              <th scope="col" class="num">Test</th><th scope="col"><span class="visually-hidden">Thao tác</span></th></tr></thead>
             <tbody id="pb-rows"></tbody>
           </table></div>
           <input type="file" id="pb-more-tests" multiple accept=".zip,.in,.out,.inp,.ans,.ok,.txt" hidden>
@@ -198,9 +230,23 @@
           <div class="field"><label for="pb-ref">Lời giải đúng (C++)</label>
             <textarea id="pb-ref" class="code-input" rows="7" spellcheck="false" wrap="off"></textarea>
             <span class="hint">Bỏ trống được nếu đã có test CLB; có lời giải thì máy sinh thêm test biên, test cận trên.</span></div>
+<div class="field"><label for="pb-vis">Đưa vào</label>
+            <select id="pb-vis"><option value="private">Kho riêng: chỉ tôi và lớp tôi giao đề</option>
+              <option value="public">Kho chung: mọi giảng viên, sinh viên thấy</option></select></div>
+          <div class="field"><label for="pb-desc">Mô tả ngắn</label>
+            <input id="pb-desc" type="text" maxlength="500" placeholder="Bài luyện gì, cho ai"></div>
+          <div class="pb-meta-row">
+            <div class="field"><label for="pb-topic">Chủ đề</label>
+              <input id="pb-topic" type="text" maxlength="60" placeholder="vd. Mảng, Tham lam" list="pb-topics"></div>
+            <div class="field"><label for="pb-diff">Độ khó</label>
+              <select id="pb-diff"><option value="">—</option><option value="1">1 · dễ</option><option value="2">2</option>
+                <option value="3">3</option><option value="4">4</option><option value="5">5 · khó</option></select></div>
+          </div>
+          <div class="field"><label for="pb-src">Nguồn</label>
+            <input id="pb-src" type="text" maxlength="200" placeholder="vd. Codeforces 4A, đề thi HK1"></div>
           <details class="disclosure"><summary>Ràng buộc đầu vào (YAML, để trống = tự trích từ đề)</summary>
             <textarea id="pb-yaml" class="code-input" rows="5" spellcheck="false"></textarea></details>
-          <div class="action-row"><button type="submit" id="pb-add" class="btn btn-primary btn-sm">Thêm vào bộ đề</button>
+          <div class="action-row"><button type="submit" id="pb-add" class="btn btn-primary btn-sm">Thêm vào kho đề</button>
             <span id="pb-note" class="hint" aria-live="polite"></span></div>
           <p class="hint">Gói đề = ví dụ + test CLB + test máy sinh (khi có lời giải). Máy chấm DMOJ chấm trên toàn bộ gói.</p>
         </form>

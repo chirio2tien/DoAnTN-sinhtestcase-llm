@@ -485,6 +485,44 @@ const [base, admin] = process.argv.slice(2);
 """
 
 
+# Kho đề: Quản trị sửa thông tin đề có sẵn (chủ đề, độ khó, kho); giảng viên khác thấy "chỉ người đăng sửa"; lọc
+# "Kho riêng của tôi". In JSON.
+BANK = r"""
+const { chromium } = require('playwright');
+const [base, admin, staff] = process.argv.slice(2);
+async function open(browser, email) {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async (email) => fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: '12345678' }) }), email);
+  await page.goto(base + '/admin.html');
+  await page.click('[data-tab="problems"]');
+  await page.waitForSelector('#pb-rows tr[data-id="dem_o_tuong"]');
+  return page;
+}
+(async () => {
+  const browser = await chromium.launch();
+  const ad = await open(browser, admin);
+  await ad.click('#pb-rows tr[data-id="dem_o_tuong"] .pb-edit');
+  await ad.waitForSelector('#dlg-pb[open]');
+  await ad.fill('#pbm-topic', 'Lưới');
+  await ad.selectOption('#pbm-diff', '2');
+  await ad.fill('#pbm-desc', 'Đếm ô trên lưới');
+  await ad.click('#pbm-form button[type="submit"]');
+  await ad.waitForFunction(() => document.querySelector('#pb-rows tr[data-id="dem_o_tuong"]').textContent.includes('Lưới'));
+  const adRow = await ad.$eval('#pb-rows tr[data-id="dem_o_tuong"]', (tr) => tr.textContent.replace(/\s+/g, ' '));
+  const gv = await open(browser, staff);
+  const gvRow = await gv.$eval('#pb-rows tr[data-id="dem_o_tuong"]', (tr) => tr.textContent.replace(/\s+/g, ' '));
+  await gv.selectOption('#pb-filter', 'mine');
+  const mine = await gv.$eval('#pb-rows', (t) => t.textContent.replace(/\s+/g, ' ').trim());
+  console.log(JSON.stringify({ adRow, gvRow, mine, errors: [...ad.errors, ...gv.errors] }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ClassUiTests(unittest.TestCase):
     @classmethod
@@ -500,6 +538,8 @@ class ClassUiTests(unittest.TestCase):
         cls.needs_llm.write_text(SKIP_WELCOME + NEEDS_LLM, encoding="utf-8")
         cls.privacy = cls.tmp / "privacy.js"
         cls.privacy.write_text(SKIP_WELCOME + PRIVACY, encoding="utf-8")
+        cls.bank = cls.tmp / "bank.js"
+        cls.bank.write_text(SKIP_WELCOME + BANK, encoding="utf-8")
         cls.approve = cls.tmp / "approve.js"
         cls.approve.write_text(SKIP_WELCOME + APPROVE, encoding="utf-8")
         cls.traffic = cls.tmp / "traffic.js"
@@ -537,6 +577,33 @@ class ClassUiTests(unittest.TestCase):
         cls.server.terminate()
         cls.server.wait(30)
         shutil.rmtree(cls.tmp, True)
+
+    def test_problem_bank_tab(self):
+        from unittest import mock
+
+        from src import auth
+
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+               "DOANTN_TRUST_TDMU_EMAIL": "1"}
+        with mock.patch.dict(os.environ, env):
+            for e in ("bkad@tdmu.edu.vn", "bkgv@tdmu.edu.vn"):
+                try:
+                    auth.register(e, "12345678")
+                except auth.AuthError:
+                    pass
+            with auth._db() as con:
+                con.execute("UPDATE users SET role = 'admin' WHERE email = 'bkad@tdmu.edu.vn'")
+                con.execute("UPDATE users SET role = 'staff' WHERE email = 'bkgv@tdmu.edu.vn'")
+        r = subprocess.run([NODE, str(self.bank), self.base, "bkad@tdmu.edu.vn", "bkgv@tdmu.edu.vn"], cwd=ROOT,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        for part in ("Đếm ô trên lưới", "Kho chung", "bộ đề có sẵn", "Lưới", "★★", "Sửa thông tin"):
+            self.assertIn(part, out["adRow"])
+        self.assertIn("chỉ người đăng sửa", out["gvRow"])  # đề có sẵn: chỉ Quản trị sửa
+        self.assertNotIn("Xóa", out["gvRow"])
+        self.assertEqual(out["mine"], "Không có đề nào.")
 
     def test_admin_approves_a_pending_staff_account(self):
         from unittest import mock

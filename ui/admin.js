@@ -208,15 +208,59 @@
     } catch (e) { alert(e.message); await loadUsers(); }
   }
 
-  /* ---------- Bộ đề CLB ---------- */
+  /* ---------- Kho đề (src/problemset.py): kho chung + kho riêng của từng giảng viên ---------- */
+  const VIS_VI = { public: 'Kho chung', private: 'Kho riêng' };
+  const metaOf = (pfx) => {
+    const diff = $(`${pfx}-diff`).value;
+    return { visibility: $(`${pfx}-vis`).value, description: $(`${pfx}-desc`).value, topic: $(`${pfx}-topic`).value,
+      difficulty: diff ? Number(diff) : null, source: $(`${pfx}-src`).value };
+  };
+
+  function renderProblems() {
+    const f = $('pb-filter').value;
+    const q = $('pb-q').value.trim().toLowerCase();
+    const list = (S.problems || []).filter((p) => (!f || (f === 'mine' ? p.mine : p.visibility === f && !(f === 'private' && p.mine)))
+      && (!q || `${p.title} ${p.id} ${p.topic} ${p.owner || ''} ${p.description}`.toLowerCase().includes(q)));
+    $('pb-count').textContent = list.length === (S.problems || []).length ? list.length : `${list.length}/${S.problems.length}`;
+    $('pb-rows').innerHTML = list.map((p) => `<tr data-id="${esc(p.id)}"><th scope="row">${esc(p.title)}<span class="hint"> ${esc(p.id)}</span>${
+        p.description ? `<span class="hint pb-desc">${esc(p.description)}</span>` : ''}</th>
+      <td>${esc(VIS_VI[p.visibility] || p.visibility)}<span class="hint pb-desc">${p.mine ? 'của tôi' : p.owner ? esc(p.owner) : 'bộ đề có sẵn'}</span></td>
+      <td>${esc(p.topic || '—')}${p.difficulty ? `<span class="hint"> · ${'★'.repeat(p.difficulty)}</span>` : ''}${p.source ? `<span class="hint pb-desc">${esc(p.source)}</span>` : ''}</td>
+      <td class="num">${fmt(p.tests)}${p.club_tests ? `<span class="hint"> · ${fmt(p.club_tests)} CLB</span>` : ''}</td>
+      <td class="pb-acts">${p.can_edit ? `<button type="button" class="btn btn-ghost btn-sm pb-edit">Sửa thông tin</button>
+        <button type="button" class="btn btn-ghost btn-sm pb-tests">Thêm test</button>
+        <button type="button" class="btn btn-ghost btn-sm pb-del">Xóa</button>` : '<span class="hint">chỉ người đăng sửa</span>'}</td></tr>`).join('') ||
+      '<tr><td colspan="5" class="hint">Không có đề nào.</td></tr>';
+    $('pb-topics').innerHTML = [...new Set((S.problems || []).map((p) => p.topic).filter(Boolean))].map((t) => `<option value="${esc(t)}">`).join('');
+  }
+
+  function editProblem(id) {
+    const p = (S.problems || []).find((x) => x.id === id);
+    if (!p) return;
+    $('dlg-pb-title').textContent = `Thông tin đề: ${p.title}`;
+    $('pbm-vis').value = p.visibility;
+    $('pbm-desc').value = p.description || '';
+    $('pbm-topic').value = p.topic || '';
+    $('pbm-diff').value = p.difficulty ? String(p.difficulty) : '';
+    $('pbm-src').value = p.source || '';
+    $('pbm-note').textContent = '';
+    $('pbm-form').dataset.id = id;
+    $('dlg-pb').showModal();
+  }
+
+  async function saveProblemMeta(e) {
+    e.preventDefault();
+    try {
+      await post('/api/admin/problems/meta', { id: $('pbm-form').dataset.id, ...metaOf('pbm') });
+      $('dlg-pb').close();
+      loadProblems();
+    } catch (ex) { $('pbm-note').textContent = ex.message; }
+  }
+
   async function loadProblems() {
     const d = await get('/api/problems');
-    $('pb-count').textContent = d.problems.length;
-    $('pb-rows').innerHTML = d.problems.map((p) => `<tr data-id="${esc(p.id)}"><th scope="row">${esc(p.title)}<span class="hint"> ${esc(p.id)}</span></th>
-      <td class="num">${fmt(p.tests)}${p.club_tests ? `<span class="hint"> · ${fmt(p.club_tests)} CLB</span>` : ''}</td>
-      <td class="pb-acts"><button type="button" class="btn btn-ghost btn-sm pb-tests">Thêm test</button>
-        <button type="button" class="btn btn-ghost btn-sm pb-del">Xóa</button></td></tr>`).join('') ||
-      '<tr><td colspan="3" class="hint">Bộ đề trống.</td></tr>';
+    S.problems = d.problems;
+    renderProblems();
     const seed = d.seed || {};
     $('pb-seed-note').textContent = seed.running ? `Đang tạo… ${seed.done || 0}/${seed.total || '?'}` : '';
     if (seed.running) setTimeout(loadProblems, 3000);
@@ -258,8 +302,9 @@
       const yaml = $('pb-yaml').value.trim();
       const tests = await readFiles($('pb-tests').files);
       if (!tests.length && !$('pb-ref').value.trim()) throw new Error('Cần lời giải đúng hoặc test của CLB');
-      const out = await post('/api/packages/add', { problem: { ...prob, constraints_yaml: yaml || prob.constraints_yaml }, reference: $('pb-ref').value, tests });
-      note.textContent = `Đã thêm "${out.problem || out.id}": ${fmt(out.tests)} test (${fmt(out.club_tests || 0)} của CLB, ${fmt(out.generated || 0)} máy sinh).` + mismatchNote(out);
+      const out = await post('/api/packages/add', { problem: { ...prob, constraints_yaml: yaml || prob.constraints_yaml }, reference: $('pb-ref').value, tests,
+        meta: metaOf('pb') });
+      note.textContent = `Đã thêm "${out.problem || out.id}" vào ${(VIS_VI[(out.meta || {}).visibility] || 'kho đề').toLowerCase()}: ${fmt(out.tests)} test (${fmt(out.club_tests || 0)} của CLB, ${fmt(out.generated || 0)} máy sinh).` + mismatchNote(out);
       $('pb-form').reset();
       loadProblems();
     } catch (ex) { note.textContent = ex.message; } finally { btn.disabled = false; }
@@ -661,8 +706,13 @@
       if (e.target.classList.contains('usr-off')) updateUser(row, { disabled: e.target.checked });
     });
     $('pb-form').addEventListener('submit', addProblem);
+    $('pb-filter').addEventListener('change', renderProblems);
+    $('pb-q').addEventListener('input', renderProblems);
+    $('pbm-form').addEventListener('submit', saveProblemMeta);
+    $('pbm-cancel').addEventListener('click', () => $('dlg-pb').close());
     $('pb-rows').addEventListener('click', async (e) => {
       const row = e.target.closest('tr[data-id]');
+      if (row && e.target.classList.contains('pb-edit')) { editProblem(row.dataset.id); return; }
       if (row && e.target.classList.contains('pb-tests')) {
         const pick = $('pb-more-tests');
         pick.value = '';
@@ -671,7 +721,7 @@
         return;
       }
       if (!row || !e.target.classList.contains('pb-del')) return;
-      if (!confirm(`Xóa đề ${row.dataset.id} khỏi Bộ đề CLB?`)) return;
+      if (!confirm(`Xóa đề ${row.dataset.id} khỏi kho? Lớp đang được giao đề này cũng mất đề.`)) return;
       try { await post('/api/admin/problems/delete', { id: row.dataset.id }); } catch (ex) { alert(ex.message); }
       loadProblems();
     });

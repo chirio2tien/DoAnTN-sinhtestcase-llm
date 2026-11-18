@@ -628,7 +628,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIsInstance(data["dmoj"], bool)
         self.assertEqual(data["problems"], [{"id": PKG_ID, "title": "4A — Watermelon (ví dụ benchmark)",
-                                             "tests": 4, "samples": 2, "club_tests": 0, "reference": True}])
+                                             "tests": 4, "samples": 2, "club_tests": 0, "reference": True,
+                                             # thông tin kho đề (src/problemset.py); tắt đăng nhập: mặc định
+                                             "owner": None, "visibility": "public", "description": "", "topic": "",
+                                             "difficulty": None, "source": "", "mine": False, "can_edit": True}])
 
     def test_problem_without_reference_or_author_notes(self):
         status, data = call(f"/api/problem?id={PKG_ID}")

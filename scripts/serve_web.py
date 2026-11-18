@@ -30,7 +30,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, auth, classroom, db, jobs, progress, reports, roadmap, traffic  # noqa: E402
+from src import api_run, auth, classroom, db, jobs, problemset, progress, reports, roadmap, traffic  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer import knowledge  # noqa: E402
@@ -409,11 +409,13 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/problems":
             from src.judge import dmoj
 
-            self._json(200, {"ok": True, "dmoj": dmoj.available(), "problems": api_run.list_packages(),
-                             "seed": api_run.seed_status()})
+            # kho chung + kho riêng của mình + đề được giao cho lớp của mình (src/problemset.py)
+            self._json(200, {"ok": True, "dmoj": dmoj.available(), "seed": api_run.seed_status(),
+                             "problems": problemset.annotate(self._user(), api_run.list_packages())})
             return
         if path == "/api/problem":
-            prob = api_run.load_package((query.get("id") or [""])[0])
+            pid = (query.get("id") or [""])[0]
+            prob = api_run.load_package(pid) if problemset.can_view(self._user(), pid) else None
             if prob is None:
                 self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
             else:
@@ -572,7 +574,16 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError as exc:
             self._json(400, {"ok": False, "error": str(exc)})
             return
-        self._log("add_problem", f"{out.get('id')} · {out.get('tests')} test ({out.get('club_tests') or 0} của CLB)")
+        meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        if AUTH_ON:  # tắt đăng nhập: không có người đăng, không ghi database
+            try:
+                out["meta"] = problemset.record(self._user(), out["id"], **{k: meta[k] for k in (
+                    "visibility", "description", "topic", "difficulty", "source") if k in meta})
+            except ValueError as exc:  # thông tin sai kiểu: đề đã thêm, giữ kho riêng mặc định
+                out["meta"] = problemset.record(self._user(), out["id"])
+                out["meta_error"] = str(exc)
+        self._log("add_problem", f"{out.get('id')} · {out.get('tests')} test ({out.get('club_tests') or 0} của CLB)"
+                                 + (f" · {problemset.VIS_VI[out['meta']['visibility']]}" if out.get("meta") else ""))
         self._json(200, {"ok": True, **out})
 
     def _set_cookie(self, token: str, max_age: int) -> dict:
@@ -907,6 +918,9 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, "config": cfg})
         elif path == "/api/admin/problems/tests":  # quyền đã kiểm trước khi đọc phần thân (UPLOAD_PATHS)
             pid = str(data.get("id") or "")
+            if not problemset.can_edit(self._user(), pid):
+                self._json(403, {"ok": False, "error": "Chỉ người đăng đề hoặc Quản trị thêm test được"})
+                return
             try:
                 out = api_run.add_tests(pid, api_run.read_tests(data.get("tests") or []))
             except ValueError as exc:
@@ -938,11 +952,33 @@ class Handler(SimpleHTTPRequestHandler):
             if not self._admin("problems"):
                 return
             pid = str(data.get("id") or "")
+            if not problemset.can_edit(self._user(), pid):
+                self._json(403, {"ok": False, "error": "Chỉ người đăng đề hoặc Quản trị xóa được"})
+                return
             if not api_run.delete_package(pid):
                 self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
                 return
+            problemset.forget(pid)
             self._log("delete_problem", pid)
             self._json(200, {"ok": True})
+        elif path == "/api/admin/problems/meta":  # thông tin của đề trong kho: chế độ, mô tả, chủ đề, độ khó, nguồn
+            if not self._admin("problems"):
+                return
+            pid = str(data.get("id") or "")
+            if api_run.load_package(pid) is None:
+                self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
+                return
+            try:
+                m = problemset.update(self._user(), pid, **{k: data[k] for k in (
+                    "visibility", "description", "topic", "difficulty", "source") if k in data})
+            except problemset.Forbidden as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+                return
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            self._log("problem_meta", f"{pid} · {problemset.VIS_VI[m['visibility']]}")
+            self._json(200, {"ok": True, "meta": m})
         else:
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
@@ -956,7 +992,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(400, {"ok": False, "error": f"Ngôn ngữ không hỗ trợ: {language} "
                                                    f"(chỉ nhận {', '.join(api_run.LANGUAGES)})"})
             return
-        if package is not None and api_run.load_package(package) is None:
+        if package is not None and (api_run.load_package(package) is None
+                                    or not problemset.can_view(self._user(), str(package))):
             self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
             return
         prob = data.get("problem") or {}

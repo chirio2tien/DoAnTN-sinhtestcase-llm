@@ -645,9 +645,9 @@
     try {
       const data = await api('/api/packages/add', {
         problem: { title: prob.title, statement: prob.statement, samples: prob.samples, constraints_yaml: $('code-constraints').value },
-        reference: $('code-reference').value
+        reference: $('code-reference').value, meta: { visibility: 'private' }
       });
-      st.textContent = `Đã thêm "${data.problem || data.id}" vào Bộ đề CLB: ${data.tests} test.`;
+      st.textContent = `Đã thêm "${data.problem || data.id}" vào kho riêng của bạn: ${data.tests} test. Đưa ra kho chung hay giao cho lớp ở trang Quản lý.`;
       loadPackages();
     } catch (e) {
       st.textContent = e.message;

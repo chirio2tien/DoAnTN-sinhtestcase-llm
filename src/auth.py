@@ -82,6 +82,13 @@ CREATE TABLE IF NOT EXISTS reports (
   input_full TEXT NOT NULL DEFAULT '', user_out TEXT NOT NULL DEFAULT '', expected TEXT NOT NULL DEFAULT '',
   kind TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolved_by TEXT,
   resolved_ts REAL, note TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS problem_meta (
+  problem_id TEXT PRIMARY KEY, owner TEXT, visibility TEXT NOT NULL DEFAULT 'public', description TEXT NOT NULL DEFAULT '',
+  topic TEXT NOT NULL DEFAULT '', difficulty INTEGER, source TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL);
+CREATE TABLE IF NOT EXISTS class_problems (
+  class_id INTEGER NOT NULL, problem_id TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL,
+  due REAL, note TEXT NOT NULL DEFAULT '', PRIMARY KEY (class_id, problem_id));
+CREATE INDEX IF NOT EXISTS class_problems_pid ON class_problems(problem_id);
 CREATE TABLE IF NOT EXISTS traffic (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, kind TEXT NOT NULL, wait_ms INTEGER, serve_ms INTEGER,
   total_ms INTEGER, pipeline_ms INTEGER, queue INTEGER, workers INTEGER, llm INTEGER NOT NULL DEFAULT 0, language TEXT);
