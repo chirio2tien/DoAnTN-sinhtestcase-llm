@@ -509,6 +509,15 @@ flowchart TD
    `BIG_ORACLE_MISSES` = 3 lần hụt liền. *Vì sao:* trước bản sửa, input có giá trị > 30 không bao giờ có đáp án ở chế
    độ auto, nên WA ở input cỡ vừa không bị bắt dù bộ sinh hay LLM đã ra đúng input đó; một bản brute đơn lẻ thì không
    đủ tin ở input lớn (tràn số, quá giờ), nên chỉ tin đa số. Đề có vẻ nhiều đáp án thì `voters` rỗng.
+   Sửa ngày 18/11/2026 (người dùng báo subtask 3, 4 không có đáp án): oracle gồm cả bản "naive" cố ý chậm, luôn quá
+   giờ ở test cỡ tối đa, và luật "quá nửa số bản" tính bản quá giờ như phiếu chống, nên test lớn hầu như không có đáp
+   án. Nay `vote_answer` nhận thêm đáp án khi ≥ 2 bản trả lời, mọi bản trả lời cùng một đáp án và các bản còn lại chỉ
+   quá giờ (có bản crash thì vẫn cần đa số tuyệt đối); dừng ngay khi đã có đa số tuyệt đối; bản đã quá giờ một lần
+   được ghi vào `slow` và bỏ qua ở các input sau của lượt. Trần mỗi bản trên input lớn là TL của bài nộp
+   (`CONTEST_TL_S` = 2 giây); quỹ của lượt là 30 giây + 3 giây × số test lớn và cỡ tối đa, trần 120 giây
+   (`BIG_ORACLE_PER_TEST_S`, `BIG_ORACLE_MAX_S`). Đáp án vào kho test nên lượt sau cùng đề không tốn lại. Đổi lại: nếu
+   hai bản nhanh cùng sai một kiểu (cùng tràn số) mà các bản khác đều quá giờ, test đó nhận đáp án sai; sinh viên có
+   nút Báo kết quả sai cho trường hợp này.
 
 **Vòng LLM trên web khi không có coverage.** Bài nộp Python / PyPy, hoặc C++ không dựng được bản coverage, vẫn chạy
 các loại `LLM_NO_COVERAGE` = gen, spec, hunt (`llm_light`); branch, boundary, perf cần llvm-cov nên bị bỏ. Loại gen:

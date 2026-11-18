@@ -54,6 +54,8 @@ TLE_PROBE_S = 0.5  # input TLE thu nhỏ tới khi bản contest chạy xong tro
 TLE_INPUT_KEEP = 64 * 1024  # tle_profile.input giữ tối đa ngần này ký tự (UI tải/hiện lại input đã đo)
 CONTEST_TL_S = 2.0  # TL bản contest (sandbox.run_with_input mặc định)
 BIG_ORACLE_BUDGET_S = 30.0  # quỹ thời gian mỗi lượt cho oracle đồng thuận bỏ phiếu trên input lớn hơn ngưỡng "nhỏ"
+BIG_ORACLE_PER_TEST_S = 3.0  # cộng thêm cho mỗi test lớn / cỡ tối đa của suite: đủ để mọi test lớn có đáp án
+BIG_ORACLE_MAX_S = 120.0  # trần quỹ (lượt đầu của một đề; đáp án vào kho test nên lượt sau không tốn lại)
 LLM_NO_COVERAGE = ("gen", "spec", "hunt")
 LLM_STATEMENT_ONLY = ("gen", "spec")  # prompt chỉ có đề, không có code nộp  # loại mục tiêu LLM không cần đo độ phủ nhánh (đọc đề / đọc code)
 BIG_ORACLE_MISSES = 3  # hụt từng ấy lần liền (quá giờ / không đủ đa số) thì thôi hỏi ở lượt này
@@ -1027,7 +1029,10 @@ def _run(
             return None  # các lời giải không đủ đa số cùng một đáp án → không kết luận đúng/sai
         return (getattr(oracle, "answers", None) or {}).get(key, brute_stdout)
 
-    big_oracle = {"left": BIG_ORACLE_BUDGET_S, "asked": 0, "answered": 0, "misses": 0}
+    # quỹ theo số test lớn: trước đây cố định 30 s, test cỡ tối đa (chạy sau cùng) thường hết quỹ, không có đáp án
+    big_oracle = {"left": min(BIG_ORACLE_MAX_S, BIG_ORACLE_BUDGET_S
+                              + BIG_ORACLE_PER_TEST_S * (len(large_suite) + len(max_suite))),
+                  "asked": 0, "answered": 0, "misses": 0, "slow": set()}
 
     def _big_oracle_ok() -> bool:
         """Còn dùng được oracle đồng thuận cho input lớn: có ≥ 2 lời giải, còn quỹ thời gian, và chưa hụt
@@ -1053,7 +1058,9 @@ def _run(
             if not _big_oracle_ok():
                 return None
             t_vote = time.time()
-            exp = vote_answer(oracle, inp, match=getattr(problem, "output_match", None))
+            # mỗi lời giải chờ bằng TL của bài nộp: lời giải đúng phải chạy kịp; bản quá giờ bị bỏ qua ở các test sau
+            exp = vote_answer(oracle, inp, match=getattr(problem, "output_match", None), timeout_s=CONTEST_TL_S,
+                              slow=big_oracle["slow"])
             big_oracle["left"] -= time.time() - t_vote
             big_oracle["asked"] += 1
             big_oracle["answered"] += exp is not None

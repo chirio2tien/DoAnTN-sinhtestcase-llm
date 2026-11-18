@@ -275,10 +275,37 @@ class VoteAnswerTests(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, True)
 
-    def vote(self, *voters, timeout_s=1.0):
+    def vote(self, *voters, timeout_s=1.0, slow=None):
         with mock.patch.object(runner, "USE_DOCKER", False):
             return brute.vote_answer(brute.BruteForceResult(code="", language="cpp", verified=True, attempts=1,
-                                                            voters=list(voters)), "21\n", timeout_s=timeout_s)
+                                                            voters=list(voters)), "21\n", timeout_s=timeout_s,
+                                     slow=slow)
+
+    def test_slow_naive_voters_are_not_votes_against(self):
+        """Người dùng báo subtask 3, 4 (test lớn) không có đáp án: bản "naive" của oracle cố ý chậm, luôn quá giờ ở
+        test cỡ tối đa, trước đây bị tính như phiếu chống nên không bao giờ đủ đa số."""
+        self.assertEqual(self.vote(self.double, self.slow, self.double2, self.slow, timeout_s=0.3).strip(), "42")
+        self.assertIsNone(self.vote(self.double, self.slow, self.slow, timeout_s=0.3))  # chỉ 1 bản trả lời
+        self.assertIsNone(self.vote(self.double, self.triple, self.slow, timeout_s=0.3))  # hai bản trả lời khác nhau
+        # có bản crash: không chỉ là chậm, input có thể làm lộ lỗi → vẫn cần đa số tuyệt đối như cũ
+        self.assertIsNone(self.vote(self.double, self.double2, self.crash, self.slow, timeout_s=0.3))
+
+    def test_stops_once_the_majority_is_reached(self):
+        import time
+
+        t0 = time.perf_counter()  # 3/4 đã cùng đáp án: bản chậm cuối không phải chạy
+        self.assertEqual(self.vote(self.double, self.double2, self.double, self.slow, timeout_s=1.0).strip(), "42")
+        self.assertLess(time.perf_counter() - t0, 0.9)
+
+    def test_voter_that_timed_out_is_skipped_on_later_inputs(self):
+        import time
+
+        slow = set()
+        self.assertEqual(self.vote(self.slow, self.double, self.double2, timeout_s=0.5, slow=slow).strip(), "42")
+        self.assertEqual(slow, {self.slow})
+        t0 = time.perf_counter()
+        self.assertEqual(self.vote(self.slow, self.double, self.double2, timeout_s=0.5, slow=slow).strip(), "42")
+        self.assertLess(time.perf_counter() - t0, 0.45)  # không chờ bản chậm thêm lần nào
 
     def test_majority_rules(self):
         self.assertEqual(self.vote(self.double, self.double2, self.triple).strip(), "42")

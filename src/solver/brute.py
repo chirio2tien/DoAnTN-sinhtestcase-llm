@@ -618,19 +618,39 @@ def _vote(outputs: list[list[str | None]], tests: list[str], match=None) -> tupl
 VOTE_TIMEOUT_S = 1.0  # trần mỗi lời giải trên một input ngoài bộ test lúc dựng oracle
 
 
-def vote_answer(result: BruteForceResult, text: str, match=None, timeout_s: float = VOTE_TIMEOUT_S) -> str | None:
-    """Đáp án đa số tuyệt đối của các lời giải đã qua ví dụ trên một input mới; None nếu không đủ lời giải, không
-    đủ đa số, hoặc quá nửa số lời giải quá giờ / lỗi. Dùng cho input lớn hơn ngưỡng "nhỏ": một lời giải LLM viết có
-    thể tràn số hay quá giờ ở đó, nên chỉ tin khi nhiều lời giải độc lập cùng một đáp án."""
+def vote_answer(result: BruteForceResult, text: str, match=None, timeout_s: float = VOTE_TIMEOUT_S,
+                slow: set | None = None) -> str | None:
+    """Đáp án cho một input mới lớn hơn ngưỡng "nhỏ" từ các lời giải đã qua ví dụ; None nếu không đủ tin. Một lời giải
+    LLM viết có thể tràn số hay quá giờ ở đó, nên chỉ tin khi nhiều lời giải độc lập cùng một đáp án:
+    - đa số tuyệt đối của mọi lời giải, hoặc
+    - ≥ 2 lời giải trả lời, mọi bản trả lời cùng một đáp án, và các bản còn lại chỉ QUÁ GIỜ (không crash, không khác).
+      Oracle gồm cả bản "naive" cố ý chậm: ở test cỡ tối đa chúng luôn quá giờ, trước đây bị tính như phiếu chống nên
+      subtask test lớn không bao giờ có đáp án (người dùng báo: subtask 3, 4 không có đáp án).
+    slow: tập lời giải đã quá giờ ở input lớn trước đó trong lượt; bỏ qua luôn (không tốn thêm TL cho mỗi test)."""
     voters = list(getattr(result, "voters", None) or [])
     if len(voters) < 2:
         return None
-    outputs = []
+    outputs, timed_out = [], 0
     for binary in voters:
+        if slow is not None and binary in slow:
+            outputs.append([None])
+            timed_out += 1
+            continue
         r = sandbox.run_with_input(binary, text, timeout_s=timeout_s)
+        if r.get("timed_out"):
+            timed_out += 1
+            if slow is not None:
+                slow.add(binary)
         outputs.append([None if (r.get("timed_out") or r.get("exit_code", 1) != 0) else (r.get("stdout") or "")])
-    answers, _, _ = _vote(outputs, [text], match)
-    return answers.get(text.strip())
+        rest = [[None]] * (len(voters) - len(outputs))  # chưa chạy: chưa là phiếu
+        got = _vote(outputs + rest, [text], match)[0].get(text.strip())
+        if got is not None:  # đã có đa số tuyệt đối: các bản còn lại không đổi được kết quả, khỏi chạy
+            return got
+    done = [o[0] for o in outputs if o[0] is not None]
+    if len(done) >= 2 and len(done) + timed_out == len(voters) and all(
+            (match(o, done[0], text) if match else compare_outputs(o, done[0])) for o in done[1:]):
+        return done[0]
+    return None
 
 
 def _parallel(jobs: list) -> tuple[list, Exception | None]:
