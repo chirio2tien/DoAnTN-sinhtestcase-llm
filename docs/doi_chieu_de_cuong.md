@@ -557,7 +557,7 @@ Không được đề cương yêu cầu; liệt kê để phân biệt rõ vớ
 - **Phát hiện khác biệt giữa hai trình biên dịch** (`compiler_dependent`) như dấu hiệu UB không bị sanitizer bắt.
 - **Bài nộp Python và PyPy 3** (`src/sandbox/pytrace.py`, `src/static_analysis/py_cfg.py`, `py_boundary.py`,
   `sanitizer.parse_python_traceback`): đề cương chỉ nhắc C++. `/api/run` nhận `cpp`, `python`, `pypy`; bài Python chạy
-  trong Docker bằng CPython 3.10 (có numpy, sortedcontainers) hoặc PyPy 7.3.9. Phần phân tích giống C++: CFG từ module
+  trong Docker bằng CPython 3.12 (có numpy, sortedcontainers) hoặc PyPy 7.3.15. Phần phân tích giống C++: CFG từ module
   `ast`, độ phủ dòng và nhánh bằng `sys.settrace`, độ phủ biên, dòng crash từ traceback, SBFL Ochiai, dòng nóng khi
   TLE, độ phức tạp thực nghiệm. Vòng LLM bù khoảng trống chỉ chạy cho C++. Kiểm chứng: `tests.test_python_runtime`
   (15 test), `tests.test_python_analysis` (16 test). Giới hạn: [`kien_truc.md`](kien_truc.md) mục 4.4 và 14.

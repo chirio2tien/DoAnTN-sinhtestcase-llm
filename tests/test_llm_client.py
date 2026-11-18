@@ -65,7 +65,7 @@ class ProviderTests(_EnvCase):
         prov = llm.provider()
         self.assertEqual((prov["name"], prov["api_key"]), ("deepseek", "sk-d"))
         self.assertEqual(prov["base_url"], "https://api.deepseek.com")
-        self.assertEqual(prov["model"], "deepseek-chat")
+        self.assertEqual(prov["model"], "deepseek-flash")  # DeepSeek đổi tên deepseek-chat
 
     def test_openai_key_is_sent_to_openai_not_deepseek(self):
         self.set_env(OPENAI_API_KEY="sk-o")
@@ -135,7 +135,7 @@ class ProviderTests(_EnvCase):
         self.set_env(OPENAI_API_KEY="sk", DOANTN_MODEL="o4-mini")
         self.assertEqual((llm.provider()["model"], llm.provider()["model_ignored"]), ("o4-mini", None))
         self.set_env(OPENAI_API_KEY="", DEEPSEEK_API_KEY="sk", DOANTN_MODEL="gpt-4o")
-        self.assertEqual(llm.provider()["model"], "deepseek-chat")
+        self.assertEqual(llm.provider()["model"], "deepseek-flash")  # tên của hãng khác bị bỏ → mặc định
         # URL riêng (proxy, vLLM, Ollama) phục vụ model gì cũng được → giữ nguyên tên
         self.set_env(DEEPSEEK_BASE_URL="http://localhost:11434/v1", DOANTN_MODEL="qwen2.5-coder")
         self.assertEqual((llm.provider()["model"], llm.provider()["model_ignored"]), ("qwen2.5-coder", None))
@@ -180,9 +180,9 @@ class CacheTests(_EnvCase):
         create = cls.return_value.chat.completions.create
         self.assertEqual(create.call_count, 1)
         self.assertEqual(first, {"text": "answer", "tokens": 42, "cached": False,
-                                 "model": "deepseek-chat", "missing": False})
+                                 "model": "deepseek-flash", "missing": False})
         self.assertEqual(second, {**first, "cached": True})
-        key = llm.cache_key("deepseek-chat", "s", "p", 0.2)
+        key = llm.cache_key("deepseek-flash", "s", "p", 0.2)
         entry = json.loads((self.cache / f"{key}.json").read_text(encoding="utf-8"))
         self.assertEqual((entry["key"], entry["prompt"], entry["text"]), (key, "p", "answer"))
         self.assertEqual(create.call_args.kwargs["messages"][0], {"role": "system", "content": "s"})
@@ -201,7 +201,7 @@ class CacheTests(_EnvCase):
         self.set_env(DEEPSEEK_API_KEY="sk-d")
         _, cls = _fake_openai("fresh")
         self.cache.mkdir(parents=True)
-        (self.cache / f"{llm.cache_key('deepseek-chat', None, 'p', 0.2)}.json").write_text("{oops")
+        (self.cache / f"{llm.cache_key('deepseek-flash', None, 'p', 0.2)}.json").write_text("{oops")
         self.assertEqual(llm.chat("p")["text"], "fresh")
         self.assertEqual(llm.chat("p")["cached"], True)
 
@@ -223,7 +223,7 @@ class ReplayTests(_EnvCase):
         self.assertEqual((out["text"], out["missing"], out["cached"]), ("", True, False))
         rows = [json.loads(s) for s in self._pending_lines()]
         self.assertEqual([r["prompt"] for r in rows], ["p1", "p2"])
-        self.assertEqual(rows[1]["key"], llm.cache_key("deepseek-chat", "s", "p2", 0.2))
+        self.assertEqual(rows[1]["key"], llm.cache_key("deepseek-flash", "s", "p2", 0.2))
         self.assertLessEqual({"key", "purpose", "model", "system", "prompt"}, set(rows[1]))
 
     def test_replay_keeps_model_label_even_with_a_provider_key(self):

@@ -174,7 +174,9 @@
     const manage = u.perms.includes('stats') || u.perms.includes('problems');
     const here = /(admin|privacy)\.html$/.test(window.location.pathname);  // trang không phải trang chấm
     const privacy = /privacy\.html$/.test(window.location.pathname);
-    box.innerHTML = `<span class="user-chip" title="${esc(u.email)}"><span class="user-role">${esc(ROLE_VI[u.role] || u.role)}</span>${esc(u.name || u.email.split('@')[0])}</span>` +
+    // @tdmu.edu.vn chưa xác minh email: là Sinh viên tới khi Quản trị duyệt (src/auth.py trust_staff_email)
+    const wait = u.staff_request ? ' <span class="badge badge-warning" title="Email chưa xác minh nên tài khoản đang là Sinh viên. Quản trị duyệt xong thì có quyền Giảng viên.">chờ duyệt Giảng viên</span>' : '';
+    box.innerHTML = `<span class="user-chip" title="${esc(u.email)}"><span class="user-role">${esc(ROLE_VI[u.role] || u.role)}</span>${esc(u.name || u.email.split('@')[0])}${wait}</span>` +
       (manage && !here ? '<a class="btn btn-ghost btn-sm" href="admin.html">Quản lý</a>' : '') +
       (privacy ? '' : '<a class="btn btn-ghost btn-sm" href="privacy.html">Dữ liệu của tôi</a>') +
       (here ? '<a class="btn btn-ghost btn-sm" href="./">Trang chấm</a>' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-classes">Lớp</button><button type="button" class="btn btn-ghost btn-sm" id="btn-history">Lịch sử</button>') +

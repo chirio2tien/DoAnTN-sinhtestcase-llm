@@ -70,15 +70,22 @@ def checks(sandbox: dict | None = None, backups: Path | None = None,
     admins = [x for x in _env("DOANTN_ADMIN_EMAILS").split(",") if x.strip()]
     if not admins:
         add(FAIL, "Quản trị", "DOANTN_ADMIN_EMAILS trống: tài khoản @tdmu.edu.vn đăng ký đầu tiên sẽ thành Quản trị.")
+    elif any(a.strip().lower().endswith("@student.tdmu.edu.vn") for a in admins):
+        add(WARN, "Quản trị", "Email Quản trị là email sinh viên (@student.tdmu.edu.vn). Máy chủ vẫn chạy, nhưng nên dùng "
+                              "email cán bộ (@tdmu.edu.vn) của người chịu trách nhiệm máy chủ.")
     elif len(admins) > 1:
         add(WARN, "Quản trị", f"{len(admins)} email Quản trị. Nên chỉ một người.")
     else:
         add(OK, "Quản trị", "Một email Quản trị.")
     if not _env("DOANTN_SMTP_HOST"):
         add(WARN, "Xác minh email", "Chưa đặt DOANTN_SMTP_HOST: không xác minh email, không có quên mật khẩu; ai biết "
-                                    "email của người khác cũng đăng ký được tài khoản mang email đó.")
+                                    "email của người khác cũng đăng ký được tài khoản mang email đó. Tài khoản "
+                                    "@tdmu.edu.vn mới phải chờ Quản trị duyệt mới thành Giảng viên.")
     else:
         add(OK, "Xác minh email", "Có SMTP: đăng ký phải nhập mã gửi về hộp thư.")
+    if _env("DOANTN_TRUST_TDMU_EMAIL") == "1":
+        add(FAIL, "Duyệt giảng viên", "DOANTN_TRUST_TDMU_EMAIL=1: ai đăng ký email @tdmu.edu.vn cũng thành Giảng viên "
+                                      "ngay, không cần xác minh hay duyệt. Chỉ dùng khi chạy thử nội bộ; bỏ biến này.")
 
     host = _env("DOANTN_HOST") or "127.0.0.1"
     proxy = _env("DOANTN_TRUST_PROXY") == "1"

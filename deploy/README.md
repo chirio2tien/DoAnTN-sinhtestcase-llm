@@ -116,6 +116,14 @@ curl -s https://<tên miền>/api/health              # 4. kiểm
 Bảng mới của database được tạo khi máy chủ khởi động. Lượt chấm của người đã đăng nhập lưu trong database 7 ngày nên
 sinh viên vẫn hỏi đáp tiếp được sau khi khởi động lại.
 
+Bản ngày 17/11/2026 cần thêm hai việc:
+
+- Dựng lại image sandbox (Ubuntu 24.04, clang-18). Image cũ dùng clang-14 làm chương trình đúng crash khoảng một phần
+  tư số lần trên kernel đặt `vm.mmap_rnd_bits = 32` (`cat /proc/sys/vm/mmap_rnd_bits`; mặc định của Ubuntu 24.04).
+- Không có SMTP thì tài khoản `@tdmu.edu.vn` mới chỉ là Sinh viên, chờ Quản trị duyệt ở tab Người dùng. Tài khoản đã
+  thành Giảng viên trước bản này (vd tài khoản thử `giangvien.test@tdmu.edu.vn`) giữ nguyên vai trò: Quản trị rà lại
+  danh sách và hạ những tài khoản không phải giảng viên thật về Sinh viên.
+
 ## Sao lưu và khôi phục
 
 Một bản sao lưu là một file `backups/doantn-YYYYmmdd-HHMMSS.tar.gz` chứa mọi bảng của database, Bộ đề CLB, kho test và

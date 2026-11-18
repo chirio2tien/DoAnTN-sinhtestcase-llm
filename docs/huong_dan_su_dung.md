@@ -34,7 +34,7 @@ Mục lục
 |---|---|---|
 | Python ≥ 3.10 | có | Mã dùng cú pháp kiểu `dict \| None`; dự án được phát triển trên 3.11 |
 | Gói Python trong `requirements.txt` | có | `openai`, `python-dotenv`, `pyyaml`, `pandas`, `libclang` (≥ 16, kèm thư viện native), `matplotlib` |
-| Docker (Docker Engine trên Linux, Docker Desktop trên Windows) | khuyến nghị | Sandbox cô lập để chạy mã không tin cậy; trong image đã có g++, clang-14, llvm-14 |
+| Docker (Docker Engine trên Linux, Docker Desktop trên Windows) | khuyến nghị | Sandbox cô lập để chạy mã không tin cậy; trong image đã có g++, clang-18, llvm-18 |
 | `g++`, `clang++`, `llvm-profdata`, `llvm-cov`, `llvm-symbolizer` trên máy | khi chạy **không** Docker | Harness thực nghiệm mặc định chạy local; `scripts/mutation_experiment.py` luôn cần `g++` local |
 | Khóa API LLM hoặc Ollama | không | Thiếu LLM: pipeline vẫn chạy (oracle registry/degraded, giải thích và hỏi đáp offline, không có vòng LLM) |
 
@@ -211,7 +211,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_LLM_API_KEY` | trống | Cùng `DOANTN_LLM_BASE_URL`: endpoint tương thích OpenAI bất kỳ; phải đặt `DOANTN_MODEL` |
 | `DOANTN_LLM_BASE_URL` | trống | Không có `DOANTN_LLM_API_KEY`: provider Ollama/model local (ưu tiên cuối), vd `http://localhost:11434/v1`; không cần khóa |
 | `DOANTN_LLM_PROVIDER` | trống (= theo thứ tự ưu tiên) | Chọn hẳn một bên khi có nhiều key: `deepseek`, `openai`, `anthropic`, `gemini`, `openrouter`, `groq`, `custom`, `ollama` |
-| `DOANTN_MODEL` | `deepseek-chat` / `gpt-4o-mini` / `claude-sonnet-5-5` / `deepseek-coder:6.7b` theo provider; replay không có provider: `deepseek-chat` | Tên model — **nằm trong khóa cache**. DeepSeek, OpenAI, Anthropic dùng URL gốc mà tên là model của hãng khác (vd `deepseek-chat` còn sót khi đã đổi sang key OpenAI) thì bị bỏ qua, dùng model mặc định; `/api/health` báo ở `llm.model_ignored`, chú thích nút trạng thái trên web cũng ghi |
+| `DOANTN_MODEL` | `deepseek-flash` / `gpt-4o-mini` / `claude-sonnet-5-5` / `deepseek-coder:6.7b` theo provider; replay không có provider: `deepseek-chat` | Tên model — **nằm trong khóa cache**. DeepSeek, OpenAI, Anthropic dùng URL gốc mà tên là model của hãng khác (vd `deepseek-chat` còn sót khi đã đổi sang key OpenAI) thì bị bỏ qua, dùng model mặc định; `/api/health` báo ở `llm.model_ignored`, chú thích nút trạng thái trên web cũng ghi |
 | `DOANTN_LLM_MODE` | `live` | `live` (cache trước, trượt thì gọi API), `replay` (chỉ cache, trượt → `pending.jsonl`), `off`. Giá trị khác → `ValueError` |
 | `DOANTN_LLM_CACHE` | `<repo>/.cache/llm` | Thư mục cache câu trả lời. **Dùng đường dẫn tuyệt đối** (worker thực nghiệm chạy với thư mục hiện hành là thư mục tạm) |
 | `DOANTN_PROMPTS_FILE` | trống (= lời dặn mặc định trong `src/llm/prompts.py`) | File YAML lời dặn riêng của server cho hỏi đáp, giải thích lỗi, scorer, dịch đề; không commit. Tạo: `python -m src.llm.prompts dump > prompts.local.yaml` |
@@ -420,9 +420,9 @@ tiếp của bất kỳ server hay script nào trên cùng máy. Container do b�
 nên không được dọn tự động; xóa một lần khi không có server hay thực nghiệm nào đang chạy:
 `docker ps -q --filter ancestor=doantn-sandbox | xargs -r docker rm -f`.
 
-Khi có Docker, bài Python chạy trong cùng container: Python là CPython 3.10 của image, có numpy 2.2.6 và
-sortedcontainers 2.4.0; PyPy là gói `pypy3` của Ubuntu 22.04 (PyPy 7.3.9, tương đương Python 3.8), có sortedcontainers
-nhưng không có numpy. Codeforces chấm bằng PyPy 3.10, nên code dùng `match` hay `math.lcm` qua được trên Codeforces
+Khi có Docker, bài Python chạy trong cùng container: Python là CPython 3.12 của image, có numpy 2.2.6 và
+sortedcontainers 2.4.0; PyPy là gói `pypy3` của Ubuntu 24.04 (PyPy 7.3.15, tương đương Python 3.9), có sortedcontainers
+nhưng không có numpy. Codeforces chấm bằng PyPy 3.10, nên code dùng `match` qua được trên Codeforces
 nhưng báo lỗi ở đây khi chọn PyPy; chọn Python để chạy những bài này. Kết quả bài Python có cùng các thẻ như C++: dòng
 nghi ngờ, độ phủ nhánh (nhãn "đo bằng sys.settrace"), độ phủ biên, độ phức tạp, đồ thị kiểm thử. Ngoại lệ không bắt
 hiện như báo cáo sanitizer, ví dụ "Python: IndexError ở dòng 5" kèm stack. Nút "Sinh test khó (LLM)" với bài Python chạy ba loại
@@ -709,7 +709,7 @@ cài đặt bảo mật tài khoản Google, cần bật xác minh 2 bước). M
 | Vai trò | Ai | Được làm |
 |---|---|---|
 | Sinh viên | mặc định của `@student.tdmu.edu.vn` | chấm bài, hỏi đáp, gợi ý, thử input |
-| Giảng viên | mặc định của `@tdmu.edu.vn` | thêm các quyền dạy học: Lớp học, Bộ đề CLB (thêm, xóa, tạo bộ mẫu), Lộ trình học, Kho ghi chú, Bài nộp và thống kê theo đề của lớp mình |
+| Giảng viên | `@tdmu.edu.vn` khi máy chủ xác minh được email (có SMTP); không có SMTP thì tài khoản mới là Sinh viên kèm nhãn "chờ duyệt Giảng viên" tới khi Quản trị bấm "Duyệt làm Giảng viên" ở tab Người dùng | thêm các quyền dạy học: Lớp học, Bộ đề CLB (thêm, xóa, tạo bộ mẫu), Lộ trình học, Kho ghi chú, Bài nộp và thống kê theo đề của lớp mình |
 | Quản trị (một người quản lý chung) | email trong `DOANTN_ADMIN_EMAILS`, hoặc tài khoản `@tdmu.edu.vn` đăng ký đầu tiên khi biến này trống | thêm: Tổng quan hệ thống (token, máy LLM đã dùng), Nhật ký hoạt động, đổi vai trò Sinh viên ↔ Giảng viên, khóa tài khoản, bật máy LLM |
 
 Quyền Quản trị không cấp được ở trang Quản lý: ô vai trò chỉ có Sinh viên và Giảng viên, và tài khoản Quản trị không bị
@@ -953,7 +953,7 @@ và đừng chạy việc nặng khác cùng lúc.
 ### 9.2. Quy trình replay (không cần mạng khi chạy lưới)
 
 ```bash
-export DOANTN_MODEL=deepseek-chat                       # tên model THẬT sẽ trả lời (nằm trong khóa cache)
+export DOANTN_MODEL=deepseek-flash                      # tên model THẬT sẽ trả lời (nằm trong khóa cache)
 export DOANTN_LLM_CACHE="$PWD/.cache/llm"               # tuyệt đối; llm_pending.py không đọc .env
 rm -f "$DOANTN_LLM_CACHE/pending.jsonl"                 # chỉ giữ prompt của vòng này
 
@@ -975,7 +975,7 @@ chạy; khối ```` ```input ```` viết tay cũng được nhận).
 ### 9.3. Chạy live với DeepSeek
 
 ```bash
-# .env: DEEPSEEK_API_KEY=sk-...   (DOANTN_MODEL=deepseek-chat)
+# .env: DEEPSEEK_API_KEY=sk-...   (DOANTN_MODEL=deepseek-flash)
 python scripts/run_experiments.py --llm-mode live --out experiments/results/full
 ```
 
@@ -1036,7 +1036,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Như dòng trên, kèm lỗi "libclang: tiến trình parse thử dừng đột ngột" | Code lồng quá sâu (biểu thức hàng chục nghìn số hạng, hàng nghìn `if` lồng không ngoặc) làm libclang tràn stack; parse thử trong tiến trình con chết thay cho worker | Không cần làm gì: bài vẫn được chấm, chỉ mất CFG và phân tích biên |
 | Web: "Tiến trình chấm bị dừng đột ngột" | Worker chấm bị hệ điều hành giết (thường do hết RAM) | Nộp lại; xảy ra thường xuyên thì giảm `DOANTN_WORKERS` hoặc thêm RAM |
 | `coverage_source = "pass_rate"`, không có `branch_percent` | Chế độ local thiếu `llvm-profdata`/`llvm-cov` (tên không kèm số phiên bản) | Cài `llvm` hoặc tạo liên kết (mục 2), hoặc dùng Docker |
-| Mọi test (kể cả chương trình đúng) báo `AddressSanitizer:DEADLYSIGNAL` ngay khi chạy | Kinh nghiệm chung: ASan của clang đời cũ (như clang-14) xung đột với ASLR entropy cao trên kernel Linux mới; container dùng chung kernel của máy chủ | Thử `sudo sysctl vm.mmap_rnd_bits=28` trên máy chủ; hoặc tạm `DOANTN_ASAN=0` (mất lớp sanitizer) |
+| Test (kể cả của chương trình đúng) thỉnh thoảng báo `AddressSanitizer:DEADLYSIGNAL` / SEGV ngay khi chạy, khoảng một phần tư số lần | Image cũ dùng clang-14: ASan của clang 14–17 xung đột với ASLR 32 bit (`vm.mmap_rnd_bits = 32`, mặc định Ubuntu 24.04); container dùng chung kernel của máy chủ | Dựng lại image (`docker build -t doantn-sandbox docker/`, nay là clang-18). Chưa dựng lại được thì tạm `sudo sysctl vm.mmap_rnd_bits=28` |
 | `RuntimeError: NO_API_KEY` khi gọi trực tiếp; vòng LLM không chạy (`config.llm_branch=false`) | Không có provider, hoặc `DOANTN_LLM_MODE=off`, hoặc `DOANTN_LLM_PURPOSES` không có `llm_branch` | Kiểm tra `.env`; thứ tự ưu tiên DeepSeek > OpenAI > Anthropic > Gemini > OpenRouter > Groq > `DOANTN_LLM_API_KEY` > Ollama, hoặc chọn hẳn bằng `DOANTN_LLM_PROVIDER` |
 | `RuntimeError: NO_MODEL` | Provider Gemini/OpenRouter/Groq/custom không có model mặc định | Đặt `DOANTN_MODEL` (tên model của bên đó) |
 | `ValueError: DOANTN_LLM_MODE=…` / `DOANTN_LLM_OBJECTIVES: không biết …` | Giá trị biến sai | Dùng `live`/`replay`/`off`; `all` hoặc `branch,boundary,perf,spec` |
@@ -1068,7 +1068,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Bài nộp Python / oracle Python: `FileNotFoundError: 'python'` | Chế độ local, Linux không có lệnh `python` | Kích hoạt venv hoặc cài `python-is-python3` |
 | Bài PyPy: "Không tìm thấy pypy3 trên máy" | Chế độ local (`DOANTN_USE_DOCKER=0` hoặc Docker không sẵn sàng), không có `pypy3` trên `PATH` | `sudo apt install pypy3`, hoặc bật Docker |
 | Bài Python/PyPy: `ModuleNotFoundError: No module named 'numpy'` | Chế độ local mà venv chưa có numpy; hoặc chọn PyPy (image không có numpy cho PyPy) | `pip install numpy sortedcontainers` trong venv, hoặc chọn Python thay cho PyPy |
-| Bài Python/PyPy báo lỗi cú pháp hoặc thiếu hàm dù Codeforces chấm AC | Image dùng CPython 3.10 và PyPy 7.3.9 (≈ Python 3.8); Codeforces dùng PyPy 3.10 | Chọn Python thay cho PyPy, hoặc tránh cú pháp/hàm mới hơn 3.8 (`match`, `math.lcm`) |
+| Bài Python/PyPy báo lỗi cú pháp hoặc thiếu hàm dù Codeforces chấm AC | Image dùng CPython 3.12 và PyPy 7.3.15 (≈ Python 3.9); Codeforces dùng PyPy 3.10 | Chọn Python thay cho PyPy, hoặc tránh cú pháp mới hơn 3.9 (`match`) |
 | Windows: `Activate.ps1 cannot be loaded` | Execution policy | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Windows: ký tự tiếng Việt lỗi trong console | Code page của console | `chcp 65001` và/hoặc `$env:PYTHONIOENCODING="utf-8"` |
 

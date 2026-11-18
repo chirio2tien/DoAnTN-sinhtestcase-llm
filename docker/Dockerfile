@@ -1,6 +1,9 @@
 # DoAnTN sandbox — g++ (chấm như Codeforces) + clang/llvm (ASan/UBSan/cov)
 # + python3 (numpy, sortedcontainers) và pypy3 cho bài nộp Python.
-FROM ubuntu:22.04
+# Ubuntu 24.04 + clang-18: ASan của clang 14–17 crash ngẫu nhiên (SEGV ngay khi khởi động, cả với chương trình đúng)
+# trên kernel đặt vm.mmap_rnd_bits = 32, mặc định của Ubuntu 24.04. Đo trong image cũ (clang-14): 25/100 lần chạy
+# crash; người dùng báo khoảng 27%. LLVM sửa ở bản 18.
+FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -10,23 +13,25 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         g++ \
-        clang-14 \
-        llvm-14 \
+        clang-18 \
+        libclang-rt-18-dev \
+        llvm-18 \
         python3 \
         python3-pip \
         pypy3 \
         ca-certificates \
-    && ln -sf /usr/bin/clang++-14 /usr/local/bin/clang++ \
-    && ln -sf /usr/bin/clang-14 /usr/local/bin/clang \
-    && ln -sf /usr/bin/llvm-profdata-14 /usr/local/bin/llvm-profdata \
-    && ln -sf /usr/bin/llvm-cov-14 /usr/local/bin/llvm-cov \
-    && ln -sf /usr/bin/llvm-symbolizer-14 /usr/local/bin/llvm-symbolizer \
+    && ln -sf /usr/bin/clang++-18 /usr/local/bin/clang++ \
+    && ln -sf /usr/bin/clang-18 /usr/local/bin/clang \
+    && ln -sf /usr/bin/llvm-profdata-18 /usr/local/bin/llvm-profdata \
+    && ln -sf /usr/bin/llvm-cov-18 /usr/local/bin/llvm-cov \
+    && ln -sf /usr/bin/llvm-symbolizer-18 /usr/local/bin/llvm-symbolizer \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /work /opt/doantn
 
 # Thư viện bên thứ ba hay dùng khi nộp Python. CPython: numpy + sortedcontainers (pip, cố định phiên bản).
 # PyPy: stdlib + sortedcontainers (thuần Python, chép sang site-packages của pypy3); không có numpy.
-RUN pip3 install --no-cache-dir numpy==2.2.6 sortedcontainers==2.4.0 \
+# Ubuntu 24.04 khóa pip hệ thống (PEP 668); image chỉ dùng cho sandbox nên cài thẳng
+RUN pip3 install --no-cache-dir --break-system-packages numpy==2.2.6 sortedcontainers==2.4.0 \
     && sc="$(python3 -c 'import os, sortedcontainers; print(os.path.dirname(sortedcontainers.__file__))')" \
     && dst="$(pypy3 -c 'import site; print(site.getsitepackages()[0])')" \
     && mkdir -p "$dst" && cp -r "$sc" "$dst/" \

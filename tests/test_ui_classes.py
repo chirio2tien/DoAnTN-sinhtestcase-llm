@@ -459,6 +459,32 @@ const [base, email] = process.argv.slice(2);
 """
 
 
+# Duyệt giảng viên: tài khoản @tdmu.edu.vn chưa xác minh (không SMTP) chờ duyệt; Quản trị thấy nhãn, bấm Duyệt. In JSON.
+APPROVE = r"""
+const { chromium } = require('playwright');
+const [base, admin] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async (email) => fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: '12345678' }) }), admin);
+  await page.goto(base + '/admin.html');
+  await page.click('[data-tab="users"]');
+  await page.waitForSelector('tr[data-email="cho.duyet@tdmu.edu.vn"] .usr-approve');
+  const count = await page.$eval('#usr-count', (e) => e.textContent);
+  const first = await page.$eval('#usr-rows tr', (tr) => tr.dataset.email);
+  await page.click('tr[data-email="cho.duyet@tdmu.edu.vn"] .usr-approve');
+  await page.waitForFunction(() => !document.querySelector('tr[data-email="cho.duyet@tdmu.edu.vn"] .usr-approve'));
+  const role = await page.$eval('tr[data-email="cho.duyet@tdmu.edu.vn"] .usr-role', (s) => s.value);
+  console.log(JSON.stringify({ count, first, role, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ClassUiTests(unittest.TestCase):
     @classmethod
@@ -474,6 +500,8 @@ class ClassUiTests(unittest.TestCase):
         cls.needs_llm.write_text(SKIP_WELCOME + NEEDS_LLM, encoding="utf-8")
         cls.privacy = cls.tmp / "privacy.js"
         cls.privacy.write_text(SKIP_WELCOME + PRIVACY, encoding="utf-8")
+        cls.approve = cls.tmp / "approve.js"
+        cls.approve.write_text(SKIP_WELCOME + APPROVE, encoding="utf-8")
         cls.traffic = cls.tmp / "traffic.js"
         cls.traffic.write_text(SKIP_WELCOME + TRAFFIC, encoding="utf-8")
         cls.welcome = cls.tmp / "welcome.js"
@@ -492,6 +520,7 @@ class ClassUiTests(unittest.TestCase):
         cls.base = f"http://127.0.0.1:{port}"
         keep = {k: v for k, v in os.environ.items() if not k.startswith(("TURSO_", "DOANTN_", "DEEPSEEK_"))}
         env = {**keep, "DOANTN_AUTH": "1", "DOANTN_WORKER_MODE": "thread", "DOANTN_LLM_MODE": "off",
+               "DOANTN_TRUST_TDMU_EMAIL": "1",  # các kịch bản dựng sẵn tài khoản giảng viên @tdmu.edu.vn
                "DOANTN_DATA_DIR": str(cls.tmp / "data"), "DOANTN_PACKAGES": str(cls.tmp / "packages"),
                "DOANTN_TESTBANK_DIR": str(cls.tmp / "bank"), "DOANTN_RATE_LIMIT": "0"}
         cls.server = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "serve_web.py"), str(port)], cwd=ROOT,
@@ -509,6 +538,31 @@ class ClassUiTests(unittest.TestCase):
         cls.server.wait(30)
         shutil.rmtree(cls.tmp, True)
 
+    def test_admin_approves_a_pending_staff_account(self):
+        from unittest import mock
+
+        from src import auth
+
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+               "DOANTN_TRUST_TDMU_EMAIL": "1"}
+        with mock.patch.dict(os.environ, env):
+            try:
+                auth.register("apad@tdmu.edu.vn", "12345678")
+            except auth.AuthError:
+                pass
+            with auth._db() as con:
+                con.execute("UPDATE users SET role = 'admin' WHERE email = 'apad@tdmu.edu.vn'")
+            with mock.patch.dict(os.environ, {"DOANTN_TRUST_TDMU_EMAIL": ""}):  # máy chủ không có SMTP
+                self.assertTrue(auth.register("cho.duyet@tdmu.edu.vn", "12345678")["staff_request"])
+        r = subprocess.run([NODE, str(self.approve), self.base, "apad@tdmu.edu.vn"], cwd=ROOT, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertIn("1 chờ duyệt Giảng viên", out["count"])
+        self.assertEqual(out["first"], "cho.duyet@tdmu.edu.vn")  # người chờ duyệt lên đầu danh sách
+        self.assertEqual(out["role"], "staff")
+
     def test_traffic_section_on_the_admin_overview(self):
         """Quản trị xem lưu lượng: 3 giờ có lượt chấm (2, 5, 1 lượt), một lần máy đầy và chờ p95 > 120 giây → cảnh báo."""
         import time as _time
@@ -516,7 +570,8 @@ class ClassUiTests(unittest.TestCase):
 
         from src import auth, traffic
 
-        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": ""}
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "",
+               "TURSO_DATABASE_URL": "", "DOANTN_TRUST_TDMU_EMAIL": "1"}
         now = _time.time()
         with mock.patch.dict(os.environ, env):
             try:
@@ -613,7 +668,8 @@ class ClassUiTests(unittest.TestCase):
 
         from src import auth, classroom
 
-        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "",
+               "TURSO_DATABASE_URL": "", "DOANTN_TRUST_TDMU_EMAIL": "1",
                "DOANTN_PACKAGES": str(self.tmp / "packages")}
         with mock.patch.dict(os.environ, env):
             auth.register("pgad@tdmu.edu.vn", "12345678")
@@ -660,7 +716,8 @@ class ClassUiTests(unittest.TestCase):
                       {"id": 1, "name": "test-1", "verdict": "WA", "stdin": "5", "stdout": "17", "stdin_full": "5",
                        "stdout_full": "17", "expected": "4", "expected_full": "4"}]},
                   "bugs": [{"input": bad, "kind": "logic_mismatch", "user": "17", "brute": "4", "line": 1}]}
-        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "",
+               "TURSO_DATABASE_URL": "", "DOANTN_TRUST_TDMU_EMAIL": "1",
                "DOANTN_PACKAGES": str(self.tmp / "packages"), "DOANTN_TESTBANK_DIR": str(self.tmp / "bank")}
         with mock.patch.dict(os.environ, env):
             auth.register("rpad@tdmu.edu.vn", "12345678")
@@ -724,7 +781,8 @@ class ClassUiTests(unittest.TestCase):
 
         from src import auth
 
-        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": ""}
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "",
+               "TURSO_DATABASE_URL": "", "DOANTN_TRUST_TDMU_EMAIL": "1"}
         with mock.patch.dict(os.environ, env):
             auth.register("cu@student.tdmu.edu.vn", "12345678")  # tài khoản tạo trước khi có chính sách
         r = subprocess.run([NODE, str(self.privacy), self.base], cwd=ROOT, capture_output=True, text=True,

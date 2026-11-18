@@ -21,8 +21,11 @@ class DataDirCase(unittest.TestCase):
     def setUp(self):
         self.data = tempfile.mkdtemp(prefix="doantn_auth_")
         self.addCleanup(shutil.rmtree, self.data, True)
+        # DOANTN_TRUST_TDMU_EMAIL=1: test dựng sẵn tài khoản giảng viên bằng email @tdmu.edu.vn như chạy thử nội bộ;
+        # luồng chờ Quản trị duyệt (mặc định khi không có SMTP) kiểm ở StaffApprovalTests
         env = mock.patch.dict(os.environ, {"DOANTN_DATA_DIR": self.data, "DOANTN_ADMIN_EMAILS": "",
                                            "DOANTN_RATE_LIMIT": "0", "DOANTN_LLM_MODE": "off",
+                                           "DOANTN_TRUST_TDMU_EMAIL": "1",
                                            "DOANTN_PACKAGES": os.path.join(self.data, "pkgs")})
         env.start()
         self.addCleanup(env.stop)
@@ -45,6 +48,23 @@ class AccountTests(DataDirCase):
         self.assertEqual(auth.register("gv2@tdmu.edu.vn", "12345678")["role"], "staff")
         with mock.patch.dict(os.environ, {"DOANTN_ADMIN_EMAILS": "sv2@student.tdmu.edu.vn"}):
             self.assertEqual(auth.register("sv2@student.tdmu.edu.vn", "12345678")["role"], "admin")
+
+    def test_untrusted_staff_email_waits_for_approval(self):
+        """Người dùng báo: chưa có SMTP, ai đăng ký giangvien.test@tdmu.edu.vn cũng thành Giảng viên ngay. Giờ mặc định
+        (không SMTP, không DOANTN_TRUST_TDMU_EMAIL) tài khoản đó là Sinh viên chờ duyệt; Quản trị chọn vai trò thì xong."""
+        with mock.patch.dict(os.environ, {"DOANTN_TRUST_TDMU_EMAIL": ""}):
+            self.assertEqual(auth.register("gv1@tdmu.edu.vn", "12345678")["role"], "admin")  # khởi tạo: chưa có admin
+            fake = auth.register("giangvien.test@tdmu.edu.vn", "12345678")
+            self.assertEqual((fake["role"], fake["staff_request"]), ("student", True))
+            self.assertNotIn("problems", fake["perms"])
+            self.assertFalse(auth.register("sv@student.tdmu.edu.vn", "12345678")["staff_request"])
+            ok = auth.set_user("giangvien.test@tdmu.edu.vn", role="staff", by="gv1@tdmu.edu.vn")
+            self.assertEqual((ok["role"], ok["staff_request"]), ("staff", False))
+            auth.register("khac@tdmu.edu.vn", "12345678")
+            no = auth.set_user("khac@tdmu.edu.vn", role="student", by="gv1@tdmu.edu.vn")  # từ chối
+            self.assertEqual((no["role"], no["staff_request"]), ("student", False))
+            with mock.patch.object(auth, "verify_required", return_value=True):
+                self.assertTrue(auth.trust_staff_email())  # có SMTP: email đã xác minh là của người đó
 
     def test_single_admin(self):
         auth.register("gv1@tdmu.edu.vn", "12345678")  # đầu tiên: Quản trị
@@ -286,6 +306,24 @@ class ServerAuthTests(DataDirCase):
                 return r.status, json.loads(r.read())
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
+
+    def test_fake_staff_account_is_blocked_until_approved(self):
+        """Không SMTP: tài khoản giangvien.test@tdmu.edu.vn tự đăng ký không sửa được Lộ trình học, Kho ghi chú, Bộ đề CLB
+        (dùng chung cho mọi lớp) tới khi Quản trị duyệt ở tab Người dùng."""
+        with mock.patch.dict(os.environ, {"DOANTN_TRUST_TDMU_EMAIL": ""}):
+            ad, fake = self.client(), self.client()
+            self.call(ad, "/api/auth/register", {"consent": True, "email": "ad@tdmu.edu.vn", "password": "12345678"})
+            code, data = self.call(fake, "/api/auth/register", {"consent": True, "email": "giangvien.test@tdmu.edu.vn",
+                                                               "password": "12345678"})
+            self.assertEqual((code, data["user"]["role"], data["user"]["staff_request"]), (200, "student", True))
+            for path in ("/api/admin/roadmap", "/api/admin/knowledge", "/api/admin/progress"):
+                self.assertEqual(self.call(fake, path)[0], 403, path)
+            self.assertEqual(self.call(fake, "/api/admin/knowledge", {"notes": []})[0], 403)
+            users = self.call(ad, "/api/admin/users")[1]["users"]
+            self.assertEqual([u["email"] for u in users if u["staff_request"]], ["giangvien.test@tdmu.edu.vn"])
+            code, data = self.call(ad, "/api/admin/users", {"email": "giangvien.test@tdmu.edu.vn", "role": "staff"})
+            self.assertEqual((code, data["user"]["role"], data["user"]["staff_request"]), (200, "staff", False))
+            self.assertEqual(self.call(fake, "/api/admin/roadmap")[0], 200)
 
     def test_login_required_and_permissions(self):
         anon, sv, gv = self.client(), self.client(), self.client()

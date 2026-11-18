@@ -424,12 +424,12 @@ không khẳng định điều chưa đo.
   Hướng mở rộng: driver chuyển lời gọi API/hàm backend về stdin/stdout (sai khác D5).
 
 **D4. Có hỗ trợ Python không?**
-- Có, cả Python (CPython 3.10, có numpy và sortedcontainers) và PyPy 3 (7.3.9, ≈ Python 3.8), chạy trong Docker.
+- Có, cả Python (CPython 3.12, có numpy và sortedcontainers) và PyPy 3 (7.3.15, ≈ Python 3.9), chạy trong Docker.
   Bài Python nhận gần đủ phân tích của C++: CFG từ module `ast`, độ phủ nhánh bằng `sys.settrace`, độ phủ biên, dòng
   crash từ traceback (ví dụ "Python: IndexError ở dòng 5"), SBFL, dòng nóng TLE, độ phức tạp.
 - Chưa có: vòng LLM bù khoảng trống (prompt dựng từ libclang), nhánh trong `a if c else b` và `and`/`or`. Đo bằng
   settrace chậm khoảng 10–15 lần, test cần quá 8 s để đo thì bỏ không đo. PyPy trong image cũ hơn PyPy 3.10 của
-  Codeforces nên `match`, `math.lcm` không chạy. Chi tiết: [`kien_truc.md`](kien_truc.md) mục 4.4 và 14.
+  Codeforces nên `match` không chạy. Chi tiết: [`kien_truc.md`](kien_truc.md) mục 4.4 và 14.
 
 ### E. Thực nghiệm
 

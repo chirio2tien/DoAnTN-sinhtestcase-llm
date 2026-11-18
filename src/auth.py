@@ -99,6 +99,8 @@ _MIGRATIONS = ("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0
                "ALTER TABLE users ADD COLUMN llm_private INTEGER NOT NULL DEFAULT 0",
                # phiên bản thông báo hướng dẫn người mới đã xem (ui/welcome.js); 0 = chưa xem
                "ALTER TABLE users ADD COLUMN welcome INTEGER NOT NULL DEFAULT 0",
+               # lúc tài khoản @tdmu.edu.vn chưa xác minh email xin quyền Giảng viên (NULL = không chờ duyệt)
+               "ALTER TABLE users ADD COLUMN staff_request REAL",
                # phiên của bản cũ lưu nguyên token (không phải sha256 hex 64 ký tự): xóa, người dùng đăng nhập lại
                "DELETE FROM sessions WHERE length(token) <> 64")
 CODE_TTL_S = 15 * 60
@@ -214,6 +216,13 @@ def _admins() -> set[str]:
     return {x.strip().lower() for x in (os.environ.get("DOANTN_ADMIN_EMAILS") or "").split(",") if x.strip()}
 
 
+def trust_staff_email() -> bool:
+    """Tin email @tdmu.edu.vn là của giảng viên thật: chỉ khi máy chủ xác minh được email (SMTP), hoặc người chạy thử nội
+    bộ đặt DOANTN_TRUST_TDMU_EMAIL=1. Người dùng báo: chưa có SMTP thì ai đăng ký giangvien.test@tdmu.edu.vn cũng thành
+    Giảng viên ngay, sửa được Bộ đề CLB, Lộ trình học, Kho ghi chú dùng chung cho mọi lớp."""
+    return verify_required() or os.environ.get("DOANTN_TRUST_TDMU_EMAIL") == "1"
+
+
 def _default_role(con, email: str) -> str:
     if email in _admins():
         return "admin"
@@ -222,7 +231,10 @@ def _default_role(con, email: str) -> str:
     # chỉ tính admin đã xác minh: người đăng ký giả email giảng viên khác không chiếm được suất admin đầu tiên
     has_admin = con.execute("SELECT 1 FROM users WHERE role = 'admin' AND (verified = 1 OR ?) LIMIT 1",
                             (int(not verify_required()),)).fetchone()
-    return "staff" if has_admin or _admins() else "admin"  # chưa có admin: giảng viên đầu tiên quản trị
+    if not (has_admin or _admins()):
+        return "admin"  # chưa có admin: giảng viên đầu tiên quản trị (máy chủ thật: preflight bắt đặt DOANTN_ADMIN_EMAILS)
+    # chưa xác minh được email: là Sinh viên, chờ Quản trị duyệt lên Giảng viên (register ghi staff_request)
+    return "staff" if trust_staff_email() else "student"
 
 
 def _role(row) -> str:
@@ -243,7 +255,7 @@ def _public(row) -> dict:
             "perms": sorted(PERMS[role]), "created": row["created"], "last_login": row["last_login"],
             "disabled": bool(row["disabled"]), "verified": bool(row["verified"]),
             "consent": bool(_col(row, "consent")), "llm_private": bool(_col(row, "llm_private")),
-            "welcome": int(_col(row, "welcome") or 0)}
+            "welcome": int(_col(row, "welcome") or 0), "staff_request": bool(_col(row, "staff_request"))}
 
 
 def _col(row, name: str):
@@ -272,8 +284,11 @@ def register(email: str, password: str, name: str = "", consent: bool = False) -
             con.execute("UPDATE users SET name = ?, salt = ?, pw = ? WHERE email = ?",
                         (name, salt, _hash(password, salt), email))
         elif not old:
+            role = _default_role(con, email)
             con.execute("INSERT INTO users (email, name, role, salt, pw, created, verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (email, name, _default_role(con, email), salt, _hash(password, salt), time.time(), int(not need)))
+                        (email, name, role, salt, _hash(password, salt), time.time(), int(not need)))
+            if role == "student" and email.endswith("@tdmu.edu.vn") and not email.endswith("@student.tdmu.edu.vn"):
+                con.execute("UPDATE users SET staff_request = ? WHERE email = ?", (time.time(), email))
         if consent:
             con.execute("UPDATE users SET consent = ? WHERE email = ?", (time.time(), email))
         user = _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
@@ -461,8 +476,8 @@ def set_user(email: str, *, role: str | None = None, disabled: bool | None = Non
                             "không cấp qua trang Quản lý")
         if current == "admin" and e != (by or "").lower() and (role not in (None, "admin") or disabled is not None):
             raise AuthError("Không đổi vai trò hay khóa tài khoản Quản trị qua trang Quản lý")
-        if role is not None:
-            con.execute("UPDATE users SET role = ? WHERE email = ?", (role, e))
+        if role is not None:  # Quản trị chọn vai trò = duyệt (staff) hay từ chối (student) yêu cầu làm Giảng viên
+            con.execute("UPDATE users SET role = ?, staff_request = NULL WHERE email = ?", (role, e))
         if disabled is not None:
             con.execute("UPDATE users SET disabled = ? WHERE email = ?", (int(bool(disabled)), e))
             if disabled:

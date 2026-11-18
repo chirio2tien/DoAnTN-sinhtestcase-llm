@@ -65,5 +65,23 @@ class RetryTests(unittest.TestCase):
         self.assertIn("không đo được đường đi của test sai", loc["note"])
 
 
+    def test_no_note_when_the_sanitizer_found_the_line(self):
+        """p013 / p016: bài crash dưới ASan / UBSan nên test sai không có số đo độ phủ, nhưng sanitizer đã chỉ dòng lỗi.
+        Trước đây kết quả vẫn kèm câu "chưa xếp hạng được dòng nghi lỗi"."""
+        b = ROOT / "benchmarks" / "p016_area"
+        prob = load_from_benchmark_dir(b)
+        with mock.patch.object(runner, "line_coverage_per_test", side_effect=lambda bin_, inputs, *a, **k: [{} for _ in inputs]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            r = api_run.run_pipeline_live(
+                title=prob.title, statement=prob.statement,
+                samples=[{"input": s.input_text, "output": s.output_text} for s in prob.samples],
+                constraints_yaml=(b / "constraints.yaml").read_text(encoding="utf-8"),
+                code=(b / "buggy.cpp").read_text(encoding="utf-8"),
+                reference=(b / "reference.cpp").read_text(encoding="utf-8"))
+        loc = r["localization"]
+        self.assertEqual(loc["method"], "sanitizer")
+        self.assertIsNotNone(loc["line"])
+        self.assertNotIn("note", loc)
+
 if __name__ == "__main__":
     unittest.main()

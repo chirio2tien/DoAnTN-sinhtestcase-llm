@@ -48,6 +48,8 @@ class PreflightTests(unittest.TestCase):
     def test_each_dangerous_setting_is_flagged(self):
         cases = [({"DOANTN_AUTH": "0"}, "Đăng nhập", pf.FAIL), ({"DOANTN_ADMIN_EMAILS": ""}, "Quản trị", pf.FAIL),
                  ({"DOANTN_ADMIN_EMAILS": "a@tdmu.edu.vn, b@tdmu.edu.vn"}, "Quản trị", pf.WARN),
+                 ({"DOANTN_ADMIN_EMAILS": "sv@student.tdmu.edu.vn"}, "Quản trị", pf.WARN),  # .env của người dùng
+                 ({"DOANTN_TRUST_TDMU_EMAIL": "1"}, "Duyệt giảng viên", pf.FAIL),  # chỉ cho chạy thử nội bộ
                  ({"DOANTN_SMTP_HOST": ""}, "Xác minh email", pf.WARN),
                  ({"DOANTN_TRUST_PROXY": ""}, "Mạng", pf.WARN),
                  ({"DOANTN_HOST": "0.0.0.0", "DOANTN_TRUST_PROXY": ""}, "Mạng", pf.WARN),

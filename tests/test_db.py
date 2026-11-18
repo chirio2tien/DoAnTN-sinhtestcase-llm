@@ -31,8 +31,8 @@ def _to_hrana(x):
         return {"type": "integer", "value": str(x)}
     if isinstance(x, float):
         return {"type": "float", "value": x}
-    if isinstance(x, bytes):
-        return {"type": "blob", "base64": base64.b64encode(x).decode()}
+    if isinstance(x, bytes):  # như Turso thật: base64 không có dấu "=" đệm
+        return {"type": "blob", "base64": base64.b64encode(x).decode().rstrip("=")}
     return {"type": "text", "value": x}
 
 
@@ -113,6 +113,12 @@ class ValueTests(unittest.TestCase):
         row = db.Row([1, "a"], ["id", "email"])
         self.assertEqual((row[0], row["email"], dict(row), tuple(row)), (1, "a", {"id": 1, "email": "a"}, (1, "a")))
         self.assertEqual(dict([db.Row(["x", 2], ["k", "v"])]), {"x": 2})
+
+    def test_blob_without_padding_from_turso(self):
+        """Turso thật trả blob base64 không đệm: trước đây đọc muối / băm mật khẩu ném "Incorrect padding"."""
+        for raw in (b"a", b"ab", b"abc", b"\x00\xffsalt", bytes(range(16))):
+            unpadded = base64.b64encode(raw).decode().rstrip("=")
+            self.assertEqual(db._decode({"type": "blob", "base64": unpadded}), raw)
 
     def test_backend_choice_and_bad_url(self):
         with mock.patch.dict(os.environ, {"TURSO_DATABASE_URL": ""}):

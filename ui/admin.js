@@ -179,10 +179,16 @@
   /* ---------- Người dùng ---------- */
   function renderUsers() {
     const q = $('usr-q').value.trim().toLowerCase();
-    const list = S.users.filter((u) => !q || `${u.email} ${u.name}`.toLowerCase().includes(q));
-    $('usr-count').textContent = `${list.length}/${S.users.length} tài khoản`;
+    // tài khoản @tdmu.edu.vn chưa xác minh email đang chờ duyệt làm Giảng viên: đưa lên đầu (auth.trust_staff_email)
+    const list = S.users.filter((u) => !q || `${u.email} ${u.name}`.toLowerCase().includes(q))
+      .sort((a, b) => Number(!!b.staff_request) - Number(!!a.staff_request));
+    const waiting = S.users.filter((u) => u.staff_request).length;
+    $('usr-count').textContent = `${list.length}/${S.users.length} tài khoản` + (waiting ? ` · ${waiting} chờ duyệt Giảng viên` : '');
     $('usr-rows').innerHTML = list.map((u) => `<tr data-email="${esc(u.email)}"${u.disabled ? ' class="is-dim"' : ''}>
-      <th scope="row">${esc(u.name || '—')}<span class="hint"> ${esc(u.email)}</span>${u.verified || !window.DoanAuth.state.verify ? '' : ' <span class="badge badge-warning" title="Chưa nhập mã gửi tới email">chưa xác minh</span>'}</th>
+      <th scope="row">${esc(u.name || '—')}<span class="hint"> ${esc(u.email)}</span>${u.verified || !window.DoanAuth.state.verify ? '' : ' <span class="badge badge-warning" title="Chưa nhập mã gửi tới email">chưa xác minh</span>'}${u.staff_request
+        ? ` <span class="badge badge-warning" title="Email @tdmu.edu.vn chưa được xác minh: chỉ là Sinh viên tới khi Quản trị duyệt. Hãy chắc đây là giảng viên thật trước khi duyệt.">chờ duyệt Giảng viên</span>
+          <span class="usr-req"><button type="button" class="btn btn-secondary btn-sm usr-approve">Duyệt làm Giảng viên</button>
+          <button type="button" class="btn btn-ghost btn-sm usr-deny">Từ chối</button></span>` : ''}</th>
       <td><select class="usr-role" aria-label="Vai trò của ${esc(u.email)}"${u.role === 'admin' ? ' disabled' : ''}>
         ${(u.role === 'admin' ? ['admin'] : ['student', 'staff']).map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${esc(window.DoanAuth.ROLE_VI[r])}</option>`).join('')}</select></td>
       <td class="num">${fmt(u.runs)}</td><td class="num">${fmt(u.tokens)}</td><td>${when(u.last_login)}</td>
@@ -635,6 +641,10 @@
       if (row && e.target.closest('.sub-open')) showSub(row.dataset.sid).catch((ex) => alert(ex.message));
     });
     $('usr-q').addEventListener('input', renderUsers);
+    $('usr-rows').addEventListener('click', (e) => {
+      const ok = e.target.closest('.usr-approve, .usr-deny');
+      if (ok) updateUser(ok.closest('tr[data-email]'), { role: ok.classList.contains('usr-approve') ? 'staff' : 'student' });
+    });
     $('usr-rows').addEventListener('click', async (e) => {
       const b = e.target.closest('.usr-del');
       if (!b) return;

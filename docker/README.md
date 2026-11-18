@@ -5,17 +5,21 @@ viết, chương trình sinh input của mục tiêu `perf`. Lý do thiết kế
 
 ## Nội dung image
 
-`Dockerfile`: Ubuntu 22.04 +
+`Dockerfile`: Ubuntu 24.04 +
 
 - `g++` — bản **contest** `g++ -O2 -std=gnu++17` (như Codeforces): quyết định CE, output, TLE;
-- `clang-14`, `llvm-14` — bản **sanitizer/coverage** (ASan + UBSan + `-fprofile-instr-generate -fcoverage-mapping`),
+- `clang-18`, `llvm-18` — bản **sanitizer/coverage** (ASan + UBSan + `-fprofile-instr-generate -fcoverage-mapping`),
   `llvm-profdata`, `llvm-cov`, `llvm-symbolizer` (liên kết tên không kèm số phiên bản trong `/usr/local/bin`);
-- `python3` (3.10) kèm `numpy==2.2.6` và `sortedcontainers==2.4.0` (pip) — chạy bài nộp Python (`run-python python3`)
+- `python3` (3.12) kèm `numpy==2.2.6` và `sortedcontainers==2.4.0` (pip) — chạy bài nộp Python (`run-python python3`)
   và chương trình sinh input do LLM viết (`run-py`);
-- `pypy3` (gói apt của Ubuntu 22.04: PyPy 7.3.9, tương thích Python 3.8) — bài nộp ngôn ngữ `pypy` (`run-python pypy3`).
+- `pypy3` (gói apt của Ubuntu 24.04) — bài nộp ngôn ngữ `pypy` (`run-python pypy3`).
   PyPy chỉ có thư viện chuẩn và `sortedcontainers` (thuần Python, chép từ bản cài của CPython); **không có numpy**.
-  Codeforces dùng PyPy 3.10, nên cú pháp/hàm mới hơn Python 3.8 (vd `match`, `math.lcm`) chạy được trên Codeforces
-  nhưng lỗi trong image này.
+  Phiên bản Python mà PyPy này tương thích có thể cũ hơn PyPy 3.10 của Codeforces; cú pháp mới (vd `match`) cần kiểm
+  bằng `docker run --rm --entrypoint pypy3 doantn-sandbox --version`.
+
+Vì sao clang-18: ASan của clang 14–17 crash ngẫu nhiên lúc khởi động (SEGV, cả với chương trình đúng) khi kernel đặt
+`vm.mmap_rnd_bits = 32`, mặc định của Ubuntu 24.04. Đo với image cũ (clang-14) trên kernel đặt 32: 25/100 lần chạy
+một chương trình đúng bị crash; người dùng đo được khoảng 27%. Crash này làm SBFL mất số đo và có thể chấm RE oan.
 
 Biến môi trường sẵn trong image: `ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0`,
 `UBSAN_OPTIONS=print_stacktrace=1`, `ASAN_SYMBOLIZER_PATH=/usr/local/bin/llvm-symbolizer`.

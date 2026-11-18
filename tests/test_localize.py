@@ -660,6 +660,20 @@ class DockerIsolationTests(unittest.TestCase):
         if sandbox.MEMORY == "512m":
             self.assertEqual(hc["Memory"], 512 * 1024 * 1024)
 
+    def test_asan_build_of_a_correct_program_never_crashes(self):
+        """Người dùng báo ASan crash ngẫu nhiên khoảng 27% số lần chạy, cả với code đúng: clang 14–17 với kernel đặt
+        vm.mmap_rnd_bits = 32 (Ubuntu 24.04). Image cũ (clang-14) trên kernel đặt 32: 25/100 lần SEGV; image clang-18:
+        0/300. Trên máy đặt 28 test này qua cả với image cũ."""
+        src = Path(self.tmp.name) / "user.cpp"
+        src.write_text("#include <bits/stdc++.h>\nint main(){long long n;std::cin>>n;std::vector<long long>v(n);"
+                       "for(int i=0;i<n;i++)v[i]=i;std::cout<<std::accumulate(v.begin(),v.end(),0LL)<<\"\\n\";}\n")
+        binary = sandbox.compile_program(str(src), work_dir=self.tmp.name, mode="asan")
+        runs = sandbox.batch_run(binary, [f"{n}\n" for n in range(1, 61)])
+        bad = [(i + 1, r["exit_code"], (r.get("asan_report") or "")[:120]) for i, r in enumerate(runs)
+               if r["exit_code"] != 0 or r.get("asan_report")]
+        self.assertEqual(bad, [])
+        self.assertEqual(runs[-1]["stdout"].strip(), str(sum(range(60))))
+
     def test_network_pids_and_memory_limits_hold(self):
         src = Path(self.tmp.name) / "probe.cpp"
         src.write_text(PROBE)

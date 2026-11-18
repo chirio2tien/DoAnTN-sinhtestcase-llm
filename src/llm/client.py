@@ -2,7 +2,7 @@
 """Client LLM dùng chung cho cả dự án (API OpenAI-compatible) + cache đĩa để tái lập thực nghiệm.
 
 Chọn provider (ưu tiên từ trên xuống; mọi bên đều gọi qua API kiểu OpenAI, thư viện `openai`):
-  DEEPSEEK_API_KEY     → DEEPSEEK_BASE_URL (mặc định https://api.deepseek.com), model deepseek-chat
+  DEEPSEEK_API_KEY     → DEEPSEEK_BASE_URL (mặc định https://api.deepseek.com), model deepseek-flash
   OPENAI_API_KEY       → OPENAI_BASE_URL (mặc định https://api.openai.com/v1), model gpt-4o-mini
   ANTHROPIC_API_KEY    → Claude qua lớp tương thích OpenAI (https://api.anthropic.com/v1/), model claude-sonnet-5-5
   GEMINI_API_KEY       → https://generativelanguage.googleapis.com/v1beta/openai/ (cần DOANTN_MODEL)
@@ -100,7 +100,9 @@ def mode() -> str:
 
 # (tên, biến khóa, biến base_url, base_url mặc định, model mặc định — None = phải đặt DOANTN_MODEL)
 _PROVIDERS = (
-    ("deepseek", "DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "https://api.deepseek.com", "deepseek-chat"),
+    # DeepSeek đổi tên deepseek-chat thành deepseek-flash (người dùng báo 17/11/2026). Tên model nằm trong khóa cache nên
+    # câu trả lời đã lưu dưới tên cũ không dùng lại được; muốn giữ thì đặt DOANTN_MODEL=deepseek-chat
+    ("deepseek", "DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "https://api.deepseek.com", "deepseek-flash"),
     ("openai", "OPENAI_API_KEY", "OPENAI_BASE_URL", "https://api.openai.com/v1", "gpt-4o-mini"),
     ("anthropic", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "https://api.anthropic.com/v1/", "claude-sonnet-5-5"),
     ("gemini", "GEMINI_API_KEY", "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/", None),
@@ -339,6 +341,7 @@ def _model() -> str:
     if mode() == "replay" and os.environ.get("DOANTN_MODEL"):
         return os.environ["DOANTN_MODEL"]
     prov = provider()
+    # không có bên nào (replay): giữ "deepseek-chat" như trước, khóa cache thực nghiệm đã lưu không đổi
     return (prov["model"] if prov else None) or os.environ.get("DOANTN_MODEL") or "deepseek-chat"
 
 

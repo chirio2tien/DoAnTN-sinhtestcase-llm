@@ -1750,7 +1750,8 @@ def _run(
                 loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san,
                                     **roles)
                 no_cov = sum(1 for r, cov in zip(picked, covs) if r["kind"] not in _NOT_FAIL and not cov)
-                if no_cov and no_cov == sum(1 for r in picked if r["kind"] not in _NOT_FAIL):
+                # sanitizer đã chỉ ra dòng (crash trước khi ghi được profile, p013 / p016) thì không nói "chưa xếp hạng"
+                if no_cov and no_cov == sum(1 for r in picked if r["kind"] not in _NOT_FAIL) and loc.get("line") is None:
                     loc["note"] = "không đo được đường đi của test sai nên chưa xếp hạng được dòng nghi lỗi"
                 result["localization"] = loc
                 top = ", ".join(f"L{r['line']}={r['score']}" for r in loc["ranking"][:5] if r["score"] > 0) or "—"

@@ -98,7 +98,10 @@ def _decode(v: dict):
     if t == "text":
         return v["value"]
     if t == "blob":
-        return base64.b64decode(v.get("base64") or "")
+        # Turso trả base64 không có dấu "=" đệm (Hrana); b64decode đòi đủ đệm → "Incorrect padding" khi đọc muối, băm
+        # mật khẩu… từ database thật. Thêm đệm trước khi giải
+        b = v.get("base64") or ""
+        return base64.b64decode(b + "=" * (-len(b) % 4))
     return None
 
 

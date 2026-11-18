@@ -45,7 +45,7 @@ nhánh, độ phủ biên, giải thích bằng tiếng Việt, báo cáo JSON +
 | Phạm vi lỗi: bộ nhớ, vượt mảng, TLE, vi phạm logic | `memory_error`, `undefined_behavior`, `runtime_error`, `tle`, `logic_mismatch` | `src/oracle/differential.py` (`classify_failure`) |
 | Độ phức tạp vòng lặp kiểm thử O(T_exec · N_iter) | N_iter bị chặn bởi K_max × số mục tiêu tối đa của mỗi loại (mục 5.3) | `llm_branch._loop` |
 | Thực nghiệm đối chứng truyền thống vs LLM | Cấu hình R / T / TL / RL trên 24 benchmark có `bug.yaml` | `scripts/run_experiments.py`, `experiments/README.md` |
-| Công nghệ: LLVM/Clang, ASan+UBSan, LLM mã nguồn mở, Docker | libclang ≥ 16, clang-14/llvm-14 trong image; client OpenAI-compatible hỗ trợ Ollama (model mã nguồn mở chạy local) | `requirements.txt`, `docker/Dockerfile`, `src/llm/client.py` |
+| Công nghệ: LLVM/Clang, ASan+UBSan, LLM mã nguồn mở, Docker | libclang ≥ 16, clang-18/llvm-18 trong image; client OpenAI-compatible hỗ trợ Ollama (model mã nguồn mở chạy local) | `requirements.txt`, `docker/Dockerfile`, `src/llm/client.py` |
 
 ---
 
@@ -637,9 +637,9 @@ Base64 tránh mọi vấn đề ký tự phân cách/xuống dòng; parse lỗi 
 
 ### 8.6. Image `doantn-sandbox`
 
-Ubuntu 22.04 + `g++` (chấm như Codeforces) + `clang-14`, `llvm-14` (ASan/UBSan, `llvm-profdata`, `llvm-cov`,
+Ubuntu 24.04 + `g++` (chấm như Codeforces) + `clang-18`, `llvm-18` (ASan/UBSan, `llvm-profdata`, `llvm-cov`,
 `llvm-symbolizer`) + `python3` 3.10 kèm `numpy==2.2.6`, `sortedcontainers==2.4.0` (chương trình sinh input, đo
-`pytrace`, bài nộp Python) + `pypy3` của apt (PyPy 7.3.9, tương đương Python 3.8; có sortedcontainers, không có numpy).
+`pytrace`, bài nộp Python) + `pypy3` của apt (PyPy 7.3.15, tương đương Python 3.9; có sortedcontainers, không có numpy).
 Hai trình thông dịch và thư viện làm image tăng từ 967 MB lên 1,22 GB. Chi tiết lệnh entrypoint:
 [`docker/README.md`](../docker/README.md).
 
@@ -696,7 +696,7 @@ Mọi lời gọi LLM trong dự án đi qua `src/llm/client.py` (`chat`), API k
 
 | Biến | Provider | `base_url` mặc định | Model mặc định |
 |---|---|---|---|
-| `DEEPSEEK_API_KEY` | `deepseek` | `DEEPSEEK_BASE_URL` hoặc `https://api.deepseek.com` | `deepseek-chat` |
+| `DEEPSEEK_API_KEY` | `deepseek` | `DEEPSEEK_BASE_URL` hoặc `https://api.deepseek.com` | `deepseek-flash` (DeepSeek đổi tên `deepseek-chat`; cache dưới tên cũ không dùng lại được trừ khi đặt `DOANTN_MODEL=deepseek-chat`) |
 | `OPENAI_API_KEY` | `openai` | `OPENAI_BASE_URL` hoặc `https://api.openai.com/v1` | `gpt-4o-mini` |
 | `ANTHROPIC_API_KEY` | `anthropic` (Claude, lớp tương thích OpenAI; gửi kèm `max_tokens = 4096`) | `ANTHROPIC_BASE_URL` hoặc `https://api.anthropic.com/v1/` | `claude-sonnet-5-5` |
 | `GEMINI_API_KEY` | `gemini` | `GEMINI_BASE_URL` hoặc `https://generativelanguage.googleapis.com/v1beta/openai/` | phải đặt `DOANTN_MODEL` |
@@ -1120,8 +1120,8 @@ AC, không chạy đúng mã nộp thì không chấm (`executed_exact=false` �
   `while True` và `if x: y` viết trên một dòng không tách được hai phía. CFG chỉ có cạnh ngoại lệ đi từ nút `try`
   tới từng `except`, không từ từng câu lệnh trong thân. Vòng LLM bù khoảng trống chưa có cho Python. Đo coverage, đo
   biên và thu nhỏ input TLE luôn chạy bằng CPython, kể cả bài chấm bằng PyPy, nên số đo là của mã nguồn chứ không phải
-  của trình thông dịch chấm. PyPy trong image là 7.3.9 (≈ Python 3.8) trong khi Codeforces dùng PyPy 3.10, nên code
-  dùng `match` hay `math.lcm` chạy được trên Codeforces nhưng lỗi ở đây. Không có Docker thì bài nộp và oracle Python
+  của trình thông dịch chấm. PyPy trong image là 7.3.15 (≈ Python 3.9) trong khi Codeforces dùng PyPy 3.10, nên code
+  dùng `match` chạy được trên Codeforces nhưng lỗi ở đây. Không có Docker thì bài nộp và oracle Python
   chạy trên máy chủ, không cô lập.
 - **TL cố định 2 s** cho mọi bài (không đọc từ đề). **MLE không được phân biệt riêng**: chỉ có giới hạn RAM chung của
   container (`DOANTN_MEMORY`); tiến trình bị kill vì hết bộ nhớ thường hiện thành lỗi runtime. Trường
