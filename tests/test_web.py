@@ -937,10 +937,16 @@ class RunP001Tests(unittest.TestCase):
         objs = ok["llm_branch"]["objectives"]
         self.assertEqual(list(objs)[:3], ["gen", "spec", "hunt"])
         self.assertTrue(objs["gen"]["calls"] and objs["spec"]["calls"] and objs["hunt"]["calls"])
-        self.assertIn("You write a test generator", prompts[0])
-        self.assertIn("Your previous generator produced no valid test", prompts[1])  # LLM giả không trả khối ```gen
-        self.assertIn("WITHOUT seeing its code", prompts[2])
-        self.assertIn("find an input on which it is WRONG", prompts[3])
+        # lời hỏi lượt 1 của gen, spec, hunt gửi cùng lúc (fill_gaps(prefetch=True)) nên thứ tự ghi vào `prompts` giữa
+        # các luồng không cố định; đếm theo loại
+        kind = lambda t: ("gen_retry" if "Your previous generator produced no valid test" in t  # noqa: E731
+                          else "gen" if "You write a test generator" in t else "spec" if "WITHOUT seeing its code" in t
+                          else "hunt" if "find an input on which it is WRONG" in t else t[:40])
+        got = [kind(t) for t in prompts]
+        self.assertEqual({k: got.count(k) for k in set(got)},
+                         {"gen": 1, "gen_retry": 1, "spec": objs["spec"]["calls"], "hunt": objs["hunt"]["calls"]})
+        self.assertEqual(objs["gen"]["calls"], 2)  # LLM giả không trả khối ```gen: hỏi lại một lần
+        self.assertEqual(ok["llm_branch"]["prefetched"], 3)
         self.assertIn("chưa tìm ra test sai", ok["llm_tests"]["note"])
 
     def test_web_runs_default_to_no_llm_loop(self):

@@ -1083,6 +1083,16 @@ ghi chú đầu thành dòng "Tự kiểm tra". `api_run.ask` đọc kho đã l�
 mặc định. *Vì sao:* giảng viên định hướng cách giải thích từng kiểu lỗi mà không phải viết lại prompt, và câu trả lời
 bám tài liệu đã duyệt.
 
+Gửi trước lời hỏi LLM (góp ý 17/11/2026 "tốc độ sinh test LLM lâu"): web gọi `fill_gaps(prefetch=True)`. Lời hỏi lượt
+1 của gen, spec, hunt (`llm_branch.PREFETCH`) chỉ phụ thuộc đề, code, ràng buộc và ví dụ, nên được lấy trước bằng cách
+chạy thử `fill_*` với `ask` ném `_Captured` ở lần gọi đầu, rồi gửi cùng lúc (mỗi lời hỏi một luồng, bản sao
+contextvars như `brute._parallel`). Các loại vẫn chạy theo thứ tự cũ; `ask` bọc gặp đúng chữ đã gửi thì chờ kết quả đó,
+nên input, lời hỏi và kết luận giống hệt chạy tuần tự (`tests.test_llm_branch.ObjectiveTests.test_prefetch_*`). Lượt 2
+trở đi, branch, boundary, perf phụ thuộc kết quả trước nên vẫn tuần tự. Đổi lại, khi một loại trước đã tìm ra test sai,
+lời hỏi đã gửi của loại sau là thừa (`prefetch_unused`): tốn token, nhưng câu trả lời của gen và spec vào cache cho bài
+nộp sau cùng đề. Đo với độ trễ giả 1 giây mỗi lời gọi (`fill_gaps` trên bài thử của test): hunt tìm ra lỗi 4,0 → 2,0
+giây; code đúng chạy hết 6 loại (11 lời gọi) 11,0 → 9,0 giây. Chưa đo trên DeepSeek thật.
+
 Bộ lọc của trang Quản lý (góp ý 17/11/2026): `auth.search_activity` lọc nhật ký theo khoảng `ts`, token > 0 và `ms`
 trong SQL, theo email và chi tiết (chứa chuỗi, `casefold` nên đúng cả chữ có dấu, không dùng `LIKE`) và vai trò
 hiệu lực (`_role`) trong Python, đếm số dòng theo việc trước khi lọc việc, rồi mới cắt `limit`.

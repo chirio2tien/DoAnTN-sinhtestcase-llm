@@ -74,7 +74,10 @@ class BigOracleTests(BigOracleCase):
         self.assertNotEqual(r["icpc"]["verdict"], "AC")
         self.assertTrue(r["llm_branch"]["objectives"]["gen"]["found_bug"])
         self.assertIn("viết bộ sinh test tìm ra test sai", r["llm_tests"]["note"])
-        self.assertEqual(len(self.prompts), 1)  # dừng ở loại đầu tiên ra test sai
+        objs = r["llm_branch"]["objectives"]
+        self.assertEqual((objs["spec"]["calls"], objs["hunt"]["calls"]), (0, 0))  # dừng ở loại đầu tiên ra test sai
+        # web gửi trước lời hỏi lượt 1 của spec, hunt cùng lúc với gen (fill_gaps(prefetch=True)): hai lời hỏi đó thừa
+        self.assertEqual((len(self.prompts), r["llm_branch"]["prefetch_unused"]), (3, 2))
 
     def test_correct_code_stays_accepted_and_big_tests_are_checked(self):
         r = self.run_live(REF, [REF])

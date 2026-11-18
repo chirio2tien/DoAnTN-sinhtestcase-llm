@@ -94,6 +94,7 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 66 | thấp | Nút ghi "Quản lý" nhưng địa chỉ là `admin.html`; các tab không có mô tả | Người dùng báo | Địa chỉ `/quan-ly` (giữ `admin.html`), một dòng mô tả dưới hàng tab | `tests/test_classroom.py`, `tests/test_ui_classes.py` |
 | 67 | thấp | Nhật ký chỉ lọc bằng một ô chữ trên 300 dòng mới nhất | Người dùng báo | Lọc theo từng cột ở máy chủ, trước khi cắt số dòng | `tests/test_admin_filters.py`, `tests/test_ui_classes.py` |
 | 68 | thấp | Tổng quan chỉ có số hôm nay và 7 ngày, không lọc được | Người dùng báo | Khoảng ngày và vai trò; thêm verdict, đề nộp nhiều, máy LLM theo khoảng | `tests/test_admin_filters.py`, `tests/test_ui_classes.py` |
+| 69 | trung bình | Sinh test LLM chậm: các loại gen, spec, hunt hỏi LLM lần lượt dù lời hỏi đầu không phụ thuộc nhau | Người dùng báo | Web gửi trước lời hỏi lượt 1 của ba loại cùng lúc, kết quả giữ như tuần tự (đo: 4,0 → 2,0 giây khi hunt tìm ra lỗi, 11,0 → 9,0 giây khi code đúng, trễ giả 1 giây/lời gọi) | `tests/test_llm_branch.py` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -106,7 +107,7 @@ sinh ra không, vì test `1 1` / `.` vẫn hiện khi nộp 231A. Không biết 
 có bản sửa lỗi 40–41), nên các đường khác dẫn tới việc chấm nhầm bài CLB được rà lại; đường còn hở ghi ở mục 4.
 Lỗi 50–53 tìm ra khi làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một test sai,
 thời gian chấm và thử tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm ở
-`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–68 cũng trong
+`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–69 cũng trong
 góp ý ngày đó, sửa cùng đợt làm lại lớp học. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa

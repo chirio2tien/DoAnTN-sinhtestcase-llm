@@ -657,6 +657,55 @@ def fill_hunt(statement, source, constraints, samples, try_input, ask=None, k: i
                  try_input=try_input, ask=ask, k_max=k, seen=set() if seen is None else seen, max_inputs=3)
 
 
+# Loại mục tiêu mà lời hỏi lượt 1 chỉ phụ thuộc đề, code, ràng buộc và ví dụ, không phụ thuộc input của loại trước:
+# web gửi trước các lời hỏi này cùng lúc (fill_gaps(prefetch=True)) thay vì chờ từng loại xong mới hỏi loại sau.
+PREFETCH = ("gen", "spec", "hunt")
+
+
+class _Captured(Exception):
+    """Ném ra ở lời gọi LLM đầu tiên khi chạy thử một loại mục tiêu để lấy lời hỏi lượt 1."""
+
+
+def _first_prompt(name, statement, source, constraints, samples, *, k_max, spec_k) -> str | None:
+    """Lời hỏi lượt 1 của loại `name`: chạy fill_* với ask ném _Captured ngay lần gọi đầu (chưa chạy input nào,
+    _loop coi như lỗi API và dừng). Lấy từ chính fill_* nên luôn khớp chữ với lần chạy thật."""
+    got: list[str] = []
+
+    def capture(text):
+        got.append(text)
+        raise _Captured
+
+    def nothing(*_args, **_kw):
+        return {"kind": "ok"}
+
+    if name == "gen":
+        fill_gen(statement, constraints, samples, lambda code: {"stdout": None, "error": None}, nothing,
+                 ask=capture, k=spec_k, seen=set())
+    elif name == "spec":
+        fill_spec(statement, constraints, samples, nothing, ask=capture, k=spec_k, seen=set())
+    elif name == "hunt":
+        fill_hunt(statement, source, constraints, samples, nothing, ask=capture, k=k_max, seen=set())
+    return got[0] if got else None
+
+
+def _prefetched(ask, prompts: list[str]):
+    """(ask bọc, các lời hỏi đang chờ): gửi `prompts` cùng lúc, mỗi lời hỏi một luồng chạy trong bản sao contextvars
+    của luồng gọi (thống kê token, người dùng, chế độ riêng tư). ask bọc gặp đúng chữ đã gửi thì chờ kết quả đó (lỗi
+    thì ném lại đúng ngoại lệ, như gọi tuần tự); lời hỏi khác gọi `ask` như cũ."""
+    import concurrent.futures as cf
+    import contextvars
+
+    pool = cf.ThreadPoolExecutor(max_workers=max(1, len(prompts)))
+    pending = {p: pool.submit(contextvars.copy_context().run, ask, p) for p in dict.fromkeys(prompts)}
+    pool.shutdown(wait=False)
+
+    def wrapped(text):
+        f = pending.pop(text, None)
+        return f.result() if f is not None else ask(text)
+
+    return wrapped, pending
+
+
 def _skipped(note: str) -> dict:
     return {"targets": 0, "covered": 0, "added_inputs": [], "rounds": [], "llm_calls": 0, "tokens": 0,
             "context_reduction": None, "error": None, "found_bug": False, "note": note}
@@ -664,7 +713,7 @@ def _skipped(note: str) -> dict:
 
 def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OBJECTIVES, tracker=None,
               hot=None, run_gen=None, statement="", skip=None, ask=None, k_max: int = 3, spec_k: int = 1,
-              max_targets: int = 8, existing=(), stop_on_bug: bool = False) -> dict:
+              max_targets: int = 8, existing=(), stop_on_bug: bool = False, prefetch: bool = False) -> dict:
     """Chạy các loại mục tiêu theo thứ tự OBJECTIVES (chỉ loại có trong `objectives`), mỗi loại trên
     khoảng trống còn lại sau các loại trước.
     stop_on_bug (web, theo bậc): chạy đúng thứ tự `objectives` (vd STAGED) và bỏ các loại sau khi một loại
@@ -675,6 +724,9 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
     run_gen(code) chạy bộ sinh Python (sandbox.run_generator); skip: {loại: lý do caller bỏ qua}
     (vd đã có TLE). perf cũng bị bỏ khi input LLM của loại trước đã gây TLE. ask() lỗi → dừng mọi
     loại sau, giữ phần đã chạy (input đã chấm vẫn trong added_inputs).
+    prefetch (web): gửi trước cùng lúc lời hỏi lượt 1 của các loại trong PREFETCH sẽ chạy, rồi chạy các loại theo thứ tự
+    như cũ; kết quả giống hệt chạy tuần tự, chỉ đỡ thời gian chờ LLM. Loại không tới lượt (đã tìm ra test sai) thì lời
+    hỏi đã gửi bị bỏ: tốn token (ghi ở prefetch_unused) nhưng câu trả lời vẫn vào cache cho bài nộp sau cùng đề.
     → cùng dạng fill_uncovered (cộng dồn qua các loại; percent_before/after = độ phủ nhánh trước/sau toàn
     bộ vòng LLM) + objectives: {loại: {targets, achieved, calls, tokens, added_inputs (số input),
     found_bug, dropped_targets, context_reduction, note, error}}."""
@@ -686,6 +738,14 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
     added: list[str] = []
     state = {"tle": False, "error": None, "bug": False}
     order = list(objectives) if stop_on_bug else [o for o in (*OBJECTIVES, "hunt", "gen") if o in objectives]
+    pending: dict = {}
+    early = [o for o in order if o in PREFETCH and o not in skip and (o != "gen" or run_gen is not None)]
+    if prefetch and len(early) > 1:  # một loại thì gửi trước cũng không nhanh hơn
+        prompts = [_first_prompt(o, statement, source, constraints, samples, k_max=k_max, spec_k=spec_k) for o in early]
+        ask, pending = _prefetched(ask, [t for t in prompts if t])
+        prefetched = len(pending)
+    else:
+        prefetched = 0
 
     for name in order:
 
@@ -744,6 +804,8 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
         "percent_after": measure().get("percent"),
         "error": state["error"],
         "skipped_input_guards": parts.get("branch", {}).get("skipped_input_guards", []),
+        "prefetched": prefetched,
+        "prefetch_unused": len(pending),
         "objectives": {name: {
             "targets": p["targets"], "achieved": p["covered"], "calls": p["llm_calls"], "tokens": p["tokens"],
             "added_inputs": len(p["added_inputs"]), "found_bug": p["found_bug"],

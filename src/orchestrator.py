@@ -1510,6 +1510,7 @@ def _run(
                 spec_k=spec_k,
                 existing=[*outcomes, *(b["input"] for b in bugs)],
                 stop_on_bug=llm_staged,
+                prefetch=llm_staged,  # web: gửi trước lời hỏi lượt 1 của gen / spec / hunt cùng lúc
             )
         except Exception as exc:
             fill = {"targets": None, "covered": None, "rounds": [], "llm_calls": None, "tokens": None,

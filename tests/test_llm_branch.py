@@ -394,6 +394,68 @@ class ObjectiveTests(unittest.TestCase):
         self.assertIn("Do not write a corrected solution", hunt_prompt)
         self.assertEqual([n for n, o in out["objectives"].items() if o["calls"]], ["gen", "spec", "hunt"])
 
+    def test_prefetch_gives_the_same_result_faster(self):
+        """Góp ý 17/11/2026 "tốc độ sinh test LLM lâu": web gửi trước lời hỏi lượt 1 của gen, spec, hunt cùng lúc.
+        Kết quả phải giống hệt chạy tuần tự; mỗi lời gọi giả trễ 0,3 giây."""
+        import threading
+        import time
+
+        live = {"now": 0, "max": 0}
+        lock = threading.Lock()
+
+        def slow(prompt):
+            with lock:
+                live["now"] += 1
+                live["max"] = max(live["max"], live["now"])
+            time.sleep(0.3)
+            with lock:
+                live["now"] -= 1
+            return self.staged_answer(prompt)
+
+        kw = dict(kinds={"21": "logic_mismatch"}, ask=slow, objectives=list(llm_branch.STAGED), stop_on_bug=True,
+                  run_gen=lambda code: {"stdout": "13", "error": None})
+        t0 = time.perf_counter()
+        seq, seq_ran, seq_prompts = self.setup(**kw)
+        t_seq = time.perf_counter() - t0
+        live["max"] = 0
+        t0 = time.perf_counter()
+        par, par_ran, par_prompts = self.setup(prefetch=True, **kw)
+        t_par = time.perf_counter() - t0
+        strip = lambda o: {k: v for k, v in o.items() if k not in ("prefetched", "prefetch_unused")}  # noqa: E731
+        self.assertEqual(strip(par), strip(seq))
+        self.assertEqual((par_ran, sorted(par_prompts)), (seq_ran, sorted(seq_prompts)))
+        self.assertEqual((par["prefetched"], par["prefetch_unused"], seq["prefetched"]), (3, 0, 0))
+        self.assertEqual(live["max"], 3)  # gen, spec, hunt hỏi cùng lúc
+        # tuần tự: gen, gen hỏi lại, spec, hunt = 4 × 0,3 s; gửi trước: lượt 1 của ba loại chồng lên nhau, còn gen hỏi lại
+        self.assertGreater(t_seq, 1.2)
+        self.assertLess(t_par, t_seq - 0.45)
+
+    def test_prefetch_unused_when_an_earlier_objective_finds_the_bug(self):
+        out, ran, prompts = self.setup(kinds={"14": "logic_mismatch"}, ask=self.staged_answer, prefetch=True,
+                                       objectives=list(llm_branch.STAGED), stop_on_bug=True,
+                                       run_gen=lambda code: {"stdout": "13", "error": None})
+        self.assertTrue(out["objectives"]["spec"]["found_bug"])
+        self.assertEqual(out["objectives"]["hunt"]["calls"], 0)  # kết quả như tuần tự: hunt không chạy
+        self.assertEqual((out["prefetched"], out["prefetch_unused"]), (3, 1))  # nhưng lời hỏi hunt đã gửi
+        self.assertEqual(sum("find an input on which it is WRONG" in p for p in prompts), 1)
+        out, _, prompts = self.setup(ask=self.staged_answer, prefetch=True, objectives=["spec", "branch"],
+                                     stop_on_bug=True)
+        self.assertEqual(out["prefetched"], 0)  # chỉ một loại gửi trước được: không gửi trước
+
+    def test_prefetched_error_is_raised_where_the_call_would_be(self):
+        def ask(prompt):
+            if "find an input on which it is WRONG" in prompt:
+                raise ConnectionError("APIConnectionError")
+            return self.staged_answer(prompt)
+
+        kw = dict(ask=ask, objectives=list(llm_branch.STAGED), stop_on_bug=True,
+                  run_gen=lambda code: {"stdout": "13", "error": None})
+        seq, _, _ = self.setup(**kw)
+        par, _, _ = self.setup(prefetch=True, **kw)
+        self.assertIn("APIConnectionError", par["objectives"]["hunt"]["error"])
+        self.assertEqual({k: par["objectives"][k] for k in par["objectives"]},
+                         {k: seq["objectives"][k] for k in seq["objectives"]})
+
     def test_gen_runs_program_per_plan_and_stops_at_first_failure(self):
         import contextlib
         import io
