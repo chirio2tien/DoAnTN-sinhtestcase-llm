@@ -235,6 +235,61 @@ const [base] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Bảng "Tất cả test" gom theo subtask, có test subtask 3, 4 (result.stress_tests); nút "Tải bộ test" chỉ lấy test.
+PROTO = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 375, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const row = (id, inp, group) => ({ id, name: `test-${id}`, verdict: 'AC', stdin: inp, stdout: '1', expected: '1',
+    stdin_full: inp, stdout_full: '1', expected_full: '1', group });
+  const big = '1\n200000\n' + '7 '.repeat(50) + '\n';
+  const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+    icpc: { verdict: 'AC', tests_passed: 3, tests_total: 3, protocol: [row(1, '1 1\n.\n', 'sample'), row(2, '2 2\n..\n..\n', 'small'),
+      row(3, '3 3\n...\n...\n...\n', 'small')] },
+    stress_tests: [{ input: big, kind: 'ok', user: '9', brute: '9', tier: 'max', time_ms: 40 },
+      { input: '30 30\n', kind: 'runtime_ok_unchecked', user: '5', brute: null, tier: 'large', time_ms: 3 }],
+    subtasks: { score: 70, score_known: false, subtasks: [
+      { id: 1, group: 'sample', limit: 'ví dụ', tests: 1, ok: 1, status: 'ok', points: 10, earned: 10 },
+      { id: 2, group: 'small', limit: 'n ≤ 30', tests: 2, ok: 2, status: 'ok', points: 30, earned: 30 },
+      { id: 3, group: 'large', limit: 'n ≤ 300', tests: 1, ok: 0, unchecked: 1, status: 'unchecked', points: 30, earned: null },
+      { id: 4, group: 'max', limit: 'n = 200.000', tests: 1, ok: 1, status: 'ok', points: 30, earned: 30 }] },
+    bugs: [], tests: [] };
+  await page.route('**/api/run', (r) => r.fulfill(json({ ok: true, run_id: 'pr1', result })));
+  let kitUrl = null;
+  await page.route('**/api/kit?*', (r) => { kitUrl = r.request().url(); r.fulfill({ status: 204, body: '' }); });
+  await page.goto(base + '/');
+  await page.evaluate(async () => { await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ consent: true, email: 'pr@student.tdmu.edu.vn', password: '12345678' }) }); });
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForSelector('#panel-results:not([hidden])');
+  await page.click('[data-tab="tests"]');
+  await page.waitForSelector('.proto-grp-btn');
+  const heads = await page.$$eval('.proto-grp-btn', (bs) => bs.map((b) => [b.dataset.grp, b.getAttribute('aria-expanded'), b.textContent]));
+  const visibleBefore = await page.$$eval('#icpc-tbody tr.row-main', (t) => t.filter((x) => !x.hidden).length);
+  await page.click('.proto-grp-btn[data-grp="max"]');
+  const maxRow = await page.$eval('#icpc-tbody tr.row-main[data-grp="max"]', (t) => ({ hidden: t.hidden, text: t.textContent }));
+  await page.click('#icpc-tbody tr.row-main[data-grp="max"] [data-proto]');
+  const detail = await page.$eval('#icpc-tbody tr.row-detail:not([hidden])', (t) => t.textContent);
+  const onlyHidden = await page.$eval('#proto-only-fail', (c) => c.closest('label').hidden);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const kitLabel = await page.$eval('#btn-kit', (b) => b.textContent);
+  await page.click('#btn-kit');
+  await page.waitForTimeout(300);
+  console.log(JSON.stringify({ heads, visibleBefore, maxRow, detail, onlyHidden, wide, kitLabel, kitUrl, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Lịch sử → Mở code: lượt chấm còn lưu trên máy chủ thì mở lại cả kết quả (GET /api/run), hỏi đáp tiếp được.
 HISTORY = r"""
 const { chromium } = require('playwright');
@@ -696,6 +751,8 @@ class ClassUiTests(unittest.TestCase):
         cls.traffic.write_text(SKIP_WELCOME + TRAFFIC, encoding="utf-8")
         cls.welcome = cls.tmp / "welcome.js"
         cls.welcome.write_text(WELCOME, encoding="utf-8")
+        cls.proto = cls.tmp / "proto.js"
+        cls.proto.write_text(SKIP_WELCOME + PROTO, encoding="utf-8")
         cls.assumed = cls.tmp / "assumed.js"
         cls.assumed.write_text(SKIP_WELCOME + ASSUMED, encoding="utf-8")
         cls.filters = cls.tmp / "filters.js"
@@ -893,6 +950,23 @@ class ClassUiTests(unittest.TestCase):
         self.assertNotIn("làm tiếp", out["svBank"])  # kho đề chung: không có thứ tự lớp
         self.assertIn("giao bộ đề lớp", out["desc"])  # mỗi tab có một dòng nói tab để làm gì
 
+
+    def test_tests_grouped_by_subtask_with_big_tests_and_tests_only_download(self):
+        r = subprocess.run([NODE, str(self.proto), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertEqual([h[0] for h in out["heads"]], ["sample", "small", "large", "max"])
+        self.assertEqual([h[1] for h in out["heads"]], ["true", "false", "false", "false"])  # không test sai: mở nhóm đầu
+        self.assertIn("1 chưa so được", out["heads"][2][2])
+        self.assertEqual(out["visibleBefore"], 1)  # nhóm thu gọn: bảng ngắn
+        self.assertFalse(out["maxRow"]["hidden"])  # test cỡ tối đa (subtask 4) xem được
+        self.assertIn("200000", out["detail"])
+        self.assertTrue(out["onlyHidden"])
+        self.assertLessEqual(out["wide"], 0)
+        self.assertEqual(out["kitLabel"], "Tải bộ test")
+        self.assertIn("only=tests", out["kitUrl"] or "")
 
     def test_default_bounds_are_flagged_on_the_judging_page(self):
         r = subprocess.run([NODE, str(self.assumed), self.base], cwd=ROOT, capture_output=True, text=True,

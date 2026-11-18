@@ -577,12 +577,22 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .proto-table .preview { font-family: var(--font-mono); font-size: 13px; white-space: pre; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
 .proto-table tr.row-bad > td { background: var(--danger-bg); }
 .proto-table tr.row-detail > td { background: var(--surface-2); }
+.proto-table tr.proto-grp > th { padding: 0; background: var(--surface-2); }
+.proto-table tr.proto-grp.row-bad > th { background: var(--danger-bg); }
+.proto-grp-btn { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-1) var(--space-3);
+  width: 100%; padding: var(--space-2) var(--space-3); border: 0; background: none; color: inherit; font: inherit;
+  font-weight: 600; text-align: left; cursor: pointer; }
+.proto-grp-btn::before { content: "▸"; margin-right: var(--space-2); }
+.proto-grp-btn[aria-expanded="true"]::before { content: "▾"; }
+.proto-grp-name { flex: 1 1 auto; }
+.proto-grp-sum { font-weight: 400; color: var(--muted); font-size: var(--fs-sm, 0.875rem); }
 .proto-detail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .proto-detail h4 { font-size: var(--fs-sm); margin-bottom: var(--space-1); }
 .vtag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-weight: 600; font-size: 12px; padding: 1px 8px; border-radius: 6px; border: 1px solid currentColor; }
 .vtag.v-ok { color: var(--success); background: var(--success-bg); }
 .vtag.v-bad { color: var(--danger); background: var(--danger-bg); }
 .vtag.v-warn { color: var(--warning); background: var(--warning-bg); }
+.vtag.v-skip { color: var(--muted); background: var(--surface-2); }
 .vcell { display: block; min-width: 0; }
 .vname { display: block; font-size: var(--fs-xs); color: var(--muted); margin-top: 2px; }
 

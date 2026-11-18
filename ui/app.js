@@ -1361,7 +1361,7 @@
     $('btn-run').addEventListener('click', () => runCheck());
     $('btn-kit').addEventListener('click', () => {
       const lr = Tram.state.lastRun;
-      if (lr) window.location.href = `/api/kit?run_id=${encodeURIComponent(lr.run_id)}`;
+      if (lr) window.location.href = `/api/kit?run_id=${encodeURIComponent(lr.run_id)}&only=tests`;
     });
     $('btn-run-llm').addEventListener('click', () => {
       if ($('btn-run-llm').getAttribute('aria-disabled') === 'true') return;
@@ -1457,7 +1457,7 @@
   const PROTO_VI = {
     AC: 'Đúng', WA: 'Sai kết quả', TLE: 'Quá thời gian', RE: 'Lỗi khi chạy', RTE: 'Lỗi khi chạy', MLE: 'Quá bộ nhớ',
     CE: 'Lỗi biên dịch', JE: 'Chưa có kết quả đúng', OLE: 'In quá nhiều', IR: 'Mã thoát khác 0',
-    IE: 'Lỗi máy chấm', PARTIAL: 'Còn test sai'
+    IE: 'Lỗi máy chấm', PARTIAL: 'Còn test sai', UN: 'Chạy ổn, chưa có đáp án để so', SKIP: 'Bỏ qua sau test sai'
   };
   const STAGE_VI = {
     sample: 'ví dụ trong đề', small: 'bộ test nhỏ tự sinh', large: 'bộ test lớn', boundary: 'test biên',
@@ -1470,9 +1470,29 @@
     return s && typeof s === 'object' ? s : null;
   }
 
+  // kind của test lớn / cỡ tối đa (result.stress_tests) → verdict hiện trên bảng; UN = chạy ổn nhưng chưa có đáp án để so
+  const STRESS_VERDICT = { ok: 'AC', runtime_ok_unchecked: 'UN', skipped: 'SKIP', tle: 'TLE', logic_mismatch: 'WA',
+    no_expected: 'UN' };
+
+  /** Dòng của bảng "Tất cả test": icpc.protocol (ví dụ, test nhỏ, test LLM, test lớn đã sai) rồi tới test lớn / cỡ
+   *  tối đa còn lại của subtask 3, 4 (result.stress_tests). Trước đây test subtask 3, 4 chạy đúng không có trên bảng. */
   function protocolRows(r) {
     const proto = r.icpc && Array.isArray(r.icpc.protocol) ? r.icpc.protocol : null;
-    if (proto) return proto.map((p, idx) => ({ ...p, _idx: idx, _path: `icpc.protocol.${idx}` }));
+    if (proto) {
+      const rows = proto.map((p, idx) => ({ ...p, _idx: idx, _path: `icpc.protocol.${idx}` }));
+      const seen = new Set(rows.map((p) => String(p.stdin_full ?? p.stdin ?? '').trim()));
+      let n = rows.reduce((m, p) => Math.max(m, Number(p.id) || 0), 0);
+      (r.stress_tests || []).forEach((s, i) => {
+        const key = String(s.input || '').trim();
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        n += 1;
+        rows.push({ id: n, name: `test-${n}`, verdict: STRESS_VERDICT[s.kind] || (s.kind && s.kind.includes('mem') ? 'RE' : 'RE'),
+          stdin: s.input, stdout: s.user, expected: s.brute, stdin_full: s.input, stdout_full: s.user, expected_full: s.brute,
+          time_ms: s.time_ms, group: s.tier, _idx: rows.length, _path: `stress_tests.${i}`, _flat: true });
+      });
+      return rows;
+    }
     return (r.tests || []).map((t, idx) => ({
       id: t.id ?? idx + 1,
       name: `test-${t.id ?? idx + 1}`,
@@ -1483,7 +1503,7 @@
     }));
   }
 
-  function rowIsBad(p) { return String(p.verdict || '').toUpperCase() !== 'AC' && p.name !== 'compile'; }
+  function rowIsBad(p) { return !['AC', 'UN', 'SKIP'].includes(String(p.verdict || '').toUpperCase()) && p.name !== 'compile'; }
 
   function confidenceOf(r) {
     if (r.confidence && typeof r.confidence === 'object') return r.confidence;
@@ -2064,7 +2084,8 @@
   function vClass(v) {
     v = String(v || '').toUpperCase();
     if (v === 'AC') return 'v-ok';
-    if (v === 'JE' || v === 'PARTIAL') return 'v-warn';
+    if (v === 'JE' || v === 'PARTIAL' || v === 'UN') return 'v-warn';
+    if (v === 'SKIP') return 'v-skip';
     return 'v-bad';
   }
 
@@ -2110,7 +2131,33 @@
       icpc.memory_limit_mb ? `${icpc.memory_limit_mb} MB` : ''
     ].filter(Boolean).join(' · ');
     const revealed = Tram.state.revealed;
-    $('icpc-tbody').innerHTML = ordered.map((p) => {
+    // Gom theo subtask (góp ý 18/11/2026: bảng 60+ test khó xem): mỗi nhóm một dòng tiêu đề bấm để mở / thu gọn;
+    // nhóm có test sai mở sẵn. Lượt không chấm theo subtask: bảng phẳng như trước.
+    const st = ((r.subtasks || {}).subtasks || []);
+    const grouped = st.length && rows.some((p) => p.group);
+    const order = grouped ? [...st.map((x) => x.group), null] : [null];
+    const anyBad = bad.some((p) => !['UN', 'JE'].includes(String(p.verdict).toUpperCase()));
+    // gom theo subtask thì nhóm có test sai đã mở sẵn, nhóm khác thu gọn: ô "Chỉ test sai" thừa (và làm mất tiêu đề
+    // của subtask không sai, không mở xem được test lớn)
+    only.closest('label').hidden = !!grouped;
+    if (grouped) only.checked = false;
+    const head = (g) => {
+      const x = st.find((s) => s.group === g);
+      const list = rows.filter((p) => (p.group || null) === g);
+      if (!list.length) return '';
+      // JE (chưa có kết quả đúng) và UN (chạy ổn, chưa so) không phải test sai: đếm vào "chưa so được"
+      const unknown = (p) => ['UN', 'JE'].includes(String(p.verdict).toUpperCase());
+      const nBad = list.filter((p) => rowIsBad(p) && !unknown(p)).length;
+      const nUn = list.filter(unknown).length;
+      const open = PROTO_OPEN[g] ?? (nBad > 0 || (!anyBad && g === order[0]));
+      const label = x ? `Subtask ${x.id} · ${SUBTASK_VI[g] || g}${x.limit ? ` (${x.limit})` : ''}` : 'Test khác';
+      const sum = [`${list.length - nBad - nUn}/${list.length} đúng`, nBad ? `${nBad} sai` : '', nUn ? `${nUn} chưa so được` : '']
+        .filter(Boolean).join(' · ');
+      return `<tr class="proto-grp${nBad ? ' row-bad' : ''}" data-grp-head="${escapeAttr(g || '')}"><th colspan="6" scope="rowgroup">` +
+        `<button type="button" class="proto-grp-btn" data-grp="${escapeAttr(g || '')}" aria-expanded="${open}">` +
+        `<span class="proto-grp-name">${escapeHtml(label)}</span><span class="proto-grp-sum">${escapeHtml(sum)}</span></button></th></tr>`;
+    };
+    const body = (list) => list.map((p) => {
       const v = String(p.verdict || '?').toUpperCase();
       const isBad = rowIsBad(p);
       const masked = isBad && !revealed && v !== 'JE';
@@ -2119,15 +2166,24 @@
       const name = p.name === 'compile' ? 'Biên dịch' : `#${p.id}`;
       return `<tr class="row-main${isBad ? ' row-bad' : ''}" data-bad="${isBad ? 1 : 0}">` +
         `<td data-label="Test">${escapeHtml(name)}</td>` +
-        `<td data-label="Kết quả"><span class="vcell"><span class="vtag ${vClass(v)}">${Tram.term(v, v)}</span><span class="vname">${escapeHtml(PROTO_VI[v] || p.verdict_name || '')}</span></span></td>` +
+        `<td data-label="Kết quả"><span class="vcell"><span class="vtag ${vClass(v)}" title="${escapeAttr(PROTO_VI[v] || p.verdict_name || '')}">${Tram.term(v, v)}</span>` +
+        `<span class="vname${grouped ? ' visually-hidden' : ''}">${escapeHtml(PROTO_VI[v] || p.verdict_name || '')}</span></span></td>` +
         `<td class="cell-io" data-label="Input"><span class="preview">${escapeHtml(preview(p.stdin))}</span></td>` +
         `<td class="cell-io" data-label="Bạn in ra"><span class="preview">${escapeHtml(preview(p.stdout))}</span></td>` +
         `<td class="cell-io" data-label="Kết quả đúng">${masked ? '<span class="muted small">Đang ẩn</span>' : `<span class="preview">${escapeHtml(preview(exp))}</span>`}</td>` +
         `<td class="cell-act"><button type="button" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="${id}" data-proto="${p._idx}">Xem<span class="visually-hidden"> chi tiết test ${escapeHtml(p.id)}</span></button></td></tr>` +
         `<tr class="row-detail" id="${id}" data-bad="${isBad ? 1 : 0}" hidden><td colspan="6"></td></tr>`;
-    }).join('') || '<tr><td colspan="6" class="muted">Không có test nào.</td></tr>';
+    }).join('');
+    $('icpc-tbody').innerHTML = (grouped
+      ? order.map((g) => {
+        const list = ordered.filter((p) => (p.group || null) === g);
+        return list.length ? head(g) + body(list).replaceAll('<tr class="row-main', `<tr data-grp="${escapeAttr(g || '')}" class="row-main`) : '';
+      }).join('')
+      : body(ordered)) || '<tr><td colspan="6" class="muted">Không có test nào.</td></tr>';
     applyProtoFilter();
   }
+
+  const PROTO_OPEN = {};  // nhóm subtask người dùng đã tự mở / thu gọn (giữ khi vẽ lại bảng)
 
   function protoDetailHtml(p) {
     const v = String(p.verdict || '').toUpperCase();
@@ -2167,8 +2223,11 @@
 
   function applyProtoFilter() {
     const only = $('proto-only-fail').checked;
+    const open = {};
+    document.querySelectorAll('#icpc-tbody .proto-grp-btn').forEach((b) => { open[b.dataset.grp] = b.getAttribute('aria-expanded') === 'true'; });
     document.querySelectorAll('#icpc-tbody tr.row-main').forEach((tr) => {
-      const hide = only && tr.dataset.bad !== '1';
+      const collapsed = tr.dataset.grp !== undefined && open[tr.dataset.grp] === false;
+      const hide = (only && tr.dataset.bad !== '1') || collapsed;
       tr.hidden = hide;
       const btn = tr.querySelector('[aria-controls]');
       const det = btn && $(btn.getAttribute('aria-controls'));
@@ -3506,6 +3565,14 @@
       if (ask) { sendQuestion(ask.dataset.ask); return; }
       const proto = t.closest('[data-proto]');
       if (proto) { toggleProtoRow(proto); return; }
+      const grp = t.closest('.proto-grp-btn');
+      if (grp) {
+        const open = grp.getAttribute('aria-expanded') !== 'true';
+        grp.setAttribute('aria-expanded', String(open));
+        PROTO_OPEN[grp.dataset.grp || null] = open;
+        applyProtoFilter();
+        return;
+      }
       if (t.closest('[data-open-constraints]')) {
         $('opts-box').open = true;
         $('code-constraints').focus();

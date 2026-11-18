@@ -1226,7 +1226,9 @@ class Handler(SimpleHTTPRequestHandler):
         if self._limited("kit"):  # dựng zip đọc ~40 test và nén: không để một máy gọi liên tục
             return
         unlocked = bool((entry["result"].get("answer_gate") or {}).get("unlocked"))
-        name, body = kit.build_kit(entry, unlocked)
+        # ?only=tests: chỉ bộ test theo subtask (nút "Tải bộ test"), không kèm code sinh test / trình chấm
+        only_tests = (query.get("only") or [""])[0] == "tests"
+        name, body = (kit.build_tests if only_tests else kit.build_kit)(entry, unlocked)
         self.send_response(200)
         self.send_header("Content-Type", "application/zip")
         self.send_header("Content-Length", str(len(body)))

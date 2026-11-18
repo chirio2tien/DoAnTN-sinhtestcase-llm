@@ -365,3 +365,72 @@ def build_kit(entry: dict, unlocked: bool) -> tuple[str, bytes]:
             if ans is not None:
                 put(f"tests/{i:03d}.ans", ans if ans.endswith("\n") else ans + "\n")
     return f"kit-{slug}.zip", buf.getvalue()
+
+
+# ---------------------------------------------------------------- chỉ bộ test (góp ý 18/11/2026)
+# "tải bộ test thôi, không tải code sinh": zip chỉ có input / đáp án, chia thư mục theo subtask, gồm cả test lớn và
+# test cỡ tối đa (subtask 3, 4) mà bộ tự kiểm tra ở trên bỏ (MAX_TEST_BYTES).
+
+TESTS_MAX_BYTES = 100 * 1024 * 1024  # tổng input + đáp án trước khi nén
+GROUP_DIR = {"sample": "vi_du", "small": "test_nho", "large": "test_vua", "max": "gioi_han_toi_da", None: "test_khac"}
+
+
+def _all_tests(entry: dict, unlocked: bool) -> list[tuple[str | None, str, str | None]]:
+    """(subtask, input, đáp án | None) theo thứ tự ví dụ → test của bảng kết quả → test lớn / cỡ tối đa. Đáp án chỉ
+    đưa khi đã có để so và (bài làm đúng test đó, hoặc đáp án lượt này đã mở): test sai mà đáp án chưa mở thì chỉ có
+    input, như trên trang chấm."""
+    result = entry["result"]
+    out, seen = [], set()
+
+    def add(group, inp, ans, ok):
+        key = (inp or "").strip()
+        if not key or key in seen:
+            return
+        seen.add(key)
+        out.append((group, inp, ans if isinstance(ans, str) and (ok or unlocked) else None))
+
+    for s in entry.get("samples") or []:
+        add("sample", s.get("input") or "", s.get("output"), True)
+    for t in result.get("tests") or []:
+        add(t.get("group"), t.get("input") or "", t.get("brute"), bool(t.get("ok")))
+    for s in result.get("stress_tests") or []:
+        if s.get("kind") != "skipped":
+            add(s.get("tier"), s.get("input") or "", s.get("brute"), s.get("kind") == "ok")
+    return out
+
+
+def build_tests(entry: dict, unlocked: bool) -> tuple[str, bytes]:
+    """(tên file zip, nội dung): bộ test của một lượt chấm, mỗi subtask một thư mục, NN.in + NN.ans."""
+    title = entry.get("title") or entry["result"].get("problem") or "bai"
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "bai"
+    subtasks = {x["group"]: x for x in ((entry["result"].get("subtasks") or {}).get("subtasks") or [])}
+    tests = _all_tests(entry, unlocked)
+    counts: dict = {}
+    total, cut, no_ans = 0, 0, 0
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for group, inp, ans in tests:
+            size = len(inp.encode("utf-8")) + len((ans or "").encode("utf-8"))
+            if total + size > TESTS_MAX_BYTES:
+                cut += 1
+                continue
+            total += size
+            st = subtasks.get(group)
+            folder = f"{st['id']}_{GROUP_DIR.get(group, group)}" if st else GROUP_DIR.get(group, "test_khac")
+            counts[folder] = counts.get(folder, 0) + 1
+            n = counts[folder]
+            z.writestr(f"tests-{slug}/{folder}/{n:03d}.in", inp if inp.endswith("\n") else inp + "\n")
+            if ans is None:
+                no_ans += 1
+            else:
+                z.writestr(f"tests-{slug}/{folder}/{n:03d}.ans", ans if ans.endswith("\n") else ans + "\n")
+        lines = [f"Bộ test: {title}", "", "Mỗi thư mục là một subtask; NNN.in là input, NNN.ans là đáp án đúng.", ""]
+        for folder, n in counts.items():
+            lines.append(f"  {folder}: {n} test")
+        if no_ans:
+            lines += ["", f"{no_ans} test chỉ có .in: chưa có đáp án để so, hoặc bài của bạn sai test đó mà đáp án chưa "
+                          "mở (xin gợi ý tới bậc cuối trên trang chấm để mở)."]
+        if cut:
+            lines += ["", f"{cut} test không đưa vào vì bộ test vượt {TESTS_MAX_BYTES // (1024 * 1024)} MB."]
+        z.writestr(f"tests-{slug}/DOC_TRUOC.txt", "\n".join(lines) + "\n")
+    return f"tests-{slug}.zip", buf.getvalue()

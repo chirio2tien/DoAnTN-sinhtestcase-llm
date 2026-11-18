@@ -63,6 +63,40 @@ class KitTests(unittest.TestCase):
                               encoding="utf-8", errors="replace",
                               timeout=600)
 
+    def test_tests_only_zip_has_every_subtask_and_no_code(self):
+        """Góp ý 18/11/2026 "tải bộ test thôi, không tải code sinh"; test subtask 3, 4 trước đây không có trong zip."""
+        e = self.p006()
+        e["result"]["stress_tests"] = [  # test lớn giả lập, > 64 KB (kit cũ bỏ)
+            {"input": "1\n" + "7 " * 40000 + "\n", "kind": "ok", "user": "9\n", "brute": "9\n", "tier": "max"},
+            {"input": "2\n", "kind": "runtime_ok_unchecked", "user": "5\n", "brute": None, "tier": "large"},
+            {"input": "3\n", "kind": "skipped", "user": "", "brute": None, "tier": "large"}]
+        e["result"]["subtasks"] = {"subtasks": [{"id": i, "group": g} for i, g in
+                                                enumerate(("sample", "small", "large", "max"), 1)]}
+        for t in e["result"]["tests"]:
+            t.setdefault("group", "small")
+        fname, body = kit.build_tests(e, False)
+        self.assertTrue(fname.startswith("tests-") and fname.endswith(".zip"))
+        with zipfile.ZipFile(io.BytesIO(body)) as z:
+            names = z.namelist()
+            read = lambda n: z.read(n).decode("utf-8")  # noqa: E731
+            big = next(n for n in names if "/4_gioi_han_toi_da/" in n and n.endswith(".in"))
+            self.assertGreater(len(read(big)), 64 * 1024)
+            self.assertEqual(read(big.replace(".in", ".ans")), "9\n")
+            self.assertIn("3_test_vua/001.in", "\n".join(names))
+            self.assertNotIn("3_test_vua/001.ans", "\n".join(names))  # chưa có đáp án để so
+            self.assertFalse(any(n.endswith((".py", ".cpp", ".json")) for n in names))  # không có code
+            self.assertTrue(any("/1_vi_du/" in n for n in names))
+            wrong = [t for t in e["result"]["tests"] if not t["ok"] and t.get("brute")]
+            self.assertTrue(wrong)  # test sai: đáp án chưa mở thì chỉ có .in
+            f = next(n for n in names if n.endswith(".in") and read(n).strip() == wrong[0]["input"].strip())
+            self.assertNotIn(f.replace(".in", ".ans"), names)
+            self.assertIn("chỉ có .in", read(next(n for n in names if n.endswith("DOC_TRUOC.txt"))))
+            self.assertEqual(sum("skipped" in n for n in names), 0)
+        _, body = kit.build_tests(e, True)  # đáp án đã mở: test sai có cả .ans
+        with zipfile.ZipFile(io.BytesIO(body)) as z:
+            self.assertGreater(sum(n.endswith(".ans") for n in z.namelist()),
+                               sum(n.endswith(".ans") for n in zipfile.ZipFile(io.BytesIO(kit.build_tests(e, False)[1])).namelist()))
+
     def test_unlocked_kit_finds_bug_like_vnoi_stress(self):
         folder = self.unzip(self.p006(), unlocked=True)
         names = {p.name for p in folder.iterdir()}

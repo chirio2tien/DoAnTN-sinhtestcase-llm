@@ -1717,10 +1717,16 @@ def _run(
             return (state, kind, hit.get("time_ms"))
 
         rest = [t for t in dict.fromkeys(tests_to_run) if t.strip() not in sample_keys]
-        result["subtasks"] = _subtasks(
-            [("sample", sample_tests), ("small", [t for t in rest if is_small_input(t, constraints)]),
-             ("large", [t for t in rest if not is_small_input(t, constraints)] + large_tests), ("max", max_suite)],
-            _status, _tier_limits(constraints))
+        groups = [("sample", sample_tests), ("small", [t for t in rest if is_small_input(t, constraints)]),
+                  ("large", [t for t in rest if not is_small_input(t, constraints)] + large_tests), ("max", max_suite)]
+        result["subtasks"] = _subtasks(groups, _status, _tier_limits(constraints))
+        # mỗi test của bảng kết quả ghi thuộc subtask nào (trang chấm gom bảng test theo subtask)
+        group_of = {}
+        for g, ins in groups:
+            for t in ins:
+                group_of.setdefault(t.strip(), g)
+        for t in tests_out:
+            t["group"] = group_of.get(t["input"].strip())
         log("judge", "subtask " + " · ".join(f"{x['id']}:{x['status']} {x['earned']}/{x['points']}"
                                              for x in result["subtasks"]["subtasks"]))
 

@@ -85,6 +85,7 @@ def build_icpc_submission(
                     "expected_full": expected_full,
                     "time_ms": t.get("time_ms"),
                     "message": "" if ok else (t.get("kind") or v),
+                    "group": t.get("group"),  # subtask (sample | small | large | max), None khi không chấm subtask
                 }
             )
 

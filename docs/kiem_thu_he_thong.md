@@ -97,6 +97,7 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 69 | trung bình | Sinh test LLM chậm: các loại gen, spec, hunt hỏi LLM lần lượt dù lời hỏi đầu không phụ thuộc nhau | Người dùng báo | Web gửi trước lời hỏi lượt 1 của ba loại cùng lúc, kết quả giữ như tuần tự (đo: 4,0 → 2,0 giây khi hunt tìm ra lỗi, 11,0 → 9,0 giây khi code đúng, trễ giả 1 giây/lời gọi) | `tests/test_llm_branch.py` |
 | 70 | cao | Đề Codeforces viết `\leq` (vd 2232B): `_clean_tex` thay `\le` trước nên ra "≤q", regex không khớp, n nhận cận mặc định 30; test cỡ tối đa chỉ tới n = 30, đề hiện "≤q", `\left(` thành "≤ft(" | Người dùng báo | Thay `\le`, `\leq`, `\leqslant`, `\ge…`, `\lt`, `\gt` theo cả tên lệnh, bỏ `\left`/`\right`; ràng buộc có biến dùng cận mặc định thì ghi dòng `#` ở đầu và trang chấm cảnh báo | `tests/test_ingest.py`, `tests/test_ui_classes.py` |
 | 71 | cao | Đề không có lời giải chuẩn: subtask test lớn và cỡ tối đa không có đáp án. Oracle đồng thuận có bản "naive" cố ý chậm, quá giờ ở input lớn, bị tính như phiếu chống nên không đủ đa số; quỹ 30 giây cố định cũng hết trước nhóm cỡ tối đa | Người dùng báo ("subtest 3, 4 đâu", rồi "chạy được luôn full toàn bộ test"); tái hiện trên Docker với 4 lời giải, 2 bản chậm: p008 còn 9/20 test lớn và 0/5 test tối đa có đáp án, p012 8/18 và 0/5, p020 0/5 và 0/2 | Bản quá giờ không là phiếu chống (≥ 2 bản trả lời, cùng đáp án, phần còn lại chỉ quá giờ); bỏ qua bản đã quá giờ ở các test sau; dừng khi đủ đa số; trần mỗi bản = TL; quỹ 30 s + 3 s mỗi test lớn, tối đa 120 s. Sau sửa: 20/20 + 5/5, 18/18 + 5/5, 5/5 + 2/2, thời gian lượt 39,3 → 28,6 s, 29,9 → 25,5 s, 29,4 → 24,4 s | `tests/test_big_oracle.py` |
+| 72 | trung bình | Test subtask 3, 4 (test lớn, cỡ tối đa) không có trên bảng Tất cả test và không có trong zip tải về (zip bỏ test > 64 KB, kèm cả code sinh test); bảng 60+ test khó xem | Người dùng báo | Bảng thêm `result.stress_tests`, gom theo subtask, thu gọn nhóm không có test sai, mỗi test một dòng; nút Tải bộ test (`/api/kit?only=tests`) chỉ có test, chia thư mục theo subtask | `tests/test_kit.py`, `tests/test_ui_classes.py` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -109,7 +110,7 @@ sinh ra không, vì test `1 1` / `.` vẫn hiện khi nộp 231A. Không biết 
 có bản sửa lỗi 40–41), nên các đường khác dẫn tới việc chấm nhầm bài CLB được rà lại; đường còn hở ghi ở mục 4.
 Lỗi 50–53 tìm ra khi làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một test sai,
 thời gian chấm và thử tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm ở
-`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–71 cũng trong
+`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–72 cũng trong
 góp ý ngày đó, sửa cùng đợt làm lại lớp học. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa

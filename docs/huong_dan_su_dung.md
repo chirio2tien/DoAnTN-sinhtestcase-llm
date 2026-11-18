@@ -437,7 +437,13 @@ không cần đo độ phủ nhánh: LLM viết bộ sinh test từ đề, LLM �
 Ba loại còn lại (phủ nhánh, chạm biên, input xấu nhất về thời gian) chỉ chạy với C++ có bản build coverage. Giới hạn
 của phần phân tích Python: [`kien_truc.md` mục 4.4](kien_truc.md).
 
-**Tải bộ tự kiểm tra** (nút cạnh "Sinh test khó (LLM)" sau lượt chấm) tải một file zip để tự kiểm tra trên máy theo
+**Tải bộ test** (nút cạnh "Sinh test khó (LLM)" sau lượt chấm, góp ý ngày 18/11/2026) tải file zip chỉ gồm test, không
+có code: mỗi subtask một thư mục (`1_vi_du`, `2_test_nho`, `3_test_vua`, `4_gioi_han_toi_da`), mỗi test `NNN.in` và
+`NNN.ans`, kể cả test lớn và test cỡ tối đa. Test chưa có đáp án để so, hoặc bài làm sai mà đáp án chưa mở, chỉ có
+`.in`; file `DOC_TRUOC.txt` ghi số test mỗi thư mục. Tổng dung lượng tối đa 100 MB trước khi nén.
+
+Bộ tự kiểm tra kiểu VNOI dưới đây vẫn tải được qua `/api/kit?run_id=…` (không còn nút trên trang): một file zip để tự
+kiểm tra trên máy theo
 cách VNOI hướng dẫn trong bài "Kỹ thuật sinh test, tự kiểm tra code": so code của mình với code trâu trên thật nhiều
 test nhỏ sinh tự động, dừng ở test sai đầu tiên. Chỉ cần Python 3, và g++ nếu code là C++.
 
@@ -502,7 +508,7 @@ trên điện thoại) tự mở đúng tab.
 | Gợi ý | Thang gợi ý 4 bậc (mục 7.6) |
 | Thử input | Chạy code đã nộp trên input bạn tự nghĩ (mục 7.6) |
 | Biên trong code, Độ phức tạp | Danh sách kiểm tra biên và huấn luyện độ phức tạp (mục 7.6) |
-| Tất cả test | Bảng subtask (bên dưới), rồi bảng từng test, mặc định lọc "Chỉ test sai"; bấm một dòng để xem input, output, kết quả đúng |
+| Tất cả test | Bảng subtask (bên dưới), rồi bảng từng test gom theo subtask: mỗi subtask một dòng tiêu đề ghi số test đúng, sai, chưa so được, bấm để mở hoặc thu gọn; subtask có test sai mở sẵn. Có cả test lớn và test cỡ tối đa (subtask 3, 4; UN = chạy ổn, chưa có đáp án để so). Mỗi test một dòng; bấm Xem để xem input, output, kết quả đúng. Lượt không chấm theo subtask thì bảng phẳng, có ô lọc "Chỉ test sai" |
 | Lịch sử nộp | Các lần nộp trước của cùng bài (mục 7.6) |
 
 **Chấm theo subtask.** Như đề olympic, test chia bốn nhóm kích thước tăng dần, mỗi nhóm được điểm khi đúng mọi test:
