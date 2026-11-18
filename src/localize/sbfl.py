@@ -247,46 +247,68 @@ def _extra_tokens(user: str, expected: str) -> list[tuple[int, str]]:
     return extra
 
 
-def output_check(source: str, coverages: list, users: list, expected: list, inputs: list | None = None) -> dict:
-    """coverages / users / expected: của các test SAI có đáp án (expected None thì bỏ). surplus = số giá trị (tách
-    theo khoảng trắng) bạn in − số giá trị của kết quả đúng. Dòng nghi = dòng có lệnh in mà với một k ≥ 1 cố định,
-    surplus = k × số lần chạy (dòng, hoặc một nhánh trên dòng đó: `if (i == 0) cout << a[i];` chạy n lần nhưng chỉ in
-    1 lần) ở ≥ OUTPUT_MATCH số test. Nhiều dòng cùng khớp (dòng in debug và dòng in kết quả cùng chạy một lần mỗi test)
-    thì nêu cả nhóm, không tự chọn. example: test sai có input ngắn nhất, kèm các giá trị in thừa (kết quả đúng là dãy
-    con của output) để người học thấy ngay thừa cái gì; ưu tiên test mà giá trị thừa không trùng kết quả đúng.
-    → {tests, extra, missing, same_count, suspects: [{line, code, k, matched}], example}."""
-    src_lines = source.splitlines()
-    rows = [(cov or {}, len(str(u or "").split()) - len(str(e).split()))
-            for cov, u, e in zip(coverages, users, expected) if e is not None and cov]
-    out = {"tests": len(rows), "extra": sum(s > 0 for _, s in rows), "missing": sum(s < 0 for _, s in rows),
-           "same_count": bool(rows) and all(s == 0 for _, s in rows), "suspects": []}
-    if inputs:
-        def blurred(u, e):  # giá trị thừa trùng một giá trị của kết quả đúng ("1 1" so với "1"): ví dụ khó đọc
-            want = set(str(e).split())
-            return any(t in want for _, t in _extra_tokens(u, e))
-
-        cand = [(blurred(u, e), len(str(i or "")), i, u, e) for i, u, e in zip(inputs, users, expected) if e is not None]
-        if cand:
-            *_, inp, u, e = min(cand, key=lambda c: c[:2])
-            out["example"] = {"input": str(inp)[:300], "user": str(u or "")[:300], "expected": str(e)[:300],
-                              "extra": [{"pos": i + 1, "value": t[:40]} for i, t in _extra_tokens(u, e)[:5]]
-                              if len(str(u or "").split()) > len(str(e).split()) else []}
-    if not rows or not out["extra"]:
-        return out
+def _match_lines(src_lines: list[str], rows: list[tuple]) -> list[dict]:
+    """rows = [(coverage, cần giải thích)]: dòng có lệnh in mà với một k ≥ 1 cố định, cần giải thích = k × số lần chạy
+    (của dòng, hoặc một nhánh trên dòng đó) ở ≥ OUTPUT_MATCH số test. branch: "thỏa" / "không thỏa" khi khớp nhờ một
+    nhánh của điều kiện hai nhánh (`if (i == 0) cout << a[i]; else …` chạy n lần nhưng nhánh thỏa chỉ 1 lần)."""
+    found = []
     lines = [i for i, t in enumerate(src_lines, 1) if _OUTPUT_CALL.search(re.sub(r"//.*$|#.*$", "", t))]
     for ln in lines:
-        options = [lambda cov, ln=ln: int(cov.get(ln, 0) or 0)]
-        keys = {k for cov, _ in rows for k in (getattr(cov, "branches", None) or {}) if k[0] == ln}
-        options += [lambda cov, k=k: int((getattr(cov, "branches", None) or {}).get(k, 0) or 0) for k in sorted(keys)]
+        keys = sorted({k for cov, _ in rows for k in (getattr(cov, "branches", None) or {}) if k[0] == ln})
+        arms = {}
+        for k in keys:
+            arms.setdefault(k[1], []).append(k)
+        options = [(None, lambda cov, ln=ln: int(cov.get(ln, 0) or 0))]
+        for k in keys:
+            two = len(arms[k[1]]) == 2
+            label = ("thỏa" if str(k[2]) == "0" else "không thỏa") if two else None
+            options.append((label, lambda cov, k=k: int((getattr(cov, "branches", None) or {}).get(k, 0) or 0)))
         best = None
-        for count in options:
-            ks = [s // c for cov, s in rows if (c := count(cov)) > 0 and s > 0 and s % c == 0]
-            for k in sorted(set(ks)):
-                matched = sum(1 for cov, s in rows if s == k * count(cov))
-                if any(count(cov) > 0 for cov, _ in rows) and matched >= OUTPUT_MATCH * len(rows):
-                    if best is None or (matched, -k) > (best["matched"], -best["k"]):
-                        best = {"line": ln, "code": src_lines[ln - 1].strip(), "k": k, "matched": matched}
+        for label, count in options:
+            if not any(count(cov) > 0 for cov, _ in rows):
+                continue
+            for k in sorted({need // c for cov, need in rows if (c := count(cov)) > 0 and need > 0 and need % c == 0}):
+                matched = sum(1 for cov, need in rows if need == k * count(cov))
+                if matched >= OUTPUT_MATCH * len(rows) and (best is None or (matched, -k) > (best["matched"], -best["k"])):
+                    best = {"line": ln, "code": src_lines[ln - 1].strip(), "k": k, "matched": matched, "branch": label}
         if best:
-            out["suspects"].append(best)
-    out["suspects"].sort(key=lambda r: (-r["matched"], r["k"], r["line"]))
+            found.append(best)
+    return sorted(found, key=lambda r: (-r["matched"], r["k"], r["line"]))
+
+
+def output_check(source: str, coverages: list, users: list, expected: list, inputs: list | None = None) -> dict:
+    """coverages / users / expected / inputs: của các test SAI (expected None thì bỏ).
+
+    In thừa (surplus = số giá trị bạn in − số giá trị của kết quả đúng > 0): suspects = dòng in mà số lần chạy khớp
+    phần thừa (_match_lines). In đúng số giá trị nhưng sai giá trị (ảnh người dùng gửi 2232B: dòng `if (i == 0)` in đúng,
+    các giá trị từ vị trí thứ 2 sai): value_suspects = dòng in (hoặc nhánh) mà số lần chạy khớp số giá trị SAI ở từng
+    test, tức các giá trị sai đều do dòng / nhánh đó in. Nhiều dòng cùng khớp thì nêu cả nhóm, không tự chọn.
+    example: test sai input ngắn nhất (in thừa: ưu tiên giá trị thừa không trùng kết quả đúng), kèm giá trị thừa hoặc
+    vị trí sai đầu tiên. → {tests, extra, missing, same_count, suspects, value_suspects, example}."""
+    src_lines = source.splitlines()
+    data = [(cov or {}, str(u or "").split(), str(e).split(), i)
+            for cov, u, e, i in zip(coverages, users, expected, inputs or [None] * len(users)) if e is not None]
+    rows = [(cov, len(u) - len(e)) for cov, u, e, _ in data if cov]
+    out = {"tests": len(rows), "extra": sum(s > 0 for _, s in rows), "missing": sum(s < 0 for _, s in rows),
+           "same_count": bool(rows) and all(s == 0 for _, s in rows), "suspects": [], "value_suspects": []}
+    if inputs and data:
+        def blurred(u, e):  # giá trị thừa trùng một giá trị của kết quả đúng ("1 1" so với "1"): ví dụ khó đọc
+            return len(u) > len(e) and any(t in set(e) for _, t in _extra_tokens(" ".join(u), " ".join(e)))
+
+        _, _, u, e, inp = min(((blurred(u, e), len(str(i or "")), u, e, i) for _, u, e, i in data),
+                              key=lambda c: c[:2])
+        ex = {"input": str(inp)[:300], "user": " ".join(u)[:300], "expected": " ".join(e)[:300], "extra": []}
+        if len(u) > len(e):
+            ex["extra"] = [{"pos": i + 1, "value": t[:40]} for i, t in _extra_tokens(" ".join(u), " ".join(e))[:5]]
+        elif len(u) == len(e):
+            pos = next((j for j, (x, y) in enumerate(zip(u, e)) if x != y), None)
+            if pos is not None:
+                ex["wrong"] = {"pos": pos + 1, "user": u[pos][:40], "expected": e[pos][:40],
+                               "count": sum(x != y for x, y in zip(u, e)), "of": len(e)}
+        out["example"] = ex
+    if out["extra"]:
+        out["suspects"] = _match_lines(src_lines, rows)
+    same = [(cov, sum(x != y for x, y in zip(u, e))) for cov, u, e, _ in data if cov and len(u) == len(e)]
+    if same and len(same) >= OUTPUT_MATCH * len(rows):
+        out["value_suspects"] = _match_lines(src_lines, same)
     return out

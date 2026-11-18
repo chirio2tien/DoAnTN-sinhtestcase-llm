@@ -46,6 +46,7 @@ from src.static_analysis.analyzer import analyze_file
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # Kind không phải lỗi của chương trình: pass / thiếu Expected / test lớn chỉ kiểm crash-TLE
 _NOT_FAIL = ("ok", "no_expected", "runtime_ok_unchecked")
+FLAT_TIE = 5  # nhóm đồng hạng đầu từ ngần này dòng: dòng Ochiai chọn trong nhóm chỉ là tùy ý → xét thêm output
 SBFL_MAX_TESTS = 60  # số test tối đa đo coverage dòng từng test cho SBFL (CFG tô theo profile gộp)
 # Bản ASan+UBSan+coverage chậm ~2-3× bản contest: TL nới (3× TL 2 s) chỉ để lấy sanitizer/profile,
 # TLE luôn do bản contest (g++ -O2) quyết định
@@ -1763,9 +1764,13 @@ def _run(
                     roles["branches"] = True
                 loc = sbfl.localize(source_text, [c for c, _ in rows], [f for _, f in rows], sanitizer=first_san,
                                     **roles)
-                if branch_sbfl and not loc.get("passed_total") and loc.get("failed_total"):
-                    # Mọi test đều sai (✓ 0): Ochiai cho mọi dòng chạy qua cùng điểm, xếp hạng vô nghĩa. Xét output:
-                    # dòng in mà số lần chạy khớp đúng số giá trị in thừa (sbfl.output_check; chỉ web)
+                # Ochiai không tách được dòng: không có test đúng (✓ 0), hoặc nhóm đồng hạng đầu từ FLAT_TIE dòng (test
+                # đúng cũng chạy qua các dòng đó, như 2232B người dùng gửi: ✓ 1, 25/26 dòng đồng hạng)
+                loc["flat"] = bool(loc.get("failed_total")) and (
+                    not loc.get("passed_total") or (loc.get("tie_size") or 0) >= FLAT_TIE)
+                if branch_sbfl and loc["flat"]:
+                    # Xét output (sbfl.output_check; chỉ web): dòng in mà số lần chạy khớp số giá trị in thừa, hoặc số
+                    # giá trị in sai
                     bad = [(r, cov) for r, cov in zip(picked, covs) if r["kind"] not in _NOT_FAIL]
                     loc["output_check"] = sbfl.output_check(
                         source_text, [c for _, c in bad], [r.get("user") for r, _ in bad],

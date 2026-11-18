@@ -106,12 +106,15 @@
     // Mọi test đều sai (✓ 0): điểm Ochiai mọi dòng chạy qua bằng nhau, tô cả chương trình chỉ gây rối. Bỏ tô theo
     // Ochiai; chỉ tô các dòng in mà số lần chạy khớp số giá trị in thừa (localization.output_check)
     const oc = L && L.output_check;
-    model.noPass = model.sbfl && !model.passed && !!oc;
+    // ✓ 0: luôn thay xếp hạng; đồng hạng lớn (L.flat) mà output chỉ ra được dòng: thay bằng các dòng đó
+    model.noPass = model.sbfl && !!oc && (!model.passed || (!!L.flat && ((oc.suspects || []).length + (oc.value_suspects || []).length) > 0));
     if (model.noPass) {
       info.forEach((rec) => { rec.sbflNote = false; rec.score = 0; rec.tied = false; });
-      (oc.suspects || []).map((x) => x.line).filter(valid).forEach((ln) => {
-        const rec = at(ln);
-        rec.outSuspect = true;
+      [...(oc.suspects || []).map((x) => [x, 'extra']), ...(oc.value_suspects || []).map((x) => [x, 'value'])]
+        .filter(([x]) => valid(x.line)).forEach(([x, kind]) => {
+        const rec = at(x.line);
+        rec.outSuspect = kind;
+        rec.outBranch = x.branch || '';
         rec.score = model.maxScore;
       });
     }
@@ -193,8 +196,10 @@
       });
     }
     if (rec.outSuspect) {
-      parts.push('<span class="badge badge-warning" title="Ở các test sai, số giá trị bạn in thừa bằng số lần dòng này in">' +
-        'in khớp phần thừa</span>');
+      const when = rec.outBranch ? ` khi điều kiện ${esc(rec.outBranch)}` : '';
+      parts.push(rec.outSuspect === 'value'
+        ? `<span class="badge badge-warning" title="Ở các test sai, số giá trị in sai bằng số lần chạy${when}">giá trị sai${when}</span>`
+        : `<span class="badge badge-warning" title="Ở các test sai, số giá trị in thừa bằng số lần chạy${when}">khớp phần in thừa${when}</span>`);
     }
     if (rec.sbflNote) {
       if (rec.tied) parts.push(`<span class="badge badge-warning">${Tram.term('đồng hạng', 'đồng hạng')} ×${esc(model.L.tie_size)}</span>`);
@@ -290,9 +295,14 @@
   /* Mọi test đều sai (✓ 0, góp ý 18/11/2026 "dòng nghi ngờ đưa ra không đúng trọng tâm"): không có test đúng để so nên
      Ochiai cho mọi dòng chạy qua cùng điểm. Nói thẳng điều đó, rồi dựa vào output (localization.output_check). */
   function noPassHtml(model, oc) {
-    const parts = [`<p><strong>Mọi test đều sai</strong> (✗ ${esc(model.failed)} · ✓ 0): không có test đúng để so, nên ` +
-      `${Tram.term('Ochiai', 'Ochiai')} cho mọi dòng chạy qua cùng điểm. Xếp hạng dòng bên dưới không chỉ ra được chỗ sai; ` +
-      'xem output trước.</p>'];
+    const why = Number(model.passed)
+      ? `<p><strong>${esc(model.L.tie_size)} dòng ${Tram.term('đồng hạng', 'đồng hạng')}</strong> (✗ ${esc(model.failed)} · ✓ ` +
+        `${esc(model.passed)}): test đúng cũng chạy qua các dòng mà test sai chạy, nên ${Tram.term('Ochiai', 'Ochiai')} không ` +
+        'tách được dòng nào. Xem output trước.</p>'
+      : `<p><strong>Mọi test đều sai</strong> (✗ ${esc(model.failed)} · ✓ 0): không có test đúng để so, nên ` +
+        `${Tram.term('Ochiai', 'Ochiai')} cho mọi dòng chạy qua cùng điểm. Xếp hạng dòng không chỉ ra được chỗ sai; xem output trước.</p>`;
+    const parts = [why];
+    const where = (list) => list.map((x) => `${lineButtons([x.line])}${x.branch ? ` (khi điều kiện ${esc(x.branch)})` : ''}`).join(', ');
     const sus = (oc.suspects || []).map((x) => x.line);
     if (sus.length) {
       parts.push(`<p>Bạn <strong>in thừa</strong> giá trị ở ${esc(oc.extra)}/${esc(oc.tests)} test sai. Số giá trị thừa khớp ` +
@@ -303,6 +313,10 @@
     } else if (oc.missing) {
       parts.push(`<p>Bạn <strong>in thiếu</strong> giá trị ở ${esc(oc.missing)}/${esc(oc.tests)} test sai: kiểm tra vòng lặp in ` +
         'kết quả và điều kiện làm bỏ qua lệnh in.</p>');
+    } else if ((oc.value_suspects || []).length) {
+      parts.push(`<p>Bạn in <strong>đúng số giá trị nhưng sai giá trị</strong>. Ở các test sai, số giá trị sai khớp đúng số lần ` +
+        `chạy của ${where(oc.value_suspects)}: các giá trị sai đều do chỗ này in. Xem giá trị nó in được tính từ đâu ` +
+        '(biến đã cập nhật đủ chưa, thứ tự các lệnh).</p>');
     } else if (oc.same_count) {
       parts.push('<p>Bạn in <strong>đúng số giá trị</strong> nhưng sai giá trị ở mọi test: lỗi nằm ở phần tính toán mà mọi ' +
         'input đều đi qua (đọc input, khởi tạo, công thức). So từng bước với test nhỏ nhất ở tab Phản ví dụ.</p>');
@@ -312,6 +326,11 @@
       parts.push(`<p class="small">Ví dụ, input <code>${esc(ex.input.trim().replace(/\n/g, ' ↵ '))}</code>: bạn in ` +
         `<code>${esc(ex.user.trim())}</code>, kết quả đúng <code>${esc(ex.expected.trim())}</code> → thừa ` +
         `${ex.extra.map((t) => `<code>${esc(t.value)}</code> (giá trị thứ ${esc(t.pos)})`).join(', ')}.</p>`);
+    }
+    if (ex && ex.wrong) {
+      parts.push(`<p class="small">Ví dụ, input <code>${esc(ex.input.trim().replace(/\n/g, ' ↵ '))}</code>: giá trị thứ ` +
+        `${esc(ex.wrong.pos)} bạn in <code>${esc(ex.wrong.user)}</code>, đúng là <code>${esc(ex.wrong.expected)}</code> ` +
+        `(sai ${esc(ex.wrong.count)}/${esc(ex.wrong.of)} giá trị).</p>`);
     }
     return `<div class="f-heatmap-sum is-crash">${parts.join('')}</div>`;
   }

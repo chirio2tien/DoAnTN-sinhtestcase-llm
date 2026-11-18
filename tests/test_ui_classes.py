@@ -325,7 +325,7 @@ const CODE = 'int main(){int n;cin>>n;long long s=0;\nfor(int i=0;i<n;i++){int x
   await page.waitForSelector('.f-heatmap-sum');
   const sum = await page.$$eval('.f-heatmap-sum', (x) => x.map((e) => e.textContent).join(' | '));
   const tied = await page.$$eval('.badge', (b) => b.filter((x) => /đồng hạng/.test(x.textContent)).length);
-  const marked = await page.$$eval('.badge', (b) => b.filter((x) => /in khớp phần thừa/.test(x.textContent)).length);
+  const marked = await page.$$eval('.badge', (b) => b.filter((x) => /khớp phần in thừa/.test(x.textContent)).length);
   console.log(JSON.stringify({ sum, tied, marked, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });

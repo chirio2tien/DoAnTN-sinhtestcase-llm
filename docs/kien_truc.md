@@ -694,8 +694,15 @@ Mỗi lỗi trong `bugs[]` được gán `line` và `line_source` theo thứ t�
    một nhánh trên dòng đó) ở ≥ 90% test sai. Nhiều dòng cùng khớp (dòng in debug và dòng in kết quả cùng chạy một lần
    mỗi test) thì nêu cả nhóm, không tự chọn. `example` là test sai có giá trị thừa không trùng kết quả đúng, input ngắn
    nhất, kèm các giá trị thừa; nó chứa kết quả đúng nên `api_run._without_expected` bỏ khi đáp án còn ẩn. Trang chấm
-   khi ✓ 0 không tô Ochiai cho cả chương trình nữa, chỉ tô các dòng in khớp phần thừa; output cùng số giá trị mà sai giá
-   trị thì nói lỗi nằm ở phần tính toán mọi input đều đi qua, không chỉ dòng. Thực nghiệm không đổi.
+   khi ✓ 0 không tô Ochiai cho cả chương trình nữa, chỉ tô các dòng in khớp phần thừa. Thực nghiệm không đổi.
+   Mở rộng sau khi người dùng gửi code và đề 2232B: phân tích chạy cả khi nhóm đồng hạng đầu từ `FLAT_TIE` = 5 dòng
+   (`localization.flat`; lượt của họ có ✓ 1 nhưng test đúng đó chạy qua 25/26 dòng như test sai). Output cùng số giá
+   trị mà sai giá trị: `value_suspects` = dòng in (hoặc một nhánh của điều kiện trên dòng đó) mà số lần chạy khớp số
+   giá trị SAI ở từng test; `example.wrong` = vị trí sai đầu tiên. Bản tái dựng code trong ảnh (`sum += a[i]` đặt sau
+   khối if): chỉ ra dòng 22 khi điều kiện `i == 0` không thỏa và dòng 24 in `sum / (i + 1)`, khớp 31/32 test sai, ví dụ
+   input `1 / 2 / 1 1`: giá trị thứ 2 in `0`, đúng là `1` (`tests/test_output_check.py`, đề và code ở
+   `tests/fixtures/cf2232b/`). Không chỉ ra được dòng (sai giá trị nhưng không dòng in nào khớp) thì giữ xếp hạng
+   Ochiai như cũ, kèm câu nói lỗi nằm ở phần tính toán mọi input đều đi qua.
 3. **`profile`** — lỗi TLE: thu nhỏ input (mỗi bước lấy ứng viên dài gần một nửa) tới khi bản contest chạy xong
    trong 0.5 s, chạy bản coverage và lấy dòng có số lần chạy lớn nhất (`result["tle_profile"]`). Đây là heuristic:
    dòng nóng là nơi tốn thời gian, có thể khác lời gọi gây ra nó.

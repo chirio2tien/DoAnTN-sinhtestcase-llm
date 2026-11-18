@@ -8,6 +8,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from src import api_run
@@ -96,6 +97,66 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(view["withheld"])
         self.assertNotIn("example", view["localization"]["output_check"])
         self.assertIn("example", api_run.web_view(result, revealed=True)["localization"]["output_check"])
+
+
+CF2232B = Path(__file__).resolve().parent / "fixtures" / "cf2232b"
+
+
+class ValueTests(unittest.TestCase):
+    def test_wrong_values_point_at_the_branch_that_prints_them(self):
+        """Đúng số giá trị, sai từ vị trí thứ 2 (nhánh else in): dòng có nhánh không thỏa chạy đúng bằng số giá trị sai."""
+        src = "a\nif(i==0){cout<<x;}\nelse cout<<y;\n"
+        covs = []
+        for n in (3, 2, 4):
+            c = LineCoverage({2: n, 3: n - 1})
+            c.branches = {(2, 0, 0): 1, (2, 0, 1): n - 1}
+            covs.append(c)
+        r = sbfl.output_check(src, covs, ["5 0 0", "1 0", "2 0 0 0"], ["5 4 3", "1 1", "2 2 2 2"],
+                              ["3\n5 3 1\n", "2\n1 1\n", "4\n2 2 2 2\n"])
+        self.assertTrue(r["same_count"])
+        self.assertEqual([(x["line"], x["branch"]) for x in r["value_suspects"]], [(2, "không thỏa"), (3, None)])
+        self.assertEqual(r["example"]["wrong"], {"pos": 2, "user": "0", "expected": "1", "count": 1, "of": 2})
+
+
+@unittest.skipUnless(shutil.which("clang++") and shutil.which("llvm-cov"), "cần clang++ và llvm-cov")
+class Cf2232bTests(unittest.TestCase):
+    """Đề 2232B người dùng dán, code của họ. Ảnh "Dòng nghi ngờ" của họ: 25 dòng đồng hạng, ✓ 0. user_sum_late.cpp tái
+    dựng bản trong ảnh (`sum += a[i]` sau khối if, mỗi giá trị từ vị trí 2 dùng tổng chưa có a[i]); user_ok.cpp là bản họ
+    gửi sau, đúng (khớp simulate.cpp, bản mô phỏng đúng cách gạt kem của đề, trên 2.000 test ngẫu nhiên)."""
+
+    def run_code(self, name):
+        from src.problem_ingest.ingest import parse_pasted
+
+        tmp = tempfile.mkdtemp(prefix="doantn_2232b_")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        prob = parse_pasted((CF2232B / "problem.md").read_text(encoding="utf-8"))
+        env = {"DOANTN_USE_DOCKER": "0", "DOANTN_LLM_MODE": "off", "DOANTN_TESTBANK_DIR": os.path.join(tmp, "bank"),
+               "DOANTN_REPORT_DIR": tmp}
+        with mock.patch.dict(os.environ, env), mock.patch.object(runner, "USE_DOCKER", False), \
+                contextlib.redirect_stdout(io.StringIO()):
+            result, _ = api_run.compute_live(
+                title=prob.title, statement=prob.statement,
+                samples=[{"input": x.input_text, "output": x.output_text} for x in prob.samples],
+                constraints_yaml=prob.constraints_yaml, code=(CF2232B / name).read_text(encoding="utf-8"),
+                reference=(CF2232B / "simulate.cpp").read_text(encoding="utf-8"))
+        return result
+
+    def test_screenshot_case_points_at_the_else_branch(self):
+        r = self.run_code("user_sum_late.cpp")
+        loc = r["localization"]
+        self.assertGreaterEqual(loc["tie_size"], 5)  # như ảnh: Ochiai không tách được
+        self.assertTrue(loc["flat"])
+        oc = loc["output_check"]
+        self.assertTrue(oc["same_count"])
+        got = [(x["line"], x["branch"]) for x in oc["value_suspects"]]
+        self.assertIn((22, "không thỏa"), got)  # if (i == 0): giá trị sai khi điều kiện không thỏa
+        self.assertIn((24, None), got)  # dòng in sum / (i + 1)
+        self.assertEqual(oc["example"]["wrong"]["pos"], 2)  # giá trị đầu đúng, sai từ giá trị thứ 2
+
+    def test_users_fixed_code_is_accepted(self):
+        r = self.run_code("user_ok.cpp")
+        self.assertEqual(r["icpc"]["verdict"], "AC")
+        self.assertEqual(r["bugs"], [])
 
 
 if __name__ == "__main__":
