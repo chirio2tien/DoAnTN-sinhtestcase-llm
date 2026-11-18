@@ -205,6 +205,36 @@ const [base, email] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Đề dán không ghi được cận của n: trang chấm báo đang dùng cận mặc định (góp ý 17/11/2026, bài 2232B nhận n ≤ 30).
+ASSUMED = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async () => { await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ consent: true, email: 'asv@student.tdmu.edu.vn', password: '12345678' }) }); });
+  await page.goto(base + '/');
+  const paste = async (text) => {
+    await page.click('#paste-box summary');
+    await page.fill('#problem-paste', text);
+    await page.click('#btn-paste');
+    await page.waitForFunction(() => document.getElementById('problem-title').textContent.length > 0
+      && document.getElementById('code-constraints').value.length > 0);
+  };
+  await paste('Bài A\n\nCho dãy gồm n số. In tổng.\n\nInput\nDòng đầu là n. Dòng sau là n số.\n\nOutput\nTổng.\n\nExamples\nInput\n3\n1 2 3\nOutput\n6\n');
+  const warn = await page.evaluate(() => ({ hidden: document.getElementById('constraints-assumed').hidden,
+    text: document.getElementById('constraints-assumed').textContent, open: document.getElementById('opts-box').open }));
+  await page.fill('#code-constraints', 'structure: single_int\ninput_format:\n- {name: n, type: int, min: 1, max: 200000}\n');
+  const fixed = await page.evaluate(() => document.getElementById('constraints-assumed').hidden);
+  console.log(JSON.stringify({ warn, fixed, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Lịch sử → Mở code: lượt chấm còn lưu trên máy chủ thì mở lại cả kết quả (GET /api/run), hỏi đáp tiếp được.
 HISTORY = r"""
 const { chromium } = require('playwright');
@@ -666,6 +696,8 @@ class ClassUiTests(unittest.TestCase):
         cls.traffic.write_text(SKIP_WELCOME + TRAFFIC, encoding="utf-8")
         cls.welcome = cls.tmp / "welcome.js"
         cls.welcome.write_text(WELCOME, encoding="utf-8")
+        cls.assumed = cls.tmp / "assumed.js"
+        cls.assumed.write_text(SKIP_WELCOME + ASSUMED, encoding="utf-8")
         cls.filters = cls.tmp / "filters.js"
         cls.filters.write_text(SKIP_WELCOME + FILTERS, encoding="utf-8")
         cls.class_notes = cls.tmp / "class_notes.js"
@@ -861,6 +893,17 @@ class ClassUiTests(unittest.TestCase):
         self.assertNotIn("làm tiếp", out["svBank"])  # kho đề chung: không có thứ tự lớp
         self.assertIn("giao bộ đề lớp", out["desc"])  # mỗi tab có một dòng nói tab để làm gì
 
+
+    def test_default_bounds_are_flagged_on_the_judging_page(self):
+        r = subprocess.run([NODE, str(self.assumed), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertFalse(out["warn"]["hidden"])
+        self.assertIn("đang dùng mặc định n ≤", out["warn"]["text"])
+        self.assertTrue(out["warn"]["open"])  # mở sẵn Tùy chọn nâng cao để sửa
+        self.assertTrue(out["fixed"])  # sửa ràng buộc (bỏ dòng #) thì hết cảnh báo
 
     def test_overview_and_activity_filters(self):
         from unittest import mock

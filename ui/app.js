@@ -566,10 +566,23 @@
     });
   }
 
+  /** Máy chủ ghi "# Không đọc được cận trong đề, đang dùng mặc định: n ≤ 30…" ở đầu ràng buộc khi đề không ghi được
+   *  cận của một biến (src/problem_ingest/ingest.py ASSUMED_MARK): test sinh ra có thể nhỏ hơn đề nhiều. */
+  function assumedBounds(text) {
+    const m = /^# Không đọc được cận trong đề, đang dùng mặc định: (.*)$/m.exec(text || '');
+    return m ? m[1].replace(/\. Sửa theo đề nếu sai\.$/, '') : '';
+  }
+
   function updateConstraintsWarn() {
-    const empty = isEmptyConstraints($('code-constraints').value);
+    const text = $('code-constraints').value;
+    const empty = isEmptyConstraints(text);
+    const assumed = empty ? '' : assumedBounds(text);
     $('constraints-warn').hidden = !empty;
-    if (empty && Tram.state.problem) $('opts-box').open = true;
+    $('constraints-assumed').hidden = !assumed;
+    $('constraints-assumed').textContent = assumed
+      ? `Không đọc được cận trong đề, đang dùng mặc định ${assumed}: test sinh ra có thể không chạm cỡ tối đa của đề. ` +
+        'Mở "Tùy chọn nâng cao" → Ràng buộc để sửa theo đề rồi xóa dòng # ở đầu.' : '';
+    if ((empty || assumed) && Tram.state.problem) $('opts-box').open = true;
   }
 
   function setSource(src) {
@@ -987,7 +1000,7 @@
     });
     $('code-constraints').addEventListener('input', () => {
       if (Tram.state.problem) Tram.state.problem.constraints_yaml = $('code-constraints').value;
-      $('constraints-warn').hidden = !isEmptyConstraints($('code-constraints').value);
+      updateConstraintsWarn();
     });
     initStatementTabs();
   }

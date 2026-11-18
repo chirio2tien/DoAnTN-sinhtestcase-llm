@@ -85,8 +85,13 @@ def _extract_div_by_class(html: str, class_name: str) -> str:
 
 
 def _clean_tex(text: str) -> str:
-    text = text.replace(r"\le", "≤").replace(r"\ge", "≥")
-    text = text.replace(r"\lt", "<").replace(r"\gt", ">")
+    # \leq, \leqslant phải khớp cả lệnh: thay "\le" theo kiểu chuỗi biến "\leq" thành "≤q" và "\left" thành "≤ft",
+    # regex ràng buộc không khớp, cận của n rơi về mặc định (góp ý 17/11/2026, bài 2232B nhận n ≤ 30)
+    text = re.sub(r"\\(?:left|right)(?![a-zA-Z])", "", text)
+    text = re.sub(r"\\le(?:q(?:slant)?)?(?![a-zA-Z])", "≤", text)
+    text = re.sub(r"\\ge(?:q(?:slant)?)?(?![a-zA-Z])", "≥", text)
+    text = re.sub(r"\\lt(?![a-zA-Z])", "<", text)
+    text = re.sub(r"\\gt(?![a-zA-Z])", ">", text)
     text = re.sub(r"\$\$\$\\mathtt\{([^}]*)\}\$\$\$", r"\1", text)
     text = re.sub(r"\$\$\$\\mathrm\{([^}]*)\}\$\$\$", r"\1", text)
     text = re.sub(r"\$\$\$\\text\{([^}]*)\}\$\$\$", r"\1", text)
@@ -482,6 +487,9 @@ def _parse_lo(lo: str) -> int:
     return -_parse_hi(lo[1:]) if lo.startswith("-") else _parse_hi(lo)
 
 
+ASSUMED_MARK = "# Không đọc được cận trong đề, đang dùng mặc định:"
+
+
 def extract_constraints_from_text(text: str, samples: list | None = None) -> str:
     """Regex bound + suy luận structure stdin từ sample/Input → constraints.yaml."""
     from .structure import merge_constraints_with_structure
@@ -545,7 +553,15 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
     data = merge_constraints_with_structure(
         vars_found, statement=text, samples=samples
     )
-    return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+    out = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+    # Biến số nguyên mà đề không ghi được cận (hoặc regex không đọc ra): cận là giá trị mặc định, có thể nhỏ hơn đề
+    # nhiều (n ≤ 30), test sinh ra không chạm cỡ tối đa. Ghi chú YAML ở đầu để trang chấm cảnh báo; parser bỏ qua.
+    assumed = [f"{f['name']} ≤ {f['max']}" for f in data.get("input_format") or []
+               if isinstance(f, dict) and f.get("type") == "int" and f.get("max") is not None
+               and f.get("name") not in seen]
+    if assumed:
+        out = f"{ASSUMED_MARK} {', '.join(assumed)}. Sửa theo đề nếu sai.\n" + out
+    return out
 
 
 def extract_constraints(problem: Problem) -> str:

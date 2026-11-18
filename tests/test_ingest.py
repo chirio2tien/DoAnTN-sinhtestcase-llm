@@ -104,6 +104,34 @@ class TexExponentTests(unittest.TestCase):
         self.assertEqual(_clean_tex("note^{\\text{∗}} k^{\\ast}"), "note k")
 
 
+class TexLeqTests(unittest.TestCase):
+    """Góp ý 17/11/2026 (bài 2232B nhận ràng buộc n ≤ 30): `\\le` được thay trước nên `\\leq` thành "≤q", regex không
+    khớp, cận của n rơi về mặc định. Đề Codeforces mới hay viết `\\leq`."""
+
+    def test_leq_geq_and_left_right(self):
+        from src.problem_ingest.ingest import _clean_tex
+
+        self.assertEqual(_clean_tex(r"$$$1 \leq n \leq 2 \cdot 10^5$$$"), r"1 ≤ n ≤ 2 \cdot 10^5")
+        self.assertEqual(_clean_tex(r"$$$k \geq 1$$$, $$$x \geqslant 0$$$, $$$y \leqslant 9$$$"), "k ≥ 1, x ≥ 0, y ≤ 9")
+        self.assertEqual(_clean_tex(r"$$$\left(a+b\right)$$$ $$$a \lt b \gt c$$$"), "(a+b) a < b > c")
+        self.assertEqual(_clean_tex(r"$$$l \le r$$$ \leftarrow"), "l ≤ r \\leftarrow")  # lệnh lạ giữ nguyên
+
+    def test_bounds_from_codeforces_statements(self):
+        from src.problem_ingest.ingest import extract_constraints_from_text
+
+        cases = {
+            r"The only line contains $$$n$$$ ($$$1 \leq n \leq 10^5$$$)": {"n": (1, 10**5)},
+            r"two integers $$$n$$$ and $$$k$$$ ($$$1 \leq k \leq n \leq 2 \cdot 10^5$$$)": {"n": (1, 2 * 10**5),
+                                                                                         "k": (1, 2 * 10**5)},
+            r"an integer $$$n$$$ ($$$1 \leq n \leq 2 \cdot 10^5$$$) — the number of vertices. Each of the next "
+            r"$$$n-1$$$ lines contains two integers $$$u$$$ and $$$v$$$ ($$$1 \le u, v \le n$$$).": {"n": (1, 2 * 10**5)},
+        }
+        for text, want in cases.items():
+            fmt = {f["name"]: f for f in yaml.safe_load(extract_constraints_from_text(text))["input_format"]}
+            for name, (lo, hi) in want.items():
+                self.assertEqual((fmt[name]["min"], fmt[name]["max"]), (lo, hi), text[:60])
+
+
 class InferredBoundsTests(unittest.TestCase):
     def test_keeps_statement_bounds(self):
         p = parse_pasted(STATEMENT + f"Examples\nInput\n{SAMPLE_IN}\nOutput\n{SAMPLE_OUT}\n")

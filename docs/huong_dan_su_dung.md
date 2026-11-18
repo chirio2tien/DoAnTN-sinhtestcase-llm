@@ -351,7 +351,10 @@ tường”", kèm nút tải bài đó; muốn chấm đề đang mở thì xó
 Sau khi có đề, cột phải hiện bảng ví dụ và mục **Ràng buộc đầu vào (YAML)**. Đây là schema mà bộ sinh test và validator
 dùng; trích tự động từ đề có thể thiếu, cần kiểm tra và sửa tay. Cận trên giữ đúng như đề ghi (vd `1 ≤ |s| ≤ 10^6` cho
 `max_len: 1000000`); bộ sinh tự giới hạn kích thước khi sinh (test nhỏ ≤ 30, test lớn: n, m ≤ 300, xâu ≤ 10⁵ ký tự). Để trống thì trang cảnh báo "Chưa có ràng buộc: chỉ chấm
-ví dụ trong đề" và hệ thống không sinh được test. Tab **Tiếng Việt** dịch đề (LLM nếu có, không thì dịch vụ MyMemory;
+ví dụ trong đề" và hệ thống không sinh được test. Biến nào đề không ghi được cận (hoặc bộ đọc không nhận ra cách viết)
+thì ràng buộc mở đầu bằng dòng "# Không đọc được cận trong đề, đang dùng mặc định: n ≤ 30…" và trang hiện cảnh báo
+màu vàng, tự mở Tùy chọn nâng cao: cận mặc định nhỏ nên test cỡ tối đa không chạm giới hạn thật của đề. Sửa cận theo đề
+rồi xóa dòng `#` đó. Tab **Tiếng Việt** dịch đề (LLM nếu có, không thì dịch vụ MyMemory;
 bản dịch gắn nhãn "Bản dịch máy"); LLM lỗi hoặc treo thì cũng chuyển sang MyMemory. Đề đã viết bằng tiếng Việt thì
 không có hai tab này.
 
