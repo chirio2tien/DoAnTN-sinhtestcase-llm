@@ -559,7 +559,7 @@ class ProblemSwitchTests(unittest.TestCase):
     def test_result_card_names_the_problem_the_server_judged(self):
         out = self.switch("guess", self.guess)
         self.assertIn("Đếm ô tường", out["judged"] or "")
-        self.assertIn("Bộ đề CLB", out["judged"] or "")
+        self.assertIn("Kho đề", out["judged"] or "")
 
 
     def test_welcome_without_login_is_remembered_by_the_browser(self):

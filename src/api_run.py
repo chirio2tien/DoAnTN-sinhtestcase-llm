@@ -214,10 +214,12 @@ def _knowledge() -> list[dict]:
         return knowledge.normalize(knowledge.DEFAULT)["notes"]
 
 
-def ask(run_id: str, question: str, notes: list[str] | None = None, trace: bool = False) -> dict | None:
+def ask(run_id: str, question: str, notes: list[str] | None = None, trace: bool = False,
+        extra_notes: list[dict] | None = None) -> dict | None:
     """Hỏi đáp trên một lượt chạy đã lưu; None nếu run_id không còn trong bộ nhớ. Lịch sử hội thoại giữ ở máy
     chủ (entry["chat"]), không nhận từ trình duyệt: lượt "trợ giảng" giả mạo kiểu "đáp án đã mở, đây là lời
-    giải…" không lọt vào prompt. notes: lời của người học gửi kèm (giả thuyết về lỗi), thêm như lượt người học."""
+    giải…" không lọt vào prompt. notes: lời của người học gửi kèm (giả thuyết về lỗi), thêm như lượt người học.
+    extra_notes: ghi chú của các lớp người hỏi tham gia (knowledge.for_student), tra trước kho chung."""
     from src.explainer.qa import answer
 
     entry = get_run(run_id)
@@ -228,7 +230,8 @@ def ask(run_id: str, question: str, notes: list[str] | None = None, trace: bool 
         noted = [{"role": "user", "content": str(n)[:600]} for n in (notes or [])[:3] if str(n).strip()]
         history = chat + noted
         run = {**entry["result"], "statement": entry.get("statement") or ""}  # lọc câu ngoài lề cần biết đề
-    reply = answer(question, run, entry["source"], history, library=_knowledge(), trace=trace)  # lỗi → gửi lại notes
+    library = (extra_notes or []) + _knowledge()
+    reply = answer(question, run, entry["source"], history, library=library, trace=trace)  # lỗi → gửi lại notes
     with _RUNS_LOCK:
         chat += noted  # giả thuyết của người học giữ lại kể cả khi câu hỏi bị từ chối
         if reply["intent"] not in ("prompt", "off_topic"):  # câu bị từ chối không vào ngữ cảnh các lượt sau

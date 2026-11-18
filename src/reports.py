@@ -72,7 +72,7 @@ def of_run(run_id: str) -> dict | None:
 
 def listing(user: dict, class_id=None, status: str | None = None, limit: int = 200) -> list[dict]:
     with auth._db() as con:
-        where, args = classroom._scope(con, user, class_id)
+        where, args = classroom._scope(con, user, class_id, problems=False)
         if status in STATUS:
             where, args = f"{where} AND status = ?", (*args, status)
         rows = con.execute(f"SELECT {_COLS} FROM reports WHERE {where} ORDER BY status = 'open' DESC, id DESC LIMIT ?",
@@ -85,7 +85,7 @@ def counts(user: dict, days: int = 30) -> dict:
     wrong / runs là tỷ lệ lượt chấm bị xác nhận chấm sai."""
     since = time.time() - days * 86400
     with auth._db() as con:
-        where, args = classroom._scope(con, user)
+        where, args = classroom._scope(con, user, problems=False)
         got = dict(con.execute(f"SELECT status, COUNT(*) FROM reports WHERE {where} AND ts >= ? GROUP BY status",
                                (*args, since)).fetchall())
         runs = con.execute(f"SELECT COUNT(*) FROM submissions WHERE {where} AND ts >= ?", (*args, since)).fetchone()[0]
@@ -101,7 +101,7 @@ def resolve(user: dict, report_id, status: str, note="") -> dict:
     if len(note) > MAX_REASON:
         raise auth.AuthError(f"Ghi chú dài quá {MAX_REASON} ký tự")
     with auth._LOCK, auth._db() as con:
-        where, args = classroom._scope(con, user)
+        where, args = classroom._scope(con, user, problems=False)
         row = con.execute(f"SELECT id, bank_key, input_full FROM reports WHERE id = ? AND {where}",
                           (int(report_id) if str(report_id).isdigit() else -1, *args)).fetchone()
         if row is None:

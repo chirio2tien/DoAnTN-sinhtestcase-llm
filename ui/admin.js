@@ -31,24 +31,53 @@
   }
 
   /* ---------- Tổng quan ---------- */
+  const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const ROLE_VI = { student: 'sinh viên', staff: 'giảng viên', admin: 'quản trị' };
+
+  /* Tổng quan theo khoảng ngày và vai trò (góp ý 17/11/2026: "Tổng quan cần lọc chi tiết hơn"). */
   async function loadOverview() {
-    const d = await get('/api/admin/overview');
+    const span = $('ov-span').value;
+    $('ov-custom').hidden = span !== 'custom';
+    const params = new URLSearchParams();
+    if (span === 'custom') {
+      if ($('ov-from').value) params.set('from', $('ov-from').value);
+      if ($('ov-to').value) params.set('to', $('ov-to').value);
+    } else if (span !== '0') {
+      params.set('from', isoDate(new Date(Date.now() - (Number(span) - 1) * 86400000)));
+    }
+    if ($('ov-role').value) params.set('role', $('ov-role').value);
+    const d = await get(`/api/admin/overview${params.toString() ? `?${params}` : ''}`);
     const u = d.users || {};
-    const act = d.actions_today || {};
-    const provs = Object.entries(d.providers_today || {});
+    const r = d.range || {};
+    const act = r.actions || {};
+    const provs = Object.entries(r.providers || {});
+    const who = r.role ? ` (${ROLE_VI[r.role] || r.role})` : '';
+    const until = new Date(Math.min(r.until, Date.now() / 1000) * 1000);
+    $('ov-note').textContent = `Số liệu dưới đây từ ${new Date(r.since * 1000).toLocaleDateString('vi-VN')} tới ${until.toLocaleDateString('vi-VN')}${who}. ` +
+      'Người dùng, đang chấm và số đề là con số hiện tại.';
+    const verdictN = Object.values(r.verdicts || {}).reduce((a, b) => a + b, 0);
     const tiles = [
-      [fmt((u.student || 0) + (u.staff || 0) + (u.admin || 0)), 'người dùng', `${fmt(u.student)} SV · ${fmt(u.staff)} GV · ${fmt(u.admin)} QT`],
-      [fmt(d.active_today), 'hoạt động hôm nay', `${fmt(act.run)} lượt chấm · ${fmt(act.ask)} câu hỏi`],
-      [fmt(d.tokens_today), 'token hôm nay', `7 ngày: ${fmt(d.tokens_week)}`],
+      [fmt((u.student || 0) + (u.staff || 0) + (u.admin || 0)), 'người dùng', `${fmt(u.student)} SV · ${fmt(u.staff)} GV · ${fmt(u.admin)} QT · mới ${fmt(r.new_users)}`],
+      [fmt(r.active), 'người hoạt động', `${fmt(act.run)} lượt chấm · ${fmt(act.ask)} câu hỏi · ${fmt(act.login)} đăng nhập`],
+      [fmt(r.submissions), 'bài nộp', verdictN ? `${fmt((r.verdicts || {}).AC)} AC (${Math.round(100 * ((r.verdicts || {}).AC || 0) / verdictN)}%)` : ''],
+      [fmt(r.tokens), 'token', `${fmt(r.llm_calls)} lời gọi LLM`],
       [`${d.jobs.running}/${d.jobs.workers}`, 'đang chấm', `${d.jobs.waiting} bài chờ`],
-      [fmt(provs.length), 'máy LLM chạy hôm nay', provs.map(([n, p]) => `${n} ${fmt(p.calls)}`).join(' · ') || 'chưa gọi'],
-      [fmt(d.problems), 'đề trong Bộ đề CLB', '']
+      [fmt(provs.length), 'máy LLM đã chạy', provs.map(([n, p]) => `${n} ${fmt(p.calls)}`).join(' · ') || 'chưa gọi'],
+      [fmt(d.problems), 'đề trong kho', '']
     ];
     $('ov-tiles').innerHTML = tiles.map(([n, l, sub]) => `<li><span class="stat-num">${esc(n)}</span><span class="stat-lab">${esc(l)}</span>${sub ? `<span class="hint">${esc(sub)}</span>` : ''}</li>`).join('');
-    $('ov-top').innerHTML = table(d.top_users || [], [
-      { get: (r) => esc(r.email) }, { num: true, get: (r) => `${fmt(r.tokens)} token` }, { num: true, get: (r) => `${fmt(r.calls)} lượt` }]);
-    const purpose = Object.entries(d.tokens_by_purpose || {}).sort((a, b) => b[1] - a[1]);
-    $('ov-purpose').innerHTML = table(purpose, [{ get: (r) => esc(PURPOSE_VI[r[0]] || r[0]) }, { num: true, get: (r) => fmt(r[1]) }]);
+    const verdicts = Object.entries(r.verdicts || {}).sort((a, b) => b[1] - a[1]);
+    $('ov-verdicts').innerHTML = table(verdicts, [{ get: (x) => esc(x[0]) }, { num: true, get: (x) => `${fmt(x[1])} bài` },
+      { num: true, get: (x) => `${Math.round(100 * x[1] / verdictN)}%` }]);
+    $('ov-probs').innerHTML = table(r.top_problems || [], [{ get: (x) => esc(x.problem) }, { num: true, get: (x) => `${fmt(x.n)} lượt` },
+      { num: true, get: (x) => `${fmt(x.ac)} AC · ${fmt(x.people)} người` }]);
+    $('ov-top').innerHTML = table(r.top_users || [], [
+      { get: (x) => esc(x.email) }, { num: true, get: (x) => `${fmt(x.tokens)} token` }, { num: true, get: (x) => `${fmt(x.calls)} lượt` }]);
+    const purpose = Object.entries(r.tokens_by_purpose || {}).sort((a, b) => b[1] - a[1]);
+    $('ov-purpose').innerHTML = table(purpose, [{ get: (x) => esc(PURPOSE_VI[x[0]] || x[0]) }, { num: true, get: (x) => fmt(x[1]) }]);
+    $('ov-prov').innerHTML = table(provs, [{ get: (x) => esc(x[0]) }, { num: true, get: (x) => `${fmt(x[1].calls)} lời gọi` },
+      { num: true, get: (x) => `${fmt(x[1].errors)} lỗi` }, { num: true, get: (x) => `${fmt(x[1].tokens)} token` },
+      { num: true, get: (x) => (x[1].avg_ms ? `${(x[1].avg_ms / 1000).toFixed(1)} s/lời gọi` : '—') }]);
     await loadTraffic();
   }
 
@@ -384,11 +413,37 @@
   const KB_LANG = { '': 'Mọi ngôn ngữ', cpp: 'Chỉ C++', python: 'Chỉ Python' };
 
   async function loadKnowledge() {
-    const d = await get('/api/admin/knowledge');
-    S.kb = { notes: d.notes, skills: d.skills };
-    $('kb-state').textContent = `${d.custom ? 'Đang dùng kho giảng viên sửa' : 'Đang dùng kho mặc định'}: ${d.notes.length} ghi chú.`;
+    if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
+    const sel = $('kb-scope');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">Kho chung</option>' + S.classes.filter((c) => !c.archived).map((c) =>
+      `<option value="${c.id}">Lớp ${esc(c.name)}</option>`).join('');
+    sel.value = S.classes.some((c) => String(c.id) === cur) ? cur : '';
+    const cid = sel.value;
+    const d = await get(`/api/admin/knowledge${cid ? `?class=${encodeURIComponent(cid)}` : ''}`);
+    S.kb = { notes: d.notes, skills: d.skills, cls: cid, edit: d.can_edit !== false };
+    const name = cid ? sel.options[sel.selectedIndex].textContent : '';
+    $('kb-state').textContent = cid
+      ? `Ghi chú của ${name}: ${d.notes.length}/${d.max} ghi chú. Sinh viên lớp này hỏi đáp thì trợ giảng tra các ghi chú này trước kho chung.`
+      : `${d.custom ? 'Đang dùng kho đã sửa' : 'Đang dùng kho mặc định'}: ${d.notes.length} ghi chú.` +
+        `${S.kb.edit ? '' : ' Chỉ Quản trị sửa kho chung; chọn một lớp ở ô Kho để viết ghi chú cho lớp đó.'}`;
+    S.kb.suggest = d.suggestions || [];
+    $('kb-add').hidden = !S.kb.edit;
+    $('kb-save').hidden = !S.kb.edit;
+    $('kb-reset').hidden = !S.kb.edit || !!cid;
     $('kb-note').textContent = '';
     renderKnowledge();
+  }
+
+  /* Gợi ý từ nhóm lỗi lớp hay mắc: giảng viên bấm Thêm thì ghi chú kho chung được chép vào ghi chú của lớp (chưa lưu). */
+  function renderKbSuggest() {
+    const taken = new Set(S.kb.notes.map((n) => n.id));
+    const list = (S.kb.suggest || []).filter((s) => !taken.has(s.note.id));
+    $('kb-suggest').innerHTML = !S.kb.cls ? '' : list.length ? `<div class="callout callout-info"><p><strong>Gợi ý từ lỗi của lớp
+      (14 ngày gần nhất)</strong></p><ul class="kb-sug">${list.map((s) => `<li><span>${fmt(s.students)} sinh viên mắc
+      <strong>${esc(s.label)}</strong>: chép ghi chú “${esc(s.note.title)}” của kho chung vào lớp để sửa cho hợp lớp mình.</span>
+      <button type="button" class="btn btn-secondary btn-sm" data-kb-take="${esc(s.note.id)}">Thêm vào lớp</button></li>`).join('')}</ul></div>`
+      : '<p class="hint">Chưa có gợi ý: lớp chưa có lỗi nào lặp lại trong 14 ngày (tính bài nộp vào bộ đề lớp), hoặc lớp đã có ghi chú cho các nhóm lỗi đó.</p>';
   }
 
   function kbCollect() {
@@ -406,9 +461,10 @@
 
   function renderKnowledge() {
     const last = S.kb.notes.length - 1;
+    renderKbSuggest();
     $('kb-notes').innerHTML = S.kb.notes.map((t, i) => {
       const n = i + 1;
-      return `<fieldset class="rm-edit"><legend>Ghi chú ${n}</legend>
+      return `<fieldset class="rm-edit"${S.kb.edit ? '' : ' disabled'}><legend>Ghi chú ${n}</legend>
         <div class="rm-edit-head"><label class="visually-hidden" for="kb-t-${n}">Tên ghi chú ${n}</label>
           <input type="text" id="kb-t-${n}" class="kb-t" maxlength="80" placeholder="Tên ghi chú" value="${esc(t.title)}">
           <label class="visually-hidden" for="kb-l-${n}">Ngôn ngữ ghi chú ${n}</label>
@@ -426,7 +482,8 @@
         <div class="rm-skills"><span class="hint">Dùng cho nhóm lỗi:</span>${Object.entries(S.kb.skills).map(([k, label]) =>
           `<label><input type="checkbox" class="kb-g" value="${esc(k)}" ${t.groups.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div>
       </fieldset>`;
-    }).join('') || '<p class="hint">Kho trống: trợ giảng trả lời chỉ dựa trên bằng chứng của lượt chấm.</p>';
+    }).join('') || (S.kb.cls ? '<p class="hint">Lớp chưa có ghi chú riêng: trợ giảng dùng kho chung.</p>'
+      : '<p class="hint">Kho trống: trợ giảng trả lời chỉ dựa trên bằng chứng của lượt chấm.</p>');
   }
 
   async function saveKnowledge(reset) {
@@ -434,9 +491,11 @@
     if (reset && !confirm('Bỏ kho đang sửa và dùng kho ghi chú mặc định?')) return;
     if (!reset) kbCollect();
     try {
-      const out = await post('/api/admin/knowledge', reset ? { reset: true } : { notes: S.kb.notes });
+      const body = reset ? { reset: true } : { notes: S.kb.notes };
+      if (S.kb.cls) body.class = Number(S.kb.cls);
+      const out = await post('/api/admin/knowledge', body);
       await loadKnowledge();
-      note.textContent = reset ? 'Đã quay về kho mặc định.' : `Đã lưu ${out.notes.length} ghi chú.`;
+      note.textContent = reset ? 'Đã quay về kho mặc định.' : `Đã lưu ${out.notes.length} ghi chú${S.kb.cls ? ' của lớp' : ''}.`;
     } catch (ex) { note.textContent = ex.message; }
   }
 
@@ -453,12 +512,14 @@
 
   async function loadProgress() {
     if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
-    const cid = $('pg-class').value;
-    const q = cid ? `?class=${encodeURIComponent(cid)}` : '';
+    const params = new URLSearchParams();
+    [['class', 'pg-class'], ['from', 'pg-from'], ['to', 'pg-to']].forEach(([k, id]) => { if ($(id).value) params.set(k, $(id).value); });
+    const q = params.toString() ? `?${params}` : '';
     $('pg-csv').setAttribute('href', `/api/admin/progress.csv${q}`);
     const d = await get(`/api/admin/progress${q}`);
     $('pg-note').textContent = d.auth === false ? 'Máy chủ đang tắt đăng nhập nên không có dữ liệu theo sinh viên.'
       : !d.students.length ? 'Chưa có sinh viên nào trong phạm vi này. Tạo lớp ở tab Lớp học rồi phát mã cho sinh viên.'
+        : !(d.problems || []).length ? 'Chưa có đề nào trong bộ đề lớp: bạn chỉ thấy bài nộp vào các đề đã giao. Giao đề ở tab Lớp học, nút Bộ đề lớp.'
         : d.truncated ? 'Số bài nộp vượt mức đọc của bảng; chọn một lớp để xem đủ.' : '';
     $('pg-groups-title').textContent = `Nhóm lỗi của lớp (${d.error_days || 14} ngày gần nhất)`;
     const total = d.students.length;
@@ -473,7 +534,8 @@
     }).join('') || '<li class="hint">Không có ai.</li>';
     const probs = d.problems || [];
     $('pg-head').innerHTML = `<tr><th scope="col">Sinh viên</th><th scope="col" class="num">AC</th>${probs.map((p) =>
-      `<th scope="col" class="pg-prob${p.roadmap ? '' : ' is-extra'}" title="${esc(p.title)}${p.roadmap ? '' : ' (ngoài lộ trình)'}">${esc(p.title)}</th>`).join('')}</tr>`;
+      `<th scope="col" class="pg-prob${p.assigned ? '' : ' is-extra'}" title="${esc(p.title)}${p.assigned ? '' : ' (ngoài bộ đề lớp)'}${p.due ? `, hạn ${day(p.due)}` : ''}">${esc(p.title)}` +
+      `${p.due ? `<span class="hint pg-due">hạn ${esc(day(p.due))}</span>` : ''}</th>`).join('')}</tr>`;
     $('pg-rows').innerHTML = d.students.map((st) => {
       const row = d.cells[st.email] || {};
       const tds = probs.map((p) => {
@@ -537,6 +599,7 @@
     const d = await get('/api/admin/classes');
     S.classes = d.classes || [];
     S.clOpen = S.clOpen || {};
+    S.clEdit = S.clEdit || {};
     if (d.auth === false) $('cl-note').textContent = 'Máy chủ đang tắt đăng nhập (DOANTN_AUTH=0) nên không có lớp học.';
     $('cl-form').hidden = d.auth === false;
     renderClasses();
@@ -549,15 +612,18 @@
         `<li><span>${esc(m.name ? `${m.name} · ` : '')}${esc(m.email)}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-cl="remove" data-id="${c.id}" data-email="${esc(m.email)}">Xóa khỏi lớp</button></li>`).join('') ||
         '<li class="hint">Chưa có sinh viên nào vào lớp.</li>'}</ul>`;
+      const ed = S.clEdit[c.id];
       return `<fieldset class="rm-edit cl-card${c.archived ? ' is-archived' : ''}"><legend>${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</legend>
         <div class="cl-head"><span class="hint">Mã vào lớp</span> <code class="cl-code">${esc(c.code)}</code>
-          <span class="hint">${fmt(c.members)} sinh viên${S.me && S.me !== c.owner ? ` · ${esc(c.owner)}` : ''}</span></div>
+          <span class="hint">${fmt(c.members)} sinh viên · ${fmt(c.problems)} đề${S.me && S.me !== c.owner ? ` · ${esc(c.owner)}` : ''}</span></div>
         <div class="action-row">
           <button type="button" class="btn btn-secondary btn-sm" data-cl="members" data-id="${c.id}" aria-expanded="${mem ? 'true' : 'false'}">${mem ? 'Ẩn danh sách' : 'Danh sách'}</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-cl="set" data-id="${c.id}" aria-expanded="${ed ? 'true' : 'false'}">${ed ? 'Đóng bộ đề lớp' : 'Bộ đề lớp'}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-cl="rename" data-id="${c.id}">Đổi tên</button>
           <button type="button" class="btn btn-ghost btn-sm" data-cl="new_code" data-id="${c.id}">Đổi mã</button>
           <button type="button" class="btn btn-ghost btn-sm" data-cl="${c.archived ? 'unarchive' : 'archive'}" data-id="${c.id}">${c.archived ? 'Mở lại' : 'Lưu trữ'}</button>
-        </div>${list}</fieldset>`;
+          <button type="button" class="btn btn-ghost btn-sm text-danger" data-cl="delete" data-id="${c.id}">Xóa lớp</button>
+        </div>${list}${ed ? classSetHtml(c, ed) : ''}</fieldset>`;
     }).join('') || '<p class="hint">Chưa có lớp nào.</p>';
     ['sub-class', 'pg-class'].forEach((id) => {
       const sel = $(id);
@@ -565,6 +631,51 @@
       sel.innerHTML = '<option value="">Mọi lớp của tôi</option>' + S.classes.map((c) =>
         `<option value="${c.id}">${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</option>`).join('');
       sel.value = S.classes.some((c) => String(c.id) === cur) ? cur : '';
+    });
+  }
+
+  /* Bộ đề lớp: giảng viên chọn đề từ kho (kho chung + kho riêng của mình), xếp thứ tự, đặt hạn theo dõi (không khóa nộp). */
+  const day = (ts) => new Date(ts * 1000).toLocaleDateString('vi-VN');
+  const isoDay = (ts) => {
+    const d = new Date(ts * 1000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  function classSetHtml(c, ed) {
+    const inSet = new Set(ed.map((p) => p.id));
+    const bank = (S.bank || []).filter((p) => !inSet.has(p.id));
+    const last = ed.length - 1;
+    const rows = ed.map((p, i) => {
+      const n = `${c.id}-${i}`;
+      return `<li class="cl-prob" data-i="${i}"><span class="cl-prob-t">${i + 1}. ${esc(p.title || p.id)}<span class="hint"> ${esc(p.id)}</span></span>
+        <label class="visually-hidden" for="cp-d-${n}">Hạn theo dõi của ${esc(p.title || p.id)}</label>
+        <input type="date" id="cp-d-${n}" class="cp-due" value="${p.due ? isoDay(p.due) : ''}" title="Hạn theo dõi: quá hạn vẫn nộp được">
+        <label class="visually-hidden" for="cp-n-${n}">Ghi chú cho lớp về ${esc(p.title || p.id)}</label>
+        <input type="text" id="cp-n-${n}" class="cp-note" maxlength="200" placeholder="Ghi chú cho lớp (tùy chọn)" value="${esc(p.note || '')}">
+        <span class="cl-prob-acts"><button type="button" class="btn btn-ghost btn-sm" data-cl="p-up" data-id="${c.id}" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Đưa đề ${i + 1} lên">↑</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-cl="p-down" data-id="${c.id}" data-i="${i}" ${i < last ? '' : 'disabled'} aria-label="Đưa đề ${i + 1} xuống">↓</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-cl="p-del" data-id="${c.id}" data-i="${i}">Bỏ</button></span></li>`;
+    }).join('');
+    const opts = bank.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}${p.visibility === 'private' ? ' (kho riêng)' : ''}${p.topic ? ` · ${esc(p.topic)}` : ''}</option>`).join('');
+    return `<div class="cl-set" data-id="${c.id}"><h3 class="sub-title">Bộ đề lớp (${ed.length})</h3>
+      <p class="hint">Sinh viên lớp thấy các đề này ở trang chấm theo thứ tự dưới đây. Bạn chỉ xem được bài nộp của sinh viên vào
+        các đề này. Hạn để theo dõi tiến độ, quá hạn vẫn nộp được.</p>
+      <ol class="cl-probs">${rows || '<li class="hint">Chưa giao đề nào.</li>'}</ol>
+      <div class="adm-bar"><label class="visually-hidden" for="cp-add-${c.id}">Thêm đề từ kho</label>
+        <select id="cp-add-${c.id}" class="cp-add"><option value="">Thêm đề từ kho…</option>${opts}</select>
+        <button type="button" class="btn btn-secondary btn-sm" data-cl="p-add" data-id="${c.id}">Thêm</button>
+        <button type="button" class="btn btn-primary btn-sm" data-cl="p-save" data-id="${c.id}">Lưu bộ đề lớp</button></div></div>`;
+  }
+
+  /* Đọc hạn và ghi chú đang gõ dở vào S.clEdit trước khi vẽ lại (thêm, bỏ, đổi thứ tự không làm mất chữ đã gõ). */
+  function syncClassSet(id) {
+    const box = document.querySelector(`.cl-set[data-id="${id}"]`);
+    if (!box) return;
+    box.querySelectorAll('.cl-prob').forEach((li) => {
+      const p = S.clEdit[id][Number(li.dataset.i)];
+      const v = li.querySelector('.cp-due').value;
+      p.due = v ? Math.floor(new Date(`${v}T23:59:59`).getTime() / 1000) : null;
+      p.note = li.querySelector('.cp-note').value;
     });
   }
 
@@ -576,6 +687,40 @@
     const cls = S.classes.find((c) => c.id === id);
     const note = $('cl-note');
     try {
+      if (act === 'set') {
+        if (S.clEdit[id]) delete S.clEdit[id];
+        else {
+          const [items, bank] = await Promise.all([get(`/api/classes/problems?id=${id}`), S.bank ? null : get('/api/problems')]);
+          if (bank) S.bank = bank.problems || [];
+          S.clEdit[id] = items.problems.map((p) => ({ id: p.id, title: p.title, due: p.due, note: p.note }));
+        }
+        renderClasses();
+        return;
+      }
+      if (act.startsWith('p-')) {
+        syncClassSet(id);
+        const ed = S.clEdit[id];
+        const i = Number(b.dataset.i);
+        if (act === 'p-up' || act === 'p-down') {
+          const j = act === 'p-up' ? i - 1 : i + 1;
+          [ed[i], ed[j]] = [ed[j], ed[i]];
+        } else if (act === 'p-del') ed.splice(i, 1);
+        else if (act === 'p-add') {
+          const pid = $(`cp-add-${id}`).value;
+          const p = (S.bank || []).find((x) => x.id === pid);
+          if (!p) { note.textContent = 'Chọn một đề trong danh sách trước khi bấm Thêm.'; return; }
+          ed.push({ id: p.id, title: p.title, due: null, note: '' });
+        } else if (act === 'p-save') {
+          const out = await post('/api/admin/classes', { action: 'problems', id, problems: ed.map(({ id: pid, due, note: n }) => ({ id: pid, due, note: n })) });
+          S.clEdit[id] = out.problems.map((p) => ({ id: p.id, title: p.title, due: p.due, note: p.note }));
+          await loadClasses();
+          note.textContent = `Đã lưu bộ đề lớp “${cls.name}”: ${out.problems.length} đề.`;
+          return;
+        }
+        note.textContent = '';
+        renderClasses();
+        return;
+      }
       if (act === 'members') {
         if (S.clOpen[id]) delete S.clOpen[id];
         else S.clOpen[id] = (await get(`/api/admin/classes/members?id=${id}`)).members;
@@ -592,6 +737,11 @@
       } else if (act === 'remove') {
         if (!window.confirm(`Xóa ${b.dataset.email} khỏi lớp “${cls.name}”?`)) return;
         body.email = b.dataset.email;
+      } else if (act === 'delete') {
+        if (!window.confirm(`Xóa hẳn lớp “${cls.name}”? Danh sách ${cls.members} sinh viên và bộ đề lớp bị xóa, mã vào lớp hết hiệu lực. ` +
+          'Bài nộp của sinh viên vẫn giữ trong lịch sử của họ. Không hoàn tác được.')) return;
+        delete S.clEdit[id];
+        delete S.clOpen[id];
       }
       await post('/api/admin/classes', body);
       if (act === 'remove') S.clOpen[id] = (await get(`/api/admin/classes/members?id=${id}`)).members;
@@ -626,15 +776,31 @@
 
   /* ---------- Nhật ký ---------- */
   function renderActivity() {
-    const q = $('act-q').value.trim().toLowerCase();
-    const list = S.activity.filter((a) => !q || `${a.email} ${a.action} ${ACTION_VI[a.action] || ''} ${a.detail}`.toLowerCase().includes(q));
+    const list = S.activity;
     $('act-rows').innerHTML = list.map((a) => `<tr><td>${when(a.ts)}</td><td>${esc(a.email || '—')}</td><td>${esc(ACTION_VI[a.action] || a.action)}</td>
       <td>${esc(a.detail || '')}</td><td class="num">${a.tokens ? fmt(a.tokens) : ''}</td><td class="num">${a.ms ? `${(a.ms / 1000).toFixed(1)} s` : ''}</td></tr>`).join('') ||
       '<tr><td colspan="6" class="hint">Chưa có hoạt động.</td></tr>';
   }
 
+  /* Nhật ký lọc ở máy chủ theo mọi cột (góp ý 17/11/2026): người, vai trò, việc, ngày, chi tiết, token, thời gian. */
   async function loadActivity() {
-    S.activity = (await get('/api/admin/activity?limit=300')).activity;
+    const params = new URLSearchParams({ limit: $('act-limit').value });
+    [['email', 'act-email'], ['role', 'act-role'], ['action', 'act-action'], ['from', 'act-from'], ['to', 'act-to'],
+      ['q', 'act-q'], ['min_s', 'act-slow']].forEach(([k, id]) => { const v = $(id).value.trim(); if (v) params.set(k, v); });
+    if ($('act-tokens').checked) params.set('tokens', '1');
+    let d;
+    try { d = await get(`/api/admin/activity?${params}`); } catch (ex) { $('act-sum').textContent = ex.message; return; }
+    S.activity = d.activity;
+    const sel = $('act-action');
+    const cur = sel.value;
+    const counts = d.actions || {};
+    const keys = Array.from(new Set([...Object.keys(counts), ...(cur ? [cur] : [])]))
+      .sort((a, b) => (ACTION_VI[a] || a).localeCompare(ACTION_VI[b] || b, 'vi'));
+    sel.innerHTML = '<option value="">Mọi việc</option>' + keys.map((k) =>
+      `<option value="${esc(k)}">${esc(ACTION_VI[k] || k)} (${fmt(counts[k])})</option>`).join('');
+    sel.value = cur;
+    $('act-sum').textContent = `${fmt(d.total)} việc khớp${d.total > d.activity.length ? `, hiện ${fmt(d.activity.length)} mới nhất` : ''}` +
+      `${d.tokens ? ` · ${fmt(d.tokens)} token` : ''}.`;
     renderActivity();
   }
 
@@ -643,8 +809,24 @@
     knowledge: loadKnowledge, classes: loadClasses, progress: loadProgress, reports: loadReports,
     activity: loadActivity };
 
+  /* Một dòng nói tab dùng để làm gì (góp ý 17/11/2026: nhiều tab, không biết tab nào làm gì). */
+  const TAB_DESC = {
+    overview: 'Cả hệ thống: người dùng, lượt chấm, token theo việc và lưu lượng chấm bài theo giờ.',
+    subs: 'Bài nộp của sinh viên trong lớp bạn vào các đề của bộ đề lớp; bấm Xem để đọc code và kết quả.',
+    progress: 'Bảng sinh viên × đề của lớp, nhóm lỗi lớp hay mắc và ai cần hỗ trợ; lọc theo lớp và khoảng ngày.',
+    reports: 'Sinh viên báo kết quả chấm sai: đọc input, output rồi kết luận máy chấm sai hay đúng.',
+    classes: 'Tạo lớp, phát mã vào lớp, giao bộ đề lớp từ Kho đề, xem và xóa sinh viên, xóa lớp.',
+    llm: 'Bật tắt từng máy LLM, đổi model, xem số lời gọi, lỗi và token của mỗi máy.',
+    users: 'Đổi vai trò, khóa hoặc xóa tài khoản, duyệt tài khoản đang chờ làm Giảng viên.',
+    problems: 'Kho chung và kho riêng: thêm đề kèm lời giải hoặc test, sửa thông tin, thêm test, xóa đề.',
+    roadmap: 'Lộ trình chung: các chủ đề theo thứ tự nên học, mỗi chủ đề gồm vài đề trong kho.',
+    knowledge: 'Ghi chú kiến thức trợ giảng tra trước khi trả lời: kho chung và ghi chú riêng của từng lớp.',
+    activity: 'Các việc gần nhất trên hệ thống: đăng nhập, chấm bài, hỏi đáp, sửa đề, đổi quyền.'
+  };
+
   function show(tab) {
     S.tab = tab;
+    $('adm-desc').textContent = TAB_DESC[tab] || '';
     document.querySelectorAll('#adm-tabs [data-tab]').forEach((b) => {
       const on = b.dataset.tab === tab;
       b.setAttribute('aria-selected', String(on));
@@ -752,6 +934,16 @@
       }
       renderKnowledge();
     });
+    $('kb-scope').addEventListener('change', () => loadKnowledge().catch((ex) => { $('kb-note').textContent = ex.message; }));
+    $('kb-suggest').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-kb-take]');
+      const s = b && S.kb.suggest.find((x) => x.note.id === b.dataset.kbTake);
+      if (!s) return;
+      kbCollect();
+      S.kb.notes.push({ ...s.note });
+      renderKnowledge();
+      $('kb-note').textContent = `Đã chép “${s.note.title}”. Sửa nếu cần rồi bấm Lưu.`;
+    });
     $('kb-add').addEventListener('click', () => {
       kbCollect();
       S.kb.notes.push({ id: `gc-${Date.now().toString(36)}`, title: '', lang: '', keys: '', body: '', ask: '', groups: [] });
@@ -759,7 +951,7 @@
       const inputs = document.querySelectorAll('#kb-notes .kb-t');
       inputs[inputs.length - 1].focus();
     });
-    $('pg-class').addEventListener('change', () => loadProgress().catch((ex) => { $('pg-note').textContent = ex.message; }));
+    ['pg-class', 'pg-from', 'pg-to'].forEach((id) => $(id).addEventListener('change', () => loadProgress().catch((ex) => { $('pg-note').textContent = ex.message; })));
     $('tf-days').addEventListener('change', () => loadTraffic().catch((ex) => { $('tf-warn').textContent = ex.message; }));
     $('pg-rows').addEventListener('click', (e) => {
       const b = e.target.closest('.pg-btn');
@@ -779,8 +971,15 @@
     $('sub-class').addEventListener('change', () => loadSubs().catch((ex) => { $('sub-db').textContent = ex.message; }));
     $('kb-save').addEventListener('click', () => saveKnowledge(false));
     $('kb-reset').addEventListener('click', () => saveKnowledge(true));
-    $('act-q').addEventListener('input', renderActivity);
+    let actTimer = null;
+    const actSoon = () => { clearTimeout(actTimer); actTimer = setTimeout(loadActivity, 300); };
+    $('act-form').addEventListener('input', actSoon);
+    $('act-form').addEventListener('change', actSoon);
+    $('act-form').addEventListener('submit', (e) => e.preventDefault());
+    $('act-form').addEventListener('reset', () => setTimeout(loadActivity, 0));
     $('act-reload').addEventListener('click', loadActivity);
+    ['ov-span', 'ov-from', 'ov-to', 'ov-role'].forEach((id) => $(id).addEventListener('change', () =>
+      loadOverview().catch((ex) => { $('ov-note').textContent = ex.message; })));
     show(usable.includes(saved) ? saved : usable[0]);
   }
 

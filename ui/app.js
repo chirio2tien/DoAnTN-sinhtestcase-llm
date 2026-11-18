@@ -372,6 +372,7 @@
   const VI_CHARS = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/gi;
   let stmtLang = 'orig';
   let PKGS = null;
+  let SETS = [];  // bộ đề các lớp mình tham gia, kèm trạng thái của mình (GET /api/classes → study)
 
   function problemKey(p = Tram.state.problem) {
     if (!p) return '';
@@ -477,7 +478,7 @@
     $('reference-pkg-note').hidden = !isPkg;
     if (!p) return;
     $('problem-title').textContent = p.title;
-    const srcLabel = { pkg: 'Bộ đề CLB', cf: 'Codeforces', paste: 'dán tay', demo: 'ví dụ mẫu' }[p.source] || '';
+    const srcLabel = p.set_label || { pkg: 'Kho đề', cf: 'Codeforces', paste: 'dán tay', demo: 'ví dụ mẫu' }[p.source] || '';
     $('run-target').innerHTML = `Chấm theo đề: <strong>${escapeHtml(p.title)}</strong>${srcLabel ? ` · ${escapeHtml(srcLabel)}` : ''}`;
     const meta = [`${p.samples.length} ví dụ`, srcLabel];
     if (p.package_id && PKGS) {
@@ -582,29 +583,69 @@
   async function loadPackages() {
     const list = $('pkg-list');
     try {
-      const data = await api('/api/problems');
+      const [data, cls] = await Promise.all([api('/api/problems'), api('/api/classes').catch(() => ({}))]);
       PKGS = Array.isArray(data.problems) ? data.problems : [];
-      if (!PKGS.length) {
-        list.innerHTML = '<p class="muted small">Bộ đề CLB trống. Bấm "Tạo bộ đề mẫu" (24 bài benchmark, vài phút) ' +
-          'hoặc mở một đề, dán lời giải tham chiếu rồi bấm "Thêm đề này vào Bộ đề CLB".</p>';
-      } else {
-        list.innerHTML = PKGS.map((p) => `<div role="listitem"><button type="button" class="pkg-item" aria-pressed="false" data-pkg="${escapeAttr(p.id)}">` +
-          `<span class="pkg-title">${escapeHtml(p.title || p.id)}</span>` +
-          `<span class="pkg-meta">${escapeHtml([p.tests != null ? `${p.tests} test chính thức` : '', p.samples != null ? `${p.samples} ví dụ` : ''].filter(Boolean).join(' · '))}</span>` +
-          '</button></div>').join('');
-        list.querySelectorAll('[data-pkg]').forEach((b) => b.addEventListener('click', () => loadPackage(b.dataset.pkg)));
-      }
+      SETS = Array.isArray(cls.study) ? cls.study : [];
+      renderPkgSet();
       if (data.dmoj === false && PKGS.length) {
         $('pkg-hint').textContent = 'DMOJ chưa chạy: không có verdict chính thức.';
         $('pkg-hint').hidden = false;
       }
       showSeed(data.seed);
       const saved = storeGet('doantn.source');
-      if (PKGS.length && saved !== 'cf' && !Tram.state.problem) setSource('club');
+      // sinh viên trong lớp: mặc định mở bộ đề lớp, trừ khi chính họ đã bấm chọn Codeforces / dán đề
+      const picked = storeGet('doantn.source.picked');
+      if (!Tram.state.problem && ((PKGS.length && saved !== 'cf') || (SETS.length && picked !== 'cf'))) setSource('club');
     } catch (e) {
       PKGS = null;
-      list.innerHTML = `<p class="muted small">Không tải được Bộ đề CLB (${escapeHtml(e.message)}).</p>`;
+      list.innerHTML = `<p class="muted small">Không tải được kho đề (${escapeHtml(e.message)}).</p>`;
     }
+  }
+
+  const dayVi = (ts) => new Date(ts * 1000).toLocaleDateString('vi-VN');
+  const SET_STATUS = { ac: '✓ đã AC', tried: 'đã nộp, chưa AC', new: 'chưa nộp' };
+
+  /** Danh sách đề theo bộ đang chọn: bộ đề một lớp (thứ tự giảng viên giao, trạng thái của mình, hạn, đề làm tiếp) hoặc
+   *  kho đề chung. Chọn bộ nào được nhớ trong trình duyệt; mặc định là lớp mới vào gần nhất. */
+  function renderPkgSet() {
+    const sel = $('pkg-set');
+    const saved = storeGet('doantn.pkgset');
+    sel.innerHTML = SETS.map((c) => `<option value="${escapeAttr(c.id)}">Lớp ${escapeHtml(c.name)} · ${c.solved}/${c.problems.length} đề AC</option>`).join('') +
+      '<option value="">Kho đề chung</option>';
+    sel.value = saved === '' || SETS.some((c) => String(c.id) === saved) ? saved : SETS.length ? String(SETS[0].id) : '';
+    $('pkg-set-row').hidden = !SETS.length;
+    const set = SETS.find((c) => String(c.id) === sel.value);
+    const list = $('pkg-list');
+    const now = Date.now() / 1000;
+    if (set) {
+      list.innerHTML = set.problems.map((p, i) => {
+        const late = p.due && p.due < now && p.status !== 'ac';
+        const meta = [SET_STATUS[p.status] || '', p.due ? `hạn ${dayVi(p.due)}${late ? ' (đã qua)' : ''}` : ''].filter(Boolean).join(' · ');
+        return `<div role="listitem"><button type="button" class="pkg-item" aria-pressed="false" data-pkg="${escapeAttr(p.id)}" data-status="${escapeAttr(p.status)}">` +
+          `<span class="pkg-title">${i + 1}. ${escapeHtml(p.title)}${p.id === set.next ? ' <span class="badge badge-info">làm tiếp</span>' : ''}</span>` +
+          `<span class="pkg-meta${late ? ' is-late' : ''}">${escapeHtml(meta)}</span>` +
+          (p.note ? `<span class="pkg-meta">${escapeHtml(p.note)}</span>` : '') + '</button></div>';
+      }).join('') || '<p class="muted small">Giảng viên chưa giao đề nào cho lớp này. Chọn "Kho đề chung" để luyện thêm.</p>';
+    } else if (!PKGS.length) {
+      list.innerHTML = '<p class="muted small">Kho đề trống. Bấm "Tạo bộ đề mẫu" (24 bài benchmark, vài phút) ' +
+        'hoặc mở một đề, dán lời giải tham chiếu rồi bấm "Thêm đề này vào kho riêng của tôi".</p>';
+    } else {
+      list.innerHTML = PKGS.map((p) => `<div role="listitem"><button type="button" class="pkg-item" aria-pressed="false" data-pkg="${escapeAttr(p.id)}">` +
+        `<span class="pkg-title">${escapeHtml(p.title || p.id)}</span>` +
+        `<span class="pkg-meta">${escapeHtml([p.topic || '', p.tests != null ? `${p.tests} test chính thức` : '', p.samples != null ? `${p.samples} ví dụ` : ''].filter(Boolean).join(' · '))}</span>` +
+        '</button></div>').join('');
+    }
+    const cur = Tram.state.problem && Tram.state.problem.package_id;
+    list.querySelectorAll('.pkg-item').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pkg === cur)));
+  }
+
+  /** Sau mỗi lượt chấm đề trong kho: cập nhật trạng thái bộ đề lớp (đã AC, đề làm tiếp). */
+  async function refreshSets() {
+    if (!SETS.length) return;
+    try {
+      SETS = (await api('/api/classes')).study || [];
+      renderPkgSet();
+    } catch (e) { /* giữ danh sách cũ */ }
   }
 
   /** Tiến độ tạo bộ đề mẫu (server chạy nền): còn chạy → hỏi lại sau 3 giây, xong → tải lại danh sách. */
@@ -657,16 +698,19 @@
   }
 
   async function loadPackage(id) {
-    const btn = document.querySelector(`[data-pkg="${CSS.escape(id)}"]`);
+    const btn = document.querySelector(`#pkg-list [data-pkg="${CSS.escape(id)}"]`);
+    const set = SETS.find((c) => String(c.id) === $('pkg-set').value && c.problems.some((p) => p.id === id)) ||
+      SETS.find((c) => c.problems.some((p) => p.id === id));
     setIngestBusy('Đang mở đề…');
     loadingProblem++;
     try {
       const data = await api(`/api/problem?id=${encodeURIComponent(id)}`);
       document.querySelectorAll('.pkg-item').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
       setSource('club');  // mở từ Lịch sử bài nộp khi đang ở tab Codeforces: link cũ trong ô không còn là đề đang mở
-      setProblem(normalizeProblem(data.problem || {}, { source: 'pkg', package_id: id }), 'Bộ đề CLB');
+      setProblem(normalizeProblem(data.problem || {}, { source: 'pkg', package_id: id, set_label: set ? `Bộ đề lớp ${set.name}` : '' }),
+        set ? 'Bộ đề lớp' : 'Kho đề');
     } catch (e) {
-      showIngestError('Không mở được đề trong Bộ đề CLB.', [e.message, dropProblem()]);
+      showIngestError('Không mở được đề trong kho đề.', [e.message, dropProblem()]);
     } finally {
       loadingProblem--;
     }
@@ -697,7 +741,9 @@
         const d = await api('/api/classes/join', { code: $('cl-join-code').value });
         $('cl-join-code').value = '';
         await loadMyClasses();
-        note.textContent = `Đã vào lớp “${d.class.name}”.`;
+        note.textContent = `Đã vào lớp “${d.class.name}”. Bộ đề của lớp hiện ở mục Bộ đề trên trang chấm.`;
+        storeSet('doantn.pkgset', String(d.class.id));
+        loadPackages().then(() => setSource('club'));  // vừa vào lớp: mở ngay bộ đề của lớp
       } catch (ex) { note.textContent = ex.message; }
     });
     $('cl-mine').addEventListener('click', async (e) => {
@@ -706,6 +752,7 @@
       try {
         await api('/api/classes/leave', { id: Number(b.dataset.leave) });
         await loadMyClasses();
+        loadPackages();
         $('cl-join-note').textContent = '';
       } catch (ex) { $('cl-join-note').textContent = ex.message; }
     });
@@ -730,12 +777,28 @@
   const RM_STATUS = { ac: ['✓', 'đã AC'], tried: ['•', 'đã nộp, chưa AC'], new: ['', 'chưa nộp'] };
 
   function roadmapHtml(d) {
-    const pkgBtn = (p) => {
-      const [icon, label] = RM_STATUS[p.status] || RM_STATUS.new;
-      if (!p.available) return `<span class="rm-prob is-missing" title="Chưa có trong Bộ đề CLB">${escapeHtml(p.title)}</span>`;
-      return `<button type="button" class="rm-prob" data-rm-pkg="${escapeAttr(p.id)}" data-status="${escapeAttr(p.status)}">` +
-        `${icon ? `<span aria-hidden="true">${icon}</span> ` : ''}${escapeHtml(p.title)}<span class="visually-hidden"> (${label})</span></button>`;
-    };
+    const classes = (d.classes || []).map((c) => {
+      const next = c.problems.find((p) => p.id === c.next);
+      const head = !c.problems.length ? 'giảng viên chưa giao đề' : `${c.solved}/${c.problems.length} đề AC`;
+      return `<li class="rm-topic${c.next ? ' is-current' : c.problems.length ? ' is-done' : ''}"><div class="rm-head">` +
+        `<span class="rm-title">Lớp ${escapeHtml(c.name)}</span><span class="rm-count">${escapeHtml(head)}</span></div>` +
+        (next ? `<button type="button" class="btn btn-secondary btn-sm rm-next" data-rm-pkg="${escapeAttr(next.id)}">Làm tiếp: ${escapeHtml(next.title)}` +
+          `${next.due ? ` (hạn ${escapeHtml(dayVi(next.due))})` : ''}</button>` : c.problems.length ? '<p class="small">Bạn đã AC mọi đề của lớp.</p>' : '') +
+        `<div class="rm-probs">${c.problems.map((p) => pkgBtn({ ...p, available: true })).join('')}</div></li>`;
+    }).join('');
+    const own = roadmapTopicsHtml(d);
+    return classes ? `<h3 class="sub-title">Bộ đề lớp của bạn</h3><ol class="rm-list">${classes}</ol>` +
+      `<h3 class="sub-title">Lộ trình chung</h3>${own}` : own;
+  }
+
+  function pkgBtn(p) {
+    const [icon, label] = RM_STATUS[p.status] || RM_STATUS.new;
+    if (!p.available) return `<span class="rm-prob is-missing" title="Chưa có trong kho đề">${escapeHtml(p.title)}</span>`;
+    return `<button type="button" class="rm-prob" data-rm-pkg="${escapeAttr(p.id)}" data-status="${escapeAttr(p.status)}">` +
+      `${icon ? `<span aria-hidden="true">${icon}</span> ` : ''}${escapeHtml(p.title)}<span class="visually-hidden"> (${label})</span></button>`;
+  }
+
+  function roadmapTopicsHtml(d) {
     let html = '';
     if (!d.progress) {
       html += '<p class="hint">Máy chủ đang tắt đăng nhập nên chưa biết bài nào của ai: lộ trình hiện không kèm tiến độ và gợi ý.</p>';
@@ -754,7 +817,7 @@
       html += '<p class="callout callout-info">Bạn đã AC mọi bài đang có trong lộ trình.</p>';
     }
     if (topics.every((t) => !t.total)) {
-      html += '<p class="hint">Bộ đề CLB chưa có bài nào của lộ trình này. Giảng viên bấm "Tạo bộ đề mẫu" hoặc soạn lại lộ trình ở trang Quản lý.</p>';
+      html += '<p class="hint">Kho đề chưa có bài nào của lộ trình này. Giảng viên bấm "Tạo bộ đề mẫu" hoặc soạn lại lộ trình ở trang Quản lý.</p>';
     }
     html += '<ol class="rm-list">' + topics.map((t, i) => {
       const state = t.done ? 'is-done' : i === d.current ? 'is-current' : d.current != null && i > d.current ? 'is-later' : '';
@@ -802,7 +865,7 @@
     onEditorInput();
     $('code-buggy').focus();
     // lượt chấm còn lưu trên máy chủ (7 ngày, src/runstore.py): mở lại cả kết quả để hỏi đáp, xin gợi ý tiếp, không
-    // phải nộp lại. Chỉ với đề Bộ đề CLB, vì chỉ đề đó được nạp lại ở trên.
+    // phải nộp lại. Chỉ với đề trong kho đề, vì chỉ đề đó được nạp lại ở trên.
     const runId = s.package && s.summary && s.summary.run_id;
     try {
       if (!runId) throw new Error('không có lượt chấm lưu');
@@ -891,7 +954,11 @@
   }
 
   function initProblem() {
-    document.querySelectorAll('input[name="src"]').forEach((r) => r.addEventListener('change', () => { if (r.checked) setSource(r.value); }));
+    document.querySelectorAll('input[name="src"]').forEach((r) => r.addEventListener('change', () => {
+      if (!r.checked) return;
+      setSource(r.value);
+      storeSet('doantn.source.picked', r.value);
+    }));
     $('btn-fetch').addEventListener('click', fetchFromUrl);
     $('cf-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fetchFromUrl(); } });
     $('btn-paste').addEventListener('click', applyPaste);
@@ -899,6 +966,12 @@
     $('btn-pkg-add').addEventListener('click', addPackage);
     $('btn-demo').addEventListener('click', loadDemo);
     $('btn-roadmap').addEventListener('click', openRoadmap);
+    document.addEventListener('click', (e) => { if (e.target.closest('#btn-roadmap-top')) openRoadmap(); });
+    $('pkg-list').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pkg]');
+      if (b) loadPackage(b.dataset.pkg);
+    });
+    $('pkg-set').addEventListener('change', () => { storeSet('doantn.pkgset', $('pkg-set').value); renderPkgSet(); });
     $('roadmap-body').addEventListener('click', (e) => {
       const b = e.target.closest('[data-rm-pkg]');
       if (!b) return;
@@ -1669,7 +1742,7 @@
     $('verdict-sub').textContent = dm ? '' : V.sub;
     $('verdict-sub').hidden = !!dm;
     // đề máy chủ đã chấm (từ kết quả, không từ đề đang mở trên trang)
-    $('verdict-problem').textContent = r.problem ? `Đề: ${r.problem}${r.package ? ' · Bộ đề CLB' : ''}` : '';
+    $('verdict-problem').textContent = r.problem ? `Đề: ${r.problem}${r.package ? ' · Kho đề' : ''}` : '';
     $('verdict-problem').hidden = !r.problem;
     const code = dm ? r.dmoj.verdict : V.code;
     const termKey = code === 'AC?' ? 'AC' : code;
@@ -3359,6 +3432,7 @@
       llm_tests: !!payload.llm_tests
     };
     Tram.state.lastRun = lastRun;
+    if (payload.package) refreshSets();  // trạng thái bộ đề lớp (đã AC, đề làm tiếp)
     Tram.state.revealed = !!opts.revealed || !(featureActive('predict') && hasPredictable(result));
     // không có gì để đoán mà máy chủ vẫn giữ kết quả đúng của test sai: hiện bản đang ẩn rồi lấy về ngay
     const fetchNow = Tram.state.revealed && !!result.withheld;

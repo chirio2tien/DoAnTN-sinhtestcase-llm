@@ -112,7 +112,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/localize/sbfl.py` | SBFL: Ochiai / Tarantula / DStar, phá hòa ưu tiên dòng vị từ, EXAM/top-k | coverage từng test + pass/fail → xếp hạng dòng |
 | `src/explainer/explainer.py` | Giải thích lỗi đầu tiên bằng tiếng Việt (LLM, dự phòng offline) | bằng chứng → văn bản |
 | `src/explainer/qa.py` | Chatbot hỏi đáp bám bằng chứng (`answer`): phân loại ý định, trích vùng code, gom bằng chứng, tra kho ghi chú, LLM hoặc trả lời tất định | câu hỏi + `result` + source → câu trả lời |
-| `src/explainer/knowledge.py` | Kho ghi chú cho hỏi đáp (RAG): 20 ghi chú mặc định, bản giảng viên sửa trong bảng `settings`, truy xuất BM25 + nhóm lỗi | câu hỏi + `result` + kho → ≤ 2 ghi chú |
+| `src/explainer/knowledge.py` | Kho ghi chú cho hỏi đáp (RAG): 20 ghi chú mặc định, bản Quản trị sửa và ghi chú riêng từng lớp trong bảng `settings`, truy xuất BM25 + nhóm lỗi, gợi ý ghi chú theo lỗi của lớp | câu hỏi + `result` + kho → ≤ 2 ghi chú |
 | `src/answer_gate/` | Khóa/mở đáp án (`evaluate_gate`); `hints.py`: gợi ý 4 bậc dựng từ dữ kiện đã đo, không gọi LLM, không chứa code oracle, code sửa hay output đúng của phản ví dụ (bậc: Hiểu kết luận, Vùng nghi ngờ, Cơ chế, Câu hỏi gợi mở; lượt AC có bộ tiêu đề riêng) | trạng thái pass + yêu cầu gợi ý → gate; `result` + source → `[{level, title, text}]` |
 | `src/llm/client.py` | Client LLM duy nhất: chọn provider, cache đĩa, chế độ live/replay/off, công tắc mục đích, thống kê | prompt → `{text, tokens, cached, model, missing}` |
 | `src/report/reporter.py` | Ghi JSON và Markdown | `result` → file |
@@ -120,7 +120,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/reports.py` | Báo "kết quả chấm sai": bảng `reports`, kết luận của giảng viên, loại test khỏi kho test (`testbank.Bank.reject`) | lượt chấm + lý do → báo cáo; kết luận → kho test |
 | `src/progress.py` | Bảng tiến độ của lớp: nhóm lỗi trong 14 ngày, sinh viên × bài, danh sách cần hỗ trợ, xuất CSV | bảng `submissions` trong phạm vi được xem → `{students, problems, cells, groups, need_help}` |
 | `src/runstore.py` | Lượt chấm lưu bền: bảng `runs` (entry + state), hạn 7 ngày | `run_id` ↔ lượt chấm đầy đủ |
-| `src/classroom.py` | Lớp học: bảng `classes`, `class_members`; mã vào lớp; phạm vi xem bài nộp theo lớp (`_scope`, `can_view_submission`) | người dùng + lớp → bài nộp, thống kê trong phạm vi được xem |
+| `src/classroom.py` | Lớp học: bảng `classes`, `class_members`, `class_problems` (bộ đề lớp); mã vào lớp; phạm vi xem bài nộp theo lớp và bộ đề lớp (`_scope`, `can_view_submission`) | người dùng + lớp → bài nộp, thống kê trong phạm vi được xem |
 | `src/roadmap.py` | Lộ trình học: chủ đề do giảng viên soạn (bảng `settings`), tiến độ theo bài Bộ đề CLB, gợi ý theo nhóm lỗi hay mắc | lộ trình + bảng `submissions` → `{topics, current, suggestions}` |
 | `ui/` | Giao diện tĩnh theo nhận diện CLB Sáng tạo số TDMU: `index.html`, `app.js` (lõi: nạp đề, editor, bốn bảng [01]–[04], đồ thị kiểm thử 3D, hỏi đáp, cổng che kết quả đúng, `window.Tram` cho các tính năng), `css/` (`tokens.css` sáng/tối, `app.css`), `features/*.js` (8 tính năng học), `vendor/` (font, three.js), `assets/` (logo) | JSON của `/api/*` → DOM |
 | `scripts/backup.py`, `scripts/preflight.py`, `deploy/` | Vận hành: sao lưu / khôi phục (mọi bảng qua `src/db.py` + gói đề + kho test), kiểm cấu hình trước khi mở máy chủ, file mẫu systemd và Caddy | `.env` + dữ liệu → `backups/*.tar.gz`; cấu hình → danh sách LỖI / CẢNH BÁO |
@@ -918,17 +918,28 @@ run, ask cho mọi tài khoản; problems (Bộ đề CLB, lộ trình học), s
 system (`/api/admin/overview`, `/api/admin/activity`), users, llm chỉ cho Quản trị. Vai trò có hiệu lực tính ở
 `auth._role`: có `DOANTN_ADMIN_EMAILS` thì chỉ các email đó là admin, admin khác trong database thành staff;
 `set_user` không cấp admin và không đổi vai trò hay khóa tài khoản admin. API quản lý: `GET /api/admin/
-overview | traffic | traffic.csv | activity | submissions | users | llm | roadmap | knowledge | classes | classes/members`, `POST /api/admin/users | llm | roadmap | knowledge | classes | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
+overview[?from&to&role] | traffic | traffic.csv | activity[?email&role&action&from&to&q&tokens&min_s&limit] | submissions | users | llm | roadmap | knowledge | classes | classes/members`, `POST /api/admin/users | llm | roadmap | knowledge | classes | problems/delete | problems/tests` (test CLB, `api_run.read_tests` + `add_tests`); người học:
 `GET /api/submissions` (của mình, không kèm code), `GET /api/submission?id=` (kèm code; của người khác thì cần quyền stats).
 Lớp học (`src/classroom.py`): giảng viên (quyền problems) tạo lớp qua `POST /api/admin/classes {action: create |
-rename | new_code | archive | unarchive | remove}`; sinh viên `POST /api/classes/join {code}`, `/api/classes/leave`,
+rename | new_code | archive | unarchive | remove | delete | problems}`; `problems` thay cả bộ đề lớp bằng danh sách
+`[{id, due?, note?}]` (`classroom.set_problems`: đề phải có trong kho và người giao xem được theo
+`problemset.can_view`; `due` là giây epoch, chỉ để theo dõi). `GET /api/classes/problems?id=` trả bộ đề cho thành viên
+lớp hoặc người quản lý lớp. `classroom.study(email)` trả bộ đề các lớp đang mở mà sinh viên tham gia, kèm trạng thái
+của chính họ (`auth.package_progress`) và `next` (đề đầu chưa AC); trang chấm đọc nó qua `GET /api/classes` (khóa
+`study`) cho ô chọn bộ đề, hộp Lộ trình đọc qua `GET /api/roadmap` (khóa `classes`).
+Sinh viên `POST /api/classes/join {code}`, `/api/classes/leave`,
 `GET /api/classes` (không trả mã vào lớp). Mã 6 ký tự sinh bằng `secrets`, giới hạn 10 lần nhập sai mỗi 10 phút
 (`LIMITS["join"]`). Thao tác trên lớp của giảng viên khác ném `classroom.Forbidden` → 403. Bài nộp:
 `GET /api/admin/submissions[?class=id]` và `GET /api/submission?id=` đi qua `classroom._scope` /
-`can_view_submission`: Quản trị thấy mọi bài, giảng viên thấy bài của thành viên các lớp mình tạo và bài của chính
-mình. Tắt đăng nhập thì không có lớp (API trả danh sách rỗng, thao tác trả 400).
-Bảng tiến độ (`src/progress.py`, quyền stats): `GET /api/admin/progress[?class=id]` và `/api/admin/progress.csv` đọc
-bài nộp trong cùng phạm vi `classroom._scope`. Một ô `cells[email][bài]` = `{status: ac | tried, n, group, help, asks,
+`can_view_submission`: Quản trị thấy mọi bài; giảng viên thấy bài của chính mình và bài của thành viên các lớp mình tạo
+có `package` thuộc `class_problems` của lớp đó (góp ý 17/11/2026: không xem bài sinh viên tự luyện ngoài bộ đề). Báo
+sai (`src/reports.py`) vẫn theo thành viên lớp, không theo bộ đề (`_scope(…, problems=False)`). Tắt đăng nhập thì
+không có lớp (API trả danh sách rỗng, thao tác trả 400).
+Bảng tiến độ (`src/progress.py`, quyền stats): `GET /api/admin/progress[?class=id&from=YYYY-MM-DD&to=YYYY-MM-DD]` và
+`/api/admin/progress.csv` đọc bài nộp trong cùng phạm vi `classroom._scope`, lọc `ts` trong [from 00:00, ngày sau to
+00:00) theo giờ máy chủ (`serve_web._day_range`; sai dạng hoặc from > to → 400). Cột bài là bộ đề lớp (`assigned`,
+`due`); Quản trị không chọn lớp thì theo lộ trình học rồi tới các bài khác.
+Một ô `cells[email][bài]` = `{status: ac | tried, n, group, help, asks,
 sid}`; khóa của bài là id gói Bộ đề CLB, bài ngoài bộ đề thì là tên đề. `group` là nhóm lỗi của lần nộp sai gần nhất
 (bài nộp cũ không có `summary.error` thì suy từ verdict). `help` và `asks` đến từ `auth.note_help`: `/api/hint` ghi bậc
 gợi ý cao nhất đã mở (5 = xem lời giải) và `/api/ask` đếm câu hỏi không bị từ chối vào `summary` của bài nộp, qua
@@ -1071,6 +1082,21 @@ vào prompt trong rào `GHI_CHÚ` cùng lời dặn `qa.notes` (bằng chứng t
 ghi chú đầu thành dòng "Tự kiểm tra". `api_run.ask` đọc kho đã lưu, chưa có file SQLite hoặc database lỗi thì dùng kho
 mặc định. *Vì sao:* giảng viên định hướng cách giải thích từng kiểu lỗi mà không phải viết lại prompt, và câu trả lời
 bám tài liệu đã duyệt.
+
+Bộ lọc của trang Quản lý (góp ý 17/11/2026): `auth.search_activity` lọc nhật ký theo khoảng `ts`, token > 0 và `ms`
+trong SQL, theo email và chi tiết (chứa chuỗi, `casefold` nên đúng cả chữ có dấu, không dùng `LIKE`) và vai trò
+hiệu lực (`_role`) trong Python, đếm số dòng theo việc trước khi lọc việc, rồi mới cắt `limit`.
+`auth.range_stats(since, until, role)` gộp bảng users, activity, llm_calls, submissions trong khoảng cho Tổng quan; `/api/admin/overview` trả nó ở khóa
+`range` (mặc định từ 0 giờ hôm nay), các khóa cũ giữ nguyên.
+
+Ghi chú theo lớp (góp ý 17/11/2026): kho chung chỉ Quản trị sửa (`POST /api/admin/knowledge` không kèm `class` cần quyền
+system). Giảng viên lưu ghi chú riêng cho lớp mình bằng `POST /api/admin/knowledge {class, notes}` (`classroom.owned_id`
+kiểm chủ lớp; `knowledge.save_class`, khóa `knowledge:class:<id>`, tối đa 30 ghi chú; xóa lớp thì xóa khóa này).
+`GET /api/admin/knowledge?class=id` trả thêm `suggestions` (`knowledge.suggest`): với mỗi nhóm lỗi có sinh viên mắc
+trong 14 ngày (`progress.overview(…)["groups"]`, nên chỉ tính bài nộp vào bộ đề lớp) mà lớp chưa có ghi chú nào, đề
+xuất ghi chú đầu tiên của kho chung thuộc nhóm đó; giảng viên bấm "Thêm vào lớp" rồi Lưu, không có gì tự thêm. Khi sinh
+viên hỏi, `/api/ask` gọi `api_run.ask(…, extra_notes=knowledge.for_student(email))`: ghi chú các lớp đang mở mà họ tham
+gia (mã thêm tiền tố `lop<id>-`) đứng trước kho chung, hòa điểm thì ghi chú của lớp được chọn.
 
 **Vết xử lý** (`qa.answer(trace=True)`): danh sách bước kèm thời gian: kiểm phạm vi, ý định, vùng code, tóm tắt bằng
 chứng, ghi chú RAG đã tra (nhóm lỗi, điểm), lời gọi LLM (tên các phần lời dặn hệ thống, độ dài, prompt phần người dùng,

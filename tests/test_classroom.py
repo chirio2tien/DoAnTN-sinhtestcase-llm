@@ -8,6 +8,7 @@ from src import auth, classroom
 from tests import test_auth
 from tests.test_auth import DataDirCase
 from tests.test_db import TursoCase
+from tests.test_problemset import make_package
 from tests.test_security import _load_serve_web
 
 PW = "12345678"
@@ -21,7 +22,14 @@ def _people():
 
 
 def _submit(email, problem, verdict):
-    return auth.save_submission(email, problem=problem, code=f"// {email}", verdict=verdict)
+    """Bài nộp vào gói đề `problem` (giảng viên chỉ thấy bài nộp vào đề thuộc bộ đề lớp mình)."""
+    return auth.save_submission(email, problem=problem, package=problem, code=f"// {email}", verdict=verdict)
+
+
+def _assign(user, k, *pids):
+    for pid in pids:
+        make_package(pid, pid)
+    return classroom.set_problems(user, k["id"], [{"id": pid} for pid in pids])
 
 
 class ClassTests(DataDirCase):
@@ -89,6 +97,8 @@ class ClassTests(DataDirCase):
         k1, k2 = classroom.create(self.gv1, "L1"), classroom.create(self.gv2, "L2")
         classroom.join(self.a["email"], k1["code"])
         classroom.join(self.b["email"], k2["code"])  # c không vào lớp nào
+        _assign(self.gv1, k1, "P1")
+        _assign(self.gv2, k2, "P1")
         sa, sb, sc = _submit(self.a["email"], "P1", "WA"), _submit(self.b["email"], "P1", "AC"), \
             _submit(self.c["email"], "P2", "AC")
         sg = _submit(self.gv1["email"], "P1", "AC")
@@ -106,6 +116,64 @@ class ClassTests(DataDirCase):
         self.assertEqual([view(self.gv1, sa), view(self.gv1, sb), view(self.gv1, sc), view(self.ad, sc),
                           view(self.a, sa), view(self.a, sb), view(self.gv2, sb)],
                          [True, False, False, True, True, False, True])
+
+    def test_class_problem_set(self):
+        """Góp ý 17/11/2026: "bộ đề clb thành bộ đề lớp mà giảng viên đó phát". Giao đề theo thứ tự, hạn chỉ để theo dõi."""
+        from src import problemset
+
+        k = classroom.create(self.gv1, "L1")
+        classroom.join(self.a["email"], k["code"])
+        for pid in ("P1", "P2", "rieng2"):
+            make_package(pid, f"Đề {pid}")
+        problemset.record(self.gv2, "rieng2")  # kho riêng của gv2: gv1 không giao được
+        got = classroom.set_problems(self.gv1, k["id"], [{"id": "P2", "due": 2_000_000_000, "note": "  làm  trước "},
+                                                         {"id": "P1"}, {"id": "P2"}])  # trùng: bỏ
+        self.assertEqual([(p["id"], p["title"], p["due"], p["note"]) for p in got],
+                         [("P2", "Đề P2", 2_000_000_000, "làm trước"), ("P1", "Đề P1", None, "")])
+        self.assertEqual([p["id"] for p in classroom.problems(self.a, k["id"])], ["P2", "P1"])  # thành viên đọc được
+        self.assertEqual(classroom.managed(self.gv1)[0]["problems"], 2)
+        for who in (self.b, self.gv2):
+            with self.assertRaises(classroom.Forbidden):
+                classroom.problems(who, k["id"])
+        with self.assertRaises(classroom.Forbidden):
+            classroom.set_problems(self.gv2, k["id"], [])
+        for bad, msg in (([{"id": "rieng2"}], "Không có đề"), ([{"id": "khong-co"}], "Không có đề"),
+                         ([{"id": "P1", "due": "mai"}], "Hạn"), ([{"id": "P1", "due": True}], "Hạn"),
+                         ([{"id": "P1", "due": -5}], "Hạn"), ({"id": "P1"}, "tối đa"),
+                         ([{"id": "P1"}] * (classroom.MAX_PROBLEMS + 1), "tối đa")):
+            with self.subTest(bad=str(bad)[:40]), self.assertRaisesRegex(auth.AuthError, msg):
+                classroom.set_problems(self.gv1, k["id"], bad)
+        self.assertEqual(len(classroom.problems(self.gv1, k["id"])), 2)  # giao lỗi không xóa bộ đề cũ
+        # lộ trình tự động theo lớp: trạng thái của chính sinh viên, đề làm tiếp = đề đầu chưa AC theo thứ tự giao
+        _submit(self.a["email"], "P2", "AC")
+        _submit(self.a["email"], "P1", "WA")
+        st = classroom.study(self.a["email"])
+        self.assertEqual([(p["id"], p["status"]) for p in st[0]["problems"]], [("P2", "ac"), ("P1", "tried")])
+        self.assertEqual((st[0]["name"], st[0]["solved"], st[0]["next"]), ("L1", 1, "P1"))
+        _submit(self.a["email"], "P1", "AC")
+        self.assertEqual(classroom.study(self.a["email"])[0]["next"], None)
+        self.assertEqual(classroom.study(self.b["email"]), [])  # không ở lớp
+        classroom.update(self.gv1, k["id"], archived=True)
+        self.assertEqual(classroom.study(self.a["email"]), [])  # lớp đã lưu trữ: không hiện ở trang chấm
+        self.assertEqual(classroom.set_problems(self.ad, k["id"], [{"id": "rieng2"}])[0]["id"], "rieng2")  # Quản trị
+        self.assertTrue(problemset.can_view(self.a, "rieng2"))  # đề riêng đã giao: sinh viên lớp xem được
+
+    def test_delete_class(self):
+        k = classroom.create(self.gv1, "Xóa tôi")
+        classroom.join(self.a["email"], k["code"])
+        make_package("P1", "P1")
+        classroom.set_problems(self.gv1, k["id"], [{"id": "P1"}])
+        sid = _submit(self.a["email"], "P1", "WA")
+        with self.assertRaises(classroom.Forbidden):
+            classroom.delete(self.gv2, k["id"])
+        classroom.delete(self.gv1, k["id"])
+        self.assertEqual((classroom.managed(self.gv1), classroom.joined(self.a["email"])), ([], []))
+        with auth._db() as con:
+            left = [con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("class_members", "class_problems")]
+        self.assertEqual(left, [0, 0])
+        self.assertIsNotNone(auth.get_submission(sid))  # bài nộp thuộc về sinh viên: giữ lại
+        with self.assertRaisesRegex(auth.AuthError, "Không có lớp"):
+            classroom.delete(self.gv1, k["id"])
 
     def test_limits(self):
         old = classroom.MAX_CLASSES, classroom.MAX_MEMBERS
@@ -126,6 +194,7 @@ class ClassOnTursoTests(TursoCase):
         ad, gv1, gv2, a, b, _c = _people()
         k = classroom.create(gv1, "Lớp Tiếng Việt")
         classroom.join(a["email"], k["code"])
+        _assign(gv1, k, "P1")
         sid = _submit(a["email"], "P1", "WA")
         _submit(b["email"], "P1", "AC")
         self.assertEqual((classroom.managed(gv1)[0]["members"], classroom.managed(ad)[0]["name"]), (1, "Lớp Tiếng Việt"))
@@ -186,8 +255,11 @@ class ClassServerTests(DataDirCase):
         self.assertEqual(self.call(gv1, "/api/admin/submissions?class=999")[0], 404)
         self.assertEqual(self.call(gv1, "/api/admin/classes/members?id=abc")[0], 400)
         # bài nộp theo lớp
-        sa = auth.save_submission("a@student.tdmu.edu.vn", problem="P1", code="A", verdict="WA")
-        sb = auth.save_submission("b@student.tdmu.edu.vn", problem="P1", code="B", verdict="AC")
+        make_package("P1", "P1")
+        code, data = self.call(gv1, "/api/admin/classes", {"action": "problems", "id": k["id"], "problems": [{"id": "P1"}]})
+        self.assertEqual((code, [p["id"] for p in data["problems"]]), (200, ["P1"]))
+        sa = auth.save_submission("a@student.tdmu.edu.vn", problem="P1", package="P1", code="A", verdict="WA")
+        sb = auth.save_submission("b@student.tdmu.edu.vn", problem="P1", package="P1", code="B", verdict="AC")
         subs = lambda c, q="": sorted(s["id"] for s in self.call(c, "/api/admin/submissions" + q)[1]["submissions"])  # noqa: E731
         self.assertEqual((subs(gv1), subs(gv1, f"?class={k['id']}"), subs(gv2), subs(ad)), ([sa], [sa], [], [sa, sb]))
         self.assertEqual(self.call(gv1, "/api/admin/submissions")[1]["problems"][0]["people"], 1)
@@ -208,6 +280,25 @@ class ClassServerTests(DataDirCase):
         self.assertEqual(self.call(gv1, "/api/admin/classes", {"action": "archive", "id": k["id"]})[1]["class"]["archived"],
                          True)
         self.assertEqual(self.call(ad, "/api/admin/classes")[1]["classes"][0]["name"], "KTLT")
+        self.assertEqual(self.call(b, f"/api/classes/problems?id={k['id']}")[0], 403)  # b đã bị xóa khỏi lớp
+        self.assertEqual(self.call(gv1, f"/api/classes/problems?id={k['id']}")[1]["problems"][0]["id"], "P1")
+        self.assertEqual(self.call(gv2, "/api/admin/classes", {"action": "delete", "id": k["id"]})[0], 403)
+        self.assertEqual(self.call(gv1, "/api/admin/classes", {"action": "delete", "id": k["id"]})[0], 200)
+        self.assertEqual(self.call(ad, "/api/admin/classes")[1]["classes"], [])
+
+    def test_management_page_is_at_quan_ly(self):
+        """Góp ý 17/11/2026: nút ghi "Quản lý" mà địa chỉ là admin.html. /quan-ly mở trang Quản lý, admin.html vẫn mở."""
+        import http.client
+        import urllib.request
+
+        for path in ("/quan-ly", "/admin.html"):
+            with urllib.request.urlopen(self.base + path) as r:
+                self.assertIn("<title>Quản lý", r.read().decode("utf-8"))
+        con = http.client.HTTPConnection(self.base.split("//")[1])
+        con.request("GET", "/quan-ly/")
+        r = con.getresponse()
+        self.assertEqual((r.status, r.getheader("Location")), (301, "/quan-ly"))
+        con.close()
 
     def test_join_is_rate_limited(self):
         import os
@@ -240,7 +331,7 @@ class ClassAuthOffTests(DataDirCase):
 
     def test_no_login_means_no_classes(self):
         c = self.client()
-        self.assertEqual(self.call(c, "/api/classes")[1], {"ok": True, "auth": False, "classes": []})
+        self.assertEqual(self.call(c, "/api/classes")[1], {"ok": True, "auth": False, "classes": [], "study": []})
         self.assertEqual(self.call(c, "/api/admin/classes")[1]["classes"], [])
         code, data = self.call(c, "/api/classes/join", {"code": "ABCDEF"})
         self.assertEqual((code, "bật đăng nhập" in data["error"]), (400, True))

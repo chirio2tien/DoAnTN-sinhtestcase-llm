@@ -55,6 +55,24 @@ _PENDING_LOCK = threading.Lock()
 _RECENT_S: list[float] = []  # thời gian chấm (timing.total) của tối đa 20 lượt gần nhất
 
 
+def _day_range(start: str, end: str) -> tuple[float | None, float | None]:
+    """"YYYY-MM-DD" (giờ máy chủ) → (đầu ngày start, đầu ngày sau end); trống → None. Sai dạng → ValueError."""
+    def day(text: str) -> float | None:
+        text = (text or "").strip()
+        if not text:
+            return None
+        try:
+            return time.mktime(time.strptime(text, "%Y-%m-%d"))
+        except ValueError:
+            raise ValueError(f"Ngày phải dạng YYYY-MM-DD: {text[:20]!r}") from None
+    lo, hi = day(start), day(end)
+    if hi is not None:
+        hi = time.mktime(time.localtime(hi + 36 * 3600)[:3] + (0, 0, 0, 0, 0, -1))  # đầu ngày hôm sau
+    if lo is not None and hi is not None and lo >= hi:
+        raise ValueError("Ngày bắt đầu phải trước ngày kết thúc")
+    return lo, hi
+
+
 def queue_info(progress_id: str) -> dict | None:
     """{position, eta_s} của lượt còn chờ; None khi id không trong hàng. eta_s = trung vị thời gian chấm gần đây ×
     số đợt phải chờ (mỗi đợt `workers` lượt), None khi chưa có lượt nào xong để ước tính."""
@@ -360,6 +378,14 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path in ("/", ""):
             self.path = "/index.html"
+        elif path == "/quan-ly/":  # đường dẫn tương đối của trang (css/, admin.js) cần URL không có dấu / cuối
+            self.send_response(301)
+            self.send_header("Location", "/quan-ly")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        elif path == "/quan-ly":  # tên trang Quản lý trên thanh địa chỉ; admin.html vẫn mở được (link cũ)
+            self.path = "/admin.html"
         return SimpleHTTPRequestHandler.do_GET(self)
 
     def _handle_get_api(self, path: str, query: dict) -> None:
@@ -400,11 +426,21 @@ class Handler(SimpleHTTPRequestHandler):
             self._handle_submissions(path, query)
             return
         if path == "/api/roadmap":
-            self._json(200, {"ok": True, "auth": AUTH_ON, **roadmap.view(self._email())})
+            email = self._email()
+            self._json(200, {"ok": True, "auth": AUTH_ON, **roadmap.view(email),
+                             "classes": classroom.study(email) if email else []})
             return
         if path == "/api/classes":  # lớp mình đang tham gia (không kèm mã vào lớp)
             me = self._user()
-            self._json(200, {"ok": True, "auth": AUTH_ON, "classes": classroom.joined(me["email"]) if me else []})
+            self._json(200, {"ok": True, "auth": AUTH_ON, "classes": classroom.joined(me["email"]) if me else [],
+                             "study": classroom.study(me["email"]) if me else []})
+            return
+        if path == "/api/classes/problems":  # bộ đề của một lớp: thành viên lớp hoặc người quản lý lớp
+            me = self._user()
+            if me is None:
+                self._json(200, {"ok": True, "auth": False, "problems": []})
+                return
+            self._class_call(lambda: {"problems": classroom.problems(me, (query.get("id") or [""])[0])})
             return
         if path == "/api/problems":
             from src.judge import dmoj
@@ -649,7 +685,17 @@ class Handler(SimpleHTTPRequestHandler):
         from src.llm import client as llm_client
 
         if path == "/api/admin/overview" and self._admin("system"):
-            self._json(200, {"ok": True, **auth.overview(), "jobs": POOL.status(),
+            q1 = lambda k: (query.get(k) or [""])[0]  # noqa: E731
+            try:  # khoảng ngày + vai trò cho phần "theo khoảng" (mặc định: hôm nay)
+                since, until = _day_range(q1("from"), q1("to"))
+                now = time.time()
+                if since is None:
+                    since = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
+                rng = auth.range_stats(since, until or now + 1, q1("role") or None)
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            self._json(200, {"ok": True, **auth.overview(), "range": rng, "jobs": POOL.status(),
                              "problems": len(api_run.list_packages())})
         elif path in ("/api/admin/traffic", "/api/admin/traffic.csv") and self._admin("system"):
             raw, raw_h = (query.get("days") or [""])[0], (query.get("hours") or [""])[0]
@@ -669,9 +715,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif path == "/api/admin/activity" and self._admin("system"):
-            raw = (query.get("limit") or [""])[0]
+            q1 = lambda k: (query.get(k) or [""])[0]  # noqa: E731
+            raw = q1("limit")
             limit = max(1, min(500, int(raw))) if raw.lstrip("-").isdigit() else 100  # SQLite: LIMIT âm = mọi dòng
-            self._json(200, {"ok": True, "activity": auth.recent_activity(limit)})
+            raw_ms = q1("min_s")
+            try:  # lọc theo mọi cột của bảng Nhật ký
+                since, until = _day_range(q1("from"), q1("to"))
+                min_ms = int(float(raw_ms) * 1000) if raw_ms else None
+                data = auth.search_activity(limit=limit, email=q1("email") or None, action=q1("action") or None,
+                                            since=since, until=until, q=q1("q") or None, role=q1("role") or None,
+                                            tokens=q1("tokens") == "1", min_ms=min_ms)
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            self._json(200, {"ok": True, **data, "limit": limit})
         elif path == "/api/admin/submissions" and self._admin("stats"):
             email = ((query.get("email") or [""])[0] or "").strip().lower() or None
             me = self._user()
@@ -696,7 +753,12 @@ class Handler(SimpleHTTPRequestHandler):
                                  "need_help": []})
                 return
             try:
-                data = progress.overview(me, (query.get("class") or [""])[0] or None)
+                since, until = _day_range((query.get("from") or [""])[0], (query.get("to") or [""])[0])
+            except ValueError as exc:  # ngày sai dạng
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            try:
+                data = progress.overview(me, (query.get("class") or [""])[0] or None, since=since, until=until)
             except classroom.Forbidden as exc:
                 self._json(403, {"ok": False, "error": str(exc)})
                 return
@@ -748,9 +810,29 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, **data, "custom": custom,
                              "skills": {k: v[0] for k, v in roadmap.SKILLS.items()}})
         elif path == "/api/admin/knowledge" and self._admin("problems"):
-            data, custom = knowledge.load()
-            self._json(200, {"ok": True, **data, "custom": custom,
-                             "skills": {k: v[0] for k, v in roadmap.SKILLS.items()}})
+            skills = {k: v[0] for k, v in roadmap.SKILLS.items()}
+            cid = (query.get("class") or [""])[0]
+            if not cid:  # kho chung: Giảng viên đọc, Quản trị sửa
+                data, custom = knowledge.load()
+                self._json(200, {"ok": True, **data, "custom": custom, "skills": skills, "can_edit": self._may("system")})
+                return
+            me = self._user()
+            if me is None:
+                self._json(400, {"ok": False, "error": "Ghi chú theo lớp cần bật đăng nhập"})
+                return
+            try:  # ghi chú của lớp + gợi ý từ nhóm lỗi lớp hay mắc (14 ngày, trong phạm vi bộ đề lớp)
+                cls_id = classroom.owned_id(me, cid)
+                notes = knowledge.load_class(cls_id)
+                groups = progress.overview(me, cls_id)["groups"]
+            except classroom.Forbidden as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+                return
+            except auth.AuthError as exc:
+                self._json(404, {"ok": False, "error": str(exc)})
+                return
+            self._json(200, {"ok": True, "class": cls_id, "notes": notes, "can_edit": True, "skills": skills,
+                             "max": knowledge.CLASS_MAX,
+                             "suggestions": knowledge.suggest(groups, notes, knowledge.load()[0]["notes"])})
         elif path.startswith("/api/admin/") and path not in ("/api/admin/overview", "/api/admin/activity",
                                                               "/api/admin/submissions", "/api/admin/users",
                                                               "/api/admin/llm", "/api/admin/roadmap",
@@ -878,6 +960,10 @@ class Handler(SimpleHTTPRequestHandler):
                 self._class_call(lambda: {"class": classroom.update(me, cid, new_code=True)})
             elif action == "remove":
                 self._class_call(lambda: classroom.remove_member(me, cid, str(data.get("email") or "")))
+            elif action == "delete":  # xóa hẳn lớp: thành viên và bộ đề lớp; bài nộp của sinh viên giữ lại
+                self._class_call(lambda: classroom.delete(me, cid) or {"deleted": True})
+            elif action == "problems":  # giao bộ đề cho lớp: [{id, due?, note?}] theo thứ tự
+                self._class_call(lambda: {"problems": classroom.set_problems(me, cid, data.get("problems"))})
             else:
                 self._json(400, {"ok": False, "error": "Không biết thao tác này"})
                 return
@@ -940,6 +1026,29 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, **saved, "custom": data.get("reset") is not True})
         elif path == "/api/admin/knowledge":
             if not self._admin("problems"):
+                return
+            if data.get("class") not in (None, ""):  # ghi chú của một lớp: chủ lớp hoặc Quản trị
+                me = self._user()
+                try:
+                    if me is None:
+                        raise ValueError("Ghi chú theo lớp cần bật đăng nhập")
+                    cls_id = classroom.owned_id(me, data.get("class"))
+                    notes = knowledge.save_class(cls_id, data)
+                except classroom.Forbidden as exc:
+                    self._json(403, {"ok": False, "error": str(exc)})
+                    return
+                except auth.AuthError as exc:
+                    self._json(404, {"ok": False, "error": str(exc)})
+                    return
+                except ValueError as exc:
+                    self._json(400, {"ok": False, "error": str(exc)})
+                    return
+                self._log("knowledge", f"lớp {cls_id}: {len(notes)} ghi chú")
+                self._json(200, {"ok": True, "class": cls_id, "notes": notes})
+                return
+            if not self._may("system"):  # góp ý 17/11/2026: kho chung chỉ Quản trị sửa
+                self._json(403, {"ok": False, "error": "Kho ghi chú chung chỉ Quản trị sửa; giảng viên sửa ghi chú"
+                                                       " của lớp mình (chọn lớp ở ô Kho)"})
                 return
             try:
                 saved = knowledge.save(None if data.get("reset") is True else data)
@@ -1237,7 +1346,11 @@ class Handler(SimpleHTTPRequestHandler):
 
         llm_client.reset_stats()
         # vết xử lý (prompt, câu trả lời thô của LLM trước bộ lọc) chỉ cho Giảng viên trở lên
-        reply = api_run.ask(data.get("run_id") or "", question, notes, trace=self._may("stats"))
+        try:  # ghi chú của các lớp người hỏi tham gia: tra trước kho chung
+            extra = knowledge.for_student(self._email()) if AUTH_ON else []
+        except db.Error:
+            extra = []
+        reply = api_run.ask(data.get("run_id") or "", question, notes, trace=self._may("stats"), extra_notes=extra)
         if reply is None:
             self._json(404, {"ok": False, "error": "Không tìm thấy run_id — hãy chạy lại pipeline"})
             return

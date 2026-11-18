@@ -315,8 +315,12 @@ Playwright, khung 1440 × 900).
 
 Chọn nguồn đề bằng công tắc trên cùng:
 
-- **Bộ đề CLB**: danh sách gói đề DMOJ trong kho (mục 7.7), mỗi bài ghi số test chính thức và số ví dụ. Bấm một bài để
-  nạp đề. Kho trống thì danh sách báo "Bộ đề CLB trống".
+- **Bộ đề**: ô chọn bộ đề có từng lớp mình đã vào ("Lớp KTLT K23 · 1/5 đề AC") và "Kho đề chung". Bộ đề lớp liệt kê đề
+  theo thứ tự giảng viên giao, mỗi đề ghi trạng thái của mình (✓ đã AC, đã nộp chưa AC, chưa nộp), hạn theo dõi (quá hạn
+  mà chưa AC thì chữ đỏ, vẫn nộp được) và ghi chú của giảng viên; đề đầu tiên chưa AC có nhãn "làm tiếp". Trạng thái cập
+  nhật sau mỗi lượt chấm. Sinh viên đã vào lớp mở trang thì tab này mở sẵn, trừ khi họ đã tự chọn tab Codeforces. Kho đề
+  chung liệt kê mọi gói đề DMOJ mình xem được (mục 7.7), mỗi bài ghi chủ đề, số test chính thức và số ví dụ. Bấm một bài
+  để nạp đề. Kho trống thì danh sách báo "Kho đề trống".
 - **Codeforces / dán đề**: dán link (vd `https://codeforces.com/problemset/problem/4/A`) rồi bấm **Tải đề**. Codeforces
   chặn tải tự động thì trang báo "Codeforces chặn tải tự động — hãy dán đề" kèm hai nút "Mở ô dán đề" và "Ví dụ mẫu". Mở **Dán
   đề**, chép cả đề (tiêu đề, Input, Output, các ví dụ) rồi bấm **Dùng đề này**. Nút **Ví dụ mẫu** nạp đề 4A Watermelon nhúng sẵn trong
@@ -332,17 +336,17 @@ Chọn nguồn đề bằng công tắc trên cùng:
   dụ nào thì không chạy được. Đề tự ra chưa có lời giải trên
   mạng, nên nên dán thêm **Lời giải tham chiếu**: khi tắt LLM, chỉ có cách này mới so được test sinh ra với đáp án đúng.
 
-Đề sẽ được chấm luôn ghi ngay dưới nút **Kiểm tra**, ví dụ "Chấm theo đề: Đếm ô tường · Bộ đề CLB". Tải một đề khác
-không được (link Codeforces lỗi, đề dán không đọc được, bài CLB không mở được) thì đề đang mở bị đóng và ô lỗi ghi tên
-đề vừa đóng; bấm **Kiểm tra** lúc đó nhận "Chưa có đề". Trước ngày 31/10/2026 đề cũ vẫn mở: chọn một bài CLB rồi tải
-đề Codeforces không được, code bài Codeforces bị chấm bằng test của bài CLB và nhận WA trên input của một bài khác.
-Đề đang tải (máy chủ chờ Codeforces tới 20 giây) thì **Kiểm tra** báo "Đang tải đề mới". Đổi đề trong lúc đang chấm thì
-kết quả của đề cũ không hiện; trang báo "Đề đã đổi trong lúc chấm".
+Đề sẽ được chấm luôn ghi ngay dưới nút **Kiểm tra**, ví dụ "Chấm theo đề: Đếm ô tường · Bộ đề lớp KTLT K23".
+Tải một đề khác không được (link Codeforces lỗi, đề dán không đọc được, bài CLB không mở được) thì đề đang mở bị đóng và
+ô lỗi ghi tên đề vừa đóng; bấm **Kiểm tra** lúc đó nhận "Chưa có đề". Trước ngày 31/10/2026 đề cũ vẫn mở: chọn một bài
+CLB rồi tải đề Codeforces không được, code bài Codeforces bị chấm bằng test của bài CLB và nhận WA trên input của một
+bài khác. Đề đang tải (máy chủ chờ Codeforces tới 20 giây) thì **Kiểm tra** báo "Đang tải đề mới". Đổi đề trong lúc đang
+chấm thì kết quả của đề cũ không hiện; trang báo "Đề đã đổi trong lúc chấm".
 
 Link dán vào ô chỉ có tác dụng sau khi bấm **Tải đề** (hoặc Enter). Đang ở tab Codeforces mà ô link chứa một bài khác
 đề đang mở thì **Kiểm tra** không chấm mà báo, ví dụ, "Bài 231A trong ô link chưa được tải — đề đang mở là “Đếm ô
 tường”", kèm nút tải bài đó; muốn chấm đề đang mở thì xóa link. Thẻ kết quả (mục 7.5) ghi đề máy chủ đã chấm, ví dụ
-"Đề: Đếm ô tường · Bộ đề CLB".
+"Đề: Đếm ô tường · Kho đề".
 
 Sau khi có đề, cột phải hiện bảng ví dụ và mục **Ràng buộc đầu vào (YAML)**. Đây là schema mà bộ sinh test và validator
 dùng; trích tự động từ đề có thể thiếu, cần kiểm tra và sửa tay. Cận trên giữ đúng như đề ghi (vd `1 ≤ |s| ≤ 10^6` cho
@@ -582,8 +586,11 @@ Tám tính năng nằm trong `ui/features/*.js`, mỗi tệp tự gắn vào m�
 Luồng gợi ý cho một lượt sai: đọc phản ví dụ → đoán kết quả đúng → xem Dòng nghi ngờ → hỏi trợ giảng hoặc mở gợi ý
 từng bậc → sửa code → "Kiểm tra" lại → so lần nộp trong Lịch sử nộp.
 
-**Lộ trình học.** Nút **Lộ trình học** ở tab Bộ đề CLB mở danh sách chủ đề theo thứ tự nên làm, mỗi chủ đề gồm vài bài
-của Bộ đề CLB; bấm một bài để mở đề đó. Khi đăng nhập, bài đã AC có dấu ✓, bài đã nộp mà chưa AC có dấu •, chủ đề đầu
+**Lộ trình học.** Nút **Lộ trình** trên header (khi đăng nhập) và nút **Lộ trình học** ở tab Bộ đề mở cùng một hộp.
+Sinh viên đã vào lớp thấy trước phần "Bộ đề lớp của bạn": mỗi lớp ghi số đề đã AC trên số đề được giao, nút "Làm tiếp"
+mở đề đầu tiên chưa AC theo thứ tự giao, kèm hạn nếu có. Lộ trình này tự sinh từ bộ đề lớp, giảng viên không phải soạn
+thêm. Bên dưới là "Lộ trình chung": danh sách chủ đề theo thứ tự nên làm, mỗi chủ đề gồm vài bài trong kho đề; bấm một
+bài để mở đề đó. Khi đăng nhập, bài đã AC có dấu ✓, bài đã nộp mà chưa AC có dấu •, chủ đề đầu
 tiên còn bài chưa AC được tô là "đang học". Phía trên có tối đa hai gợi ý: một nhóm lỗi (tràn số, truy cập ngoài mảng,
 quá thời gian…) gặp ở ít nhất 2 bài khác nhau trong 30 lần nộp gần nhất thì trang nêu nhóm lỗi đó, một câu tự kiểm tra
 và bài nên làm tiếp trong chủ đề luyện nhóm lỗi ấy. Gợi ý không nói cách sửa bài nào. Tắt đăng nhập thì lộ trình hiện
@@ -718,11 +725,16 @@ lại server. Khi biến này có giá trị, chỉ các email trong đó là Qu
 trong database (cấp qua web ở bản trước ngày 01/11/2026, hoặc tự thành Quản trị vì đăng ký đầu tiên) được coi là Giảng
 viên.
 
-Nút **Quản lý** trên header (Giảng viên trở lên) mở `admin.html`. Giảng viên thấy các tab Bài nộp, Tiến độ, Báo
+Nút **Quản lý** trên header (Giảng viên trở lên) mở trang Quản lý ở địa chỉ `/quan-ly` (`admin.html` vẫn mở được cho
+link cũ). Dưới hàng tab có một dòng nói tab đang mở dùng để làm gì. Giảng viên thấy các tab Bài nộp, Tiến độ, Báo
 sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người dùng:
 
-- **Tổng quan**: số người dùng theo vai trò, số người hoạt động, lượt chấm và câu hỏi hôm nay, token hôm nay và 7 ngày,
-  hàng đợi chấm, số đề; ai dùng nhiều token nhất và token theo việc (viết lời giải, sinh test, giải thích…).
+- **Tổng quan**: chọn **Khoảng** (hôm nay, 7 ngày, 30 ngày, hoặc Tùy chọn với Từ ngày / đến ngày) và **Vai trò** (mọi
+  người, Sinh viên, Giảng viên, Quản trị). Theo lựa chọn đó: người dùng mới, người hoạt động, lượt chấm, câu hỏi và
+  đăng nhập, số bài nộp và tỉ lệ AC, token và số lời gọi LLM; bảng kết quả chấm theo verdict, 10 đề được nộp nhiều nhất
+  (lượt, số AC, số người), 10 người dùng nhiều token nhất, token theo việc (viết lời giải, sinh test, giải thích…) và
+  từng máy LLM (lời gọi, lỗi, token, thời gian trung bình). Tổng số người dùng theo vai trò, hàng đợi chấm và số đề là
+  con số hiện tại, không theo khoảng.
   Mục "Lưu lượng chấm bài" bên dưới chọn 1 giờ (khung 5 phút, để xem một buổi học), 24 giờ (theo giờ), 7 hoặc 30
   ngày (theo ngày). Ô số: lượt chấm và số lượt/phút của 10 phút đông nhất; chờ p50/p95, tức từ lúc sinh viên gửi tới lúc
   có kết quả, kèm phần xếp hàng; thời gian chấm p50/p95; số lần máy đầy (503) và lượt lỗi; hàng đợi dài nhất; giờ cao
@@ -738,10 +750,12 @@ sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị 
   `.env`, trang không hiện và không nhận key.
 - **Người dùng**: tìm, đổi vai trò, khóa (khóa là mất phiên ngay); số lượt chấm và token của từng người. Không tự hạ
   quyền hay tự khóa chính mình.
-- **Tiến độ**: chọn một lớp (hoặc mọi lớp của mình) để xem ba phần. *Nhóm lỗi của lớp*: mỗi nhóm lỗi có bao nhiêu
+- **Tiến độ**: chọn một lớp (hoặc mọi lớp của mình) và khoảng ngày (Từ ngày, đến ngày, tính cả ngày cuối; bỏ trống là
+  toàn bộ lịch sử) để xem ba phần. *Nhóm lỗi của lớp*: mỗi nhóm lỗi có bao nhiêu
   sinh viên mắc trong 14 ngày gần nhất, ví dụ "7 Tràn số nguyên trên 8 sinh viên", để chọn nội dung buổi sau. *Cần hỗ
   trợ*: sinh viên nộp cùng một bài từ 5 lần mà chưa AC, 7 ngày chưa nộp bài, hoặc chưa nộp bài nào. *Sinh viên × bài*:
-  cột là bài của lộ trình học rồi tới 20 bài khác được nộp nhiều nhất; mỗi ô ghi ✓ (đã AC) hoặc ● (chưa AC), số lần
+  cột là các đề của bộ đề lớp theo thứ tự giao, có hạn thì ghi "hạn dd/mm/yyyy" dưới tên đề (Quản trị không chọn lớp
+  thì cột là bài của lộ trình học rồi tới 20 bài khác được nộp nhiều nhất); mỗi ô ghi ✓ (đã AC) hoặc ● (chưa AC), số lần
   nộp, và G1–G4 / LG nếu sinh viên đã mở gợi ý tới bậc đó hay đã xem lời giải trên bài ấy. Bấm một ô để mở bài nộp gần
   nhất. **Tải CSV** xuất bảng này (UTF-8, mở được bằng Excel). Đây là dữ liệu theo dõi việc học, không phải bảng điểm:
   test do hệ thống tự sinh nên kết quả có thể sai với một số bài.
@@ -753,12 +767,16 @@ sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị 
   lại lượt chấm. "Máy chấm sai" loại input đó khỏi kho test của đề: các lượt nộp sau không chạy test đó nữa. Ví dụ của
   đề thì luôn chạy, và input dài hơn 64 KB không nằm trong kho nên không loại được. Dòng đầu tab ghi số báo cáo theo
   kết luận trên số lượt chấm trong 30 ngày.
-- **Lớp học**: giảng viên tạo lớp và nhận mã vào lớp 6 ký tự (không có I, O, 0, 1 để đọc cho cả lớp chép không
-  nhầm). Sinh viên bấm **Lớp** trên header trang chấm, nhập mã (không phân biệt hoa thường) là vào lớp; một sinh viên vào
-  được nhiều lớp và tự rời lớp được. Mỗi lớp có nút Danh sách (xem và xóa sinh viên khỏi lớp), Đổi tên, Đổi mã (mã cũ
-  hết hiệu lực, người đã vào lớp không bị ảnh hưởng) và Lưu trữ (lớp đóng, mã không dùng được nữa). Giới hạn: 50 lớp
+- **Lớp học**: giảng viên tạo lớp và nhận mã vào lớp 6 ký tự (không có I, O, 0, 1 để đọc cho cả lớp chép không nhầm).
+  Sinh viên bấm **Lớp** trên header trang chấm, nhập mã (không phân biệt hoa thường) là vào lớp; một sinh viên vào được
+  nhiều lớp và tự rời lớp được. Mỗi lớp có nút Danh sách (xem và xóa sinh viên khỏi lớp), Bộ đề lớp, Đổi tên, Đổi mã (mã
+  cũ hết hiệu lực, người đã vào lớp không bị ảnh hưởng), Lưu trữ (lớp đóng, mã không dùng được nữa) và Xóa lớp (xóa danh
+  sách sinh viên và bộ đề lớp; bài nộp vẫn nằm trong lịch sử của sinh viên). **Bộ đề lớp** chọn đề từ Kho đề (kho chung
+  và kho riêng của mình), xếp thứ tự bằng ↑ ↓, đặt hạn theo dõi và ghi chú cho từng đề, tối đa 100 đề. Hạn chỉ để theo
+  dõi: quá hạn sinh viên vẫn nộp được. Giảng viên chỉ thấy bài nộp của sinh viên trong lớp vào các đề của bộ đề lớp,
+  không thấy bài sinh viên tự luyện ngoài bộ đề; lớp chưa giao đề nào thì tab Bài nộp và Tiến độ trống. Giới hạn: 50 lớp
   đang mở mỗi giảng viên, 300 sinh viên mỗi lớp, 10 lần nhập mã sai trong 10 phút. Giảng viên chỉ thấy lớp mình tạo;
-  Quản trị thấy mọi lớp. Lớp dùng để theo dõi việc học, không dùng để chấm điểm.
+  Quản trị thấy mọi lớp và mọi bài nộp. Lớp dùng để theo dõi việc học, không dùng để chấm điểm.
 - **Kho đề** (trước là Bộ đề CLB): kho chung (mọi người thấy) và kho riêng của từng giảng viên (chỉ người đăng, Quản
   trị và lớp được giao đề thấy). Khi thêm đề (dán cả đề + lời giải đúng hoặc test CLB) chọn kho, mô tả ngắn, chủ đề, độ
   khó 1–5, nguồn; mặc định kho riêng. Nút "Sửa thông tin" đổi các mục đó, kể cả đưa đề ra kho chung. Chỉ người đăng
@@ -767,9 +785,16 @@ sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị 
   nâng cao) thêm đề đang mở vào kho riêng.
 - **Kho ghi chú**: ghi chú kiến thức mà trợ giảng hỏi đáp tra trước khi trả lời (mục 8). Mỗi ghi chú có tên, nội dung
   (tối đa 800 ký tự), câu tự kiểm tra, từ khóa, nhóm lỗi dùng tới và ngôn ngữ (mọi ngôn ngữ, chỉ C++ hoặc chỉ Python).
-  **Dùng kho mặc định** bỏ bản đang sửa và quay về 20 ghi chú có sẵn.
-- **Nhật ký**: 300 việc gần nhất (đăng nhập, chấm bài kèm verdict, hỏi đáp, thêm/xóa đề, đổi quyền) với token và thời
-  gian, lọc theo người hoặc việc.
+  **Dùng kho mặc định** bỏ bản đang sửa và quay về 20 ghi chú có sẵn. Kho chung chỉ Quản trị sửa; giảng viên xem được
+  nhưng ô nhập bị khóa. Ô **Kho** chọn một lớp của mình để viết ghi chú riêng cho lớp (tối đa 30): sinh viên lớp đó hỏi
+  đáp thì trợ giảng tra ghi chú của lớp trước kho chung. Phía trên danh sách là gợi ý từ lỗi của lớp: nhóm lỗi có sinh
+  viên mắc trong 14 ngày (bài nộp vào bộ đề lớp) mà lớp chưa có ghi chú, kèm một ghi chú của kho chung cùng nhóm; bấm
+  **Thêm vào lớp** để chép ghi chú đó vào lớp, sửa cho hợp lớp mình rồi bấm Lưu.
+- **Nhật ký**: việc trên hệ thống (đăng nhập, chấm bài kèm verdict, hỏi đáp, thêm/xóa đề, đổi quyền) với token và thời
+  gian. Lọc theo từng cột: Người (email chứa chuỗi), Vai trò, Việc (ô chọn chỉ có các việc có dữ liệu, kèm số dòng),
+  khoảng ngày, Chi tiết (chứa chuỗi, có dấu), chỉ việc tốn token, việc chạy từ 5, 30 hoặc 60 giây. Lọc chạy trên cả
+  database rồi mới hiện 100, 300 hoặc 500 dòng mới nhất, nên tìm được cả việc cũ; dòng trên bảng ghi số việc khớp và
+  tổng token của chúng. **Bỏ lọc** về lại toàn bộ.
 
 Kiểm tra máy chủ gọi LLM được và mọi tính năng dùng LLM chạy đúng (lời gọi thật, khoảng 20–30 lượt):
 

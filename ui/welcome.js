@@ -69,7 +69,7 @@
         </button></li>`).join('')}
       </ol>
       ${staff ? `<section class="welcome-staff" aria-labelledby="welcome-staff-title">
-        <h3 id="welcome-staff-title" class="sub-title">Dành cho giảng viên: trang <a href="admin.html">Quản lý</a></h3>
+        <h3 id="welcome-staff-title" class="sub-title">Dành cho giảng viên: trang <a href="quan-ly">Quản lý</a></h3>
         <ul>${STAFF.map(([t, d]) => `<li><strong>${esc(t)}</strong>: ${esc(d)}</li>`).join('')}</ul>
       </section>` : ''}
       <p class="hint welcome-foot">Mở lại lúc nào cũng được ở nút Hướng dẫn trên đầu trang.</p>

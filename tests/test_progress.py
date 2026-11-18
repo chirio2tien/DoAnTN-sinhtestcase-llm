@@ -46,6 +46,9 @@ class Fixture:
 
         roadmap.save({"topics": [{"title": "Cơ bản", "problems": ["p1", "p2", "chua_co"], "skills": ["tran_so"]}]})
         self.k1, self.k2 = classroom.create(self.gv1, "K1"), classroom.create(self.gv2, "K2")
+        # bộ đề lớp: giảng viên chỉ thấy bài nộp vào các đề này (đề ngoài bộ đề, như 231A, không hiện)
+        classroom.set_problems(self.gv1, self.k1["id"], [{"id": "p1"}, {"id": "p2", "due": 2_000_000_000}])
+        classroom.set_problems(self.gv2, self.k2["id"], [{"id": "p1"}])
         for who in (self.a, self.b, self.c):
             classroom.join(who["email"], self.k1["code"])
         classroom.join(self.c["email"], self.k2["code"])
@@ -71,17 +74,19 @@ class OverviewTests(DataDirCase, Fixture):
     def test_every_cell(self):
         d = progress.overview(self.gv1, self.k1["id"])
         A, B, C = (x["email"] for x in (self.a, self.b, self.c))
-        self.assertEqual([p["key"] for p in d["problems"]], ["p1", "p2", "231A — Team"])  # lộ trình trước, rồi bài khác
-        self.assertEqual([(p["title"], p["roadmap"]) for p in d["problems"]],
-                         [("Tổng hai số", True), ("Đếm ước", True), ("231A — Team", False)])
+        # cột theo bộ đề lớp; bài 231A sinh viên tự chấm ngoài bộ đề: giảng viên không thấy (góp ý 17/11/2026)
+        self.assertEqual([(p["key"], p["title"], p["assigned"], p["due"]) for p in d["problems"]],
+                         [("p1", "Tổng hai số", True, None), ("p2", "Đếm ước", True, 2_000_000_000)])
         st = {s["email"]: s for s in d["students"]}
-        self.assertEqual([(st[e]["submissions"], st[e]["solved"]) for e in (A, B, C)], [(9, 1), (1, 0), (0, 0)])
+        self.assertEqual([(st[e]["submissions"], st[e]["solved"]) for e in (A, B, C)], [(8, 1), (1, 0), (0, 0)])
         self.assertIsNone(st[C]["last"])
         self.assertEqual(d["cells"][A]["p1"], {"status": "ac", "n": 3, "group": None, "help": 2, "asks": 3,
                                                "sid": self.a_p1})
         self.assertEqual(d["cells"][A]["p2"], {"status": "tried", "n": 5, "group": "tle", "help": 0, "asks": 0,
                                                "sid": self.a_p2})
-        self.assertEqual(d["cells"][A]["231A — Team"]["group"], "sai_ket_qua")
+        self.assertNotIn("231A — Team", d["cells"][A])
+        admin = progress.overview(self.ad)  # Quản trị không chọn lớp: mọi bài, kể cả ngoài bộ đề
+        self.assertEqual(admin["cells"][A]["231A — Team"]["group"], "sai_ket_qua")
         self.assertEqual(d["cells"][B]["p1"], {"status": "tried", "n": 1, "group": "sai_ket_qua", "help": 0, "asks": 0,
                                                "sid": self.b_p1})  # bài cũ: nhóm lỗi suy từ verdict WA
         self.assertEqual(d["cells"][C], {})
@@ -90,8 +95,8 @@ class OverviewTests(DataDirCase, Fixture):
     def test_error_groups_count_students_in_the_window(self):
         d = progress.overview(self.gv1, self.k1["id"])
         got = {g["group"]: g["students"] for g in d["groups"]}
-        # a: tran_so, tle, sai_ket_qua trong 14 ngày; b sai cách đây 20 ngày nên không tính
-        self.assertEqual(got, {"sai_ket_qua": 1, "tran_so": 1, "chia_0": 0, "bien_mang": 0, "de_quy": 0, "tle": 1,
+        # a: tran_so, tle trong 14 ngày (sai_ket_qua của a ở bài ngoài bộ đề); b sai cách đây 20 ngày nên không tính
+        self.assertEqual(got, {"sai_ket_qua": 0, "tran_so": 1, "chia_0": 0, "bien_mang": 0, "de_quy": 0, "tle": 1,
                                "loi_chay": 0})
         self.assertEqual(d["groups"][1]["label"], "Tràn số nguyên")
         self.assertEqual(d["groups"][1]["emails"], [self.a["email"]])
@@ -107,6 +112,28 @@ class OverviewTests(DataDirCase, Fixture):
         _sub(self.b["email"], "Tổng hai số", "WA", "sai_ket_qua", "p1")
         self.assertEqual([n["email"] for n in progress.overview(self.gv1, self.k1["id"])["need_help"]], [self.c["email"]])
 
+    def test_time_range(self):
+        """Người dùng: "tab Tiến độ chỉ lọc được theo lớp và lấy toàn bộ lịch sử nộp bài". Lọc [since, until)."""
+        now = time.time()
+        st = lambda d: {s["email"]: s["submissions"] for s in d["students"]}  # noqa: E731
+        recent = progress.overview(self.gv1, self.k1["id"], since=now - 7 * DAY)
+        self.assertEqual(st(recent)[self.b["email"]], 0)  # bài của b cách đây 20 ngày
+        self.assertEqual(st(recent)[self.a["email"]], 8)
+        old = progress.overview(self.gv1, self.k1["id"], since=now - 30 * DAY, until=now - 10 * DAY)
+        self.assertEqual((st(old)[self.a["email"]], st(old)[self.b["email"]]), (0, 1))
+
+    def test_teacher_sees_only_class_problem_submissions(self):
+        """Không giao đề nào thì giảng viên không thấy bài nộp nào của lớp, kể cả khi sinh viên có nộp."""
+        classroom.set_problems(self.gv1, self.k1["id"], [])
+        d = progress.overview(self.gv1, self.k1["id"])
+        self.assertEqual((d["problems"], sum(s["submissions"] for s in d["students"])), ([], 0))
+        self.assertEqual(classroom.submissions(self.gv1, self.k1["id"]), [])
+        sub = auth.get_submission(self.a_p1)
+        self.assertFalse(classroom.can_view_submission(self.gv1, sub))
+        classroom.set_problems(self.gv1, self.k1["id"], [{"id": "p1"}])
+        self.assertTrue(classroom.can_view_submission(self.gv1, sub))
+        self.assertFalse(classroom.can_view_submission(self.gv1, auth.get_submission(self.a_p2)))  # p2 không còn giao
+
     def test_scope(self):
         self.assertEqual([s["email"] for s in progress.overview(self.gv2, self.k2["id"])["students"]], [self.c["email"]])
         self.assertEqual(len(progress.overview(self.gv1)["students"]), 3)  # mọi lớp của gv1
@@ -121,13 +148,16 @@ class OverviewTests(DataDirCase, Fixture):
         text = progress.to_csv(progress.overview(self.gv1, self.k1["id"]))
         self.assertTrue(text.startswith("﻿"))
         rows = list(csv.reader(io.StringIO(text[1:])))
-        self.assertEqual(rows[0], ["Email", "Họ tên", "Số lần nộp", "Số bài AC", "Tổng hai số", "Đếm ước", "231A — Team"])
-        self.assertEqual(rows[1], [self.a["email"], "", "9", "1", "AC (3 lần, gợi ý 2)", "chưa AC (5 lần, Quá thời gian)",
-                                   "chưa AC (1 lần, Sai kết quả)"])
-        self.assertEqual(rows[3][2:], ["0", "0", "", "", ""])
+        self.assertEqual(rows[0], ["Email", "Họ tên", "Số lần nộp", "Số bài AC", "Tổng hai số", "Đếm ước"])
+        self.assertEqual(rows[1], [self.a["email"], "", "8", "1", "AC (3 lần, gợi ý 2)", "chưa AC (5 lần, Quá thời gian)"])
+        self.assertEqual(rows[3][2:], ["0", "0", "", ""])
 
     def test_csv_cells_cannot_become_formulas(self):
-        _sub(self.a["email"], "=HYPERLINK(\"http://x\")", "WA", "sai_ket_qua")
+        import os
+
+        _package(os.environ["DOANTN_PACKAGES"], "p3", "=HYPERLINK(\"http://x\")")  # tên đề do người đăng đặt
+        classroom.set_problems(self.gv1, self.k1["id"], [{"id": "p1"}, {"id": "p2"}, {"id": "p3"}])
+        _sub(self.a["email"], "x", "WA", "sai_ket_qua", "p3")
         with auth._db() as con:
             con.execute("UPDATE users SET name = '+cmd' WHERE email = ?", (self.a["email"],))
         rows = list(csv.reader(io.StringIO(progress.to_csv(progress.overview(self.gv1, self.k1["id"]))[1:])))
@@ -207,6 +237,10 @@ class ProgressServerTests(DataDirCase, Fixture):
             self.assertIn("attachment", r.headers["Content-Disposition"])
             self.assertIn("Tổng hai số", r.read().decode("utf-8-sig"))
         self.assertEqual(self.call(gv2, f"/api/admin/progress.csv?class={self.k1['id']}")[0], 403)
+        code, data = self.call(gv1, f"/api/admin/progress?class={self.k1['id']}&from=2000-01-01&to=2000-01-02")
+        self.assertEqual((code, sum(s["submissions"] for s in data["students"])), (200, 0))
+        self.assertEqual(self.call(gv1, "/api/admin/progress?from=01/02/2026")[0], 400)
+        self.assertEqual(self.call(gv1, "/api/admin/progress?from=2026-02-02&to=2026-01-01")[0], 400)
 
     def test_hint_and_question_are_recorded_on_the_submission(self):
         auth.register("ad@tdmu.edu.vn", PW)

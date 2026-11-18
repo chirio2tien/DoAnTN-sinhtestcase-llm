@@ -279,3 +279,71 @@ def retrieve(question: str, run: dict, notes: list[dict], *, intent: str = "", k
             scored.append({**note, "score": round(score, 2)})
     scored.sort(key=lambda n: -n["score"])  # sort ổn định: hòa điểm thì giữ thứ tự trong kho (ghi chú chung đặt trước)
     return [n for n in scored[:k] if n["score"] >= RELATIVE * scored[0]["score"]]
+
+
+# ---------------------------------------------------------------- ghi chú của lớp (góp ý 17/11/2026)
+# Giảng viên viết ghi chú riêng cho lớp mình (khóa settings "knowledge:class:<id>"); kho chung chỉ Quản trị sửa.
+# Hỏi đáp của sinh viên tra ghi chú các lớp đang mở mà họ tham gia trước, rồi tới kho chung: hòa điểm thì ghi chú của
+# lớp được chọn (retrieve giữ thứ tự trong kho).
+
+CLASS_MAX = 30
+SUGGEST_MAX = 5
+
+
+def class_key(class_id: int) -> str:
+    return f"{KEY}:class:{int(class_id)}"
+
+
+def load_class(class_id: int) -> list[dict]:
+    """Ghi chú của một lớp; chưa có hoặc bản lưu hỏng → []."""
+    from src import auth
+
+    raw = auth.get_setting(class_key(class_id))
+    if raw:
+        try:
+            return normalize(json.loads(raw))["notes"]
+        except ValueError:
+            pass
+    return []
+
+
+def save_class(class_id: int, data) -> list[dict]:
+    """Lưu ghi chú của lớp (thay cả danh sách); sai dạng hoặc quá CLASS_MAX → ValueError."""
+    from src import auth
+
+    kb = normalize(data)
+    if len(kb["notes"]) > CLASS_MAX:
+        raise ValueError(f"Mỗi lớp tối đa {CLASS_MAX} ghi chú")
+    auth.set_setting(class_key(class_id), json.dumps(kb, ensure_ascii=False) if kb["notes"] else "")
+    return kb["notes"]
+
+
+def for_student(email: str | None) -> list[dict]:
+    """Ghi chú của các lớp đang mở mà `email` tham gia; mã ghi chú thêm tiền tố lớp để không trùng kho chung."""
+    from src import auth
+
+    if not email:
+        return []
+    with auth._db() as con:
+        ids = [r[0] for r in con.execute("SELECT c.id FROM classes c JOIN class_members m ON m.class_id = c.id"
+                                          " WHERE m.email = ? AND c.archived = 0 ORDER BY c.id DESC", (email,))]
+    return [{**n, "id": f"lop{cid}-{n['id']}"[:40]} for cid in ids for n in load_class(cid)]
+
+
+def suggest(groups: list[dict], class_notes: list[dict], pool: list[dict]) -> list[dict]:
+    """Gợi ý cho giảng viên từ nhóm lỗi lớp hay mắc (progress.overview → groups, đã xếp theo số sinh viên): mỗi nhóm có
+    sinh viên mắc mà lớp chưa có ghi chú nào thì đề xuất ghi chú đầu tiên của kho chung thuộc nhóm đó (khác mã, khác
+    tên với ghi chú của lớp). Giảng viên bấm thêm thì mới thành ghi chú của lớp, không tự thêm."""
+    have = {n["id"] for n in class_notes} | {n["title"].casefold() for n in class_notes}
+    covered = {g for n in class_notes for g in n["groups"]}
+    out = []
+    for g in sorted((g for g in groups if g.get("students") and g["group"] not in covered), key=lambda g: -g["students"]):
+        note = next((n for n in pool if g["group"] in n["groups"] and n["id"] not in have
+                     and n["title"].casefold() not in have), None)
+        if note:
+            out.append({"group": g["group"], "label": g.get("label") or g["group"], "students": g["students"],
+                        "note": note})
+            have.add(note["id"])
+        if len(out) >= SUGGEST_MAX:
+            break
+    return out

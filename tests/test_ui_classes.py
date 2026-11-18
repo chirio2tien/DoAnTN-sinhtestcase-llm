@@ -35,17 +35,36 @@ const NAME = '<img src=x onerror="window.pwned=1">KTLT K23';
     return page;
   };
   await (await open('ad@tdmu.edu.vn', '/')).close();  // người đầu tiên là Quản trị
-  const gv = await open('gv1@tdmu.edu.vn', '/admin.html', 375);
+  const gv = await open('gv1@tdmu.edu.vn', '/quan-ly', 375);
   await gv.waitForSelector('#adm-tabs [data-tab="classes"]:not([hidden])');
   const tabs = await gv.evaluate(() => Array.from(document.querySelectorAll('#adm-tabs [data-tab]'))
     .filter((b) => !b.hidden).map((b) => b.dataset.tab));
   await gv.click('[data-tab="classes"]');
+  const desc = await gv.evaluate(() => document.getElementById('adm-desc').textContent);
   await gv.fill('#cl-name', NAME);
   await gv.click('#cl-form button[type="submit"]');
   await gv.waitForSelector('.cl-code');
   const code = await gv.evaluate(() => document.querySelector('.cl-code').textContent);
   const created = await gv.evaluate(() => document.getElementById('cl-note').textContent);
   const wide = await gv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  // bộ đề lớp: thêm đề từ kho, đặt hạn, gõ ghi chú, thêm thao tác khác (chữ đang gõ không mất), lưu
+  await gv.click('[data-cl="set"]');
+  await gv.waitForSelector('.cl-set .cp-add option[value="dem_o_tuong"]', { state: 'attached' });
+  const setEmpty = await gv.evaluate(() => document.querySelector('.cl-probs').textContent);
+  await gv.click('[data-cl="p-add"]');
+  const pickFirst = await gv.evaluate(() => document.getElementById('cl-note').textContent);
+  await gv.selectOption('.cl-set .cp-add', 'dem_o_tuong');
+  await gv.click('[data-cl="p-add"]');
+  await gv.waitForSelector('.cl-prob .cp-due');
+  await gv.fill('.cl-prob .cp-due', '2030-05-20');
+  await gv.fill('.cl-prob .cp-note', 'Làm trước buổi 3');
+  const addLeft = await gv.evaluate(() => document.querySelectorAll('.cl-set .cp-add option').length);
+  await gv.click('[data-cl="p-save"]');
+  await gv.waitForFunction(() => /Đã lưu bộ đề lớp/.test(document.getElementById('cl-note').textContent));
+  const saved = await gv.evaluate(async () => { const id = document.querySelector('[data-cl="set"]').dataset.id;
+    return (await (await fetch('/api/classes/problems?id=' + id)).json()).problems; });
+  const setHead = await gv.evaluate(() => document.querySelector('.cl-head').textContent);
+  const setWide = await gv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
   const sv = await open('sv@student.tdmu.edu.vn', '/', 375);
   await sv.waitForSelector('#btn-classes');
@@ -60,6 +79,22 @@ const NAME = '<img src=x onerror="window.pwned=1">KTLT K23';
   const mine = await sv.evaluate(() => document.getElementById('cl-mine').textContent);
   const svWide = await sv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   const svAdmin = await sv.evaluate(async () => (await fetch('/api/admin/classes')).status);
+  // sinh viên: mục Bộ đề hiện bộ đề lớp vừa vào (đề làm tiếp, hạn, ghi chú); nút Lộ trình trên header
+  await sv.click('#dlg-classes form[method="dialog"] button');
+  await sv.waitForFunction(() => document.getElementById('pkg-set').options.length > 1);
+  const svSet = await sv.evaluate(() => ({ opts: Array.from(document.getElementById('pkg-set').options).map((o) => o.textContent),
+    list: document.getElementById('pkg-list').textContent, hidden: document.getElementById('pkg-set-row').hidden,
+    club: !document.getElementById('src-club').hidden }));
+  await sv.click('#btn-roadmap-top');
+  await sv.waitForSelector('#dlg-roadmap[open] .rm-next');
+  const svRoad = await sv.evaluate(() => document.getElementById('roadmap-body').textContent);
+  await sv.click('#dlg-roadmap .rm-next');
+  await sv.waitForFunction(() => /Đếm ô/.test(document.getElementById('problem-title').textContent));
+  const svOpened = await sv.evaluate(() => document.getElementById('run-target').textContent);
+  await sv.selectOption('#pkg-set', '');
+  const svBank = await sv.evaluate(() => document.getElementById('pkg-list').textContent);
+  await sv.click('#btn-classes');
+  await sv.waitForSelector('#dlg-classes[open]');
 
   await gv.reload();
   await gv.click('[data-tab="classes"]');
@@ -86,8 +121,86 @@ const NAME = '<img src=x onerror="window.pwned=1">KTLT K23';
   await sv.click('#dlg-classes form[method="dialog"] button');
   await sv.click('#btn-classes');
   await sv.waitForFunction(() => /chưa vào lớp/.test(document.getElementById('cl-mine').textContent));
+  await gv.click('[data-cl="delete"]');  // hộp xác nhận: tự bấm OK
+  await gv.waitForFunction(() => /Chưa có lớp nào/.test(document.getElementById('cl-list').textContent));
+  const afterDelete = await gv.evaluate(async () => (await (await fetch('/api/admin/classes')).json()).classes.length);
   console.log(JSON.stringify({ tabs, code, code2, created, wide, wrong, mine, svWide, svAdmin, members, pwned, options, other,
-    errors }));
+    setEmpty, pickFirst, addLeft, saved, setHead, setWide, afterDelete, svSet, svRoad, svOpened, svBank, desc, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+# Kho ghi chú theo lớp: giảng viên chỉ đọc kho chung, chọn lớp, chép ghi chú gợi ý từ lỗi lớp hay mắc, lưu.
+CLASS_NOTES = r"""
+const { chromium } = require('playwright');
+const [base, email] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async (email) => { await fetch('/api/auth/login', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }); }, email);
+  await page.goto(base + '/admin.html');
+  await page.click('[data-tab="knowledge"]');
+  await page.waitForSelector('#kb-notes .rm-edit');
+  const global = await page.evaluate(() => ({ state: document.getElementById('kb-state').textContent,
+    save: !document.getElementById('kb-save').hidden, disabled: document.querySelector('#kb-notes fieldset').disabled }));
+  await page.selectOption('#kb-scope', { index: 1 });
+  await page.waitForSelector('[data-kb-take]');
+  const sug = await page.evaluate(() => document.getElementById('kb-suggest').textContent);
+  await page.click('[data-kb-take]');
+  await page.fill('#kb-t-1', 'Tràn số: lớp mình hay quên long long');
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.click('#kb-save');
+  await page.waitForFunction(() => /Đã lưu/.test(document.getElementById('kb-note').textContent));
+  const cls = await page.evaluate(() => ({ state: document.getElementById('kb-state').textContent,
+    reset: document.getElementById('kb-reset').hidden, sug: document.getElementById('kb-suggest').textContent }));
+  console.log(JSON.stringify({ global, sug, cls, wide, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+# Tổng quan theo khoảng + vai trò, Nhật ký lọc theo từng cột (màn 375px).
+FILTERS = r"""
+const { chromium } = require('playwright');
+const [base, email] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async (email) => { await fetch('/api/auth/login', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }); }, email);
+  await page.goto(base + '/quan-ly');
+  await page.click('[data-tab="overview"]');
+  await page.waitForFunction(() => /Số liệu dưới đây/.test(document.getElementById('ov-note').textContent));
+  await page.selectOption('#ov-span', '7');
+  await page.selectOption('#ov-role', 'student');
+  await page.waitForFunction(() => /sinh viên/.test(document.getElementById('ov-note').textContent));
+  const ov = await page.evaluate(() => ({ note: document.getElementById('ov-note').textContent,
+    tiles: document.getElementById('ov-tiles').textContent, probs: document.getElementById('ov-probs').textContent,
+    verdicts: document.getElementById('ov-verdicts').textContent }));
+  await page.selectOption('#ov-span', 'custom');
+  const customShown = await page.evaluate(() => !document.getElementById('ov-custom').hidden);
+  const ovWide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.click('[data-tab="activity"]');
+  await page.waitForFunction(() => /việc khớp/.test(document.getElementById('act-sum').textContent));
+  await page.fill('#act-email', 'flsv@');
+  await page.waitForFunction(() => /^1 việc khớp/.test(document.getElementById('act-sum').textContent));
+  const act = await page.evaluate(() => ({ sum: document.getElementById('act-sum').textContent,
+    rows: document.getElementById('act-rows').textContent,
+    opts: Array.from(document.getElementById('act-action').options).map((o) => o.textContent) }));
+  await page.fill('#act-email', '');
+  await page.selectOption('#act-action', 'ask');
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('#act-rows tr')).every((tr) => /Hỏi đáp/.test(tr.textContent)));
+  const onlyAsk = await page.evaluate(() => document.getElementById('act-action').value);
+  await page.click('#act-form button[type="reset"]');
+  await page.waitForFunction(() => document.querySelectorAll('#act-rows tr').length >= 2 && !document.getElementById('act-action').value);
+  const actWide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  console.log(JSON.stringify({ ov, customShown, ovWide, act, onlyAsk, actWide, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -177,7 +290,14 @@ const [base, gvEmail] = process.argv.slice(2);
   await page.waitForFunction(() => /class=/.test(document.getElementById('pg-csv').getAttribute('href')));
   const csvClass = await page.evaluate(async () => { const r = await fetch(document.getElementById('pg-csv').getAttribute('href'));
     return [r.status, r.headers.get('content-type'), (await r.text()).split('\n')[0]]; });
-  console.log(JSON.stringify({ login, groups, need, head, cells, injected, wide, csv, opened, csvClass, errors }));
+  await page.fill('#pg-from', '2000-01-01');
+  await page.fill('#pg-to', '2000-01-31');
+  await page.dispatchEvent('#pg-to', 'change');
+  await page.waitForFunction(() => /to=2000-01-31/.test(document.getElementById('pg-csv').getAttribute('href')));
+  await page.waitForFunction(() => !document.querySelector('#pg-rows .pg-btn'));
+  const old = await page.evaluate(() => document.getElementById('pg-csv').getAttribute('href'));
+  const dueHead = head.join('|');
+  console.log(JSON.stringify({ login, groups, need, head, cells, injected, wide, csv, opened, csvClass, old, dueHead, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -546,6 +666,10 @@ class ClassUiTests(unittest.TestCase):
         cls.traffic.write_text(SKIP_WELCOME + TRAFFIC, encoding="utf-8")
         cls.welcome = cls.tmp / "welcome.js"
         cls.welcome.write_text(WELCOME, encoding="utf-8")
+        cls.filters = cls.tmp / "filters.js"
+        cls.filters.write_text(SKIP_WELCOME + FILTERS, encoding="utf-8")
+        cls.class_notes = cls.tmp / "class_notes.js"
+        cls.class_notes.write_text(SKIP_WELCOME + CLASS_NOTES, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
         cls.history.write_text(SKIP_WELCOME + HISTORY, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
@@ -715,7 +839,99 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("Chưa có lớp nào", out["other"])  # giảng viên khác không thấy lớp
         self.assertLessEqual(out["wide"], 0)  # 375px không tràn ngang
         self.assertLessEqual(out["svWide"], 0)
+        self.assertIn("Chưa giao đề nào", out["setEmpty"])
+        self.assertIn("Chọn một đề", out["pickFirst"])
+        self.assertEqual(out["addLeft"], 1)  # đề đã thêm không còn trong danh sách thêm
+        self.assertEqual([(p["id"], p["note"]) for p in out["saved"]], [("dem_o_tuong", "Làm trước buổi 3")])
+        import datetime
+        self.assertEqual(datetime.datetime.fromtimestamp(out["saved"][0]["due"]).strftime("%Y-%m-%d %H:%M"), "2030-05-20 23:59")
+        self.assertIn("1 đề", out["setHead"])
+        self.assertLessEqual(out["setWide"], 0)
+        self.assertEqual(out["afterDelete"], 0)
+        st = out["svSet"]
+        self.assertEqual((st["hidden"], st["club"]), (False, True))
+        self.assertIn("KTLT K23 · 0/1 đề AC", st["opts"][0])
+        self.assertEqual(st["opts"][-1], "Kho đề chung")
+        for part in ("1. Đếm ô", "làm tiếp", "chưa nộp", "hạn 20/5/2030", "Làm trước buổi 3"):
+            self.assertIn(part, st["list"])
+        self.assertIn("Bộ đề lớp của bạn", out["svRoad"])
+        self.assertIn("Làm tiếp: Đếm ô", out["svRoad"])
+        self.assertIn("Lộ trình chung", out["svRoad"])
+        self.assertIn("Bộ đề lớp", out["svOpened"])
+        self.assertNotIn("làm tiếp", out["svBank"])  # kho đề chung: không có thứ tự lớp
+        self.assertIn("giao bộ đề lớp", out["desc"])  # mỗi tab có một dòng nói tab để làm gì
 
+
+    def test_overview_and_activity_filters(self):
+        from unittest import mock
+
+        from src import auth
+
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+               "DOANTN_TRUST_TDMU_EMAIL": "1"}
+        with mock.patch.dict(os.environ, env):
+            for e in ("flad@tdmu.edu.vn", "flsv@student.tdmu.edu.vn"):
+                try:
+                    auth.register(e, "12345678")
+                except auth.AuthError:
+                    pass
+            with auth._db() as con:
+                con.execute("UPDATE users SET role = 'admin' WHERE email = 'flad@tdmu.edu.vn'")
+            auth.log_activity("flsv@student.tdmu.edu.vn", "ask", "<img src=x onerror=alert(1)> sao sai", 80, 1500)
+            auth.save_submission("flsv@student.tdmu.edu.vn", problem="Bài lọc", code="x", verdict="WA")
+        r = subprocess.run([NODE, str(self.filters), self.base, "flad@tdmu.edu.vn"], cwd=ROOT, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertIn("(sinh viên)", out["ov"]["note"])
+        self.assertIn("Bài lọc", out["ov"]["probs"])
+        self.assertIn("WA", out["ov"]["verdicts"])
+        self.assertIn("bài nộp", out["ov"]["tiles"])
+        self.assertTrue(out["customShown"])
+        self.assertIn("1 việc khớp", out["act"]["sum"])
+        self.assertIn("80 token", out["act"]["sum"])
+        self.assertIn("<img", out["act"]["rows"])  # chi tiết có thẻ HTML hiện thành chữ
+        self.assertEqual(out["act"]["opts"], ["Mọi việc", "Hỏi đáp (1)"])  # chỉ việc có dữ liệu, kèm số dòng
+        self.assertEqual(out["onlyAsk"], "ask")
+        self.assertLessEqual(max(out["ovWide"], out["actWide"]), 0)
+
+    def test_class_notes_from_the_errors_of_the_class(self):
+        from unittest import mock
+
+        from src import auth, classroom
+        from src.explainer import knowledge
+
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+               "DOANTN_TRUST_TDMU_EMAIL": "1", "DOANTN_PACKAGES": str(self.tmp / "packages")}
+        with mock.patch.dict(os.environ, env):
+            for e in ("knad@tdmu.edu.vn", "kngv@tdmu.edu.vn", "kna@student.tdmu.edu.vn"):
+                try:
+                    auth.register(e, "12345678")
+                except auth.AuthError:
+                    pass
+            with auth._db() as con:
+                con.execute("UPDATE users SET role = 'staff' WHERE email = 'kngv@tdmu.edu.vn'")
+            gv = auth.login("kngv@tdmu.edu.vn", "12345678")[1]
+            k = classroom.create(gv, "Lớp ghi chú")
+            classroom.join("kna@student.tdmu.edu.vn", k["code"])
+            classroom.set_problems(gv, k["id"], [{"id": "dem_o_tuong"}])
+            auth.save_submission("kna@student.tdmu.edu.vn", problem="Đếm ô tường", package="dem_o_tuong", code="x",
+                                 verdict="RE", summary={"error": "tran_so"})
+        r = subprocess.run([NODE, str(self.class_notes), self.base, "kngv@tdmu.edu.vn"], cwd=ROOT, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertIn("Chỉ Quản trị sửa kho chung", out["global"]["state"])
+        self.assertEqual((out["global"]["save"], out["global"]["disabled"]), (False, True))
+        self.assertIn("Tràn số nguyên", out["sug"])
+        self.assertIn("1/30", out["cls"]["state"])
+        self.assertTrue(out["cls"]["reset"])  # lớp không có "Dùng kho mặc định"
+        self.assertNotIn("Tràn số nguyên", out["cls"]["sug"])  # đã có ghi chú cho nhóm này: hết gợi ý
+        self.assertLessEqual(out["wide"], 0)
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(knowledge.load_class(k["id"])[0]["title"], "Tràn số: lớp mình hay quên long long")
 
     def test_history_reopens_a_stored_run_with_its_result(self):
         r = subprocess.run([NODE, str(self.history), self.base], cwd=ROOT, capture_output=True, text=True,
@@ -746,9 +962,11 @@ class ClassUiTests(unittest.TestCase):
                                 ("pgb@student.tdmu.edu.vn", "")):
                 auth.register(email, "12345678", name)
                 classroom.join(email, k["code"])
+            classroom.set_problems(gv, k["id"], [{"id": "dem_o_tuong", "due": 1_900_000_000}])
             for _ in range(5):
                 auth.save_submission("pga@student.tdmu.edu.vn", problem="Đếm ô tường", code="// kẹt", package="dem_o_tuong",
                                      verdict="TLE", summary={"error": "tle", "hint": 2})
+            # tự luyện ngoài bộ đề lớp: giảng viên không thấy (góp ý 17/11/2026)
             auth.save_submission("pga@student.tdmu.edu.vn", problem="<img src=x onerror=alert(1)>", code="x", verdict="AC")
         r = subprocess.run([NODE, str(self.progress), self.base, "pggv@tdmu.edu.vn"], cwd=ROOT, capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=180)
@@ -759,8 +977,12 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("kẹt", out["need"])
         self.assertIn("Đếm ô tường", out["need"])
         self.assertIn("chưa nộp bài nào", out["need"])  # pgb
-        self.assertEqual(out["head"][:3], ["Sinh viên", "AC", "Đếm ô tường"])
-        self.assertEqual(out["cells"][0][1:], ["tried:● 5 G2", "ac:✓ 1"])
+        self.assertEqual(out["head"][:2], ["Sinh viên", "AC"])
+        self.assertTrue(out["head"][2].startswith("Đếm ô tường"))
+        self.assertIn("hạn", out["head"][2])  # hạn theo dõi hiện dưới tên đề
+        self.assertEqual(len(out["head"]), 3)
+        self.assertEqual(out["cells"][0][1:], ["tried:● 5 G2"])
+        self.assertIn("from=2000-01-01", out["old"])
         self.assertIn("<img", out["cells"][0][0])  # tên có thẻ HTML hiện thành chữ
         self.assertFalse(out["injected"])
         self.assertLessEqual(out["wide"], 0)

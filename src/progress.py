@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Bảng tiến độ cho giảng viên: lớp đang mắc nhóm lỗi nào, từng sinh viên làm tới đâu, ai cần hỗ trợ.
 
-Đọc bảng submissions trong phạm vi người gọi được xem (src/classroom._scope): một lớp, hoặc mọi lớp của giảng viên.
+Đọc bảng submissions trong phạm vi người gọi được xem (src/classroom._scope): một lớp, hoặc mọi lớp của giảng viên;
+giảng viên chỉ thấy bài nộp vào đề của bộ đề lớp. Cột bài theo thứ tự bộ đề lớp; lọc được theo khoảng thời gian.
 Nhóm lỗi lấy từ summary.error của bài nộp (src/roadmap.error_group), bài nộp cũ suy từ verdict. Đây là dữ liệu theo dõi
 việc học, không phải bảng điểm: không có điểm số, chỉ có trạng thái và số lần nộp.
 """
@@ -39,11 +40,14 @@ def _group(row, summary: dict) -> str | None:
     return g if g in roadmap.SKILLS else None
 
 
-def overview(user: dict, class_id=None, now: float | None = None) -> dict:
-    """{students, problems, cells, groups, need_help} trong phạm vi `user` được xem.
+def overview(user: dict, class_id=None, now: float | None = None, since: float | None = None,
+             until: float | None = None) -> dict:
+    """{students, problems, cells, groups, need_help} trong phạm vi `user` được xem, chỉ bài nộp trong [since, until)
+    khi có (người dùng: "xem tiến độ theo khoảng thời gian").
 
-    problems: bài của lộ trình (theo thứ tự lộ trình) rồi tới MAX_EXTRA bài khác được nộp nhiều nhất; khóa của một bài
-    là id gói Bộ đề CLB, bài không thuộc bộ đề thì là tên đề. cells[email][khóa] = {status: ac | tried, n, group, help,
+    problems: bài của bộ đề lớp (một lớp: bộ đề lớp đó; mọi lớp của giảng viên: bộ đề các lớp nối nhau; Quản trị không
+    chọn lớp: theo lộ trình chung) kèm hạn theo dõi, rồi tới MAX_EXTRA bài khác được nộp nhiều nhất; khóa của một bài
+    là id gói trong kho đề, bài không thuộc kho thì là tên đề. cells[email][khóa] = {status: ac | tried, n, group, help,
     asks, sid}: n = số lần nộp, group = nhóm lỗi của lần nộp sai gần nhất (bài đã AC thì None), help = bậc gợi ý cao
     nhất đã mở trên bài đó (5 = xem lời giải), sid = bài nộp gần nhất để mở xem code."""
     from src import api_run
@@ -51,8 +55,20 @@ def overview(user: dict, class_id=None, now: float | None = None) -> dict:
     now = now or time.time()
     with auth._db() as con:
         where, args = classroom._scope(con, user, class_id)
+        if since is not None:
+            where, args = f"{where} AND ts >= ?", (*args, float(since))
+        if until is not None:
+            where, args = f"{where} AND ts < ?", (*args, float(until))
         rows = con.execute("SELECT id, ts, email, problem, package, verdict, summary FROM submissions"
                            f" WHERE {where} ORDER BY id LIMIT ?", (*args, MAX_ROWS)).fetchall()
+        if class_id not in (None, ""):
+            assigned = classroom._class_problems(con, int(class_id))
+        elif classroom._is_admin(user):
+            assigned = None
+        else:
+            assigned = [it for (cid,) in con.execute("SELECT id FROM classes WHERE owner = ? ORDER BY id DESC",
+                                                     (user["email"],)).fetchall()
+                        for it in classroom._class_problems(con, cid)]
         if class_id not in (None, ""):
             people = con.execute(
                 "SELECT m.email email, u.name name FROM class_members m LEFT JOIN users u ON u.email = m.email"
@@ -67,7 +83,13 @@ def overview(user: dict, class_id=None, now: float | None = None) -> dict:
     students = {p["email"]: {"email": p["email"], "name": p["name"] or "", "submissions": 0, "solved": 0,
                              "last": None} for p in people}
     titles = {p["id"]: p["title"] for p in api_run.list_packages()}
-    order = [pid for t in roadmap.load()[0]["topics"] for pid in t["problems"] if pid in titles]
+    due: dict[str, float | None] = {}
+    if assigned is None:
+        order = [pid for t in roadmap.load()[0]["topics"] for pid in t["problems"] if pid in titles]
+    else:
+        order = [it["id"] for it in assigned if it["id"] in titles]
+        for it in assigned:
+            due.setdefault(it["id"], it["due"])
     order = list(dict.fromkeys(order))
     cells: dict[str, dict[str, dict]] = {e: {} for e in students}
     counts: dict[str, int] = {}
@@ -100,7 +122,8 @@ def overview(user: dict, class_id=None, now: float | None = None) -> dict:
     for email, st in students.items():
         st["solved"] = sum(c["status"] == "ac" for c in cells[email].values())
     extra = sorted((k for k in counts if k not in order), key=lambda k: (-counts[k], k))[:MAX_EXTRA]
-    problems = [{"key": k, "title": names.get(k) or titles.get(k) or k, "roadmap": k in order} for k in order + extra]
+    problems = [{"key": k, "title": names.get(k) or titles.get(k) or k, "assigned": k in order, "due": due.get(k)}
+                for k in order + extra]
     need = []
     for email, st in students.items():
         stuck = [names[k] for k, c in cells[email].items() if c["status"] != "ac" and c["n"] >= STUCK_SUBMITS]

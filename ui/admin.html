@@ -50,13 +50,28 @@
       <button type="button" role="tab" data-tab="knowledge" data-perm="problems">Kho ghi chú</button>
       <button type="button" role="tab" data-tab="activity" data-perm="system">Nhật ký</button>
     </div>
+    <p id="adm-desc" class="adm-desc"></p>
 
     <section class="panel adm-pane" data-pane="overview" aria-label="Tổng quan">
+      <div class="adm-bar" id="ov-bar"><label for="ov-span">Khoảng</label>
+        <select id="ov-span"><option value="0">Hôm nay</option><option value="7">7 ngày</option>
+          <option value="30">30 ngày</option><option value="custom">Tùy chọn</option></select>
+        <span id="ov-custom" hidden><label for="ov-from">Từ ngày</label> <input id="ov-from" type="date">
+          <label for="ov-to">đến ngày</label> <input id="ov-to" type="date"></span>
+        <label for="ov-role">Vai trò</label>
+        <select id="ov-role"><option value="">Mọi người</option><option value="student">Sinh viên</option>
+          <option value="staff">Giảng viên</option><option value="admin">Quản trị</option></select></div>
+      <p id="ov-note" class="hint" aria-live="polite"></p>
       <ul id="ov-tiles" class="adm-tiles"></ul>
       <div class="adm-cols">
-        <div><h2 class="sub-title">Dùng nhiều token nhất (7 ngày)</h2><div id="ov-top"></div></div>
-        <div><h2 class="sub-title">Token theo việc (7 ngày)</h2><div id="ov-purpose"></div></div>
+        <div><h2 class="sub-title">Kết quả chấm</h2><div id="ov-verdicts"></div></div>
+        <div><h2 class="sub-title">Đề được nộp nhiều nhất</h2><div id="ov-probs"></div></div>
       </div>
+      <div class="adm-cols">
+        <div><h2 class="sub-title">Dùng nhiều token nhất</h2><div id="ov-top"></div></div>
+        <div><h2 class="sub-title">Token theo việc</h2><div id="ov-purpose"></div></div>
+      </div>
+      <h2 class="sub-title">Máy LLM trong khoảng</h2><div id="ov-prov"></div>
       <section class="tf" aria-labelledby="tf-title">
         <div class="adm-bar">
           <h2 id="tf-title" class="sub-title tf-title">Lưu lượng chấm bài</h2>
@@ -88,6 +103,8 @@
     <section class="panel adm-pane" data-pane="progress" aria-label="Tiến độ" hidden>
       <div class="adm-bar"><label for="pg-class">Lớp</label>
         <select id="pg-class"><option value="">Mọi lớp của tôi</option></select>
+        <label for="pg-from">Từ ngày</label><input id="pg-from" type="date">
+        <label for="pg-to">đến ngày</label><input id="pg-to" type="date">
         <a id="pg-csv" class="btn btn-secondary btn-sm" href="/api/admin/progress.csv" download>Tải CSV</a></div>
       <p class="hint">Dữ liệu theo dõi việc học, không phải bảng điểm: hệ thống tự sinh test nên kết quả có thể sai với một
         số bài. Bấm một ô để mở bài nộp gần nhất của sinh viên trên bài đó.</p>
@@ -113,8 +130,9 @@
 
     <section class="panel adm-pane" data-pane="classes" aria-label="Lớp học" hidden>
       <p class="hint">Tạo lớp rồi đọc mã vào lớp cho sinh viên; sinh viên bấm <strong>Lớp</strong> ở trang chấm và nhập mã.
-        Tab Bài nộp lọc được theo lớp. Bạn chỉ thấy lớp mình tạo và bài nộp của sinh viên trong các lớp đó; Quản trị thấy
-        mọi lớp. Lớp dùng để theo dõi việc học, không dùng để chấm điểm.</p>
+        Bấm <strong>Bộ đề lớp</strong> để giao đề từ Kho đề (kho chung và kho riêng của bạn). Bạn chỉ thấy lớp mình tạo và
+        bài nộp của sinh viên trong lớp vào các đề đã giao, không thấy bài họ tự luyện ngoài bộ đề; Quản trị thấy mọi lớp.
+        Lớp dùng để theo dõi việc học, không dùng để chấm điểm.</p>
       <form id="cl-form" class="adm-bar" autocomplete="off">
         <label class="visually-hidden" for="cl-name">Tên lớp mới</label>
         <input id="cl-name" type="text" maxlength="80" placeholder="Tên lớp mới, ví dụ: KTLT K23 nhóm 2">
@@ -271,8 +289,13 @@
       <p class="hint">Trợ giảng hỏi đáp tra kho này trước khi trả lời: mỗi câu hỏi lấy tối đa 2 ghi chú hợp với nhóm lỗi
         của bài nộp và từ ngữ trong câu hỏi, đưa vào lời dặn cho LLM, và hiện tên ghi chú dưới câu trả lời. Không có LLM
         thì câu trả lời tự động kèm câu tự kiểm tra của ghi chú đầu. Ghi chú là kiến thức chung, không viết lời giải của
-        bài nào. Hai ghi chú bằng điểm thì ghi chú đứng trước được chọn: đặt ghi chú chung của mỗi nhóm lỗi lên trên.</p>
+        bài nào. Hai ghi chú bằng điểm thì ghi chú đứng trước được chọn: đặt ghi chú chung của mỗi nhóm lỗi lên trên.
+        Kho chung do Quản trị sửa; giảng viên chọn lớp ở ô Kho để viết ghi chú riêng cho lớp mình, sinh viên lớp đó được
+        tra ghi chú của lớp trước kho chung.</p>
+      <div class="adm-bar"><label for="kb-scope">Kho</label>
+        <select id="kb-scope"><option value="">Kho chung</option></select></div>
       <p id="kb-state" class="hint"></p>
+      <div id="kb-suggest"></div>
       <div id="kb-notes" class="rm-edit-list"></div>
       <div class="action-row">
         <button type="button" id="kb-add" class="btn btn-secondary btn-sm">Thêm ghi chú</button>
@@ -283,8 +306,25 @@
     </section>
 
     <section class="panel adm-pane" data-pane="activity" aria-label="Nhật ký" hidden>
-      <div class="adm-bar"><label class="visually-hidden" for="act-q">Lọc</label>
-        <input id="act-q" type="search" placeholder="Lọc theo người, việc…"><button type="button" id="act-reload" class="btn btn-ghost btn-sm">Tải lại</button></div>
+      <form id="act-form" class="adm-bar act-filters" autocomplete="off">
+        <label for="act-email">Người</label><input id="act-email" type="search" placeholder="email chứa…">
+        <label for="act-role">Vai trò</label>
+        <select id="act-role"><option value="">Mọi người</option><option value="student">Sinh viên</option>
+          <option value="staff">Giảng viên</option><option value="admin">Quản trị</option></select>
+        <label for="act-action">Việc</label><select id="act-action"><option value="">Mọi việc</option></select>
+        <label for="act-from">Từ ngày</label><input id="act-from" type="date">
+        <label for="act-to">đến ngày</label><input id="act-to" type="date">
+        <label for="act-q">Chi tiết</label><input id="act-q" type="search" placeholder="chứa…">
+        <label><input id="act-tokens" type="checkbox"> Chỉ việc tốn token</label>
+        <label for="act-slow">Thời gian</label>
+        <select id="act-slow"><option value="">bất kỳ</option><option value="5">từ 5 s</option><option value="30">từ 30 s</option>
+          <option value="60">từ 60 s</option></select>
+        <label for="act-limit">Hiện</label>
+        <select id="act-limit"><option value="100">100 dòng</option><option value="300" selected>300 dòng</option>
+          <option value="500">500 dòng</option></select>
+        <button type="button" id="act-reload" class="btn btn-ghost btn-sm">Tải lại</button>
+        <button type="reset" class="btn btn-ghost btn-sm">Bỏ lọc</button></form>
+      <p id="act-sum" class="hint" aria-live="polite"></p>
       <div class="table-scroll"><table class="table adm-table">
         <thead><tr><th scope="col">Lúc</th><th scope="col">Người</th><th scope="col">Việc</th><th scope="col">Chi tiết</th>
           <th scope="col" class="num">Token</th><th scope="col" class="num">Thời gian</th></tr></thead>

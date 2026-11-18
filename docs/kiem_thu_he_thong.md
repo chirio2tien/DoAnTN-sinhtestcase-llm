@@ -87,6 +87,13 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 59 | thấp | p013, p016: kết quả đã chỉ dòng lỗi (sanitizer) mà vẫn kèm câu "chưa xếp hạng được dòng nghi lỗi" | Người dùng báo | Chỉ ghi câu đó khi chưa có dòng nào | `test_no_note_when_the_sanitizer_found_the_line` (đỏ trên mã cũ) |
 | 60 | trung bình | Model mặc định `deepseek-chat` đã bị DeepSeek đổi tên thành `deepseek-flash` | Người dùng báo | Mặc định của bên DeepSeek là `deepseek-flash`; tên model nằm trong khóa cache nên câu trả lời đã lưu dưới tên cũ không dùng lại (đặt `DOANTN_MODEL=deepseek-chat` để giữ); khóa cache thực nghiệm phát lại không đổi | `tests/test_llm_client.py` |
 | 61 | thấp | Email Quản trị trong `.env` của người dùng là email sinh viên | Người dùng báo | Preflight cảnh báo khi `DOANTN_ADMIN_EMAILS` có email `@student.tdmu.edu.vn` | `tests/test_preflight.py` |
+| 62 | trung bình | Giảng viên xem được mọi bài sinh viên trong lớp nộp, kể cả bài tự luyện không liên quan tới lớp | Người dùng báo | Bộ đề lớp (`class_problems`); `_scope` và `can_view_submission` chỉ cho xem bài nộp vào đề của bộ đề lớp | `tests/test_classroom.py`, `tests/test_progress.py` |
+| 63 | thấp | Lớp không xóa được, chỉ lưu trữ | Người dùng báo | Nút Xóa lớp: xóa thành viên, bộ đề lớp; bài nộp giữ trong lịch sử của sinh viên | `tests/test_classroom.py`, `tests/test_ui_classes.py` |
+| 64 | thấp | Tab Tiến độ không lọc được theo thời gian | Người dùng báo | Từ ngày / đến ngày, áp cho cả CSV | `tests/test_progress.py`, `tests/test_ui_classes.py` |
+| 65 | thấp | Sinh viên khó tìm nút Lộ trình học (nằm trong tab Bộ đề CLB) | Người dùng báo | Nút Lộ trình trên header; hộp Lộ trình hiện bộ đề lớp kèm nút Làm tiếp | `tests/test_ui_classes.py` |
+| 66 | thấp | Nút ghi "Quản lý" nhưng địa chỉ là `admin.html`; các tab không có mô tả | Người dùng báo | Địa chỉ `/quan-ly` (giữ `admin.html`), một dòng mô tả dưới hàng tab | `tests/test_classroom.py`, `tests/test_ui_classes.py` |
+| 67 | thấp | Nhật ký chỉ lọc bằng một ô chữ trên 300 dòng mới nhất | Người dùng báo | Lọc theo từng cột ở máy chủ, trước khi cắt số dòng | `tests/test_admin_filters.py`, `tests/test_ui_classes.py` |
+| 68 | thấp | Tổng quan chỉ có số hôm nay và 7 ngày, không lọc được | Người dùng báo | Khoảng ngày và vai trò; thêm verdict, đề nộp nhiều, máy LLM theo khoảng | `tests/test_admin_filters.py`, `tests/test_ui_classes.py` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -97,10 +104,10 @@ worker. Lỗi 40 do người dùng báo ngày 31/10: code 231A của họ đúng
 Lỗi 41–43 tìm ra khi xử lý ba câu hỏi tiếp theo của cùng người dùng. Lỗi 44 tìm ra khi người dùng hỏi kho có lưu test
 sinh ra không, vì test `1 1` / `.` vẫn hiện khi nộp 231A. Không biết máy của họ đi đường nào (server của họ có thể chưa
 có bản sửa lỗi 40–41), nên các đường khác dẫn tới việc chấm nhầm bài CLB được rà lại; đường còn hở ghi ở mục 4.
-Lỗi 50–53 tìm ra khi làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một
-test sai, thời gian chấm và thử tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm
-ở `deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước".
-Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
+Lỗi 50–53 tìm ra khi làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một test sai,
+thời gian chấm và thử tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm ở
+`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–68 cũng trong
+góp ý ngày đó, sửa cùng đợt làm lại lớp học. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
 

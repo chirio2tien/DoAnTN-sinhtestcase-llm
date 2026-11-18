@@ -172,14 +172,14 @@
     const u = state.user;
     if (!state.auth || !u) { box.hidden = true; box.innerHTML = ''; return; }
     const manage = u.perms.includes('stats') || u.perms.includes('problems');
-    const here = /(admin|privacy)\.html$/.test(window.location.pathname);  // trang không phải trang chấm
+    const here = /((admin|privacy)\.html|\/quan-ly)$/.test(window.location.pathname);  // trang không phải trang chấm
     const privacy = /privacy\.html$/.test(window.location.pathname);
     // @tdmu.edu.vn chưa xác minh email: là Sinh viên tới khi Quản trị duyệt (src/auth.py trust_staff_email)
     const wait = u.staff_request ? ' <span class="badge badge-warning" title="Email chưa xác minh nên tài khoản đang là Sinh viên. Quản trị duyệt xong thì có quyền Giảng viên.">chờ duyệt Giảng viên</span>' : '';
     box.innerHTML = `<span class="user-chip" title="${esc(u.email)}"><span class="user-role">${esc(ROLE_VI[u.role] || u.role)}</span>${esc(u.name || u.email.split('@')[0])}${wait}</span>` +
-      (manage && !here ? '<a class="btn btn-ghost btn-sm" href="admin.html">Quản lý</a>' : '') +
+      (manage && !here ? '<a class="btn btn-ghost btn-sm" href="quan-ly">Quản lý</a>' : '') +
       (privacy ? '' : '<a class="btn btn-ghost btn-sm" href="privacy.html">Dữ liệu của tôi</a>') +
-      (here ? '<a class="btn btn-ghost btn-sm" href="./">Trang chấm</a>' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-classes">Lớp</button><button type="button" class="btn btn-ghost btn-sm" id="btn-history">Lịch sử</button>') +
+      (here ? '<a class="btn btn-ghost btn-sm" href="./">Trang chấm</a>' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-classes">Lớp</button><button type="button" class="btn btn-ghost btn-sm" id="btn-roadmap-top">Lộ trình</button><button type="button" class="btn btn-ghost btn-sm" id="btn-history">Lịch sử</button>') +
       '<button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Đăng xuất</button>';
     box.hidden = false;
     box.querySelector('#btn-logout').addEventListener('click', async () => {

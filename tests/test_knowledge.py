@@ -196,6 +196,58 @@ class KnowledgeServerTests(DataDirCase):
         self.assertEqual((code, data["custom"], len(data["notes"])), (200, False, len(NOTES)))
         self.assertEqual(auth.get_setting(knowledge.KEY), "")
 
+    def test_class_notes_are_for_the_class_teacher_and_its_students(self):
+        """Góp ý 17/11/2026: kho ghi chú gắn vào lớp, gợi ý tự động từ lỗi lớp hay mắc; kho chung chỉ Quản trị sửa."""
+        from src import classroom
+
+        ad, gv, gv2, sv, sv2 = (self.client() for _ in range(5))
+        for c, e in ((ad, "ad@tdmu.edu.vn"), (gv, "gv@tdmu.edu.vn"), (gv2, "gv2@tdmu.edu.vn"),
+                     (sv, "sv@student.tdmu.edu.vn"), (sv2, "sv2@student.tdmu.edu.vn")):
+            self.assertEqual(self.call(c, "/api/auth/register", {"consent": True, "email": e, "password": "12345678"})[0], 200)
+        k = classroom.create(auth.login("gv@tdmu.edu.vn", "12345678")[1], "Lớp A")
+        classroom.join("sv@student.tdmu.edu.vn", k["code"])
+        body = {"notes": [{"id": "dem-0", "title": "Đếm từ 0 hay 1", "body": "Lớp mình hay lệch một.",
+                           "groups": ["sai_ket_qua"]}]}
+        # kho chung: giảng viên đọc được, không sửa được
+        code, data = self.call(gv, "/api/admin/knowledge")
+        self.assertEqual((code, data["can_edit"]), (200, False))
+        self.assertEqual(self.call(gv, "/api/admin/knowledge", body)[0], 403)
+        self.assertEqual(self.call(ad, "/api/admin/knowledge")[1]["can_edit"], True)
+        # kho của lớp: chủ lớp và Quản trị
+        code, data = self.call(gv, f"/api/admin/knowledge?class={k['id']}")
+        self.assertEqual((code, data["notes"], data["can_edit"]), (200, [], True))
+        self.assertEqual(self.call(gv2, f"/api/admin/knowledge?class={k['id']}")[0], 403)
+        self.assertEqual(self.call(gv2, "/api/admin/knowledge", {**body, "class": k["id"]})[0], 403)
+        self.assertEqual(self.call(gv, "/api/admin/knowledge?class=999")[0], 404)
+        self.assertEqual(self.call(gv, "/api/admin/knowledge", {"class": k["id"], "notes": [{"title": "x"}]})[0], 400)
+        code, data = self.call(gv, "/api/admin/knowledge", {**body, "class": k["id"]})
+        self.assertEqual((code, [n["id"] for n in data["notes"]]), (200, ["dem-0"]))
+        self.assertEqual(auth.get_setting(knowledge.KEY), None)  # kho chung không đổi
+        # sinh viên trong lớp: ghi chú của lớp đứng trước kho chung; sinh viên ngoài lớp không thấy
+        self.assertEqual([n["id"] for n in knowledge.for_student("sv@student.tdmu.edu.vn")], [f"lop{k['id']}-dem-0"])
+        self.assertEqual(knowledge.for_student("sv2@student.tdmu.edu.vn"), [])
+        api_run.remember_run("kb-cls", make_run(), SRC)
+        with mock.patch.object(qa, "_llm", return_value=None), mock.patch.object(qa, "_static", return_value=None):
+            got = api_run.ask("kb-cls", "tại sao sai", extra_notes=knowledge.for_student("sv@student.tdmu.edu.vn"))
+        self.assertEqual(got["notes"][0]["id"], f"lop{k['id']}-dem-0")
+        # gợi ý: nhóm lỗi lớp hay mắc → ghi chú kho chung cùng nhóm mà lớp chưa có
+        auth.save_submission("sv@student.tdmu.edu.vn", problem="P", package=None, code="x", verdict="RE",
+                             summary={"error": "tran_so"})
+        sug = self.call(gv, f"/api/admin/knowledge?class={k['id']}")[1]["suggestions"]
+        self.assertEqual([s["group"] for s in sug], [])  # bài ngoài bộ đề lớp: giảng viên không thấy, không gợi ý
+        groups = [{"group": "tran_so", "label": "Tràn số nguyên", "students": 3},
+                  {"group": "sai_ket_qua", "label": "Sai kết quả", "students": 5}, {"group": "tle", "students": 0}]
+        sug = knowledge.suggest(groups, [], NOTES)
+        self.assertEqual([s["group"] for s in sug], ["sai_ket_qua", "tran_so"])  # nhiều sinh viên mắc trước
+        self.assertTrue(all(s["group"] in s["note"]["groups"] for s in sug))
+        taken = knowledge.suggest(groups, [sug[0]["note"]], NOTES)
+        self.assertEqual([s["group"] for s in taken], ["tran_so"])  # lớp đã có ghi chú cho nhóm đó: thôi gợi ý
+        # xóa lớp: xóa luôn ghi chú của lớp
+        classroom.delete(auth.login("gv@tdmu.edu.vn", "12345678")[1], k["id"])
+        self.assertFalse(auth.get_setting(knowledge.class_key(k["id"])))
+        with self.assertRaisesRegex(ValueError, "tối đa"):
+            knowledge.save_class(1, {"notes": [{"id": f"n{i}", "title": "t", "body": "b"} for i in range(31)]})
+
 
 if __name__ == "__main__":
     unittest.main()

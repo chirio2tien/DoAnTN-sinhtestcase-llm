@@ -605,6 +605,107 @@ def recent_activity(limit: int = 100) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+ROLES = ("student", "staff", "admin")
+
+
+def _role_emails(con, role: str | None) -> set[str] | None:
+    """Email có vai trò hiệu lực `role` (_role); None = không lọc. Vai trò lạ → ValueError."""
+    if not role:
+        return None
+    if role not in ROLES:
+        raise ValueError("Vai trò chỉ là student, staff hoặc admin")
+    return {r["email"] for r in con.execute("SELECT email, role FROM users").fetchall() if _role(r) == role}
+
+
+def search_activity(*, limit: int = 300, email: str | None = None, action: str | None = None,
+                    since: float | None = None, until: float | None = None, q: str | None = None,
+                    role: str | None = None, tokens: bool = False, min_ms: int | None = None) -> dict:
+    """Nhật ký lọc theo mọi cột (góp ý 17/11/2026): người (chứa chuỗi), vai trò, việc, khoảng thời gian [since, until),
+    chi tiết (chứa chuỗi), chỉ việc tốn token, chỉ việc chạy lâu từ min_ms. Lọc ở database rồi mới cắt `limit`, nên
+    việc cũ hơn 300 dòng mới nhất vẫn tìm được. Trả {activity, total, tokens, actions: {việc: số dòng khớp}}."""
+    where, args = ["1 = 1"], []
+    if since is not None:
+        where.append("ts >= ?")
+        args.append(since)
+    if until is not None:
+        where.append("ts < ?")
+        args.append(until)
+    if tokens:
+        where.append("tokens > 0")
+    if min_ms is not None:
+        where.append("ms >= ?")
+        args.append(int(min_ms))
+    with _db() as con:
+        emails = _role_emails(con, role)
+        rows = con.execute(f"SELECT * FROM activity WHERE {' AND '.join(where)} ORDER BY ts DESC, id DESC",
+                           args).fetchall()
+    em, qq = (email or "").strip().casefold(), (q or "").strip().casefold()  # chứa chuỗi, có dấu tiếng Việt
+    rows = [dict(r) for r in rows if (emails is None or r["email"] in emails) and em in (r["email"] or "").casefold()
+            and qq in (r["detail"] or "").casefold()]
+    actions: dict[str, int] = {}
+    for r in rows:  # đếm theo việc trước khi lọc việc: ô chọn việc ghi mỗi việc còn bao nhiêu dòng
+        actions[r["action"]] = actions.get(r["action"], 0) + 1
+    if action:
+        rows = [r for r in rows if r["action"] == action]
+    return {"activity": rows[:max(1, int(limit))], "total": len(rows), "tokens": sum(r["tokens"] or 0 for r in rows),
+            "actions": actions}
+
+
+def range_stats(since: float, until: float, role: str | None = None) -> dict:
+    """Tổng quan theo khoảng [since, until) và vai trò (góp ý 17/11/2026: Tổng quan cần lọc chi tiết hơn): người dùng
+    mới, người hoạt động, việc theo loại, token (tổng, theo việc, theo máy, người dùng nhiều nhất), kết quả chấm theo
+    verdict và các đề được nộp nhiều nhất kèm tỉ lệ AC."""
+    with _db() as con:
+        emails = _role_emails(con, role)
+        keep = (lambda e: True) if emails is None else (lambda e: e in emails)  # noqa: E731
+        new_users = sum(1 for r in con.execute("SELECT email, role, created FROM users WHERE created >= ? AND created < ?",
+                                               (since, until)).fetchall() if keep(r["email"]))
+        act = [r for r in con.execute("SELECT email, action FROM activity WHERE ts >= ? AND ts < ?",
+                                      (since, until)).fetchall() if keep(r["email"])]
+        calls = [r for r in con.execute("SELECT email, provider, purpose, tokens, ok, ms FROM llm_calls"
+                                        " WHERE ts >= ? AND ts < ?", (since, until)).fetchall() if keep(r["email"])]
+        subs = [r for r in con.execute("SELECT email, problem, verdict FROM submissions WHERE ts >= ? AND ts < ?",
+                                       (since, until)).fetchall() if keep(r["email"])]
+    actions: dict[str, int] = {}
+    for r in act:
+        actions[r["action"]] = actions.get(r["action"], 0) + 1
+    by_user: dict[str, list[int]] = {}
+    purpose: dict[str, int] = {}
+    providers: dict[str, dict] = {}
+    for r in calls:
+        t = int(r["tokens"] or 0)
+        if r["email"]:
+            u = by_user.setdefault(r["email"], [0, 0])
+            u[0] += t
+            u[1] += 1
+        purpose[r["purpose"] or "other"] = purpose.get(r["purpose"] or "other", 0) + t
+        p = providers.setdefault(r["provider"] or "?", {"calls": 0, "errors": 0, "tokens": 0, "ms": 0})
+        p["calls"] += 1
+        p["errors"] += 0 if r["ok"] else 1
+        p["tokens"] += t
+        p["ms"] += int(r["ms"] or 0)
+    verdicts: dict[str, int] = {}
+    probs: dict[str, dict] = {}
+    for r in subs:
+        v = r["verdict"] or "?"
+        verdicts[v] = verdicts.get(v, 0) + 1
+        p = probs.setdefault(r["problem"], {"problem": r["problem"], "n": 0, "ac": 0, "people": set()})
+        p["n"] += 1
+        p["ac"] += v == "AC"
+        p["people"].add(r["email"])
+    top = sorted(by_user.items(), key=lambda kv: -kv[1][0])[:10]
+    return {"since": since, "until": until, "role": role or "", "new_users": new_users,
+            "active": len({r["email"] for r in act if r["email"]}), "actions": actions,
+            "tokens": sum(int(r["tokens"] or 0) for r in calls), "llm_calls": len(calls),
+            "top_users": [{"email": e, "tokens": v[0], "calls": v[1]} for e, v in top],
+            "tokens_by_purpose": purpose,
+            "providers": {k: {"calls": v["calls"], "errors": v["errors"], "tokens": v["tokens"],
+                              "avg_ms": round(v["ms"] / v["calls"]) if v["calls"] else 0} for k, v in providers.items()},
+            "submissions": len(subs), "verdicts": verdicts,
+            "top_problems": [{"problem": p["problem"], "n": p["n"], "ac": p["ac"], "people": len(p["people"])}
+                             for p in sorted(probs.values(), key=lambda p: -p["n"])[:10]]}
+
+
 def provider_stats(since: float) -> dict[str, dict]:
     """{provider: {calls, errors, tokens, avg_ms}} từ mốc `since` (giây epoch)."""
     with _db() as con:

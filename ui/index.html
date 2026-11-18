@@ -92,12 +92,14 @@
           <fieldset class="segmented source-switch" id="source-switch">
             <legend class="visually-hidden">Nguồn đề</legend>
             <input type="radio" name="src" id="src-club-radio" value="club">
-            <label for="src-club-radio">Bộ đề CLB</label>
+            <label for="src-club-radio">Bộ đề</label>
             <input type="radio" name="src" id="src-cf-radio" value="cf" checked>
             <label for="src-cf-radio">Codeforces / dán đề</label>
           </fieldset>
 
           <div id="src-club" class="src-panel" hidden>
+            <div class="field pkg-set-row" id="pkg-set-row" hidden><label for="pkg-set">Bộ đề</label>
+              <select id="pkg-set"></select></div>
             <p class="muted small" id="pkg-hint" hidden></p>
             <div id="pkg-list" class="pkg-list" role="list" aria-describedby="pkg-hint"></div>
             <div class="action-row">

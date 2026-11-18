@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 """Lớp học: giảng viên tạo lớp và phát mã vào lớp, sinh viên nhập mã để vào; bài nộp và thống kê lọc theo lớp.
 
-Bảng classes, class_members nằm chung database với tài khoản (src/auth.py, SQLite hoặc Turso). Quy tắc xem dữ liệu:
-giảng viên chỉ thấy lớp mình tạo và bài nộp của sinh viên trong các lớp đó (cùng bài của chính mình); Quản trị thấy
-mọi lớp, mọi bài. Lớp không dùng để chấm điểm: nó chỉ gom sinh viên để giảng viên theo dõi tiến độ.
+Bảng classes, class_members, class_problems nằm chung database với tài khoản (src/auth.py, SQLite hoặc Turso). Mỗi
+lớp có bộ đề lớp: các đề giảng viên giao từ kho đề (src/problemset.py), theo thứ tự, kèm hạn theo dõi và ghi chú. Hạn
+chỉ để theo dõi, không khóa nộp, không tính điểm.
+
+Quy tắc xem dữ liệu (góp ý của người dùng 17/11/2026): giảng viên chỉ thấy lớp mình tạo, và chỉ bài nộp của sinh viên
+trong lớp vào đề thuộc bộ đề của lớp đó (cùng bài của chính mình); sinh viên tự chấm đề Codeforces hay đề dán thì giảng
+viên không thấy. Quản trị thấy mọi lớp, mọi bài; khi chọn một lớp thì thấy như giảng viên của lớp.
 """
 
 from __future__ import annotations
@@ -16,6 +20,8 @@ from src import auth
 MAX_NAME = 80
 MAX_CLASSES = 50  # mỗi giảng viên
 MAX_MEMBERS = 300  # mỗi lớp
+MAX_PROBLEMS = 100  # đề trong bộ đề của một lớp
+MAX_NOTE = 200
 _ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # bỏ I, O, 0, 1: mã đọc cho cả lớp chép không nhầm
 CODE_LEN = 6
 
@@ -83,7 +89,8 @@ def managed(user: dict) -> list[dict]:
     with auth._db() as con:
         rows = con.execute(f"SELECT * FROM classes {where} ORDER BY archived, id DESC", args).fetchall()
         counts = dict(con.execute("SELECT class_id, COUNT(*) FROM class_members GROUP BY class_id").fetchall())
-    return [_public(r, counts.get(r["id"]) or 0) for r in rows]
+        probs = dict(con.execute("SELECT class_id, COUNT(*) FROM class_problems GROUP BY class_id").fetchall())
+    return [{**_public(r, counts.get(r["id"]) or 0), "problems": probs.get(r["id"]) or 0} for r in rows]
 
 
 def update(user: dict, class_id, *, name=None, archived: bool | None = None, new_code: bool = False) -> dict:
@@ -98,6 +105,76 @@ def update(user: dict, class_id, *, name=None, archived: bool | None = None, new
         row = con.execute("SELECT * FROM classes WHERE id = ?", (row["id"],)).fetchone()
         n = con.execute("SELECT COUNT(*) FROM class_members WHERE class_id = ?", (row["id"],)).fetchone()[0]
     return _public(row, n)
+
+
+def delete(user: dict, class_id) -> None:
+    """Xóa hẳn lớp (người dùng báo: lớp không xóa được, chỉ lưu trữ): thành viên, bộ đề lớp. Bài nộp của sinh viên giữ
+    nguyên (thuộc về sinh viên)."""
+    with auth._LOCK, auth._db() as con:
+        row = _owned(con, class_id, user)
+        for table, col in (("class_problems", "class_id"), ("class_members", "class_id"), ("classes", "id")):
+            con.execute(f"DELETE FROM {table} WHERE {col} = ?", (row["id"],))
+        con.execute("DELETE FROM settings WHERE key = ?", (f"knowledge:class:{row['id']}",))  # ghi chú của lớp
+
+
+def owned_id(user: dict, class_id) -> int:
+    """id lớp `user` quản lý (chủ lớp hoặc Quản trị); không có lớp → AuthError, lớp người khác → Forbidden."""
+    with auth._db() as con:
+        return _owned(con, class_id, user)["id"]
+
+
+def _class_problems(con, class_id: int) -> list[dict]:
+    rows = con.execute("SELECT problem_id, position, due, note FROM class_problems WHERE class_id = ?"
+                       " ORDER BY position, added", (class_id,)).fetchall()
+    return [{"id": r["problem_id"], "position": r["position"], "due": r["due"], "note": r["note"]} for r in rows]
+
+
+def problems(user: dict, class_id) -> list[dict]:
+    """Bộ đề của lớp theo thứ tự giao, kèm tên đề: cho người quản lý lớp hoặc thành viên lớp."""
+    from src import api_run
+
+    if not str(class_id).isdigit():
+        raise auth.AuthError("Không có lớp này")
+    with auth._db() as con:
+        row = con.execute("SELECT * FROM classes WHERE id = ?", (int(class_id),)).fetchone()
+        if row is None:
+            raise auth.AuthError("Không có lớp này")
+        member = con.execute("SELECT 1 FROM class_members WHERE class_id = ? AND email = ?",
+                             (row["id"], user["email"])).fetchone()
+        if not member and row["owner"] != user["email"] and not _is_admin(user):
+            raise Forbidden("Bạn không ở lớp này")
+        items = _class_problems(con, row["id"])
+    titles = {p["id"]: p for p in api_run.list_packages()}
+    return [{**it, "title": titles[it["id"]]["title"]} for it in items if it["id"] in titles]
+
+
+def set_problems(user: dict, class_id, items) -> list[dict]:
+    """Giao bộ đề cho lớp (thay cả danh sách, theo thứ tự). Mỗi mục {id, due?, note?}: id là đề trong kho mà người giao
+    xem được (kho chung, kho riêng của mình); due là mốc thời gian (giây epoch) để theo dõi, không khóa nộp."""
+    from src import api_run, problemset
+
+    if not isinstance(items, list) or len(items) > MAX_PROBLEMS:
+        raise auth.AuthError(f"Bộ đề lớp tối đa {MAX_PROBLEMS} đề")
+    clean, seen = [], set()
+    for it in items:
+        pid = str((it or {}).get("id") if isinstance(it, dict) else "")
+        if not pid or pid in seen:
+            continue
+        if api_run.load_package(pid) is None or not problemset.can_view(user, pid):
+            raise auth.AuthError(f"Không có đề {pid} trong kho đề bạn xem được")
+        due = it.get("due")
+        if due is not None and (isinstance(due, bool) or not isinstance(due, (int, float)) or due <= 0):
+            raise auth.AuthError("Hạn theo dõi phải là thời điểm hợp lệ")
+        seen.add(pid)
+        clean.append((pid, float(due) if due else None, " ".join(str(it.get("note") or "").split())[:MAX_NOTE]))
+    now = time.time()
+    with auth._LOCK, auth._db() as con:
+        row = _owned(con, class_id, user)
+        con.execute("DELETE FROM class_problems WHERE class_id = ?", (row["id"],))
+        for pos, (pid, due, note) in enumerate(clean):
+            con.execute("INSERT INTO class_problems (class_id, problem_id, position, added, due, note)"
+                        " VALUES (?, ?, ?, ?, ?, ?)", (row["id"], pid, pos, now, due, note))
+    return problems(user, row["id"])
 
 
 def members(user: dict, class_id) -> list[dict]:
@@ -148,17 +225,50 @@ def joined(email: str) -> list[dict]:
     return [_public(r, mine=False) for r in rows]
 
 
+def study(email: str) -> list[dict]:
+    """Bộ đề các lớp đang mở mà `email` tham gia, kèm trạng thái của chính người đó (ac / tried / new): lộ trình tự động
+    theo lớp, đề làm tiếp là đề đầu tiên theo thứ tự giao chưa AC. Đề đã xóa khỏi kho thì bỏ qua."""
+    from src import api_run
+
+    with auth._db() as con:
+        rows = con.execute("SELECT c.* FROM classes c JOIN class_members m ON m.class_id = c.id WHERE m.email = ?"
+                           " AND c.archived = 0 ORDER BY c.id DESC", (email,)).fetchall()
+        sets = {r["id"]: _class_problems(con, r["id"]) for r in rows}
+    titles = {p["id"]: p["title"] for p in api_run.list_packages()}
+    done = auth.package_progress(email)
+    out = []
+    for r in rows:
+        probs = []
+        for it in sets[r["id"]]:
+            if it["id"] in titles:
+                st = done.get(it["id"]) or {}
+                probs.append({**it, "title": titles[it["id"]],
+                              "status": "ac" if st.get("ac") else "tried" if st.get("n") else "new"})
+        nxt = next((p["id"] for p in probs if p["status"] != "ac"), None)
+        out.append({"id": r["id"], "name": r["name"], "owner": r["owner"], "problems": probs,
+                    "solved": sum(p["status"] == "ac" for p in probs), "next": nxt})
+    return out
+
+
 # ---------------------------------------------------------------- phạm vi xem bài nộp
 
-def _scope(con, user: dict, class_id=None) -> tuple[str, tuple]:
-    """Mệnh đề WHERE (trên cột email của submissions) giới hạn theo quyền của `user` và lớp được chọn."""
+def _scope(con, user: dict, class_id=None, problems: bool = True) -> tuple[str, tuple]:
+    """Mệnh đề WHERE (trên cột email, package của submissions) giới hạn theo quyền của `user` và lớp được chọn.
+    problems=False: chỉ lọc theo thành viên lớp (bảng reports không có cột package)."""
     if class_id not in (None, ""):
         row = _owned(con, class_id, user)
-        return "email IN (SELECT email FROM class_members WHERE class_id = ?)", (row["id"],)
+        if not problems:
+            return "email IN (SELECT email FROM class_members WHERE class_id = ?)", (row["id"],)
+        return ("email IN (SELECT email FROM class_members WHERE class_id = ?)"
+                " AND package IN (SELECT problem_id FROM class_problems WHERE class_id = ?)"), (row["id"], row["id"])
     if _is_admin(user):
         return "1 = 1", ()
-    return ("(email = ? OR email IN (SELECT m.email FROM class_members m JOIN classes c ON c.id = m.class_id"
-            " WHERE c.owner = ?))"), (user["email"], user["email"])
+    if not problems:
+        return ("(email = ? OR email IN (SELECT m.email FROM class_members m JOIN classes c ON c.id = m.class_id"
+                " WHERE c.owner = ?))"), (user["email"], user["email"])
+    return ("(email = ? OR EXISTS (SELECT 1 FROM class_members m JOIN classes c ON c.id = m.class_id"
+            " JOIN class_problems p ON p.class_id = c.id WHERE c.owner = ? AND m.email = submissions.email"
+            " AND p.problem_id = submissions.package))"), (user["email"], user["email"])
 
 
 def submissions(user: dict, class_id=None, email: str | None = None, limit: int = 200) -> list[dict]:
@@ -184,11 +294,12 @@ def problem_stats(user: dict, class_id=None, days: int = 30) -> list[dict]:
 
 
 def can_view_submission(user: dict, sub: dict) -> bool:
-    """Bài của chính mình; Quản trị; hoặc giảng viên có người nộp trong một lớp của mình."""
+    """Bài của chính mình; Quản trị; hoặc giảng viên có người nộp trong một lớp của mình, nộp vào đề của lớp đó."""
     if sub["email"] == user["email"] or _is_admin(user):
         return True
-    if not auth.can(user, "stats"):
+    if not auth.can(user, "stats") or not sub.get("package"):
         return False
     with auth._db() as con:
-        return con.execute("SELECT 1 FROM class_members m JOIN classes c ON c.id = m.class_id WHERE c.owner = ?"
-                           " AND m.email = ? LIMIT 1", (user["email"], sub["email"])).fetchone() is not None
+        return con.execute("SELECT 1 FROM class_members m JOIN classes c ON c.id = m.class_id JOIN class_problems p"
+                           " ON p.class_id = c.id WHERE c.owner = ? AND m.email = ? AND p.problem_id = ? LIMIT 1",
+                           (user["email"], sub["email"], sub["package"])).fetchone() is not None

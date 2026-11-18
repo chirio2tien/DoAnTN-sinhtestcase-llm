@@ -398,6 +398,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .pkg-item[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--info-bg); }
 .pkg-item .pkg-title { font-weight: 600; }
 .pkg-item .pkg-meta { font-size: var(--fs-xs); color: var(--muted); }
+.pkg-item .pkg-meta.is-late { color: var(--danger, #b42318); }
+.pkg-item[data-status="ac"] .pkg-title { color: var(--success); }
+.pkg-set-row select { width: 100%; }
 
 .problem-summary { display: flex; flex-direction: column; gap: 2px; padding-top: var(--space-2); border-top: 1px solid var(--border); }
 .problem-title { font-size: var(--fs-lg); }
@@ -840,6 +843,19 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .cl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
 .cl-code { font-size: var(--fs-lg, 1.25rem); font-weight: 700; letter-spacing: 0.12em; user-select: all; }
 .cl-card.is-archived { opacity: 0.7; }
+.cl-set { border-top: 1px solid var(--border, #ddd); padding-top: var(--space-2); }
+.cl-probs { margin: 0 0 var(--space-2); padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.cl-prob { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.cl-prob-t { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.cl-prob .cp-note { flex: 2 1 180px; min-width: 0; }
+.cl-prob .cp-due { flex: 0 1 150px; min-width: 0; }
+.cl-set .cp-add { flex: 1 1 200px; min-width: 0; max-width: 100%; }
+.pg-due { display: block; font-weight: 400; }
+.adm-desc { margin: 0 0 var(--space-3); font-weight: 600; }
+.act-filters input[type="search"] { flex: 1 1 140px; min-width: 0; }
+.act-filters select, .act-filters input[type="date"] { min-width: 0; max-width: 100%; }
+.kb-sug { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--space-2); }
+.kb-sug li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .cl-members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .cl-members li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2);
   overflow-wrap: anywhere; }
