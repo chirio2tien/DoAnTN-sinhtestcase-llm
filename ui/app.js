@@ -218,7 +218,8 @@
     ask(question) { showPane($('card-learn')); sendQuestion(question); },
     showPane,
     reveal,
-    langName(l) { return LANG_NAMES[l] || 'C++'; }
+    langName(l) { return LANG_NAMES[l] || 'C++'; },
+    canTune
   };
   window.Tram = Tram;
 
@@ -573,16 +574,33 @@
     return m ? m[1].replace(/\. Sửa theo đề nếu sai\.$/, '') : '';
   }
 
+  /** Mục "Tùy chọn nâng cao" (ràng buộc, lời giải tham chiếu, cách chấm) chỉ cho Giảng viên / Quản trị, và khi máy
+   *  chủ tắt đăng nhập (chạy một mình). Góp ý 19/11/2026: sinh viên không cần xem. Các giá trị tự lấy từ đề vẫn dùng khi
+   *  chấm, chỉ không hiện ra. */
+  function canTune() {
+    const st = (window.DoanAuth && window.DoanAuth.state) || {};
+    if (!st.auth) return true;
+    return !!(st.user && ['staff', 'admin'].includes(st.user.role));
+  }
+
+  function applyTuneAccess() {
+    $('opts-box').hidden = !canTune();
+    updateConstraintsWarn();
+  }
+
   function updateConstraintsWarn() {
     const text = $('code-constraints').value;
     const empty = isEmptyConstraints(text);
     const assumed = empty ? '' : assumedBounds(text);
+    const tune = canTune();
     $('constraints-warn').hidden = !empty;
+    $('constraints-warn').textContent = tune ? 'Chưa có ràng buộc đầu vào: chỉ chấm ví dụ trong đề. Mở "Tùy chọn nâng cao" để điền.'
+      : 'Đề chưa đọc được ràng buộc đầu vào: hệ thống chỉ chấm được các ví dụ trong đề.';
     $('constraints-assumed').hidden = !assumed;
     $('constraints-assumed').textContent = assumed
-      ? `Không đọc được cận trong đề, đang dùng mặc định ${assumed}: test sinh ra có thể không chạm cỡ tối đa của đề. ` +
-        'Mở "Tùy chọn nâng cao" → Ràng buộc để sửa theo đề rồi xóa dòng # ở đầu.' : '';
-    if ((empty || assumed) && Tram.state.problem) $('opts-box').open = true;
+      ? `Không đọc được cận trong đề, đang dùng mặc định ${assumed}: test sinh ra có thể không chạm cỡ tối đa của đề.` +
+        (tune ? ' Mở "Tùy chọn nâng cao" → Ràng buộc để sửa theo đề rồi xóa dòng # ở đầu.' : '') : '';
+    if ((empty || assumed) && Tram.state.problem && tune) $('opts-box').open = true;
   }
 
   function setSource(src) {
@@ -1840,9 +1858,9 @@
         ? 'Bấm <strong>Sinh test khó (LLM)</strong> để LLM đọc đề, viết bộ sinh test và đọc code tìm input làm sai. Lời giải tham chiếu chỉ mở sau bước này.'
         : 'Máy chủ chưa cấu hình LLM nên chưa kiểm thêm được; lời giải tham chiếu vẫn xin được qua gợi ý bậc cuối.'}</p>${can
         ? '<div class="callout-actions"><button type="button" class="btn btn-primary btn-sm" data-run-llm>Sinh test khó (LLM)</button></div>' : ''}</div>`;
-    } else if (V.notEnough) {
+    } else if (V.notEnough && canTune()) {
       body += '<div class="callout-actions"><button type="button" class="btn btn-secondary btn-sm" data-open-constraints>Thêm ràng buộc đầu vào</button></div>';
-    } else if (V.code === 'JE' && !(Tram.state.problem && Tram.state.problem.package_id)) {
+    } else if (V.code === 'JE' && canTune() && !(Tram.state.problem && Tram.state.problem.package_id)) {
       body += '<div class="callout-actions"><button type="button" class="btn btn-secondary btn-sm" data-open-reference>Dán lời giải tham chiếu</button></div>';
     }
     $('verdict-body').innerHTML = body;
@@ -3691,5 +3709,6 @@
   setStep(1);
   refreshHealth();
   loadPackages();
+  if (window.DoanAuth && window.DoanAuth.state.ready) window.DoanAuth.state.ready.then(applyTuneAccess, applyTuneAccess);
   setInterval(() => { if (!document.hidden && !running) refreshHealth(); }, 60000);
 })();

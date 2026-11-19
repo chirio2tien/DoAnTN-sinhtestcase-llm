@@ -228,9 +228,19 @@ const [base] = process.argv.slice(2);
   await paste('Bài A\n\nCho dãy gồm n số. In tổng.\n\nInput\nDòng đầu là n. Dòng sau là n số.\n\nOutput\nTổng.\n\nExamples\nInput\n3\n1 2 3\nOutput\n6\n');
   const warn = await page.evaluate(() => ({ hidden: document.getElementById('constraints-assumed').hidden,
     text: document.getElementById('constraints-assumed').textContent, open: document.getElementById('opts-box').open }));
+  const optsHidden = await page.evaluate(() => document.getElementById('opts-box').hidden);
+  // giảng viên: thấy Tùy chọn nâng cao, cảnh báo chỉ cách sửa, mục tự mở
+  await page.evaluate(async () => { await fetch('/api/auth/logout', { method: 'POST' });
+    await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ consent: true, email: 'agv@tdmu.edu.vn', password: '12345678' }) }); });
+  await page.goto(base + '/');
+  await paste('Bài A\n\nCho dãy gồm n số. In tổng.\n\nInput\nDòng đầu là n. Dòng sau là n số.\n\nOutput\nTổng.\n\nExamples\nInput\n3\n1 2 3\nOutput\n6\n');
+  await page.waitForFunction(() => !document.getElementById('opts-box').hidden);
+  const staff = await page.evaluate(() => ({ text: document.getElementById('constraints-assumed').textContent,
+    open: document.getElementById('opts-box').open }));
   await page.fill('#code-constraints', 'structure: single_int\ninput_format:\n- {name: n, type: int, min: 1, max: 200000}\n');
   const fixed = await page.evaluate(() => document.getElementById('constraints-assumed').hidden);
-  console.log(JSON.stringify({ warn, fixed, errors }));
+  console.log(JSON.stringify({ warn, optsHidden, staff, fixed, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -1031,7 +1041,12 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual(out["errors"], [])
         self.assertFalse(out["warn"]["hidden"])
         self.assertIn("đang dùng mặc định n ≤", out["warn"]["text"])
-        self.assertTrue(out["warn"]["open"])  # mở sẵn Tùy chọn nâng cao để sửa
+        # sinh viên (góp ý 19/11/2026): không thấy Tùy chọn nâng cao, cảnh báo không bảo mở mục đó
+        self.assertTrue(out["optsHidden"])
+        self.assertNotIn("Tùy chọn nâng cao", out["warn"]["text"])
+        self.assertFalse(out["warn"]["open"])
+        self.assertIn("Tùy chọn nâng cao", out["staff"]["text"])  # giảng viên: chỉ cách sửa, mục mở sẵn
+        self.assertTrue(out["staff"]["open"])
         self.assertTrue(out["fixed"])  # sửa ràng buộc (bỏ dòng #) thì hết cảnh báo
 
     def test_overview_and_activity_filters(self):

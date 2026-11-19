@@ -225,7 +225,7 @@
       S.expired = true;
       setErr(`${esc(msg)} — bấm Kiểm tra để nộp lại.`);
     } else if (st === 400 && /ràng buộc/i.test(msg)) {
-      setErr(`${esc(msg)}. <button type="button" class="link-btn" data-open-constraints>Xem ràng buộc</button>`);
+      setErr(Tram.canTune() ? `${esc(msg)}. <button type="button" class="link-btn" data-open-constraints>Xem ràng buộc</button>` : esc(msg));
       inp.setAttribute('aria-invalid', 'true');
       inp.focus();
     } else if (st === 400 && /input/i.test(msg)) {

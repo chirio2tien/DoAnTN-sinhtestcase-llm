@@ -363,6 +363,11 @@ dưới nút Kiểm tra. Đề chưa có ràng buộc thì trang hiện một d�
 kỳ" hay "sai số 1e-6" thì cách chấm được chọn sẵn và mục cũng tự mở. Mục "Verdict trên Codeforces" (lấy verdict theo
 handle) đã bỏ khỏi trang theo góp ý của người dùng; API `/api/cf_status` vẫn còn.
 
+Mục Tùy chọn nâng cao chỉ hiện với Giảng viên, Quản trị, và khi máy chủ tắt đăng nhập (góp ý ngày 19/11/2026: sinh
+viên không cần xem). Với sinh viên, ràng buộc và cách chấm tự lấy từ đề vẫn được dùng khi chấm, chỉ không hiện ra;
+cảnh báo ràng buộc chỉ báo hệ thống chấm được tới đâu, không bảo mở mục này; các nút "Thêm ràng buộc đầu vào", "Dán lời
+giải tham chiếu" trong thẻ kết luận và "Xem ràng buộc" ở tab Thử input cũng ẩn.
+
 ### 7.3. [02] Bài làm
 
 Chọn C++, Python hoặc PyPy rồi dán code (C++ và Python giữ ô code riêng, PyPy dùng chung ô code với Python). Mục **Lời
