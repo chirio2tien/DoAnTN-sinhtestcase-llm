@@ -9,7 +9,8 @@
   const ACTION_VI = { run: 'Chấm bài', ask: 'Hỏi đáp', translate: 'Dịch đề', login: 'Đăng nhập', register: 'Đăng ký',
     add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM',
     roadmap: 'Sửa lộ trình', knowledge: 'Sửa kho ghi chú', class: 'Quản lý lớp', class_join: 'Vào lớp',
-    report: 'Báo kết quả sai', report_resolve: 'Kết luận báo cáo', delete_user: 'Xóa tài khoản', privacy: 'Đổi cài đặt dữ liệu' };
+    report: 'Báo kết quả sai', report_resolve: 'Kết luận báo cáo', delete_user: 'Xóa tài khoản', privacy: 'Đổi cài đặt dữ liệu',
+    reflect: 'Tự giải thích sau khi sửa' };
   const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -566,7 +567,7 @@
     const d = await get(`/api/admin/learning${q}`);
     if (d.auth === false) {
       $('lr-note').textContent = 'Máy chủ đang tắt đăng nhập nên không có dữ liệu theo sinh viên.';
-      ['lr-tiles', 'lr-groups', 'lr-help', 'lr-qa-rows', 'lr-bad'].forEach((id) => { $(id).innerHTML = ''; });
+      ['lr-tiles', 'lr-groups', 'lr-help', 'lr-qa-rows', 'lr-bad', 'lr-refl'].forEach((id) => { $(id).innerHTML = ''; });
       $('lr-qa').textContent = '';
       return;
     }
@@ -580,6 +581,7 @@
       [pct(o.fixed, o.trouble), 'sửa được tới AC', `${fmt(o.fixed)} / ${fmt(o.trouble)} cặp từng sai`],
       [pct(o.fixed_no_solution, o.trouble), 'AC mà không xem lời giải', `${fmt(o.fixed_no_solution)} / ${fmt(o.trouble)} cặp từng sai; không dùng trợ giúp nào: ${fmt(o.fixed_alone)}`],
       [num(o.median_tries), 'lần nộp tới AC (trung vị)', `từ lần sai đầu tới AC: ${num(o.median_minutes)} phút`],
+      [pct(o.reflected, o.fixed), 'tự giải thích sau khi sửa', `${fmt(o.reflected)} / ${fmt(o.fixed)} cặp đã sửa được`],
       [pct(qa.unhelpful, qa.voted), 'câu trả lời bị đánh dấu Không', `${fmt(qa.unhelpful)} / ${fmt(qa.voted)} câu được đánh giá`],
       [fmt(d.reports.wrong), 'báo chấm sai được xác nhận', `${fmt(d.reports.right)} máy chấm đúng, ${fmt(d.reports.open)} chờ xem`]
     ];
@@ -599,6 +601,11 @@
       `<td class="num">${fmt(x.helpful)}</td><td class="num">${fmt(x.unhelpful)}</td></tr>`;
     $('lr-qa-rows').innerHTML = !qa.answers ? empty(5) : [...qa.by_intent.map((x) => qaRow(QA_INTENT_VI[x.intent] || x.intent, x)),
       ...qa.by_source.map((x) => qaRow(`Nguồn: ${x.label}`, x))].join('');
+    $('lr-refl').innerHTML = (d.reflections || []).map((x) => `<fieldset class="rm-edit"><legend>${esc(x.title)}` +
+      `${x.label ? ` <span class="badge">${esc(x.label)}</span>` : ''}</legend>` +
+      `<p><span class="hint">${esc(x.email)} · ${when(x.ts)} ·</span> <q>${esc(x.text)}</q></p>` +
+      `<button type="button" class="btn btn-ghost btn-sm" data-lr-sub="${esc(x.sid)}">Xem bài nộp</button></fieldset>`).join('')
+      || '<p class="hint">Chưa có câu nào.</p>';
     $('lr-bad').innerHTML = d.unhelpful.map((a) => `<fieldset class="rm-edit"><legend>${esc(a.problem || 'Đề không tên')} · ` +
       `${esc(QA_INTENT_VI[a.intent] || a.intent)} <span class="badge ${a.llm ? 'badge-info' : ''}">${a.llm ? 'LLM' : 'Tự động'}</span>` +
       `${a.reason ? ` <span class="badge badge-warning">${esc(d.reason_labels[a.reason] || a.reason)}</span>` : ''}</legend>` +
@@ -823,6 +830,9 @@
     $('dlg-sub-title').textContent = s.problem;
     $('dlg-sub-meta').textContent = `${s.email} · ${when(s.ts)} · ${s.verdict || '?'}${s.total ? ` ${s.passed}/${s.total} test` : ''}` +
       `${s.score != null ? ` · ${s.score} điểm` : ''} · ${s.language}`;
+    const refl = (s.summary && s.summary.reflection) || '';
+    $('dlg-sub-reflect').hidden = !refl;
+    $('dlg-sub-reflect').textContent = refl ? `Sinh viên tự giải thích sau khi sửa: “${refl}”` : '';
     const st = (s.summary && s.summary.subtasks) || [];
     $('dlg-sub-subtasks').innerHTML = table(st, [{ get: (r) => esc(GROUP_VI[r.group] || r.group) },
       { get: (r) => esc(r.verdict || ({ ok: 'AC', unchecked: 'chưa kiểm được', skipped: 'bỏ qua' }[r.status] || r.status || '')) }, { num: true, get: (r) => `${r.earned ?? '—'}/${r.points}` }]);
@@ -1010,6 +1020,10 @@
     });
     ['pg-class', 'pg-from', 'pg-to'].forEach((id) => $(id).addEventListener('change', () => loadProgress().catch((ex) => { $('pg-note').textContent = ex.message; })));
     ['lr-class', 'lr-from', 'lr-to'].forEach((id) => $(id).addEventListener('change', () => loadLearning().catch((ex) => { $('lr-note').textContent = ex.message; })));
+    $('lr-refl').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lr-sub]');
+      if (b) showSub(b.dataset.lrSub).catch((ex) => { $('lr-note').textContent = ex.message; });
+    });
     $('tf-days').addEventListener('change', () => loadTraffic().catch((ex) => { $('tf-warn').textContent = ex.message; }));
     $('pg-rows').addEventListener('click', (e) => {
       const b = e.target.closest('.pg-btn');

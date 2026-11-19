@@ -57,6 +57,7 @@ def render(d: dict, scope: str) -> str:
            f"| AC không dùng trợ giúp nào | {pct(o['fixed_alone'], o['trouble'])} |",
            f"| Số lần nộp tới AC, trung vị | {num(o['median_tries'])} |",
            f"| Phút từ lần sai đầu tới AC, trung vị | {num(o['median_minutes'])} |",
+           f"| Viết câu tự giải thích sau khi sửa | {pct(o['reflected'], o['fixed'])} cặp đã sửa được |",
            f"| Câu trả lời trợ giảng bị đánh dấu Không | {pct(qa['unhelpful'], qa['voted'])} câu được đánh giá |",
            f"| Báo \"chấm sai\" được xác nhận | {pct(rp['wrong'], rp['wrong'] + rp['right'])} báo cáo đã kết luận,"
            f" {rp['open']} chờ xem |",

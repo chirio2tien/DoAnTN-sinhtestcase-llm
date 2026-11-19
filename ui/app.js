@@ -3246,6 +3246,7 @@
     clearSlots();
     Tram.emit('reset');
     updateChangedBadge();
+    showReflect(null);
   }
 
   // opts.revealed: lượt chấm mở lại từ Lịch sử mà người học đã đoán xong từ trước (máy chủ không còn giữ kết quả đúng)
@@ -3289,11 +3290,46 @@
 
     Tram.emit('result', { result, run_id: data.run_id, source: payload.code, language: payload.language, problemKey: lastRun.problemKey });
     if (fetchNow) reveal();
+    showReflect(data.reflect);
 
     const title = $('verdict-title');
     $('verdict').scrollIntoView({ behavior: scrollBehavior, block: 'start' });
     title.focus({ preventScroll: true });
     announce(`Đã chấm xong: ${title.textContent}.`);
+  }
+
+  /* ================================================================ tự giải thích sau khi sửa (src/learning.py) */
+
+  // Viết lại lỗi của chính mình bằng lời giúp nhớ lâu hơn đọc lời giải (hiệu ứng tự giải thích); câu này vào Sổ lỗi
+  let reflectSid = null;
+
+  function showReflect(info) {
+    reflectSid = info && info.sid ? info.sid : null;
+    $('reflect-box').hidden = !reflectSid;
+    if (!reflectSid) return;
+    const what = info.label ? `lỗi ${info.label.toLowerCase()}` : 'lỗi';
+    $('reflect-lead').textContent = `Bạn đã sửa được ${what} sau ${info.tries} lần nộp. Viết một câu cho Sổ lỗi của bạn: ` +
+      'lần trước sai vì đâu, bạn đã sửa gì? Tự nói lại bằng lời giúp nhớ lâu hơn.';
+    $('reflect-text').value = '';
+    $('reflect-note').textContent = '';
+  }
+
+  function initReflect() {
+    $('reflect-box').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = $('reflect-text').value.trim();
+      if (text.length < 5) { $('reflect-note').textContent = 'Viết ít nhất một câu ngắn (5 ký tự).'; $('reflect-text').focus(); return; }
+      try {
+        await api('/api/reflect', { sid: reflectSid, text });
+      } catch (ex) {
+        $('reflect-note').textContent = ex.message;
+        return;
+      }
+      $('reflect-note').textContent = 'Đã lưu. Xem lại ở Sổ lỗi (tab Tất cả test).';
+      announce('Đã lưu câu tự giải thích vào Sổ lỗi.');
+      Tram.emit('reflected', { sid: reflectSid });
+    });
+    $('reflect-skip').addEventListener('click', () => { $('reflect-box').hidden = true; });
   }
 
   function initResultsDelegation() {
@@ -3434,6 +3470,7 @@
   initGraph();
   initSlots();
   initResultsDelegation();
+  initReflect();
   initResultTabs();
   setSource(storeGet('doantn.source') === 'club' ? 'club' : 'cf');
   setStep(1);

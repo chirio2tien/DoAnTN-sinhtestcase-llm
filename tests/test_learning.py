@@ -47,7 +47,7 @@ class ReportTests(DataDirCase, Fixture):
         d = learning.report(self.gv1, self.k1["id"])
         self.assertEqual((d["students"], d["pairs"]), (2, 3))  # 231A ngoài bộ đề, bài của gv1 không tính
         self.assertEqual(d["outcome"], {"trouble": 3, "fixed": 1, "fixed_no_solution": 1, "fixed_alone": 0,
-                                        "median_tries": 3, "median_minutes": 0.0})
+                                        "reflected": 0, "median_tries": 3, "median_minutes": 0.0})
         self.assertEqual([(g["group"], g["trouble"], g["fixed"]) for g in d["groups"]],
                          [("sai_ket_qua", 1, 0), ("tran_so", 1, 1), ("tle", 1, 0)])  # b: WA cũ, suy từ verdict
         self.assertEqual({h["level"]: (h["pairs"], h["fixed"]) for h in d["help"]},
@@ -148,7 +148,7 @@ class ReportTests(DataDirCase, Fixture):
         self.assertEqual(rows[0][:4], ["Email", "Bài", "Nhóm lỗi lần sai đầu", "Đã AC"])
         self.assertEqual(len(rows), 4)
         self.assertIn([self.a["email"], "Tổng hai số", "Tràn số nguyên", "có", "3", "0.0", "2", "3",
-                       "Mở gợi ý bậc 1–4"], rows)
+                       "Mở gợi ý bậc 1–4", ""], rows)
 
     def test_deleting_the_account_deletes_its_answers(self):
         learning.save_answer(self.a["email"], self.a_p1, "q", REPLY)
@@ -160,6 +160,80 @@ class ReportTests(DataDirCase, Fixture):
         with auth._db() as con:
             con.execute("UPDATE qa_answers SET ts = ? WHERE id = ?", (time.time() - 400 * DAY, aid))
         self.assertEqual(auth.purge_old(force=True)["qa_answers"], 1)
+
+
+class ReflectTests(DataDirCase, Fixture):
+    """Tự giải thích sau khi sửa (fixed_now, save_reflection) và Sổ lỗi theo tài khoản (errorbook)."""
+
+    def setUp(self):
+        super().setUp()
+        self.build()
+
+    def test_fixed_now(self):
+        A, B = self.a["email"], self.b["email"]
+        self.assertEqual(learning.fixed_now(A, self.a_p1), {"sid": self.a_p1, "group": "tran_so",
+                                                            "label": "Tràn số nguyên", "tries": 3})
+        self.assertIsNone(learning.fixed_now(B, self.a_p1))  # bài của người khác
+        self.assertIsNone(learning.fixed_now(A, self.a_p2))  # chưa AC
+        again = _sub(A, "Tổng hai số", "AC", None, "p1")
+        self.assertIsNone(learning.fixed_now(A, again))  # AC ngay sau AC: không có gì vừa sửa
+        _sub(A, "Tổng hai số", "TLE", "tle", "p1")
+        later = _sub(A, "Tổng hai số", "AC", None, "p1")
+        self.assertEqual((learning.fixed_now(A, later)["group"], learning.fixed_now(A, later)["tries"]), ("tle", 2))
+        _sub(B, "Đếm ước", "CE", None, "p2")
+        self.assertIsNone(learning.fixed_now(B, _sub(B, "Đếm ước", "AC", None, "p2")))  # chỉ lỗi biên dịch
+        _sub(B, "Bài dán tay", "WA", "sai_ket_qua")  # đề không thuộc kho đề: khóa là tên đề
+        self.assertEqual(learning.fixed_now(B, _sub(B, "Bài dán tay", "AC"))["tries"], 2)
+        self.assertIsNone(learning.fixed_now(None, self.a_p1))
+
+    def test_save_reflection(self):
+        A = self.a["email"]
+        auth.note_help(self.a_p1, asked=True)  # summary đã có trường khác: phải giữ nguyên
+        self.assertTrue(learning.save_reflection(A, self.a_p1, "  Tràn int khi cộng,\n đổi sang long long  "))
+        self.assertEqual(auth.get_submission(self.a_p1)["summary"]["reflection"],
+                         "Tràn int khi cộng, đổi sang long long")  # gộp khoảng trắng và xuống dòng
+        self.assertTrue(learning.save_reflection(A, self.a_p1, "Viết lại: tổng vượt 2^31"))  # ghi đè
+        self.assertEqual(auth.get_submission(self.a_p1)["summary"]["asks"], 1)  # giữ các trường khác của summary
+        self.assertFalse(learning.save_reflection(self.b["email"], self.a_p1, "không phải bài của mình"))
+        self.assertFalse(learning.save_reflection(A, self.a_p2, "bài chưa AC thì không ghi"))
+        for bad in ("abc", "x" * 301):
+            with self.assertRaises(ValueError):
+                learning.save_reflection(A, self.a_p1, bad)
+        with self.assertRaises(ValueError):
+            learning.save_reflection(A, "x", "đủ dài rồi")
+
+    def test_errorbook_and_report(self):
+        A = self.a["email"]
+        learning.save_reflection(A, self.a_p1, "Tràn int khi cộng hai số lớn")
+        book = learning.errorbook(A)
+        self.assertEqual((book["trouble"], book["fixed"], book["reflected"]), (3, 1, 1))  # gồm cả 231A ngoài bộ đề
+        by = {g["group"]: g for g in book["groups"]}
+        self.assertEqual(set(by), {"tran_so", "tle", "sai_ket_qua"})
+        p1 = by["tran_so"]["problems"][0]
+        self.assertEqual((p1["title"], p1["fixed"], p1["tries"], p1["reflection"], p1["refl_sid"]),
+                         ("Tổng hai số", True, 3, "Tràn int khi cộng hai số lớn", self.a_p1))
+        self.assertTrue(by["tran_so"]["tip"])
+        self.assertEqual(learning.errorbook(self.c["email"])["groups"], [])
+        d = learning.report(self.gv1, self.k1["id"])
+        self.assertEqual(d["outcome"]["reflected"], 1)
+        self.assertEqual([(x["email"], x["title"], x["label"], x["text"], x["sid"]) for x in d["reflections"]],
+                         [(A, "Tổng hai số", "Tràn số nguyên", "Tràn int khi cộng hai số lớn", self.a_p1)])
+        rows = list(csv.reader(io.StringIO(learning.to_csv(d)[1:])))
+        self.assertEqual(rows[0][-1], "Câu tự giải thích")
+        self.assertIn("Tràn int khi cộng hai số lớn", [r[-1] for r in rows])
+
+    def test_reflection_after_a_later_fix(self):
+        """Sai, AC, sai lại, AC lần nữa: câu viết ở lần AC sau vẫn vào Sổ lỗi (cặp bài tính lần AC đầu)."""
+        A = self.a["email"]
+        _sub(A, "Tổng hai số", "WA", "sai_ket_qua", "p1")
+        again = _sub(A, "Tổng hai số", "AC", None, "p1")
+        self.assertEqual(learning.fixed_now(A, again)["tries"], 2)
+        learning.save_reflection(A, again, "Lần này quên reset biến giữa các test")
+        p1 = next(x for g in learning.errorbook(A)["groups"] for x in g["problems"] if x["key"] == "p1")
+        self.assertEqual((p1["reflection"], p1["refl_sid"], p1["tries"]),
+                         ("Lần này quên reset biến giữa các test", again, 3))
+        refl = learning.report(self.gv1, self.k1["id"])["reflections"]
+        self.assertEqual([(x["sid"], x["text"]) for x in refl], [(again, "Lần này quên reset biến giữa các test")])
 
 
 class ScriptTests(DataDirCase, Fixture):
@@ -268,6 +342,35 @@ class ServerTests(DataDirCase, Fixture):
         self.assertEqual((row["sid"], row["question"], row["intent"], row["llm"], row["helpful"], row["reason"]),
                          (sid, "tại sao sai", "why_wrong", 0, 0, "unclear"))
         self.assertTrue(row["answer"])
+
+    def test_reflect_flow(self):
+        """AC sau một lần sai: /api/run trả reflect; viết câu tự giải thích; Sổ lỗi có câu đó."""
+        auth.register("ad@tdmu.edu.vn", PW)
+        sv, other = self.client(), self.client()
+        self.call(sv, "/api/auth/register", {"consent": True, "email": "a@student.tdmu.edu.vn", "password": PW})
+        self.call(other, "/api/auth/register", {"consent": True, "email": "b@student.tdmu.edu.vn", "password": PW})
+        wrong = {**make_run(), "problem": "x", "oracle": {"verified": False}, "config": {}}
+        right = {**wrong, "bugs": [], "icpc": {"verdict": "AC", "tests_passed": 12, "tests_total": 12}}
+        body = {"problem": {"title": "Tổng", "samples": [{"input": "1", "output": "1"}]}, "code": SRC}
+        with mock.patch.object(api_run, "run_pipeline", return_value=wrong):
+            code, data = self.call(sv, "/api/run", body)
+        self.assertEqual((code, data["reflect"]), (200, None))  # lần sai: chưa có gì để tự giải thích
+        with mock.patch.object(api_run, "run_pipeline", return_value=right):
+            code, data = self.call(sv, "/api/run", body)
+        self.assertEqual(code, 200, data)
+        ref = data["reflect"]
+        self.assertEqual((ref["sid"], ref["tries"], ref["group"]), (data["submission_id"], 2, "sai_ket_qua"))
+        self.assertEqual(self.call(sv, "/api/reflect", {"sid": ref["sid"], "text": "ab"})[0], 400)
+        self.assertEqual(self.call(other, "/api/reflect", {"sid": ref["sid"], "text": "bài của người khác"})[0], 404)
+        anon = {"sid": ref["sid"], "text": "chưa đăng nhập"}
+        self.assertEqual(self.call(self.client(), "/api/reflect", anon)[0], 401)
+        code, d = self.call(sv, "/api/reflect", {"sid": ref["sid"], "text": "Quên trường hợp tổng âm"})
+        self.assertEqual((code, d), (200, {"ok": True}))
+        code, book = self.call(sv, "/api/errorbook")
+        self.assertEqual((code, book["auth"], book["reflected"]), (200, True, 1))
+        self.assertEqual(book["groups"][0]["problems"][0]["reflection"], "Quên trường hợp tổng âm")
+        self.assertEqual(self.call(other, "/api/errorbook")[1]["groups"], [])
+        self.assertEqual(self.call(self.client(), "/api/errorbook")[0], 401)
 
     def test_report_api_permissions_and_csv(self):
         import urllib.request

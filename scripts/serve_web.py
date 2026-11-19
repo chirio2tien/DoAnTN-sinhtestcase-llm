@@ -425,6 +425,12 @@ class Handler(SimpleHTTPRequestHandler):
         if path in ("/api/submissions", "/api/submission"):
             self._handle_submissions(path, query)
             return
+        if path == "/api/errorbook":  # Sổ lỗi của chính mình (src/learning.py errorbook); tắt đăng nhập: rỗng
+            me = self._user()
+            self._json(200, {"ok": True, "auth": me is not None,
+                             **(learning.errorbook(me["email"]) if me else {"groups": [], "trouble": 0, "fixed": 0,
+                                                                            "reflected": 0})})
+            return
         if path == "/api/roadmap":
             email = self._email()
             self._json(200, {"ok": True, "auth": AUTH_ON, **roadmap.view(email),
@@ -569,6 +575,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/ask/feedback":
                 self._handle_feedback(data)
+                return
+            if path == "/api/reflect":
+                self._handle_reflect(data)
                 return
             if path == "/api/reveal":  # người học đã đoán xong hoặc bỏ qua: gửi kết quả đúng của test sai
                 view = api_run.reveal_run(str(data.get("run_id") or ""))
@@ -1210,7 +1219,10 @@ class Handler(SimpleHTTPRequestHandler):
         self._log("run", f"{title[:80]} · {verdict}", tokens, ms)
         sid = self._save_submission(result, title, package, language, code, tokens, ms)
         api_run.attach_submission(result["run_id"], sid)
-        self._json(200, {"ok": True, "run_id": result["run_id"], "submission_id": sid, "result": api_run.web_view(result)})
+        # vừa AC sau một chuỗi lần sai: trang mời viết một câu tự giải thích (POST /api/reflect)
+        reflect = learning.fixed_now(self._email(), sid) if sid else None
+        self._json(200, {"ok": True, "run_id": result["run_id"], "submission_id": sid, "reflect": reflect,
+                         "result": api_run.web_view(result)})
 
     def _save_submission(self, result: dict, title: str, package: str | None, language: str, code: str, tokens: int,
                          ms: int) -> int | None:
@@ -1419,6 +1431,19 @@ class Handler(SimpleHTTPRequestHandler):
         # đánh giá "Có ích / Không" dưới câu trả lời (src/learning.py); không đăng nhập thì None, trang không hiện nút
         answer_id = learning.save_answer(self._email(), sid, question, reply) if AUTH_ON else None
         self._json(200, {"ok": True, **reply, "answer_id": answer_id})
+
+    def _handle_reflect(self, data: dict) -> None:
+        """POST /api/reflect {sid, text}: câu tự giải thích sau khi sửa được bài, lưu cùng bài nộp AC của chính mình."""
+        try:
+            ok = learning.save_reflection(self._email(), data.get("sid"), data.get("text"))
+        except ValueError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+            return
+        if not ok:
+            self._json(404, {"ok": False, "error": "Không có bài nộp AC này của bạn"})
+            return
+        self._log("reflect", str(data.get("sid")))
+        self._json(200, {"ok": True})
 
     def _handle_feedback(self, data: dict) -> None:
         """POST /api/ask/feedback {answer_id, helpful, reason}: người hỏi đánh giá câu trả lời của trợ giảng."""

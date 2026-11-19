@@ -147,6 +147,10 @@
         <thead><tr><th scope="col">Loại câu hỏi / nguồn</th><th scope="col" class="num">Câu trả lời</th><th scope="col" class="num">Được đánh giá</th>
           <th scope="col" class="num">Có ích</th><th scope="col" class="num">Không</th></tr></thead>
         <tbody id="lr-qa-rows"></tbody></table></div>
+      <h2 class="sub-title">Câu tự giải thích sau khi sửa được bài</h2>
+      <p class="hint">Sinh viên AC sau một chuỗi lần sai được mời viết một câu: lần trước sai vì đâu, đã sửa gì. Câu viết sai
+        về nguyên nhân là chỗ nên trao đổi lại với sinh viên; bấm Xem để mở bài nộp.</p>
+      <div id="lr-refl" class="rm-edit-list"></div>
       <h2 class="sub-title">Câu trả lời bị đánh dấu "Không" gần nhất</h2>
       <p class="hint">Không kèm tên người hỏi. Câu nào trợ giảng trả lời sai hay khó hiểu thì thêm ghi chú cho lớp ở tab Kho ghi chú.</p>
       <div id="lr-bad" class="rm-edit-list"></div>
@@ -219,6 +223,7 @@
       <div class="dialog-head"><h2 id="dlg-sub-title" class="dialog-title"></h2>
         <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
       <p id="dlg-sub-meta" class="hint"></p>
+      <p id="dlg-sub-reflect" class="callout callout-info small" hidden></p>
       <div id="dlg-sub-subtasks"></div>
       <pre id="dlg-sub-code" class="code-view"></pre>
     </dialog>

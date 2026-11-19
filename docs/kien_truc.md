@@ -1005,6 +1005,13 @@ trò hiệu lực Sinh viên. Gom bài nộp theo cặp (email, `package` hoặc
 verdict ngoài AC, CE, JE trước lần AC đầu tiên. Trợ giúp của cặp là `summary.hint` lớn nhất và tổng `summary.asks`
 trên các bài nộp trước lần AC đó; mức trợ giúp: solution (hint = 5) > hint (1–4) > ask > none. JSON không có
 `pair_rows` (có email), chỉ CSV có. Danh sách `unhelpful` (20 câu "Không" mới nhất) không kèm email người hỏi.
+Tự giải thích: `/api/run` (đã đăng nhập) trả `reflect = learning.fixed_now(email, sid)`: bài nộp AC mà các lần nộp cùng
+bài (cùng `package`, đề ngoài kho thì cùng tên đề) kể từ lần AC trước có ít nhất một lần sai → `{sid, group, label,
+tries}` với nhóm lỗi của lần sai đầu chuỗi. `POST /api/reflect {sid, text}` (`save_reflection`) gộp khoảng trắng, nhận
+5–300 ký tự, chỉ ghi vào bài nộp AC của chính người gọi (`summary.reflection`, `summary.reflection_ts`; không thì 404).
+`GET /api/errorbook` (`errorbook`) chạy `_pairs` trên mọi bài nộp của người gọi, không theo lớp; câu tự giải thích của
+một cặp là câu mới nhất trong các lần AC (sai lại rồi sửa lần nữa thì câu viết sau vẫn hiện). `report` thêm
+`outcome.reflected` và `reflections` (20 câu mới nhất, có email và `sid` để mở bài nộp).
 Chính sách dữ liệu (`ui/privacy.html`, `ui/privacy.js`): cột `users.consent` (lúc đồng ý) và `users.llm_private`
 (migration). `POST /api/auth/register` cần `consent: true`; `POST /api/me/consent | settings {llm_private}`. Người dùng
 không tự tải dữ liệu hay tự xóa tài khoản (bỏ `GET /api/me/export`, `POST /api/me/delete` theo góp ý ngày 17/11/2026);

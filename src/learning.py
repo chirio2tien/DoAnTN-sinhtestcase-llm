@@ -10,12 +10,17 @@ tài khoản vai trò Sinh viên, lọc được theo lớp và khoảng ngày. 
 có lần nộp bị chấm WA / TLE / RE / MLE trước lần AC đầu tiên (CE và JE không tính: lỗi biên dịch không cần phản ví dụ,
 JE là lỗi của máy chấm). Trợ giúp của một cặp tính trên các lần nộp trước lần AC đầu tiên (summary.hint, summary.asks
 do auth.note_help ghi). Không có nhóm đối chứng: các số là quan sát, không chứng minh trợ giúp làm sinh viên sửa được.
+
+Tự giải thích sau khi sửa: lần AC ngay sau một chuỗi lần nộp sai cùng bài (fixed_now) thì trang kết quả mời người học
+viết một câu "lần trước sai vì đâu, đã sửa gì"; câu đó lưu trong summary.reflection của bài nộp AC (save_reflection),
+hiện trong Sổ lỗi của chính người học (errorbook: mọi bài đã nộp, theo nhóm lỗi) và cho giảng viên ở tab Hiệu quả.
 """
 
 from __future__ import annotations
 
 import csv
 import io
+import json
 import statistics
 import time
 
@@ -28,6 +33,8 @@ HELP_LEVELS = {"none": "Không dùng trợ giúp", "ask": "Chỉ hỏi trợ gi�
 SOURCES = {"llm": "LLM", "auto": "Tự động"}
 MAX_STORED_ANSWER = 4000  # ký tự; câu trả lời có khối code (đáp án đã mở) dài hơn MAX_ANSWER_CHARS của qa
 UNHELPFUL_SHOWN = 20  # số câu trả lời bị đánh dấu "Không" hiện cho giảng viên (mới nhất)
+REFLECTIONS_SHOWN = 20  # số câu tự giải thích hiện cho giảng viên (mới nhất)
+REFLECT_MIN, REFLECT_MAX = 5, 300  # ký tự
 _NO_FAIL = ("AC", "CE", "JE", "")
 
 
@@ -67,6 +74,80 @@ def vote(email: str | None, answer_id, helpful, reason="") -> bool:
         return (cur.rowcount or 0) > 0
 
 
+def fixed_now(email: str | None, sid: int | None) -> dict | None:
+    """Bài nộp `sid` của `email` là lần AC ngay sau một chuỗi lần nộp sai cùng bài (tính từ lần AC trước, nếu có) →
+    {sid, group, label, tries}: trang kết quả mời viết một câu tự giải thích. Không phải, hoặc lỗi database → None."""
+    if not email or not sid:
+        return None
+    try:
+        with auth._db() as con:
+            row = con.execute("SELECT id, email, problem, package, verdict FROM submissions WHERE id = ?",
+                              (int(sid),)).fetchone()
+            if row is None or row["email"] != email or row["verdict"] != "AC":
+                return None
+            same, arg = (("package = ?", row["package"]) if row["package"]
+                         else ("package IS NULL AND problem = ?", row["problem"]))  # cùng khóa bài như _pairs
+            before = con.execute(f"SELECT id, verdict, summary FROM submissions WHERE email = ? AND {same} AND id < ?"
+                                 " ORDER BY id DESC LIMIT 200", (email, arg, int(sid))).fetchall()
+    except db.Error:
+        return None
+    streak = []
+    for r in before:  # mới nhất trước, dừng ở lần AC trước đó
+        if r["verdict"] == "AC":
+            break
+        streak.append(r)
+    fails = [r for r in streak if r["verdict"] not in _NO_FAIL]
+    if not fails:
+        return None
+    group = progress._group(fails[-1], progress._summary(fails[-1])) or ""  # nhóm lỗi của lần sai đầu chuỗi
+    return {"sid": int(sid), "group": group, "label": roadmap.SKILLS[group][0] if group else "",
+            "tries": len(streak) + 1}
+
+
+def save_reflection(email: str | None, sid, text) -> bool:
+    """Ghi câu tự giải thích vào summary của bài nộp AC `sid` của chính `email`; viết lại thì ghi đè. Chữ quá ngắn hay
+    quá dài → ValueError; không có bài nộp này của người đó, hoặc bài chưa AC → False."""
+    try:
+        sid = int(sid)
+    except (TypeError, ValueError):
+        raise ValueError("sid phải là số") from None
+    text = " ".join(str(text or "").split())
+    if len(text) < REFLECT_MIN:
+        raise ValueError(f"Viết ít nhất {REFLECT_MIN} ký tự")
+    if len(text) > REFLECT_MAX:
+        raise ValueError(f"Tối đa {REFLECT_MAX} ký tự")
+    if not email:
+        return False
+    with auth._LOCK, auth._db() as con:
+        row = con.execute("SELECT email, verdict, summary FROM submissions WHERE id = ?", (sid,)).fetchone()
+        if row is None or row["email"] != email or row["verdict"] != "AC":
+            return False
+        summary = progress._summary(row)
+        summary["reflection"], summary["reflection_ts"] = text, time.time()
+        con.execute("UPDATE submissions SET summary = ? WHERE id = ?", (json.dumps(summary, ensure_ascii=False), sid))
+    return True
+
+
+def errorbook(email: str) -> dict:
+    """Sổ lỗi của một người trên mọi bài đã nộp (không theo lớp): mỗi nhóm lỗi gặp ở lần sai đầu của các bài từng sai,
+    mỗi bài kèm đã sửa chưa, số lần nộp, câu tự giải thích. → {groups: [{group, label, tip, problems}], trouble, fixed,
+    reflected}; nhóm nhiều bài lên trước, bài mới nộp lên trước."""
+    with auth._db() as con:
+        rows = con.execute("SELECT id, ts, email, problem, package, verdict, summary FROM submissions WHERE email = ?"
+                           " ORDER BY id LIMIT ?", (email, progress.MAX_ROWS)).fetchall()
+    pairs = _pairs(rows, {email})
+    groups = []
+    for g in [*roadmap.SKILLS, ""]:
+        mine = sorted((x for x in pairs if x["group"] == g), key=lambda x: -x["last"])
+        if mine:
+            label, tip = roadmap.SKILLS[g] if g else ("Chưa phân loại", "")
+            groups.append({"group": g, "label": label, "tip": tip, "problems": [
+                {k: x[k] for k in ("title", "key", "fixed", "tries", "reflection", "refl_sid", "last")} for x in mine]})
+    groups.sort(key=lambda x: -len(x["problems"]))
+    o = _outcome(pairs)
+    return {"groups": groups, "trouble": o["trouble"], "fixed": o["fixed"], "reflected": o["reflected"]}
+
+
 def _window(col: str, since: float | None, until: float | None) -> tuple[str, tuple]:
     sql, args = "", []
     if since is not None:
@@ -97,13 +178,19 @@ def _pairs(rows, students: set[str]) -> list[dict]:
         hint = max(int(s.get("hint") or 0) for s in sums)
         asks = sum(int(s.get("asks") or 0) for s in sums)
         fixed = first_ac is not None
+        ac = subs[first_ac] if fixed else None
+        # câu tự giải thích mới nhất trong mọi lần AC: sai lại rồi sửa lần nữa thì câu viết lần sau nằm ở lần AC sau
+        refl = next(((r, str(progress._summary(r).get("reflection") or "")) for r in reversed(subs)
+                     if r["verdict"] == "AC" and progress._summary(r).get("reflection")), (None, ""))
         out.append({
             "email": email, "key": key, "title": subs[-1]["problem"],
             "group": progress._group(before[fail], sums[fail]) or "", "fixed": fixed,
             "tries": first_ac + 1 if fixed else len(subs),
-            "minutes": round((subs[first_ac]["ts"] - before[fail]["ts"]) / 60, 1) if fixed else None,
+            "minutes": round((ac["ts"] - before[fail]["ts"]) / 60, 1) if fixed else None,
             "hint": hint, "asks": asks,
-            "help": "solution" if hint >= 5 else "hint" if hint else "ask" if asks else "none"})
+            "help": "solution" if hint >= 5 else "hint" if hint else "ask" if asks else "none",
+            "ac_sid": ac["id"] if fixed else None, "last": subs[-1]["ts"], "reflection": refl[1][:REFLECT_MAX],
+            "refl_sid": refl[0]["id"] if refl[0] else None, "refl_ts": refl[0]["ts"] if refl[0] else None})
     return out
 
 
@@ -112,6 +199,7 @@ def _outcome(pairs: list[dict]) -> dict:
     return {"trouble": len(pairs), "fixed": len(fixed),
             "fixed_no_solution": sum(p["hint"] < 5 for p in fixed),
             "fixed_alone": sum(p["help"] == "none" for p in fixed),
+            "reflected": sum(bool(p["reflection"]) for p in fixed),
             "median_tries": _median([p["tries"] for p in fixed]),
             "median_minutes": _median([p["minutes"] for p in fixed])}
 
@@ -176,6 +264,11 @@ def report(user: dict, class_id=None, since: float | None = None, until: float |
                        "question": a["question"], "answer": a["answer"], "reason": a["reason"]} for a in bad],
         "reports": {s: sum(r["status"] == s and r["email"] in students for r in reps) for s in ("open", "wrong",
                                                                                               "right")},
+        "reflections": [{"ts": p["refl_ts"], "email": p["email"], "title": p["title"],
+                         "label": roadmap.SKILLS[p["group"]][0] if p["group"] else "", "text": p["reflection"],
+                         "sid": p["refl_sid"]}
+                        for p in sorted((x for x in pairs if x["reflection"]), key=lambda x: -x["refl_ts"])
+                        ][:REFLECTIONS_SHOWN],
         "truncated": len(rows) >= progress.MAX_ROWS,
         "pair_rows": pairs, "reason_labels": REASONS,
     }
@@ -186,9 +279,10 @@ def to_csv(data: dict) -> str:
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\r\n")
     w.writerow(["Email", "Bài", "Nhóm lỗi lần sai đầu", "Đã AC", "Số lần nộp", "Phút từ lần sai đầu tới AC",
-                "Bậc gợi ý cao nhất", "Số câu hỏi", "Mức trợ giúp"])
+                "Bậc gợi ý cao nhất", "Số câu hỏi", "Mức trợ giúp", "Câu tự giải thích"])
     for p in data["pair_rows"]:
         w.writerow([progress._safe(p["email"]), progress._safe(p["title"]),
                     roadmap.SKILLS[p["group"]][0] if p["group"] else "", "có" if p["fixed"] else "chưa", p["tries"],
-                    "" if p["minutes"] is None else p["minutes"], p["hint"], p["asks"], HELP_LEVELS[p["help"]]])
+                    "" if p["minutes"] is None else p["minutes"], p["hint"], p["asks"], HELP_LEVELS[p["help"]],
+                    progress._safe(p["reflection"])])
     return "﻿" + out.getvalue()

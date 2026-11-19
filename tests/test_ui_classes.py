@@ -620,6 +620,68 @@ const [base, sid] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Tự giải thích sau khi sửa (src/learning.py): /api/run giả lập trả AC kèm reflect (bài nộp AC thật trong database);
+# sinh viên viết một câu, Sổ lỗi của bạn (tab Tất cả test) có câu đó; giảng viên đọc ở tab Hiệu quả và hộp bài nộp. In JSON.
+REFLECT = r"""
+const { chromium } = require('playwright');
+const [base, sid] = process.argv.slice(2);
+const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const open = async (email, width) => {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(base + '/');
+    await page.evaluate(async (email) => { await fetch('/api/auth/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }); }, email);
+    return page;
+  };
+  const sv = await open('rfa@student.tdmu.edu.vn', 375);
+  const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: true },
+    icpc: { verdict: 'AC', tests_passed: 1, tests_total: 1, protocol: [] }, bugs: [], tests: [] };
+  await sv.route('**/api/run', (r) => r.fulfill(json({ ok: true, run_id: 'rf1', submission_id: Number(sid), result,
+    reflect: { sid: Number(sid), group: 'tran_so', label: 'Tràn số nguyên', tries: 3 } })));
+  await sv.goto(base + '/');
+  await sv.click('label[for="src-club-radio"]');
+  await sv.click('[data-pkg="dem_o_tuong"]');
+  await sv.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await sv.fill('#code-buggy', 'int main() { return 0; }');
+  await sv.click('#btn-run');
+  await sv.waitForSelector('#reflect-box:not([hidden])');
+  const lead = await sv.evaluate(() => document.getElementById('reflect-lead').textContent);
+  await sv.click('#reflect-box button[type="submit"]');
+  const short = await sv.evaluate(() => document.getElementById('reflect-note').textContent);
+  await sv.fill('#reflect-text', '<img src=x onerror="window.pwned=1"> Tổng vượt int khi n lớn, đổi sang long long');
+  await sv.click('#reflect-box button[type="submit"]');
+  await sv.waitForFunction(() => /Đã lưu/.test(document.getElementById('reflect-note').textContent));
+  const saved = await sv.evaluate(() => document.getElementById('reflect-note').textContent);
+  await sv.click('#rtabs [data-tab="tests"]');
+  await sv.waitForFunction(() => /Sổ lỗi của bạn/.test(document.querySelector('[data-slot="history"]').textContent)
+    && /long long/.test(document.querySelector('[data-slot="history"]').textContent));
+  const book = await sv.evaluate(() => document.querySelector('.f-book').innerText.replace(/\s+/g, ' '));
+  const bookHead = await sv.evaluate(() => Array.from(document.querySelectorAll('[data-slot="history"] h4')).map((h) => h.textContent).join(' | '));
+  const svPwned = await sv.evaluate(() => window.pwned === 1 || document.querySelectorAll('.f-book img').length > 0);
+  await sv.click('#reflect-skip');
+  const hidden = await sv.evaluate(() => document.getElementById('reflect-box').hidden);
+  const svWide = await sv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+  const gv = await open('rfgv@tdmu.edu.vn', 1200);
+  await gv.goto(base + '/quan-ly');
+  await gv.click('[data-tab="learning"]');
+  await gv.waitForSelector('#lr-refl fieldset');
+  const refl = await gv.evaluate(() => document.getElementById('lr-refl').innerText.replace(/\s+/g, ' '));
+  const tiles = await gv.evaluate(() => Array.from(document.querySelectorAll('#lr-tiles li')).map((li) => li.innerText.replace(/\s+/g, ' ')));
+  await gv.click('#lr-refl [data-lr-sub]');
+  await gv.waitForSelector('#dlg-sub[open]');
+  const dialog = await gv.evaluate(() => document.getElementById('dlg-sub-reflect').textContent);
+  const gvPwned = await gv.evaluate(() => window.pwned === 1 || document.querySelectorAll('#lr-refl img, #dlg-sub img').length > 0);
+  console.log(JSON.stringify({ lead, short, saved, book, bookHead, svPwned, hidden, svWide, refl, tiles, dialog, gvPwned, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Báo kết quả sai: sinh viên mở lượt chấm từ Lịch sử, bấm "Báo kết quả sai"; giảng viên kết luận ở tab Báo sai.
 REPORT = r"""
 const { chromium } = require('playwright');
@@ -996,6 +1058,8 @@ class ClassUiTests(unittest.TestCase):
         cls.filters.write_text(SKIP_WELCOME + FILTERS, encoding="utf-8")
         cls.class_notes = cls.tmp / "class_notes.js"
         cls.class_notes.write_text(SKIP_WELCOME + CLASS_NOTES, encoding="utf-8")
+        cls.reflect = cls.tmp / "reflect.js"
+        cls.reflect.write_text(SKIP_WELCOME + REFLECT, encoding="utf-8")
         cls.watch = cls.tmp / "watch.js"
         cls.watch.write_text(SKIP_WELCOME + WATCH, encoding="utf-8")
         cls.learning = cls.tmp / "learning.js"
@@ -1512,6 +1576,48 @@ class ClassUiTests(unittest.TestCase):
             with auth._db() as con:
                 row = con.execute("SELECT helpful, reason, sid FROM qa_answers WHERE email = ?", (sv,)).fetchone()
         self.assertEqual((row["helpful"], row["reason"], row["sid"]), (0, "unclear", sid))
+
+    def test_reflection_after_fixing_and_errorbook(self):
+        """Bài nộp WA, WA rồi AC ghi thẳng vào database của máy chủ thử; trang nhận reflect từ /api/run giả lập."""
+        from unittest import mock
+
+        from src import auth, classroom
+
+        sv = "rfa@student.tdmu.edu.vn"
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "",
+               "TURSO_DATABASE_URL": "", "DOANTN_TRUST_TDMU_EMAIL": "1",
+               "DOANTN_PACKAGES": str(self.tmp / "packages")}
+        with mock.patch.dict(os.environ, env):
+            auth.register("rfad@tdmu.edu.vn", "12345678")
+            gv = auth.register("rfgv@tdmu.edu.vn", "12345678")
+            auth.register(sv, "12345678")
+            k = classroom.create(gv, "Lớp tự giải thích")
+            classroom.join(sv, k["code"])
+            classroom.set_problems(gv, k["id"], [{"id": "dem_o_tuong"}])
+            for _ in range(2):
+                auth.save_submission(sv, problem="Đếm ô tường", package="dem_o_tuong", code="// sai", verdict="RE",
+                                     summary={"error": "tran_so"})
+            sid = auth.save_submission(sv, problem="Đếm ô tường", package="dem_o_tuong", code="// đúng", verdict="AC",
+                                       summary={})
+        r = subprocess.run([NODE, str(self.reflect), self.base, str(sid)], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertIn("sửa được lỗi tràn số nguyên sau 3 lần nộp", out["lead"])
+        self.assertIn("ít nhất", out["short"])
+        self.assertIn("Đã lưu", out["saved"])
+        self.assertIn("Sổ lỗi của bạn", out["bookHead"])
+        self.assertIn("1 bài từng sai, sửa được 1, 1 câu tự giải thích", out["bookHead"])
+        for part in ("Tràn số nguyên", "Đếm ô tường", "AC sau 3 lần nộp", "<img src=x", "long long"):
+            self.assertIn(part, out["book"])
+        self.assertTrue(out["hidden"])  # Bỏ qua: ẩn hộp
+        self.assertFalse(out["svPwned"] or out["gvPwned"])
+        self.assertLessEqual(out["svWide"], 0)
+        self.assertIn(sv, out["refl"])
+        self.assertIn("long long", out["refl"])
+        self.assertIn("100% tự giải thích sau khi sửa 1 / 1 cặp đã sửa được", out["tiles"])
+        self.assertIn("long long", out["dialog"])
 
     @unittest.skipUnless(shutil.which("g++"), "cần g++")
     def test_watch_values_on_the_try_tab(self):

@@ -300,6 +300,17 @@
           <button type="button" id="btn-kit" class="btn btn-ghost" title="Zip gồm mọi test của lượt chấm, mỗi subtask một thư mục: NNN.in và NNN.ans (đáp án)">Tải bộ test</button>
         </div>
         <p id="llm-note" class="hint llm-note"></p>
+        <!-- vừa AC sau một chuỗi lần sai (src/learning.py fixed_now): một câu tự giải thích, lưu vào Sổ lỗi -->
+        <form id="reflect-box" class="callout callout-info reflect-box" hidden novalidate>
+          <p id="reflect-lead" class="reflect-lead"></p>
+          <label for="reflect-text" class="visually-hidden">Lần trước sai vì đâu, bạn đã sửa gì?</label>
+          <textarea id="reflect-text" rows="2" maxlength="300" placeholder="Ví dụ: Mình cộng a[i] vào sum sau khi tính trung bình nên thiếu phần tử đang xét; chuyển dòng cộng lên trước."></textarea>
+          <div class="callout-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Lưu vào Sổ lỗi</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="reflect-skip">Bỏ qua</button>
+          </div>
+          <p id="reflect-note" class="hint" aria-live="polite"></p>
+        </form>
         <p id="report-state" class="hint" aria-live="polite" hidden></p>
         <div id="compare-out" hidden></div>
       </section>

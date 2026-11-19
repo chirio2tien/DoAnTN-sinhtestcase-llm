@@ -575,6 +575,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .f-watch-table { width: auto; min-width: min(100%, 320px); }
 .f-watch-table td code { white-space: pre; }
 .f-watch-table td.is-changed code { font-weight: 700; background: var(--info-bg); }
+.reflect-box { margin-top: var(--space-3); }
+.reflect-lead { font-size: var(--fs-sm); }
+.f-book { display: flex; flex-direction: column; gap: var(--space-2); }
+.f-book-group > summary { cursor: pointer; }
+.f-book-list { margin: var(--space-2) 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--space-2); }
+.f-book-q { font-style: italic; }
 .qa-vote { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); align-items: center; padding-top: var(--space-2); border-top: 1px solid var(--border); }
 .chip[aria-pressed="true"] { background: var(--info-bg); border-color: var(--accent); font-weight: 600; }
 .rich p { margin: 0 0 var(--space-2); }

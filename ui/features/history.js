@@ -3,7 +3,9 @@
    source (≤ 20 KB, null nếu dài hơn), language, predicted_correct, hint_levels}]}} — tối đa 30 lần mỗi bài.
    Hiển thị: dòng thời gian các lần nộp, "So sánh với lần trước" (diff theo dòng bằng LCS nhỏ, không thư viện) kèm nhận xét
    chỗ sửa có chạm vùng nghi ngờ lần trước không, "Sổ lỗi" đếm theo loại lỗi qua mọi bài, "Xóa lịch sử".
-   Mọi truy cập localStorage nằm trong try/catch; bị chặn lưu trữ thì lịch sử chỉ sống trong bộ nhớ tới khi tải lại trang. */
+   Mọi truy cập localStorage nằm trong try/catch; bị chặn lưu trữ thì lịch sử chỉ sống trong bộ nhớ tới khi tải lại trang.
+   Đã đăng nhập thì "Sổ lỗi" lấy từ máy chủ (GET /api/errorbook, src/learning.py): mọi bài đã nộp trên mọi máy, theo nhóm
+   lỗi, kèm câu tự giải thích viết sau khi sửa được bài. */
 (function () {
   'use strict';
 
@@ -27,6 +29,7 @@
   let selected = -1;      // chỉ số lần nộp đang xem
   let confirming = false;
   let notice = '';
+  let book = null;        // Sổ lỗi theo tài khoản (đăng nhập); null → sổ lỗi đếm trong trình duyệt này
 
   /* ---------------- lưu trữ ---------------- */
 
@@ -327,6 +330,39 @@
     return `<h4 title="Mọi bài đã lưu trong trình duyệt này">Sổ lỗi <span class="muted small">· ${problems} bài, ${attempts} lần nộp</span></h4>${body}`;
   }
 
+  function loggedIn() {
+    const st = window.DoanAuth && window.DoanAuth.state;
+    return !!(st && st.auth && st.user);
+  }
+
+  async function loadBook() {
+    if (!loggedIn()) { book = null; return; }
+    try {
+      const d = await Tram.api('/api/errorbook');
+      book = d.auth ? d : null;
+    } catch (e) {
+      book = null; // máy chủ lỗi: vẫn còn sổ lỗi của trình duyệt
+    }
+    refreshIfShown();
+  }
+
+  function bookHtml(b) {
+    const head = `<h4 title="Mọi bài bạn đã nộp khi đăng nhập, trên mọi máy">Sổ lỗi của bạn <span class="muted small">· ` +
+      `${b.trouble} bài từng sai, sửa được ${b.fixed}, ${b.reflected} câu tự giải thích</span></h4>`;
+    if (!b.groups.length) return `${head}<p class="small muted">Chưa có bài nào từng sai.</p>`;
+    const groups = b.groups.map((g, i) => {
+      const fixed = g.problems.filter((x) => x.fixed).length;
+      const items = g.problems.map((x) => `<li><strong>${esc(x.title)}</strong> · ` +
+        `${x.fixed ? `AC sau ${x.tries} lần nộp` : `chưa AC, ${x.tries} lần nộp`}` +
+        (x.reflection ? `<br><q class="f-book-q">${esc(x.reflection)}</q>`
+          : x.fixed ? '<br><span class="muted small">Chưa ghi lại lần trước sai vì đâu.</span>' : '') + '</li>').join('');
+      return `<details class="f-book-group"${i === 0 ? ' open' : ''}><summary><strong>${esc(g.label)}</strong> · ` +
+        `${g.problems.length} bài, sửa được ${fixed}</summary>${g.tip ? `<p class="hint">${esc(g.tip)}</p>` : ''}` +
+        `<ul class="f-book-list">${items}</ul></details>`;
+    }).join('');
+    return `${head}<div class="f-book">${groups}</div>`;
+  }
+
   function clearHtml() {
     if (!Object.keys(DB).length) return '';
     if (!confirming) {
@@ -362,7 +398,7 @@
     } else if (!notice) {
       html += '<p class="muted small">Chưa có lần nộp</p>';
     }
-    html += logbookHtml();
+    html += book ? bookHtml(book) : logbookHtml();
     html += clearHtml();
     slot.innerHTML = `<div class="f-history">${html}</div>`;
   }
@@ -423,6 +459,8 @@
     refreshIfShown();
   });
 
+  Tram.on('reflected', loadBook);
+
   Tram.register('history', {
     onResult(ctx) {
       const slot = Tram.slot('history');
@@ -435,6 +473,7 @@
       notice = '';
       record(ctx);
       render();
+      loadBook();
     },
     onReset() {
       confirming = false;

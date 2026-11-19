@@ -594,7 +594,7 @@ Tám tính năng nằm trong `ui/features/*.js`, mỗi tệp tự gắn vào m�
 | Biên trong code | `boundary.js` | Liệt kê các phép so sánh và phép chia đã đo biên (`result.boundary.details`), xếp mỗi điểm vào một trong bốn nhóm: đã chạm, chỉ lệch 1, chưa chạm, chưa chạy tới; mỗi điểm kèm gợi ý thiết kế test (vd "Thử thêm lệch 1 về mỗi phía"), không kết luận dòng đó có lỗi |
 | Độ phức tạp | `complexity.js` | Chọn bậc bạn nghĩ code đạt (O(1) … O(2^n)) rồi bấm "Xem số đo": đồ thị log-log, hệ số k, R², bảng ngân sách phép tính ở n lớn nhất. TLE có thêm khối "Vì sao chậm" và hướng nhanh hơn, chỉ nêu tên kỹ thuật và bậc cần đạt; chip "Có cách nhanh hơn không?" hỏi trợ giảng |
 | Thử input | `try.js` | Nhập input (≤ 64 KB, phải đúng ràng buộc), có thể bấm "Dùng phản ví dụ", ghi dự đoán output rồi bấm "Chạy". Kết quả đúng chỉ hiện khi đã ghi dự đoán và oracle đã kiểm chứng. Mỗi người 20 lần thử cho mỗi bài mỗi ngày (theo email; tắt đăng nhập thì theo IP; `TRY_LIMIT`, `scripts/serve_web.py`), nên một người dùng hết không khóa người khác. Phần "Xem giá trị biến" bên dưới: xem đoạn sau bảng |
-| Lịch sử nộp | `history.js` | Lưu trong `localStorage` của trình duyệt, tối đa 30 lần mỗi bài: dòng thời gian, so với lần trước (diff theo dòng, ghi chỗ sửa có chạm vùng nghi ngờ lần trước không), sổ lỗi đếm theo loại, nút "Xóa lịch sử" |
+| Lịch sử nộp | `history.js` | Lưu trong `localStorage` của trình duyệt, tối đa 30 lần mỗi bài: dòng thời gian, so với lần trước (diff theo dòng, ghi chỗ sửa có chạm vùng nghi ngờ lần trước không), nút "Xóa lịch sử". Sổ lỗi: đã đăng nhập thì là "Sổ lỗi của bạn" lấy từ máy chủ (mọi bài đã nộp trên mọi máy, theo nhóm lỗi, kèm câu tự giải thích), chưa đăng nhập thì đếm theo loại lỗi trong trình duyệt này |
 | Thuật ngữ | `glossary.js` | Nhãn verdict, loại lỗi sanitizer, ngoại lệ Python (`IndexError`, `ZeroDivisionError`, `RecursionError`)… thành nút mở định nghĩa tại chỗ; nút "Thuật ngữ" ở header mở toàn bộ danh sách |
 
 **Xem giá trị biến** (cuối tab Thử input, `src/watch.py`). Thay cho việc tự chèn `cout` rồi nộp lại: nhập số dòng và
@@ -613,8 +613,17 @@ câu lệnh (dòng trống, dấu ngoặc đóng, dòng giữa một câu lệnh
 trình. Code lặp vô hạn bị dừng trước 2 giây (Python 5 giây) mà vẫn giữ các lần đã ghi; chương trình sập thì bảng dừng ở
 lần ghi cuối trước khi sập. Phần này chỉ hiện giá trị trong chương trình của người học, không có kết quả đúng.
 
+**Tự giải thích sau khi sửa** (`src/learning.py`). Khi đăng nhập, lần nộp AC ngay sau một chuỗi lần sai cùng bài (WA,
+TLE, RE, MLE; lỗi biên dịch không tính) làm thẻ kết luận hiện hộp "Bạn đã sửa được lỗi … sau N lần nộp. Viết một câu cho
+Sổ lỗi của bạn: lần trước sai vì đâu, bạn đã sửa gì?". Câu (5–300 ký tự) lưu cùng bài nộp AC đó, viết lại thì ghi đè;
+"Bỏ qua" thì không lưu gì. Câu hiện trong "Sổ lỗi của bạn" (tab Tất cả test, phần Lịch sử nộp): mỗi nhóm lỗi một mục,
+ghi số bài và số bài đã sửa được, mẹo của nhóm lỗi đó theo Lộ trình học, rồi từng bài kèm số lần nộp và câu tự giải
+thích. Giảng viên của lớp đọc các câu này ở tab Hiệu quả và trong hộp xem bài nộp. Lý do có hộp này: nói lại lỗi bằng
+lời của mình giúp nhớ lâu hơn đọc lời giải; câu nói sai nguyên nhân cũng cho giảng viên biết chỗ cần giảng lại.
+
 Luồng gợi ý cho một lượt sai: đọc phản ví dụ → đoán kết quả đúng → xem Dòng nghi ngờ → xem giá trị biến ở dòng đó, hỏi
-trợ giảng hoặc mở gợi ý từng bậc → sửa code → "Kiểm tra" lại → so lần nộp trong Lịch sử nộp.
+trợ giảng hoặc mở gợi ý từng bậc → sửa code → "Kiểm tra" lại → viết một câu tự giải thích → so lần nộp trong Lịch sử
+nộp.
 
 **Lộ trình học.** Nút **Lộ trình** trên header (khi đăng nhập) và nút **Lộ trình học** ở tab Bộ đề mở cùng một hộp.
 Sinh viên đã vào lớp thấy trước phần "Bộ đề lớp của bạn": mỗi lớp ghi số đề đã AC trên số đề được giao, nút "Làm tiếp"
@@ -797,9 +806,11 @@ dùng:
   lời trợ giảng bị sinh viên đánh dấu "Không", số báo "chấm sai" được xác nhận. Hai bảng chia các số đó theo nhóm lỗi
   của lần sai đầu và theo trợ giúp cao nhất đã dùng trước khi AC (không dùng, chỉ hỏi trợ giảng, gợi ý bậc 1–4, xem
   lời giải). Bảng đánh giá trợ giảng chia theo loại câu hỏi và theo nguồn (LLM hay trả lời tự động), kèm lý do chọn
-  "Không". Cuối tab là 20 câu trả lời bị đánh dấu "Không" gần nhất, có câu hỏi và câu trả lời nhưng không có tên người
-  hỏi, để giảng viên thêm ghi chú lớp ở Kho ghi chú cho chỗ trợ giảng trả lời sai. **Tải CSV** xuất từng cặp từng sai
-  (email, bài, nhóm lỗi, số lần nộp, số phút, bậc gợi ý, số câu hỏi). Không có nhóm đối chứng nên các số là quan sát,
+  "Không". Ô số "tự giải thích sau khi sửa" đếm cặp đã sửa được có câu tự giải thích (mục 7.6); 20 câu mới nhất hiện
+  kèm email, bài, nhóm lỗi và nút "Xem bài nộp". Cuối tab là 20 câu trả lời bị đánh dấu "Không" gần nhất, có câu hỏi và
+  câu trả lời nhưng không có tên người hỏi, để giảng viên thêm ghi chú lớp ở Kho ghi chú cho chỗ trợ giảng trả lời sai.
+  **Tải CSV** xuất từng cặp từng sai (email, bài, nhóm lỗi, số lần nộp, số phút, bậc gợi ý, số câu hỏi, câu tự giải
+  thích). Không có nhóm đối chứng nên các số là quan sát,
   không chứng minh trợ giúp làm sinh viên sửa được bài. `python scripts/tong_hop_chay_thu.py [--class id] [--from
   YYYY-MM-DD] [--to YYYY-MM-DD] [--out file.md]` in cùng các số ra Markdown cho báo cáo, không có email hay câu hỏi.
 - **Báo sai**: báo cáo "kết quả chấm sai" của sinh viên trong các lớp mình tạo. Đáp án của đề không có lời giải chuẩn
