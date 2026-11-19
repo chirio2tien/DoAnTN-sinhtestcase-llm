@@ -508,7 +508,7 @@ trên điện thoại) tự mở đúng tab.
 | Gợi ý | Thang gợi ý 4 bậc (mục 7.6) |
 | Thử input | Chạy code đã nộp trên input bạn tự nghĩ (mục 7.6) |
 | Biên trong code, Độ phức tạp | Danh sách kiểm tra biên và huấn luyện độ phức tạp (mục 7.6) |
-| Tất cả test | Bảng subtask (bên dưới), rồi bảng từng test gom theo subtask: mỗi subtask một dòng tiêu đề ghi số test đúng, sai, chưa so được, bấm để mở hoặc thu gọn; subtask có test sai mở sẵn. Có cả test lớn và test cỡ tối đa (subtask 3, 4; UN = chạy ổn, chưa có đáp án để so). Mỗi test một dòng; bấm Xem để xem input, output, kết quả đúng. Lượt không chấm theo subtask thì bảng phẳng, có ô lọc "Chỉ test sai" |
+| Tất cả test | Bảng subtask (bên dưới), rồi bảng từng test gom theo subtask: mỗi subtask một dòng tiêu đề ghi số test đúng, sai, chưa so được, bấm để mở hoặc thu gọn; subtask có test sai mở sẵn. Có cả test lớn và test cỡ tối đa (subtask 3, 4; UN = chạy ổn, chưa có đáp án để so). Mỗi test một dòng; bấm Xem để xem input, output, kết quả đúng. Lượt không chấm theo subtask thì bảng phẳng, có ô lọc "Chỉ test sai". Dưới bảng subtask ghi bộ sinh tạo bao nhiêu test và giữ bao nhiêu: mỗi nhóm chỉ giữ một test cho mỗi dạng input (tối đa 12 test nhỏ, 8 test vừa, 5 test cỡ tối đa), bỏ test na ná |
 | Lịch sử nộp | Các lần nộp trước của cùng bài (mục 7.6) |
 
 **Chấm theo subtask.** Như đề olympic, test chia bốn nhóm kích thước tăng dần, mỗi nhóm được điểm khi đúng mọi test:

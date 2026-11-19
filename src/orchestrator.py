@@ -16,7 +16,8 @@ from src.answer_gate import evaluate_gate, hint_levels
 from src.explainer.explainer import explain_bug
 from src.generator import llm_branch
 from src.generator.generator import next_params, random_case
-from src.generator.suites import _max_constraints, generate_partitioned_suite, is_small_input, _bounded_constraints
+from src.generator.suites import (TIER_CAP, _bounded_constraints, _max_constraints, generate_partitioned_suite,
+                                  is_small_input, reduce_tier)
 from src.generator.validation import fields, shrink_candidates, validate_input
 from src.llm import client as llm_client
 from src.localize import sbfl
@@ -684,6 +685,11 @@ def _run(
     result["generation"] = {"small": len(partition["small"]), "large": len(partition["large"]), "rejected": partition["rejected"]}
     if subtasks:
         result["generation"]["max"] = len(partition.get("max") or [])
+        # Web (chấm theo subtask): mỗi nhóm bỏ test na ná, giữ một test mỗi dạng, vừa đủ (suites.reduce_tier; góp ý
+        # 19/11/2026). Thực nghiệm (subtasks=False) giữ bộ đủ để số liệu không đổi.
+        reduced = {k: reduce_tier(partition.get(k) or [], constraints, TIER_CAP[k]) for k in ("small", "large", "max")}
+        result["generation"]["kept"] = {k: len(v) for k, v in reduced.items()}
+        partition = {**partition, **reduced}
     log("generator", f"{gen_mode} {result['generation']}")
     lap("generation")
 

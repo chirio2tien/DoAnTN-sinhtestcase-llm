@@ -214,6 +214,13 @@ Diễn giải từng bước (khóa `timing` tương ứng trong ngoặc):
    để không vượt giới hạn tổng n mà schema không ghi), sinh các mẫu xấu nhất của `adversarial_cases` cộng 2 test ngẫu
    nhiên, tối đa 5 test, mỗi test ≤ 16 MB. Với p006 (n ≤ 10^5) đó là 5 input 200.007 byte; p008 có test 2,2 MB. Nhóm
    này chạy sau test lớn, cùng cách phân loại.
+   Web còn rút gọn từng nhóm (`suites.reduce_tier`, góp ý ngày 19/11/2026 "mỗi subtask vừa đủ, bỏ test na ná"): mỗi
+   dạng input (`shape_key`: số dòng, bậc 2 của số token, thứ tự dòng dài nhất tăng / giảm / bằng nhau / xen kẽ / lộn
+   xộn, có chạm cận nhỏ nhất / lớn nhất, ít giá trị khác nhau, dạng các xâu) giữ test sinh trước, tối đa 12 test nhỏ, 8
+   test vừa, 5 test cỡ tối đa (`TIER_CAP`); input ≤ 3 token giữ nguyên giá trị nên không bị gộp. Chỉ rút test do bộ sinh
+   tạo: ví dụ, test chính thức của gói, test từng bắt lỗi trong kho và test LLM luôn giữ. `generation.kept` ghi số test
+   giữ lại. Đo trên 24 bài benchmark, code sai, tham chiếu `reference.cpp`, LLM tắt: bắt lỗi 18/24 → 18/24 (cùng loại
+   lỗi), 924 → 576 test chạy, tổng thời gian 146 → 103–126 giây (hai lần đo). Thực nghiệm (`subtasks=False`) giữ bộ đủ.
 8. **boundary** — dựng bản đo biên, chạy mọi test đã có → `boundary.percent_before`.
 9. **coverage** — `measure_coverage` (llvm-cov, profile gộp) → `coverage_after_suite`: độ phủ nhánh của riêng suite
    thuật toán, so sánh được giữa mọi cấu hình.

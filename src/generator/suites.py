@@ -145,3 +145,83 @@ def generate_partitioned_suite(constraints: dict, constants=None, n_random=12) -
             continue  # cận trên của đề đã nhỏ (vd w ≤ 100): test nhỏ đã phủ
         top.append(text)
     return {"small": small, "large": large, "max": top, "rejected": rejected}
+
+
+# ---------------------------------------------------------------- rút gọn theo dạng (web, góp ý 19/11/2026)
+# "Test chia subtask, mỗi subtask vừa đủ, bỏ test na ná nhau." Bộ sinh tạo test biên + đặc biệt + đối kháng + 12 test
+# ngẫu nhiên mỗi nhóm, nhiều test chỉ khác nhau chút ít (1 30 1 30 … dài 28 so với dài 29). Mỗi "dạng" input giữ một
+# test (test đứng trước: thứ tự sinh là biên → đặc biệt → đối kháng → ngẫu nhiên), tối đa TIER_CAP test mỗi nhóm.
+# Đo trên 24 bài benchmark, code sai, chế độ web: bắt lỗi 18/24 → 18/24 (cùng loại lỗi), 924 → 576 test, 146 → 103 s.
+
+TIER_CAP = {"small": 12, "large": 8, "max": MAX_TIER_TESTS}
+
+
+def _int_or_none(tok: str):
+    try:
+        return int(tok)
+    except ValueError:
+        return None
+
+
+def _value_bounds(constraints: dict) -> tuple:
+    lo = hi = None
+    for f in constraints.get("input_format") or []:
+        if f.get("role") == "test_count" or f.get("name") == "t":
+            continue
+        if f.get("type") in ("int", "int_array") and f.get("min") is not None and f.get("max") is not None:
+            lo = f["min"] if lo is None else min(lo, f["min"])
+            hi = f["max"] if hi is None else max(hi, f["max"])
+    return lo, hi
+
+
+def _order(xs: list) -> str:
+    if len(xs) < 2:
+        return "1"
+    d = [b - a for a, b in zip(xs, xs[1:])]
+    if all(x == 0 for x in d):
+        return "bằng nhau"
+    if all(x >= 0 for x in d):
+        return "tăng" if all(x > 0 for x in d) else "không giảm"
+    if all(x <= 0 for x in d):
+        return "giảm" if all(x < 0 for x in d) else "không tăng"
+    if all(d[i] * d[i + 1] < 0 for i in range(len(d) - 1)):
+        return "xen kẽ"
+    return "lộn xộn"
+
+
+def _word_shape(w: str) -> tuple:
+    distinct = len(set(w))
+    case = "hoa" if w.isupper() else "thường" if w.islower() else "lẫn" if any(c.isalpha() for c in w) else "khác"
+    return (len(w).bit_length(), distinct if distinct < 4 else 9, case, w == w[::-1], list(w) == sorted(w))
+
+
+def shape_key(text: str, constraints: dict) -> tuple:
+    """Dạng của một input: số dòng, cỡ (bậc 2 số token), thứ tự của dòng dài nhất (tăng / giảm / bằng nhau / xen kẽ /
+    lộn xộn), có chạm cận nhỏ nhất / lớn nhất của đề không, ít giá trị khác nhau không, dạng các xâu. Input chỉ vài
+    token (một số, vài số, một từ ngắn) giữ nguyên giá trị: chính giá trị là thứ cần thử, mà chạy thì rẻ."""
+    toks = text.split()
+    if len(toks) <= 3:
+        return ("giá trị", text.strip())
+    lines = text.strip().split("\n")
+    nums = [_int_or_none(t) for t in toks]
+    vals = [x for x in nums if x is not None]
+    lo, hi = _value_bounds(constraints)
+    longest = max(lines[1:] or lines, key=lambda line: len(line.split())).split()
+    seq = [x for x in (_int_or_none(t) for t in longest) if x is not None]
+    words = tuple(sorted({_word_shape(t) for t, x in zip(toks, nums) if x is None}))
+    return (min(len(lines), 4), len(toks).bit_length(), _order(seq), words,
+            lo is not None and lo in vals, hi is not None and hi in vals, len(set(vals)) <= 2 if vals else None)
+
+
+def reduce_tier(tests: list[str], constraints: dict, cap: int) -> list[str]:
+    """Mỗi dạng (shape_key) giữ test đầu tiên, tối đa cap test, giữ thứ tự sinh."""
+    out, seen = [], set()
+    for t in tests:
+        key = shape_key(t, constraints)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(t)
+        if len(out) >= cap:
+            break
+    return out

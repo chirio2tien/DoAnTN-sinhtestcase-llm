@@ -2091,6 +2091,16 @@
 
   const SUBTASK_VI = { sample: 'Ví dụ', small: 'Test nhỏ', large: 'Test vừa', max: 'Giới hạn tối đa' };
 
+  /** Bộ sinh tạo nhiều test na ná nhau; web giữ một test mỗi dạng (orchestrator, suites.reduce_tier). */
+  function reducedNote(g) {
+    if (!g || !g.kept) return '';
+    const made = ['small', 'large', 'max'].reduce((n, k) => n + (Number(g[k]) || 0), 0);
+    const kept = ['small', 'large', 'max'].reduce((n, k) => n + (Number(g.kept[k]) || 0), 0);
+    if (made <= kept) return '';
+    return `<p class="muted small">Bộ sinh tạo ${made} test, giữ ${kept} test khác dạng nhau (bỏ ${made - kept} test na ná: ` +
+      'cùng cỡ, cùng kiểu dãy, cùng chạm cận). Ví dụ của đề, test từng bắt lỗi và test do LLM sinh luôn được giữ.</p>';
+  }
+
   /** Bảng subtask kiểu olympic: nhóm tăng dần kích thước, được điểm khi đúng cả nhóm. */
   function renderSubtasks(r) {
     const box = $('subtasks');
@@ -2111,7 +2121,8 @@
       '<thead><tr><th scope="col">Subtask</th><th scope="col">Giới hạn</th><th scope="col">Đúng</th><th scope="col">Kết quả</th>' +
       '<th scope="col">Chạy lâu nhất</th><th scope="col" class="num">Điểm</th></tr></thead>' +
       `<tbody>${st.subtasks.map(row).join('')}</tbody>` +
-      `<tfoot><tr><th scope="row" colspan="5">Tổng${st.score_known ? '' : ' (nhóm "?" chưa so được đáp án)'}</th><td class="num"><strong>${st.score}/100</strong></td></tr></tfoot></table></div>`;
+      `<tfoot><tr><th scope="row" colspan="5">Tổng${st.score_known ? '' : ' (nhóm "?" chưa so được đáp án)'}</th><td class="num"><strong>${st.score}/100</strong></td></tr></tfoot></table></div>` +
+      reducedNote(r.generation);
     box.hidden = false;
   }
 
