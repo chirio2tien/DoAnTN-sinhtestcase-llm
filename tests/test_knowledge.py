@@ -10,6 +10,7 @@ from src import api_run, auth
 from src.explainer import knowledge, qa
 from tests import test_auth
 from tests.test_auth import DataDirCase
+from tests.test_db import TursoCase
 from tests.test_qa import SRC, OfflineCase, make_run
 from tests.test_security import _load_serve_web
 
@@ -247,6 +248,43 @@ class KnowledgeServerTests(DataDirCase):
         self.assertFalse(auth.get_setting(knowledge.class_key(k["id"])))
         with self.assertRaisesRegex(ValueError, "tối đa"):
             knowledge.save_class(1, {"notes": [{"id": f"n{i}", "title": "t", "body": "b"} for i in range(31)]})
+
+
+class TursoAskTests(TursoCase):
+    """Người dùng báo 19/11/2026: trợ giảng trả "Dữ liệu gửi lên không đúng định dạng, hoặc máy chủ gặp lỗi" với mọi câu
+    hỏi. knowledge.for_student duyệt thẳng con trỏ (`for r in con.execute(...)`): SQLite được, con trỏ Turso thì
+    TypeError → 500. Test cũ chỉ chạy SQLite nên không thấy."""
+
+    def test_class_notes_and_ask_over_http_on_turso(self):
+        from src import classroom
+
+        web = _load_serve_web()
+        web.AUTH_ON = True
+        httpd = web.ThreadingHTTPServer(("127.0.0.1", 0), web.Handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        self.base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        gv, sv = test_auth.ServerAuthTests.client(self), test_auth.ServerAuthTests.client(self)
+        call = lambda c, path, body=None: test_auth.ServerAuthTests.call(self, c, path, body)  # noqa: E731
+        call(gv, "/api/auth/register", {"consent": True, "email": "gv@tdmu.edu.vn", "password": "12345678"})
+        call(sv, "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+        k = classroom.create(auth.login("gv@tdmu.edu.vn", "12345678")[1], "Lớp Turso")
+        classroom.join("sv@student.tdmu.edu.vn", k["code"])
+        knowledge.save_class(k["id"], {"notes": [{"id": "lop", "title": "Ghi chú lớp", "body": "Đếm từ 0.",
+                                                  "groups": ["sai_ket_qua"]}]})
+        self.assertEqual([n["id"] for n in knowledge.for_student("sv@student.tdmu.edu.vn")], [f"lop{k['id']}-lop"])
+        api_run.remember_run("turso-ask", make_run(), SRC, owner="sv@student.tdmu.edu.vn")
+        self.assertEqual(call(sv, "/api/reveal", {"run_id": "turso-ask"})[0], 200)  # đoán xong / bỏ qua đoán
+        with mock.patch.object(qa, "_llm", return_value=None), mock.patch.object(qa, "_static", return_value=None):
+            code, data = call(sv, "/api/ask", {"run_id": "turso-ask", "question": "tại sao sai"})
+        self.assertEqual(code, 200, data)
+        self.assertEqual(data["notes"][0]["id"], f"lop{k['id']}-lop")  # ghi chú của lớp đứng trước kho chung
+
+    def test_cursor_is_iterable_like_sqlite(self):
+        auth.register("a@student.tdmu.edu.vn", "12345678")
+        with auth._db() as con:
+            self.assertEqual([r["email"] for r in con.execute("SELECT email FROM users")], ["a@student.tdmu.edu.vn"])
 
 
 if __name__ == "__main__":

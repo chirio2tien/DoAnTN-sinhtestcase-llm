@@ -102,6 +102,7 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 74 | trung bình | Bản sửa lỗi 73 chỉ chạy khi ✓ = 0 và chỉ xét in thừa; lượt 2232B của người dùng in đúng số giá trị nhưng sai giá trị, có 1 test đúng chạy qua 25/26 dòng, nên vẫn 25 dòng đồng hạng | Tái hiện bằng đề và code người dùng gửi | Chạy khi nhóm đồng hạng ≥ 5 dòng; thêm `value_suspects`: dòng / nhánh in mà số lần chạy khớp số giá trị sai. Kết quả: dòng 22 (khi `i == 0` không thỏa) và dòng 24, 31/32 test. Code người dùng gửi sau khớp bản mô phỏng đề trên 2.000/2.000 test ngẫu nhiên, pipeline cho AC | `tests/test_output_check.py` |
 | 75 | thấp | Mỗi subtask nhiều test na ná nhau (vd `1 30 1 30 …` dài 28 và dài 29), tốn thời gian chấm, khó xem | Người dùng báo | Web giữ một test mỗi dạng input, tối đa 12 / 8 / 5 test; 24 bài benchmark: bắt lỗi 18/24 → 18/24, 924 → 576 test | `tests/test_reduce_tier.py` |
 | 76 | thấp | Sinh viên thấy mục Tùy chọn nâng cao (ràng buộc YAML, lời giải tham chiếu, cách chấm) mà không cần dùng | Người dùng báo | Chỉ Giảng viên, Quản trị (và khi tắt đăng nhập) thấy mục này cùng các nút dẫn vào nó; giá trị tự lấy từ đề vẫn dùng khi chấm | `tests/test_ui_classes.py` |
+| 77 | cao | Trợ giảng trả "Dữ liệu gửi lên không đúng định dạng, hoặc máy chủ gặp lỗi" với mọi câu hỏi trên máy dùng Turso. `knowledge.for_student` (ghi chú theo lớp, lỗi do chính đợt thêm tính năng) duyệt thẳng con trỏ `for r in con.execute(...)`: SQLite được, con trỏ Turso (`db._Cursor`) không duyệt được → TypeError → 500. Test chỉ chạy SQLite nên không thấy | Người dùng báo | Thêm `.fetchall()`; `db._Cursor` có `__iter__` như sqlite3; lỗi khi tra ghi chú lớp chỉ ghi log, câu hỏi vẫn trả lời bằng kho chung | `tests/test_knowledge.py` (`TursoAskTests`, đỏ trên mã cũ) |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -114,7 +115,7 @@ sinh ra không, vì test `1 1` / `.` vẫn hiện khi nộp 231A. Không biết 
 có bản sửa lỗi 40–41), nên các đường khác dẫn tới việc chấm nhầm bài CLB được rà lại; đường còn hở ghi ở mục 4.
 Lỗi 50–53 tìm ra khi làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một test sai,
 thời gian chấm và thử tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm ở
-`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–76 cũng trong
+`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–77 cũng trong
 góp ý ngày đó, sửa cùng đợt làm lại lớp học. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa

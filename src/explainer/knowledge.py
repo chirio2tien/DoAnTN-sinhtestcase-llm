@@ -326,7 +326,7 @@ def for_student(email: str | None) -> list[dict]:
         return []
     with auth._db() as con:
         ids = [r[0] for r in con.execute("SELECT c.id FROM classes c JOIN class_members m ON m.class_id = c.id"
-                                          " WHERE m.email = ? AND c.archived = 0 ORDER BY c.id DESC", (email,))]
+                                          " WHERE m.email = ? AND c.archived = 0 ORDER BY c.id DESC", (email,)).fetchall()]
     return [{**n, "id": f"lop{cid}-{n['id']}"[:40]} for cid in ids for n in load_class(cid)]
 
 

@@ -50,6 +50,8 @@ def backend() -> str:
 class Row(tuple):
     """Một dòng kết quả: đọc theo vị trí (row[0]) hoặc tên cột (row["email"]), dict(row) — như sqlite3.Row."""
 
+    _cols: list  # tên cột; khai báo để trình kiểm kiểu (Pylance) biết thuộc tính gán trong __new__
+
     def __new__(cls, values, cols):
         row = super().__new__(cls, values)
         row._cols = cols
@@ -73,6 +75,11 @@ class _Cursor:
 
     def fetchall(self):
         return list(self._rows)
+
+    def __iter__(self):
+        # như sqlite3.Cursor: `for r in con.execute(...)`. Thiếu hàm này, knowledge.for_student chạy được trên SQLite nhưng
+        # ném TypeError trên Turso → mọi câu hỏi trợ giảng lỗi 500 (người dùng báo 19/11/2026)
+        return iter(self._rows)
 
 
 def _encode(v) -> dict:

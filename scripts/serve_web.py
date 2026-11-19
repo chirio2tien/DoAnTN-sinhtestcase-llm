@@ -1348,9 +1348,10 @@ class Handler(SimpleHTTPRequestHandler):
 
         llm_client.reset_stats()
         # vết xử lý (prompt, câu trả lời thô của LLM trước bộ lọc) chỉ cho Giảng viên trở lên
-        try:  # ghi chú của các lớp người hỏi tham gia: tra trước kho chung
+        try:  # ghi chú của các lớp người hỏi tham gia: tra trước kho chung; lỗi ở đây không được làm hỏng câu hỏi
             extra = knowledge.for_student(self._email()) if AUTH_ON else []
-        except db.Error:
+        except Exception as exc:
+            print(f"[ask] bỏ ghi chú lớp: {type(exc).__name__}: {exc}"[:300], file=sys.stderr)
             extra = []
         reply = api_run.ask(data.get("run_id") or "", question, notes, trace=self._may("stats"), extra_notes=extra)
         if reply is None:
