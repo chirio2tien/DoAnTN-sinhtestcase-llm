@@ -476,6 +476,13 @@ nối tối đa hai chấm gần nhất ở tầng kế; lượt không đo đư
 `src/orchestrator.py`); test TLE bị dừng giữa chừng nên không có đường đi. Đồ thị tự xoay chậm, dừng khi đang kéo, đang
 chọn một test, khung đồ thị ra khỏi màn hình, tab bị ẩn hoặc hệ điều hành bật giảm chuyển động.
 
+Mỗi mục trong danh sách "Các đường đi" có một dòng nói đường đó làm gì (góp ý ngày 19/11/2026): ở mỗi điều kiện hay
+vòng lặp mà các test rẽ khác nhau, đường này đi phía nào, ví dụ p008 (code sai): "dòng 41 `if (!allEqual(s)) {`: chỉ đi
+nhánh thỏa · không chạy dòng 20–21" cho đường có 4/9 test sai, và "… · chạy thêm dòng 20–21" cho đường gần giống nó.
+Hai đường cùng phía rẽ ở mọi chỗ nhận ra được thì ghi thêm dòng chạy thêm hoặc không chạy so với nhau; không dựng được
+CFG thì ghi dòng chạy thêm / bỏ qua so với các đường khác. Khung chi tiết mặc định chọn dòng nghi ngờ; khi Ochiai đồng
+hạng lớn mà phân tích output chỉ ra được dòng (mục 7.6) thì chọn dòng đó, cùng kết luận với tab Dòng nghi ngờ.
+
 Kiểu xem "CFG + đường đi" (CFG 3D của chương trình, các cụm test quanh nó) đã bỏ theo góp ý ngày 19/11/2026: rối, không
 giúp người học sửa bài. Dòng nghi ngờ xem ở tab Dòng nghi ngờ.
 

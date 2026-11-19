@@ -369,7 +369,11 @@ const [base, stmt, code] = process.argv.slice(2);
   const out = await page.evaluate(() => ({ cfgButton: !!document.getElementById('tg-view-cfg'),
     clusters: document.querySelectorAll('#tg-clusters .tg-cluster').length,
     drawn: !!document.querySelector('#cfg3d canvas') || !!document.querySelector('.cfg3d-fallback'),
-    legend: document.getElementById('tg-legend').textContent, note: document.getElementById('cfg-note').textContent }));
+    legend: document.getElementById('tg-legend').textContent, note: document.getElementById('cfg-note').textContent,
+    what: Array.from(document.querySelectorAll('#tg-clusters .tg-cluster')).map((c) => {
+      const w = c.querySelector('.tg-cluster-what');
+      return [c.querySelector('.tg-cluster-name').textContent, w ? w.textContent : ''];
+    }) }));
   await page.click('#tg-clusters [data-tg-test]');
   const panel = await page.evaluate(() => document.getElementById('cfg-panel').textContent);
   console.log(JSON.stringify({ ...out, panel, errors }));
@@ -1056,6 +1060,12 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("Mỗi chấm là một test", out["note"])
         self.assertNotIn("vòng lặp", out["legend"])  # chú giải CFG (khối, điều kiện, vòng lặp) đã bỏ
         self.assertIn("Test #", out["panel"])
+        # mỗi đường đi nói nó làm gì (góp ý 19/11/2026): phía rẽ ở điều kiện / vòng lặp, hoặc dòng chạy thêm / bỏ qua
+        paths = [(name, what) for name, what in out["what"] if name.startswith("Đường đi")]
+        self.assertGreater(len(paths), 1)
+        for name, what in paths:
+            self.assertRegex(what, r"dòng \d+", name)
+        self.assertEqual(len({w for _, w in paths}), len(paths), paths)  # mô tả các đường khác nhau
 
     def test_suspect_lines_when_every_test_fails(self):
         r = subprocess.run([NODE, str(self.nopass), self.base], cwd=ROOT, capture_output=True, text=True,

@@ -2349,6 +2349,11 @@
     const san = sanitizerOf(r);
     if (!Tram.state.revealed && san && san.line) return null;
     if (san && san.line) return { line: Number(san.line), why: 'sanitizer' };
+    // Ochiai không tách được dòng (✓ 0 / đồng hạng lớn) mà output chỉ ra được dòng in thừa / in sai: dùng dòng đó, như
+    // tab Dòng nghi ngờ (localization.output_check). Ví dụ có kết quả đúng nên chỉ có sau khi đoán, còn dòng thì có sẵn
+    const oc = loc.output_check || {};
+    const out = (oc.suspects || [])[0] || (oc.value_suspects || [])[0];
+    if (out && (loc.flat || !loc.passed_total)) return { line: Number(out.line), why: 'output' };
     if (loc.line) return { line: Number(loc.line), why: loc.method === 'sanitizer' ? 'sanitizer' : 'sbfl' };
     if (r.tle_profile && r.tle_profile.line) return { line: Number(r.tle_profile.line), why: 'tle' };
     return null;
@@ -2500,14 +2505,93 @@
     return parts.join(' · ');
   }
 
+  // Phía của một test tại điều kiện / vòng lặp, viết cho người học (góp ý 19/11/2026: "nói rõ mỗi đường đi làm gì")
+  const WHAT_IF = { T: 'chỉ đi nhánh thỏa', F: 'chỉ đi nhánh không thỏa', TF: 'lúc thỏa lúc không (đi cả hai nhánh)' };
+  const WHAT_LOOP = { T: 'vào vòng lặp', F: 'không vào vòng lặp lần nào', TF: 'lặp rồi thoát' };
+
+  /** "1–3, 7, 9–10" từ danh sách dòng đã sắp xếp. */
+  function lineRanges(ls) {
+    const out = [];
+    ls.forEach((l) => {
+      const last = out[out.length - 1];
+      if (last && l === last[1] + 1) last[1] = l; else out.push([l, l]);
+    });
+    return out.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(', ');
+  }
+
+  function codeAt(line, max = 42) {
+    const src = String((Tram.state.lastRun && Tram.state.lastRun.source) || '').split('\n')[line - 1] || '';
+    const t = src.trim();
+    return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+  }
+
+  /** Một đường đi làm gì: ở mỗi điều kiện / vòng lặp mà các test rẽ khác nhau (M.decisions), đường này đi phía nào.
+   *  Không có CFG (thiếu libclang) thì so tập dòng đã chạy với các đường khác: chạy thêm / bỏ qua dòng nào. */
+  function clusterWhat(c, M) {
+    if (M.mode === 'verdict' || c.unmeasured) return '';
+    if (M.mode === 'cfg') {
+      const items = [...c.sides.entries()].map(([key, side]) => ({ o: M.nodeByKey.get(key), side }))
+        .filter((x) => x.o).sort((a, b) => a.o.n.start - b.o.n.start);
+      if (!items.length) return M.clusters.length > 1 ? 'Khác các đường còn lại ở số khối lệnh chạy qua, không ở điều kiện nào.' : 'Mọi test đi cùng một đường.';
+      return items.slice(0, 4).map(({ o, side }) => {
+        const what = (o.n.kind === 'loop' ? WHAT_LOOP : WHAT_IF)[side] || '';
+        return `dòng ${o.n.start} <code>${escapeHtml(codeAt(o.n.start))}</code>: ${escapeHtml(what)}`;
+      }).join(' · ') + (items.length > 4 ? ` · <span class="muted">+${items.length - 4} chỗ rẽ</span>` : '');
+    }
+    const sets = M.clusters.filter((x) => !x.unmeasured && x.tests[0] && x.tests[0].lines).map((x) => x.tests[0].lines);
+    const own = c.tests[0] && c.tests[0].lines;
+    if (!own || sets.length < 2) return 'Mọi test đi cùng một đường.';
+    const all = new Set(sets.flatMap((x) => [...x]));
+    const common = [...all].filter((l) => sets.every((x) => x.has(l)));
+    const extra = [...own].filter((l) => !common.includes(l)).sort((a, b) => a - b);
+    const skip = [...all].filter((l) => !own.has(l)).sort((a, b) => a - b);
+    const parts = [];
+    if (extra.length) parts.push(`chạy dòng ${lineRanges(extra)}`);
+    if (skip.length) parts.push(`bỏ qua dòng ${lineRanges(skip)}`);
+    return escapeHtml(parts.join('; ')) + (parts.length ? ' (so với các đường khác)' : '');
+  }
+
+  function clusterLines(c) {
+    return new Set(c.tests.flatMap((t) => (t.lines ? [...t.lines] : [])));
+  }
+
+  /** Mô tả của mọi đường đi; hai đường cùng phía rẽ ở mọi chỗ rẽ nhận ra được (khác nhau ở khối lệnh, vd nhánh else if
+   *  không xác định được phía) thì ghi thêm dòng chạy thêm / không chạy so với đường giống nó. */
+  function clusterWhats(M) {
+    const what = new Map(M.clusters.map((c) => [c, clusterWhat(c, M)]));
+    const same = new Map();
+    M.clusters.forEach((c) => {
+      const w = what.get(c);
+      if (!w || c.unmeasured) return;
+      if (!same.has(w)) same.set(w, []);
+      same.get(w).push(c);
+    });
+    same.forEach((group) => {
+      if (group.length < 2) return;
+      const sets = group.map(clusterLines);
+      const common = [...sets[0]].filter((l) => sets.every((x) => x.has(l)));
+      const union = new Set(sets.flatMap((x) => [...x]));
+      group.forEach((c, i) => {
+        const extra = [...sets[i]].filter((l) => !common.includes(l)).sort((a, b) => a - b);
+        const miss = [...union].filter((l) => !sets[i].has(l)).sort((a, b) => a - b);
+        const add = extra.length ? `chạy thêm dòng ${lineRanges(extra)}` : miss.length ? `không chạy dòng ${lineRanges(miss)}` : '';
+        if (add) what.set(c, `${what.get(c)} · ${escapeHtml(add)}`);
+      });
+    });
+    return what;
+  }
+
   function tgRenderLists() {
     const M = TG.model;
     $('tg-clusters-title').textContent = M.mode === 'verdict' ? 'Nhóm theo kết quả' : 'Các đường đi';
-    $('tg-clusters').innerHTML = M.clusters.map((c, i) =>
-      `<div class="tg-cluster" data-cluster="${i}"><div class="tg-cluster-head"><span class="tg-cluster-name">${escapeHtml(c.name)}</span>` +
-      `<span class="tg-cluster-meta">${escapeHtml(clusterMeta(c, M))}</span></div>` +
-      `<ul class="tg-tests" aria-label="${escapeAttr(c.name)}">${c.tests.map((t) => testBtn(t, false)).join('')}</ul></div>`).join('') ||
-      '<p class="muted small">Không có test.</p>';
+    M.whats = clusterWhats(M);
+    $('tg-clusters').innerHTML = M.clusters.map((c, i) => {
+      const what = M.whats.get(c);
+      return `<div class="tg-cluster" data-cluster="${i}"><div class="tg-cluster-head"><span class="tg-cluster-name">${escapeHtml(c.name)}</span>` +
+        `<span class="tg-cluster-meta">${escapeHtml(clusterMeta(c, M))}</span></div>` +
+        (what ? `<p class="tg-cluster-what small">${what}</p>` : '') +
+        `<ul class="tg-tests" aria-label="${escapeAttr(c.name)}">${c.tests.map((t) => testBtn(t, false)).join('')}</ul></div>`;
+    }).join('') || '<p class="muted small">Không có test.</p>';
   }
 
   function tgLegend() {
@@ -2535,6 +2619,8 @@
       const v = t.v;
       let html = `<h3>Test #${escapeHtml(t.id)} <span class="vtag ${vClass(v)}">${Tram.term(v, v)}</span> <span class="small muted">${escapeHtml(PROTO_VI[v] || '')}</span></h3>`;
       html += `<p class="small muted">${escapeHtml(c.name)} · ${escapeHtml(clusterMeta(c, M))}${t.src ? ` · ${escapeHtml(SRC_VI[t.src] || t.src)}` : ''}</p>`;
+      const what = (M.whats && M.whats.get(c)) || clusterWhat(c, M);
+      if (what) html += `<p class="small tg-cluster-what">${what}</p>`;
       if (!(t.sides && t.sides.size) && !t.lines && M.mode !== 'verdict') {
         html += '<p class="small muted">Không đo được đường đi</p>';
       }
@@ -2553,6 +2639,7 @@
         const loc = Tram.state.lastRun.result.localization || {};
         const why = M.sus.why === 'sanitizer' ? 'sanitizer báo lỗi ở đây'
           : M.sus.why === 'tle' ? 'chạy nhiều nhất trên input quá giờ'
+          : M.sus.why === 'output' ? 'số giá trị in thừa / in sai khớp số lần chạy dòng này (xem tab Dòng nghi ngờ)'
           : `Ochiai cao nhất${loc.tie_size > 1 ? ` · đồng hạng ${loc.tie_size} dòng, chưa chắc là dòng lỗi`
             : ((loc.ranking || [])[0] || {}).branch != null ? ' · tách khỏi các dòng cùng điểm nhờ một nhánh của dòng này' : ''}`;
         html += `<p class="small tg-sus"><strong>Nghi ngờ:</strong> ${escapeHtml(why)}</p>`;

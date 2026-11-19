@@ -104,6 +104,7 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 76 | thấp | Sinh viên thấy mục Tùy chọn nâng cao (ràng buộc YAML, lời giải tham chiếu, cách chấm) mà không cần dùng | Người dùng báo | Chỉ Giảng viên, Quản trị (và khi tắt đăng nhập) thấy mục này cùng các nút dẫn vào nó; giá trị tự lấy từ đề vẫn dùng khi chấm | `tests/test_ui_classes.py` |
 | 77 | cao | Trợ giảng trả "Dữ liệu gửi lên không đúng định dạng, hoặc máy chủ gặp lỗi" với mọi câu hỏi trên máy dùng Turso. `knowledge.for_student` (ghi chú theo lớp, lỗi do chính đợt thêm tính năng) duyệt thẳng con trỏ `for r in con.execute(...)`: SQLite được, con trỏ Turso (`db._Cursor`) không duyệt được → TypeError → 500. Test chỉ chạy SQLite nên không thấy | Người dùng báo | Thêm `.fetchall()`; `db._Cursor` có `__iter__` như sqlite3; lỗi khi tra ghi chú lớp chỉ ghi log, câu hỏi vẫn trả lời bằng kho chung | `tests/test_knowledge.py` (`TursoAskTests`, đỏ trên mã cũ) |
 | 78 | thấp | Kiểu xem "CFG + đường đi" ở tab Đồ thị rối, không giúp học | Người dùng báo | Bỏ kiểu xem này (nút chuyển, cảnh 3D CFG, chú giải khối / điều kiện / vòng lặp); tab Đồ thị chỉ còn Mạng test | `tests/test_ui_classes.py` (`test_graph_tab_is_test_network_only`) |
+| 79 | thấp | Danh sách "Các đường đi" chỉ ghi "Đường đi 1, 2…" và số test, không nói mỗi đường làm gì; khung chi tiết của đồ thị chọn dòng theo Ochiai đồng hạng trong khi tab Dòng nghi ngờ đã chỉ dòng khác | Người dùng báo | Mỗi đường một dòng mô tả: phía rẽ ở từng điều kiện / vòng lặp, kèm dòng chạy thêm / không chạy khi hai đường giống nhau; đồ thị dùng dòng của phân tích output khi Ochiai không tách được | `tests/test_ui_classes.py` (`test_graph_tab_is_test_network_only`) |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -116,7 +117,7 @@ sinh ra không, vì test `1 1` / `.` vẫn hiện khi nộp 231A. Không biết 
 có bản sửa lỗi 40–41), nên các đường khác dẫn tới việc chấm nhầm bài CLB được rà lại; đường còn hở ghi ở mục 4.
 Lỗi 50–53 tìm ra khi làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một test sai,
 thời gian chấm và thử tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm ở
-`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–78 cũng trong
+`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–79 cũng trong
 góp ý ngày đó, sửa cùng đợt làm lại lớp học. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
