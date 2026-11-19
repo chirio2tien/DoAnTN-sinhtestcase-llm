@@ -1,6 +1,8 @@
 /* Tính năng 'try' — người học tự nghĩ input, chạy code ĐÃ NỘP qua POST /api/try.
    Kết quả đúng chỉ hiện khi người học ghi dự đoán trước và hệ thống có lời giải đã kiểm chứng (máy chủ quyết định).
-   Lỗi hiện ngay dưới nút Chạy: 400 (input sai ràng buộc…), 404 (hết phiên), 409 (máy bận), 429 (hết lượt thử). */
+   Lỗi hiện ngay dưới nút Chạy: 400 (input sai ràng buộc…), 404 (hết phiên), 409 (máy bận), 429 (hết lượt thử).
+   Phần "Xem giá trị biến" (POST /api/watch, src/watch.py): chạy code đã nộp trên cùng ô Input, ghi giá trị vài biến mỗi
+   lần chương trình tới một dòng; chung quỹ lượt với Chạy. Nút "Xem giá trị" ở tab Dòng nghi ngờ điền sẵn dòng. */
 (function () {
   'use strict';
 
@@ -83,6 +85,21 @@
       '</form>' +
       '<div id="f-try-out" class="f-try-out" hidden></div>' +
       '<div id="f-try-list" class="f-try-list" hidden></div>' +
+      '<section class="f-watch" aria-labelledby="f-watch-h"><h4 class="f-try-head" id="f-watch-h">Xem giá trị biến</h4>' +
+      '<p class="hint">Chọn một dòng và vài biến: hệ thống chạy code của bạn trên ô Input ở trên và ghi giá trị mỗi lần ' +
+      'chương trình tới dòng đó, trước khi dòng chạy (tối đa 200 lần). Không cần tự chèn cout rồi nộp lại.</p>' +
+      '<form id="f-watch-form" class="f-watch-form" novalidate>' +
+      '<div class="field f-watch-line"><label for="f-watch-line">Dòng</label>' +
+      '<input id="f-watch-line" type="number" min="1" step="1" inputmode="numeric" autocomplete="off"></div>' +
+      '<div class="field f-watch-exprs"><label for="f-watch-exprs">Biến (tùy chọn)</label>' +
+      '<input id="f-watch-exprs" type="text" maxlength="200" spellcheck="false" autocomplete="off" ' +
+      'placeholder="vd: sum, a[i] · trống = tự chọn" aria-describedby="f-watch-hint"></div>' +
+      '<button type="submit" class="btn btn-secondary" id="f-watch-run">Xem giá trị</button></form>' +
+      '<p class="hint" id="f-watch-hint">Tối đa 4 biến, cách nhau bằng dấu phẩy: tên biến, phần tử a[i], thành viên p.first, ' +
+      'v.size(); để trống thì hệ thống chọn các biến có trên dòng. Dòng đầu vòng lặp: ghi mỗi vòng; dòng khai báo hàm: ghi ' +
+      'mỗi lần gọi.</p>' +
+      '<div id="f-watch-err" role="alert" class="f-try-err"></div>' +
+      '<div id="f-watch-out" class="f-watch-out" hidden></div></section>' +
       '</div>';
     q('#f-try-form').addEventListener('submit', onRun);
     const use = q('#f-try-use-cx');
@@ -95,6 +112,8 @@
       const b = e.target.closest('[data-f-try-show]');
       if (b) showTry(Number(b.dataset.fTryShow), true);
     });
+    q('#f-watch-form').addEventListener('submit', onWatch);
+    if (S.watchLine) q('#f-watch-line').value = String(S.watchLine);
     syncChanged();
     syncLeft();
   }
@@ -124,7 +143,7 @@
 
   /* ---------- Dùng phản ví dụ ---------- */
 
-  async function useCounterexample() {
+  async function useCounterexample(ev, quiet) { // quiet: gọi từ Xem giá trị, không chuyển con trỏ sang ô dự đoán
     const btn = q('#f-try-use-cx');
     if (!S || !S.cx || btn.getAttribute('aria-disabled') === 'true') return;
     setErr('');
@@ -153,6 +172,7 @@
     }
     q('#f-try-input').value = text;
     q('#f-try-input').removeAttribute('aria-invalid');
+    if (quiet) return;
     const next = q('#f-try-pred');
     next.focus();
     Tram.announce('Đã chép phản ví dụ vào ô input. Ghi dự đoán rồi bấm Chạy.');
@@ -298,17 +318,107 @@
     box.hidden = false;
   }
 
+  /* ---------- Xem giá trị biến ---------- */
+
+  function setWatchErr(msg) {
+    const box = q('#f-watch-err');
+    if (box) box.innerHTML = msg ? `<div class="callout callout-danger small">${esc(msg)}</div>` : '';
+  }
+
+  async function onWatch(e) {
+    e.preventDefault();
+    const btn = q('#f-watch-run');
+    if (!S || S.watchBusy || btn.getAttribute('aria-disabled') === 'true') return;
+    setWatchErr('');
+    const line = Number(q('#f-watch-line').value);
+    if (!Number.isInteger(line) || line < 1) {
+      setWatchErr('Nhập số dòng cần xem.');
+      q('#f-watch-line').focus();
+      return;
+    }
+    if (!q('#f-try-input').value.trim() && S.cx) await useCounterexample(null, true); // ô Input trống: phản ví dụ
+    const input = q('#f-try-input').value;
+    if (!input.trim()) {
+      setWatchErr('Nhập input ở ô Input phía trên trước.');
+      q('#f-try-input').focus();
+      return;
+    }
+    const runId = S.run_id;
+    S.watchBusy = true;
+    btn.setAttribute('aria-disabled', 'true');
+    btn.textContent = 'Đang chạy…';
+    Tram.announce(`Đang chạy code và ghi giá trị ở dòng ${line}…`);
+    let d = null;
+    let err = null;
+    try {
+      d = await Tram.api('/api/watch', { run_id: runId, input, line, exprs: q('#f-watch-exprs').value });
+    } catch (ex) {
+      err = ex;
+    }
+    if (!S || S.run_id !== runId) return; // đã nộp lượt khác trong lúc chờ
+    S.watchBusy = false;
+    btn.setAttribute('aria-disabled', 'false');
+    btn.textContent = 'Xem giá trị';
+    if (err) {
+      if (err.status === 429) triesLeft[S.key] = 0;
+      if (err.status === 404) S.expired = true;
+      setWatchErr(err.status === 409 ? 'Máy chấm đang bận — thử lại sau vài giây.' : err.message || 'Không chạy được.');
+      syncLeft();
+      return;
+    }
+    if (typeof d.tries_left === 'number') triesLeft[S.key] = d.tries_left;
+    syncLeft();
+    showWatch(d, input);
+  }
+
+  function showWatch(d, input) {
+    const box = q('#f-watch-out');
+    if (!box) return;
+    const exprs = d.exprs || [];
+    const hits = d.hits || [];
+    const head = hits.length ? `Dòng ${d.at} · ${d.total.toLocaleString('vi-VN')} lần${d.complete ? '' : ' trở lên'}` : `Dòng ${d.at}`;
+    const rows = hits.map((h, i) => `<tr><td class="num">${i + 1}</td>${h.map((v, j) => {
+      const changed = i > 0 && hits[i - 1][j] !== v;
+      return `<td${changed ? ' class="is-changed"' : ''}><code>${esc(v)}</code></td>`;
+    }).join('')}</tr>`).join('');
+    box.innerHTML = `<h5 class="f-watch-head" id="f-watch-out-h" tabindex="-1">${esc(head)}</h5>` +
+      `<p class="small muted">${esc(d.where)} Input: <code class="f-try-preview">${esc(preview(input, 40))}</code></p>` +
+      (d.note ? `<p class="small">${esc(d.note)}</p>` : '') +
+      (hits.length ? '<div class="table-scroll f-watch-scroll" tabindex="0" role="region" aria-label="Giá trị các biến mỗi lần tới dòng">' +
+        `<table class="table f-watch-table"><thead><tr><th scope="col" class="num">Lần</th>${exprs.map((x) =>
+          `<th scope="col"><code>${esc(x)}</code></th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>` +
+        '<p class="hint">Giá trị in đậm: khác lần ghi ngay trước.</p>' : '');
+    box.hidden = false;
+    box.querySelector('#f-watch-out-h').focus({ preventScroll: false });
+    Tram.announce(hits.length ? `${head}.` : (d.note || `Không ghi được giá trị ở dòng ${d.at}.`));
+  }
+
+  /** Nút "Xem giá trị" ở tab Dòng nghi ngờ: mở tab Thử input, điền dòng, đặt con trỏ vào ô biến. */
+  function watchLine(p) {
+    const n = Number(p && p.line);
+    if (!S || !Number.isInteger(n) || n < 1) return;
+    S.watchLine = n;
+    const el = q('#f-watch-line');
+    if (!el) return;
+    el.value = String(n);
+    Tram.showPane(el);
+    q('#f-watch-exprs').focus();
+    Tram.announce(`Đã chọn dòng ${n}. Gõ biến cần xem (hoặc để trống) rồi bấm Xem giá trị.`);
+  }
+
   /* ---------- hook ---------- */
 
   Tram.register('try', {
     onResult(ctx) {
       const r = (ctx && ctx.result) || {};
       if (isCompileError(r)) { S = null; return; } // code không biên dịch được thì không có gì để chạy
+      const sus = Tram.suspiciousLine ? Tram.suspiciousLine(r) : null;
       S = { run_id: ctx.run_id, key: ctx.problemKey || '', ready: oracleReady(r), cx: cxSource(r),
-        tries: [], busy: false, expired: false };
+        tries: [], busy: false, expired: false, watchBusy: false, watchLine: sus ? sus.line : null };
       render();
     },
     onReset() { S = null; }
   });
   Tram.on('code-change', syncChanged);
+  Tram.on('watch-line', watchLine);
 })();

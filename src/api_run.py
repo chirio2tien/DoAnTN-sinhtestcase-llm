@@ -593,6 +593,60 @@ def try_input(entry: dict, text: str, predicted: str | None) -> dict:
     }
 
 
+def watch_input(entry: dict, text: str, line: int, exprs_text: str) -> dict:
+    """Chạy code đã nộp trên input của người học, ghi giá trị các biểu thức mỗi lần chương trình tới dòng `line`
+    (src/watch.py). Chỉ có giá trị trong chương trình của người học, không có kết quả đúng. Gọi khi đang giữ khóa
+    sandbox của server. → {line, at, mode, where, exprs, hits, total, complete, timed_out, exit_code, note}."""
+    from src import watch
+    from src.sandbox import runner as sandbox
+
+    python = entry.get("language") in ("python", "pypy")
+    source = entry["source"]
+    lines = source.count("\n") + 1
+    if not 1 <= line <= lines:
+        raise TryError(400, f"Dòng phải từ 1 tới {lines}")
+    try:
+        exprs = watch.parse_exprs(exprs_text, python=python)
+        code, info = (watch.instrument_python if python else watch.instrument_cpp)(source, line, exprs)
+    except watch.WatchError as exc:
+        raise TryError(400, str(exc)) from exc
+    work = _work(entry)
+    if python:  # luôn chạy bằng CPython như src/sandbox/pytrace.py: đo code của người học, không đo trình thông dịch
+        path = work / "watch.py"
+        path.write_text(code, encoding="utf-8")
+        run, limit = _execute(str(path), "python", text, watch.PY_TIMEOUT_S), watch.PY_TIMEOUT_S
+    else:
+        src = work / "watch.cpp"
+        src.write_text(code, encoding="utf-8")
+        try:
+            binary = sandbox.compile_program(str(src), work_dir=str(work))
+        except sandbox.CompileError as exc:
+            raise TryError(400, watch.explain_compile_error(exc.stderr or str(exc), line)) from exc
+        run, limit = _execute(binary, "cpp", text, watch.CPP_TIMEOUT_S), watch.CPP_TIMEOUT_S
+    got = watch.parse_output(run.get("stderr") or "", len(info["exprs"]))
+    hits, total = got["hits"], got["total"]
+    timed_out = got["timed_out"] or bool(run.get("timed_out"))
+    complete = total is not None and not timed_out
+    at = info["at"]
+    if timed_out:
+        note = f"Chương trình chạy quá {limit:g} giây nên bị dừng; bảng là {len(hits)} lần đầu tới dòng {at}."
+    elif not complete:
+        note = (f"Chương trình dừng đột ngột (mã thoát {run.get('exit_code')}) sau khi tới dòng {at} {len(hits)} lần; "
+                "dòng cuối bảng là giá trị ngay trước lần dừng gần nhất.")
+    elif total == 0:
+        note = f"Với input này chương trình không chạy tới dòng {at}."
+    elif total > len(hits):
+        note = f"Dòng {at} chạy {total} lần; bảng hiện {len(hits)} lần đầu."
+    else:
+        note = ""
+    where = {"loop": f"Ghi ở đầu thân vòng lặp (dòng {at}), mỗi vòng một lần, trước khi thân chạy.",
+             "call": f"Ghi ở đầu thân hàm (dòng {at}), mỗi lần gọi.",
+             "before": f"Ghi mỗi lần chương trình tới dòng {at}, trước khi dòng đó chạy."}[info["mode"]]
+    return {"line": line, "at": at, "mode": info["mode"], "where": where, "exprs": info["exprs"], "hits": hits,
+            "total": total if total is not None else len(hits), "complete": complete, "timed_out": timed_out,
+            "exit_code": run.get("exit_code"), "note": note}
+
+
 # ---------------------------------------------------------------- pipeline
 
 

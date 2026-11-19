@@ -556,6 +556,70 @@ const [base, sid] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Xem giá trị biến (src/watch.py, POST /api/watch thật, g++ của máy): mở lượt chấm từ Lịch sử, tab Thử input điền sẵn
+# dòng nghi ngờ; ô Input trống thì dùng phản ví dụ; nút "Xem giá trị" ở tab Dòng nghi ngờ chọn dòng khác. In JSON.
+WATCH = r"""
+const { chromium } = require('playwright');
+const [base, sid] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const page = await browser.newPage({ viewport: { width: 375, height: 900 } });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async () => { await fetch('/api/auth/login', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'wsv@student.tdmu.edu.vn', password: '12345678' }) }); });
+  await page.goto(base + '/');
+  await page.waitForSelector('#btn-history');
+  await page.click('#btn-history');
+  await page.waitForSelector(`#history-rows [data-sid="${sid}"] button`);
+  await page.click(`#history-rows [data-sid="${sid}"] button`);
+  await page.waitForFunction(() => !document.getElementById('panel-results').hidden);
+  await page.click('#rtabs [data-tab="try"]');
+  await page.waitForSelector('#f-watch-form');
+  const prefilled = await page.evaluate(() => document.getElementById('f-watch-line').value);
+  await page.click('#f-watch-run');
+  await page.waitForSelector('.f-watch-table');
+  const first = await page.evaluate(() => ({
+    head: document.querySelector('.f-watch-head').textContent,
+    cols: Array.from(document.querySelectorAll('.f-watch-table th')).map((th) => th.textContent),
+    rows: Array.from(document.querySelectorAll('.f-watch-table tbody tr')).map((tr) => Array.from(tr.cells).map((td) => td.textContent)),
+    changed: Array.from(document.querySelectorAll('.f-watch-table td.is-changed')).map((td) => td.textContent),
+    input: document.getElementById('f-try-input').value,
+    left: document.getElementById('f-try-left').textContent,
+    where: document.querySelector('.f-watch-out').textContent }));
+  await page.fill('#f-watch-line', '4');  // dòng đầu vòng for: ghi đầu thân mỗi vòng (x khai báo trong thân: chưa có)
+  await page.fill('#f-watch-exprs', 's, i');
+  await page.click('#f-watch-run');
+  await page.waitForFunction(() => /Dòng 4/.test(document.querySelector('.f-watch-head').textContent));
+  const second = await page.evaluate(() => ({
+    cols: Array.from(document.querySelectorAll('.f-watch-table th')).map((th) => th.textContent),
+    rows: Array.from(document.querySelectorAll('.f-watch-table tbody tr')).map((tr) => Array.from(tr.cells).map((td) => td.textContent)),
+    where: document.querySelector('.f-watch-out').textContent }));
+  await page.click('#rtabs [data-tab="heat"]');
+  await page.waitForSelector('[data-f-heatmap-watch]');
+  const watchButtons = await page.$$eval('[data-f-heatmap-watch]', (b) => b.map((x) => x.dataset.fHeatmapWatch));
+  await page.click('[data-f-heatmap-watch="5"]');
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'f-watch-exprs');
+  const jumped = await page.evaluate(() => ({ line: document.getElementById('f-watch-line').value,
+    tab: document.querySelector('#rtabs [aria-selected="true"]').dataset.tab }));
+  await page.fill('#f-watch-line', '1');
+  await page.fill('#f-watch-exprs', '');
+  await page.click('#f-watch-run');
+  await page.waitForFunction(() => document.getElementById('f-watch-err').textContent.length > 0);
+  const err = await page.evaluate(() => document.getElementById('f-watch-err').textContent);
+  await page.fill('#f-watch-line', '5');
+  await page.fill('#f-watch-exprs', 'x; system("ls")');
+  await page.click('#f-watch-run');
+  await page.waitForFunction(() => /Không xem được/.test(document.getElementById('f-watch-err').textContent));
+  const refused = await page.evaluate(() => document.getElementById('f-watch-err').textContent);
+  const left = await page.evaluate(() => document.getElementById('f-try-left').textContent);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  console.log(JSON.stringify({ prefilled, first, watchButtons, jumped, second, err, refused, left, wide, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Báo kết quả sai: sinh viên mở lượt chấm từ Lịch sử, bấm "Báo kết quả sai"; giảng viên kết luận ở tab Báo sai.
 REPORT = r"""
 const { chromium } = require('playwright');
@@ -932,6 +996,8 @@ class ClassUiTests(unittest.TestCase):
         cls.filters.write_text(SKIP_WELCOME + FILTERS, encoding="utf-8")
         cls.class_notes = cls.tmp / "class_notes.js"
         cls.class_notes.write_text(SKIP_WELCOME + CLASS_NOTES, encoding="utf-8")
+        cls.watch = cls.tmp / "watch.js"
+        cls.watch.write_text(SKIP_WELCOME + WATCH, encoding="utf-8")
         cls.learning = cls.tmp / "learning.js"
         cls.learning.write_text(SKIP_WELCOME + LEARNING, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
@@ -1446,6 +1512,65 @@ class ClassUiTests(unittest.TestCase):
             with auth._db() as con:
                 row = con.execute("SELECT helpful, reason, sid FROM qa_answers WHERE email = ?", (sv,)).fetchone()
         self.assertEqual((row["helpful"], row["reason"], row["sid"]), (0, "unclear", sid))
+
+    @unittest.skipUnless(shutil.which("g++"), "cần g++")
+    def test_watch_values_on_the_try_tab(self):
+        """Lượt chấm thật lưu sẵn (code in thừa giá trị đầu tiên); /api/watch biên dịch và chạy bằng g++ của máy."""
+        from unittest import mock
+
+        from src import auth, runstore
+
+        sv = "wsv@student.tdmu.edu.vn"
+        code = ('#include <bits/stdc++.h>\nusing namespace std;\nint main(){int n;cin>>n;long long s=0;\n'
+                'for(int i=0;i<n;i++){int x;cin>>x;s+=x;\nif(i==0){cout<<x<<" ";}\n}\ncout<<s;}\n')
+        # Lịch sử chỉ mở lại kết quả với đề trong kho đề: bài nộp gắn gói dem_o_tuong, code là của bài khác cũng được
+        result = {"run_id": "w-run-1", "problem": "Đếm ô tường", "package": "dem_o_tuong", "answer_gate": {"unlocked": True},
+                  "withheld": False,
+                  "oracle": {"verified": False}, "tests": [],
+                  "icpc": {"verdict": "WA", "tests_passed": 0, "tests_total": 1, "protocol": [
+                      {"id": 1, "name": "test-1", "verdict": "WA", "stdin": "3\n4 5 6", "stdout": "4 15",
+                       "expected": "15", "stdin_full": "3\n4 5 6\n", "stdout_full": "4 15", "expected_full": "15"}]},
+                  "bugs": [{"input": "3\n4 5 6\n", "kind": "logic_mismatch", "user": "4 15", "brute": "15", "line": 5}],
+                  "localization": {"method": "sbfl-ochiai", "line": 3, "tie_size": 5, "tied_lines": [3, 4, 5, 6, 7],
+                                   "failed_total": 9, "passed_total": 0, "flat": True,
+                                   "ranking_full": [[3, 1], [4, 1], [5, 1], [6, 1], [7, 1]],
+                                   "spectrum": [[3, 9, 0], [4, 9, 0], [5, 9, 0], [6, 9, 0], [7, 9, 0]], "ranking": [],
+                                   "output_check": {"tests": 9, "extra": 9, "missing": 0, "same_count": False,
+                                                    "suspects": [{"line": 5, "code": "if(i==0)", "k": 1, "matched": 9}]}}}
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "",
+               "TURSO_DATABASE_URL": "", "DOANTN_TRUST_TDMU_EMAIL": "1"}
+        with mock.patch.dict(os.environ, env):
+            auth.register(sv, "12345678")
+            sid = auth.save_submission(sv, problem="Đếm ô tường", package="dem_o_tuong", code=code, verdict="WA",
+                                       summary={"run_id": "w-run-1", "error": "sai_ket_qua"})
+            entry = {"result": result, "source": code, "language": "cpp", "oracle_code": None, "oracle_runtime": None,
+                     "oracle_verified": False, "constraints_yaml": "", "title": "Đếm ô tường", "checker": None,
+                     "statement": "", "samples": []}
+            self.assertTrue(runstore.save("w-run-1", sv, entry))
+            runstore.set_state("w-run-1", {"revealed": True, "sid": sid})
+        r = subprocess.run([NODE, str(self.watch), self.base, str(sid)], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=240)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertEqual(out["prefilled"], "5")  # dòng output_check chỉ ra
+        first = out["first"]
+        self.assertEqual(first["input"], "3\n4 5 6\n")  # ô Input trống: dùng phản ví dụ
+        self.assertEqual(first["head"], "Dòng 5 · 3 lần")
+        self.assertEqual(first["cols"], ["Lần", "i", "x"])
+        self.assertEqual(first["rows"], [["1", "0", "4"], ["2", "1", "5"], ["3", "2", "6"]])
+        self.assertEqual(first["changed"], ["1", "5", "2", "6"])  # ô khác lần trước
+        self.assertIn("trước khi dòng đó chạy", first["where"])
+        self.assertIn("Còn 19/20", first["left"])  # chung quỹ lượt với Chạy
+        self.assertIn("5", out["watchButtons"])  # dòng output chỉ ra có nút Xem giá trị
+        self.assertEqual(out["jumped"], {"line": "5", "tab": "try"})  # đang ở dòng 4: nút đổi sang 5, mở tab Thử input
+        self.assertEqual(out["second"]["cols"], ["Lần", "s", "i"])
+        self.assertEqual(out["second"]["rows"], [["1", "0", "0"], ["2", "4", "1"], ["3", "9", "2"]])
+        self.assertIn("mỗi vòng", out["second"]["where"])
+        self.assertIn("Dòng 1 không có câu lệnh", out["err"])  # dòng #include
+        self.assertIn("Không xem được", out["refused"])
+        self.assertIn("Còn 18/20", out["left"])  # lượt lỗi không tính
+        self.assertLessEqual(out["wide"], 0)
 
     def test_ac_without_llm_tests_is_not_shown_as_settled(self):
         r = subprocess.run([NODE, str(self.needs_llm), self.base], cwd=ROOT, capture_output=True, text=True,

@@ -590,15 +590,31 @@ Tám tính năng nằm trong `ui/features/*.js`, mỗi tệp tự gắn vào m�
 |---|---|---|
 | Đoán trước rồi xem | `predict.js` | Trong thẻ Phản ví dụ, trước khi xem kết quả đúng: lỗi sai kết quả thì gõ output đúng cho phản ví dụ; lỗi khi chạy có sanitizer (với Python: traceback `IndexError`, `ZeroDivisionError`, `RecursionError`) thì chọn loại lỗi (chỉ số ngoài mảng, tràn số, chia 0, đệ quy sâu, khác); TLE thì đoán thời gian chạy ở n lớn nhất. Bấm "Kiểm tra" để so, hoặc "Bỏ qua". Tới lúc đó trang che kết quả đúng ở mọi thẻ, chỗ sanitizer dừng và dòng nóng TLE; câu hỏi gửi trợ giảng được giữ lại và trả lời sau khi mở |
 | Gợi ý theo bậc | `hints.js` | Bấm "Gợi ý 1/4" … "Gợi ý 4/4"; bốn bậc là Hiểu kết luận, Vùng nghi ngờ, Cơ chế, Câu hỏi gợi mở (lượt AC: Hiểu kết luận, Phạm vi đã kiểm tra, Giới hạn của kiểm thử, So sánh với lời giải tham chiếu). Từ bậc 2 phải viết giả thuyết "Mình nghĩ lỗi là…" dài ít nhất 15 ký tự. Sau bậc 4 có nút "Xem lời giải…", mở qua hộp xác nhận; chưa có lời giải đã kiểm chứng, hoặc đề trong Bộ đề CLB mà lượt này chưa AC (mục 7.7), thì nút thành "Mở khóa hỏi đáp…" |
-| Dòng nghi ngờ | `heatmap.js` | Tô code theo điểm Ochiai, hiện cả nhóm dòng đồng hạng thay vì chọn một dòng, kèm dòng sanitizer, dòng nóng TLE và số lần mỗi điều kiện đúng/sai; nút "Hỏi" gửi câu hỏi về một dòng cho trợ giảng |
+| Dòng nghi ngờ | `heatmap.js` | Tô code theo điểm Ochiai, hiện cả nhóm dòng đồng hạng thay vì chọn một dòng, kèm dòng sanitizer, dòng nóng TLE và số lần mỗi điều kiện đúng/sai; nút "Hỏi" gửi câu hỏi về một dòng cho trợ giảng, nút "Xem giá trị" mở phần Xem giá trị biến với dòng đó |
 | Biên trong code | `boundary.js` | Liệt kê các phép so sánh và phép chia đã đo biên (`result.boundary.details`), xếp mỗi điểm vào một trong bốn nhóm: đã chạm, chỉ lệch 1, chưa chạm, chưa chạy tới; mỗi điểm kèm gợi ý thiết kế test (vd "Thử thêm lệch 1 về mỗi phía"), không kết luận dòng đó có lỗi |
 | Độ phức tạp | `complexity.js` | Chọn bậc bạn nghĩ code đạt (O(1) … O(2^n)) rồi bấm "Xem số đo": đồ thị log-log, hệ số k, R², bảng ngân sách phép tính ở n lớn nhất. TLE có thêm khối "Vì sao chậm" và hướng nhanh hơn, chỉ nêu tên kỹ thuật và bậc cần đạt; chip "Có cách nhanh hơn không?" hỏi trợ giảng |
-| Thử input | `try.js` | Nhập input (≤ 64 KB, phải đúng ràng buộc), có thể bấm "Dùng phản ví dụ", ghi dự đoán output rồi bấm "Chạy". Kết quả đúng chỉ hiện khi đã ghi dự đoán và oracle đã kiểm chứng. Mỗi người 20 lần thử cho mỗi bài mỗi ngày (theo email; tắt đăng nhập thì theo IP; `TRY_LIMIT`, `scripts/serve_web.py`), nên một người dùng hết không khóa người khác |
+| Thử input | `try.js` | Nhập input (≤ 64 KB, phải đúng ràng buộc), có thể bấm "Dùng phản ví dụ", ghi dự đoán output rồi bấm "Chạy". Kết quả đúng chỉ hiện khi đã ghi dự đoán và oracle đã kiểm chứng. Mỗi người 20 lần thử cho mỗi bài mỗi ngày (theo email; tắt đăng nhập thì theo IP; `TRY_LIMIT`, `scripts/serve_web.py`), nên một người dùng hết không khóa người khác. Phần "Xem giá trị biến" bên dưới: xem đoạn sau bảng |
 | Lịch sử nộp | `history.js` | Lưu trong `localStorage` của trình duyệt, tối đa 30 lần mỗi bài: dòng thời gian, so với lần trước (diff theo dòng, ghi chỗ sửa có chạm vùng nghi ngờ lần trước không), sổ lỗi đếm theo loại, nút "Xóa lịch sử" |
 | Thuật ngữ | `glossary.js` | Nhãn verdict, loại lỗi sanitizer, ngoại lệ Python (`IndexError`, `ZeroDivisionError`, `RecursionError`)… thành nút mở định nghĩa tại chỗ; nút "Thuật ngữ" ở header mở toàn bộ danh sách |
 
-Luồng gợi ý cho một lượt sai: đọc phản ví dụ → đoán kết quả đúng → xem Dòng nghi ngờ → hỏi trợ giảng hoặc mở gợi ý
-từng bậc → sửa code → "Kiểm tra" lại → so lần nộp trong Lịch sử nộp.
+**Xem giá trị biến** (cuối tab Thử input, `src/watch.py`). Thay cho việc tự chèn `cout` rồi nộp lại: nhập số dòng và
+tối đa 4 biểu thức (tên biến, phần tử `a[i]`, thành viên `p.first`, `v.size()`; Python thêm `len(a)`), bấm "Xem giá
+trị". Hệ thống chạy code đã nộp trên ô Input (trống thì dùng phản ví dụ) và ghi giá trị các biểu thức mỗi lần chương
+trình tới dòng đó, trước khi dòng chạy, tối đa 200 lần; bảng tô đậm ô khác lần ghi ngay trước. Dòng đầu vòng lặp (kể cả
+dấu `{` đứng riêng một dòng) ghi ở đầu thân vòng, mỗi vòng một lần; dòng khai báo hàm hay lambda ghi ở đầu thân, mỗi lần
+gọi, nên đệ quy thấy được tham số từng lần gọi. Để trống ô biến thì hệ thống chọn các biến có trên dòng đó. Ô dòng điền
+sẵn dòng nghi ngờ nhất; nút "Xem giá trị" ở tab Dòng nghi ngờ chọn dòng khác. Ví dụ với code 2232B trong
+`tests/fixtures/cf2232b/user_sum_late.cpp`, dòng 24 (`else if (ans > sum / (i + 1))`) cho thấy ở test `1 2 3`, lúc
+`i = 1` thì `sum = 1`: tổng chưa cộng `a[1]`.
+
+Mỗi lần xem tính một lượt trong quỹ 20 lượt của Thử input; lượt báo lỗi không tính. Báo lỗi rõ khi dòng không bắt đầu
+câu lệnh (dòng trống, dấu ngoặc đóng, dòng giữa một câu lệnh nhiều dòng: chỉ ra dòng bắt đầu), khi biến chưa có ở dòng
+đó (kể cả biến do chính dòng đó khai báo), và từ chối `m[k]` với `map` vì viết vậy thêm khóa mới làm đổi kết quả chương
+trình. Code lặp vô hạn bị dừng trước 2 giây (Python 5 giây) mà vẫn giữ các lần đã ghi; chương trình sập thì bảng dừng ở
+lần ghi cuối trước khi sập. Phần này chỉ hiện giá trị trong chương trình của người học, không có kết quả đúng.
+
+Luồng gợi ý cho một lượt sai: đọc phản ví dụ → đoán kết quả đúng → xem Dòng nghi ngờ → xem giá trị biến ở dòng đó, hỏi
+trợ giảng hoặc mở gợi ý từng bậc → sửa code → "Kiểm tra" lại → so lần nộp trong Lịch sử nộp.
 
 **Lộ trình học.** Nút **Lộ trình** trên header (khi đăng nhập) và nút **Lộ trình học** ở tab Bộ đề mở cùng một hộp.
 Sinh viên đã vào lớp thấy trước phần "Bộ đề lớp của bạn": mỗi lớp ghi số đề đã AC trên số đề được giao, nút "Làm tiếp"

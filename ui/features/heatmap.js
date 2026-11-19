@@ -220,9 +220,11 @@
     const code = String(lines[rec.line - 1] || '').trim();
     const q = `Dòng ${rec.line}${code ? ` \`${code.slice(0, 80)}\`` : ''} chạy thế nào với input phản ví dụ, và giá trị ở đó có như mình nghĩ không?`;
     const dis = changed();
-    const focus = rec.crash || rec.frames || rec.sbflNote || rec.hits;   // dòng chỉ có chip nhánh: không cần nút
+    const focus = rec.crash || rec.frames || rec.sbflNote || rec.outSuspect || rec.hits; // dòng chỉ có chip nhánh: không nút
     const actions = !focus ? '' : `<span class="f-heatmap-acts">` +
       `<button type="button" class="btn btn-ghost btn-sm" data-f-heatmap-ask="${escA(q)}" aria-label="Hỏi về dòng ${escA(rec.line)}">Hỏi</button>` +
+      `<button type="button" class="btn btn-ghost btn-sm" data-f-heatmap-watch="${escA(rec.line)}" aria-label="Xem giá trị biến ở dòng ${escA(rec.line)}" ` +
+      `title="Chạy code trên input của bạn và ghi giá trị biến mỗi lần tới dòng ${escA(rec.line)}">Xem giá trị</button>` +
       `<button type="button" class="btn btn-ghost btn-sm" data-f-heatmap-open="${escA(rec.line)}"${dis ? ' aria-disabled="true"' : ''} ` +
       `aria-label="Mở dòng ${escA(rec.line)} trong editor" title="${dis ? 'Đã sửa sau lượt chấm — nộp lại để mở đúng dòng' : `Chọn dòng ${escA(rec.line)} trong editor`}">Mở</button></span>`;
     return `<div class="f-heatmap-note" id="f-heatmap-note-${esc(rec.line)}"><span class="visually-hidden">Chú thích dòng ${esc(rec.line)}: </span>` +
@@ -451,6 +453,8 @@
         Tram.announce('Đã gửi câu hỏi ở thẻ Hiểu lỗi.');
         return;
       }
+      const watchBtn = t.closest('[data-f-heatmap-watch]');
+      if (watchBtn) { Tram.emit('watch-line', { line: Number(watchBtn.dataset.fHeatmapWatch) }); return; }
       const open = t.closest('[data-f-heatmap-open]');
       if (open) {
         const n = Number(open.dataset.fHeatmapOpen);

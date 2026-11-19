@@ -119,6 +119,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/api_run.py`, `scripts/serve_web.py` | Web backend: dựng benchmark tạm từ payload UI hoặc từ gói đề, chấm DMOJ khi chạy gói, giữ 20 lượt gần nhất trong RAM cho hỏi đáp/gợi ý/thử input, `web_view` (bỏ mã oracle và lời giải, cắt chuỗi dài), `/api/try`, verdict Codeforces theo handle; HTTP server có khóa một lượt chấm tại một thời điểm | HTTP ↔ pipeline (mục 12) |
 | `src/reports.py` | Báo "kết quả chấm sai": bảng `reports`, kết luận của giảng viên, loại test khỏi kho test (`testbank.Bank.reject`) | lượt chấm + lý do → báo cáo; kết luận → kho test |
 | `src/progress.py` | Bảng tiến độ của lớp: nhóm lỗi trong 14 ngày, sinh viên × bài, danh sách cần hỗ trợ, xuất CSV | bảng `submissions` trong phạm vi được xem → `{students, problems, cells, groups, need_help}` |
+| `src/watch.py` | Xem giá trị biến trên một input: C++ chèn lệnh ghi ra stderr trước câu lệnh ở dòng được chọn (libclang tìm câu lệnh, bọc { } khi cần, giữ số dòng bằng `#line 1`); Python dùng harness `sys.settrace` theo từng lệnh bytecode | code + dòng + biểu thức → code đã chèn; stderr → `{hits, total, timed_out}` |
 | `src/learning.py` | Đo hiệu quả học tập cho buổi chạy thử: ghi câu trả lời trợ giảng và đánh giá có ích / không (bảng `qa_answers`), chỉ số theo cặp sinh viên × bài, CSV; `scripts/tong_hop_chay_thu.py` in ra Markdown | `submissions` + `qa_answers` + `reports` trong phạm vi được xem → `{outcome, groups, help, qa, unhelpful, reports}` |
 | `src/runstore.py` | Lượt chấm lưu bền: bảng `runs` (entry + state), hạn 7 ngày | `run_id` ↔ lượt chấm đầy đủ |
 | `src/classroom.py` | Lớp học: bảng `classes`, `class_members`, `class_problems` (bộ đề lớp); mã vào lớp; phạm vi xem bài nộp theo lớp và bộ đề lớp (`_scope`, `can_view_submission`) | người dùng + lớp → bài nộp, thống kê trong phạm vi được xem |
@@ -979,6 +980,21 @@ gợi ý cao nhất đã mở (5 = xem lời giải) và `/api/ask` đếm câu 
 `sid` mà lượt chấm giữ (`api_run.attach_submission`, lưu trong `state` của bảng `runs`). Ngưỡng `STUCK_SUBMITS` = 5,
 `IDLE_DAYS` = 7, `ERROR_DAYS` = 14. CSV có BOM, ô bắt đầu bằng `= + - @` được thêm dấu nháy để Excel không coi là công
 thức.
+Xem giá trị biến (`src/watch.py`, `api_run.watch_input`): `POST /api/watch {run_id, input, line, exprs}` đi qua
+`_sandbox_turn` chung với `/api/try` (chủ lượt chấm, input ≤ 64 KB đúng ràng buộc, `SANDBOX_LOCK`, quỹ `TRY_LIMIT`; lỗi
+`TryError` không trừ lượt). Biểu thức phải khớp `_CPP_EXPR` / `_PY_EXPR`: tên, `.` / `->` thành viên, chỉ số chỉ gồm
+chữ, số và `+ - *`, vài hàm chỉ đọc (`size`, `length`, `empty`, `top`, `front`, `back`; Python `len`), tối đa 4.
+C++: `clang_ast._parse` (đã sửa `main()` không kiểu) cho AST và token; câu lệnh được chọn là cursor đầu tiên theo thứ tự
+duyệt bắt đầu ở dòng đó. Cha là khối / nhãn và token trước là `{ ; } :` → chèn ngay trước; cha là if / vòng lặp và
+token trước là `) else do` → bọc `{lệnh ghi; câu lệnh}`, điểm cuối tính đệ quy theo câu lệnh con cuối và gồm dấu `;`.
+Dòng là vòng lặp (hay `{` của thân vòng) → chèn ở đầu thân; dòng là hàm / lambda (hay `{` của thân) → đầu thân hàm.
+Biến tự chọn: biến dùng trên dòng (cả cụm `a[i]`, `p.first`), bỏ biến khai báo trong chính câu lệnh / thân vòng, biến
+của header (`cin`) và biến ẩn (`__begin1`). Lệnh ghi `{if(++hits_<=200)put_({v_(e)…});}` không xuống dòng; `_HEADER`
+thêm `v_` in theo kiểu (chuỗi, ký tự, `__int128`, pair, mảng, container 20 phần tử, kiểu có `<<`, còn lại `?`), hủy tử
+in tổng số lần (`\x1eDWT n`), `setitimer` dừng ở TL − 0,5 giây và in `\x1eDWTO n` rồi `_exit(3)`. Biên dịch như lúc chấm
+(`compile_program`, Docker hay g++ máy). Python: harness tìm lệnh bytecode đầu tiên có vị trí nằm trong câu lệnh, từ
+code object ngoài vào trong, bật `f_trace_opcodes` cho đúng code object đó; không có vị trí cột (Python < 3.11) thì dùng
+sự kiện dòng. Luôn chạy bằng CPython. `parse_output` tách stderr theo `\n` (`str.splitlines` coi `\x1e` là xuống dòng).
 Hiệu quả học tập (`src/learning.py`): `/api/ask` gọi `learning.save_answer` (người đã đăng nhập) ghi một dòng
 `qa_answers {ts, email, sid, intent, llm, question, answer, helpful = NULL, reason, voted}` và trả `answer_id`.
 `POST /api/ask/feedback {answer_id, helpful: bool, reason}` (`learning.vote`) chỉ sửa dòng có `email` của người gọi

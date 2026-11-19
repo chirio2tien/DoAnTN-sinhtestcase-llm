@@ -217,6 +217,7 @@
     },
     ask(question) { showPane($('card-learn')); sendQuestion(question); },
     showPane,
+    suspiciousLine,
     reveal,
     langName(l) { return LANG_NAMES[l] || 'C++'; },
     canTune

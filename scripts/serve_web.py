@@ -525,7 +525,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path.startswith("/api/auth/"):
                 self._handle_auth(path, data)
                 return
-            if path in ("/api/ask", "/api/hint", "/api/try", "/api/reveal", "/api/report") \
+            if path in ("/api/ask", "/api/hint", "/api/try", "/api/watch", "/api/reveal", "/api/report") \
                     and self._not_my_run(data.get("run_id")):
                 return
             if path in ("/api/report", "/api/admin/reports"):
@@ -579,6 +579,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/try":
                 self._handle_try(data)
+                return
+            if path == "/api/watch":
+                self._handle_watch(data)
                 return
             if path == "/api/checkers/detect":
                 from src.oracle import checkers
@@ -1310,17 +1313,35 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _handle_try(self, data: dict) -> None:
         """{run_id, input, predicted?} → chạy code đã nộp trên input của người học (xem api_run.try_input)."""
+        predicted = data.get("predicted")
+        if predicted is not None and not isinstance(predicted, str):
+            self._json(400, {"ok": False, "error": "predicted phải là chuỗi"})
+            return
+        self._sandbox_turn(data, lambda entry, text: api_run.try_input(entry, text, predicted))
+
+    def _handle_watch(self, data: dict) -> None:
+        """{run_id, input, line, exprs} → giá trị các biểu thức mỗi lần code đã nộp tới dòng `line` khi chạy trên input
+        (api_run.watch_input, src/watch.py). Chung quỹ lượt và khóa máy chấm với /api/try."""
+        line, exprs = data.get("line"), data.get("exprs") or ""
+        if not isinstance(line, int) or isinstance(line, bool):
+            self._json(400, {"ok": False, "error": "line phải là số dòng"})
+            return
+        if not isinstance(exprs, str) or len(exprs) > 200:
+            self._json(400, {"ok": False, "error": "exprs phải là chuỗi, tối đa 200 ký tự"})
+            return
+        self._sandbox_turn(data, lambda entry, text: api_run.watch_input(entry, text, line, exprs))
+
+    def _sandbox_turn(self, data: dict, run) -> None:
+        """Một lượt chạy code đã nộp trên input của người học (Thử input, Xem giá trị biến): kiểm input, giữ khóa máy
+        chấm, trừ quỹ TRY_LIMIT lượt mỗi người mỗi bài mỗi ngày; run(entry, text) ném TryError → trả lỗi đó, không tính
+        lượt."""
         entry = api_run.get_run(data.get("run_id") or "")
         if entry is None:
             self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
             return
         text = data.get("input")
-        predicted = data.get("predicted")
         if not isinstance(text, str) or not text.strip():
             self._json(400, {"ok": False, "error": "Input trống"})
-            return
-        if predicted is not None and not isinstance(predicted, str):
-            self._json(400, {"ok": False, "error": "predicted phải là chuỗi"})
             return
         if len(text.encode("utf-8")) > TRY_MAX_BYTES:
             self._json(400, {"ok": False, "error": "Input quá dài (tối đa 64 KB)"})
@@ -1347,7 +1368,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return
                 _TRIES[key] = used + 1
             try:
-                out = api_run.try_input(entry, text, predicted)
+                out = run(entry, text)
             except Exception as exc:
                 with _TRIES_LOCK:
                     _TRIES[key] -= 1  # lượt không chạy được thì không tính
@@ -1429,7 +1450,7 @@ def main() -> None:
     st = POOL.status()
     print(f"DoAnTN web+pipeline: http://{host}:{port}/ · {st['workers']} worker ({st['mode']}), "
           f"hàng đợi {st['queue']} · đăng nhập {'bật (email TDMU)' if AUTH_ON else 'tắt (DOANTN_AUTH=0)'}")
-    print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | "
+    print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | /api/watch | "
           "GET /api/full | /api/kit | /api/problems | /api/problem | /api/cf_status | health")
     # systemctl stop / kill gửi SIGTERM: dọn như Ctrl+C (worker thoát, container sandbox và thư mục tạm bị xóa)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
