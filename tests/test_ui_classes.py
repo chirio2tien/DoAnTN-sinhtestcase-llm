@@ -682,6 +682,66 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Nhận xét bài nộp (src/comments.py): giảng viên viết ở hộp bài nộp (tab Bài nộp); sinh viên thấy số nhận xét mới trên
+# nút Lịch sử, nhãn trong danh sách, mở bài thì nhận xét hiện trên ô code và thành đã đọc. In JSON.
+COMMENT = r"""
+const { chromium } = require('playwright');
+const [base, sid] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const open = async (email, width, path) => {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('dialog', (d) => d.accept());
+    await page.goto(base + '/');
+    await page.evaluate(async (email) => { await fetch('/api/auth/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }); }, email);
+    await page.goto(base + path);
+    return page;
+  };
+  const gv = await open('cmgv@tdmu.edu.vn', 1200, '/quan-ly');
+  await gv.click('[data-tab="subs"]');
+  await gv.waitForSelector(`#sub-rows tr[data-sid="${sid}"] .sub-open`);
+  await gv.click(`#sub-rows tr[data-sid="${sid}"] .sub-open`);
+  await gv.waitForSelector('#dlg-sub[open]');
+  const empty = await gv.evaluate(() => document.getElementById('dlg-sub-comments').textContent);
+  await gv.click('#dlg-sub-cm-form button[type="submit"]');
+  const needText = await gv.evaluate(() => document.getElementById('dlg-sub-cm-note').textContent);
+  await gv.fill('#dlg-sub-cm-text', '<img src=x onerror="window.pwned=1"> Em xét thiếu n = 1.\nThử tay 3 input nhỏ nhất.');
+  await gv.click('#dlg-sub-cm-form button[type="submit"]');
+  await gv.waitForFunction(() => /Đã gửi/.test(document.getElementById('dlg-sub-cm-note').textContent));
+  const listed = await gv.evaluate(() => document.getElementById('dlg-sub-comments').innerText);
+  await gv.fill('#dlg-sub-cm-text', 'Nhận xét thứ hai sẽ bị xóa');
+  await gv.click('#dlg-sub-cm-form button[type="submit"]');
+  await gv.waitForFunction(() => document.querySelectorAll('#dlg-sub-comments [data-cm-del]').length === 2);
+  await gv.click('#dlg-sub-comments li:last-child [data-cm-del]');
+  await gv.waitForFunction(() => /Đã xóa/.test(document.getElementById('dlg-sub-cm-note').textContent));
+  const afterDelete = await gv.evaluate(() => document.querySelectorAll('#dlg-sub-comments [data-cm-del]').length);
+  const gvPwned = await gv.evaluate(() => window.pwned === 1 || document.querySelectorAll('#dlg-sub-comments img').length > 0);
+
+  const sv = await open('cma@student.tdmu.edu.vn', 375, '/');
+  await sv.waitForFunction(() => /1/.test(document.getElementById('btn-history').textContent));
+  const badge = await sv.evaluate(() => [document.getElementById('btn-history').textContent,
+    document.getElementById('btn-history').getAttribute('aria-label')]);
+  await sv.click('#btn-history');
+  await sv.waitForSelector(`#history-rows [data-sid="${sid}"]`);
+  const row = await sv.evaluate((sid) => document.querySelector(`#history-rows [data-sid="${sid}"]`).textContent.replace(/\s+/g, ' '), sid);
+  await sv.click(`#history-rows [data-sid="${sid}"] button`);
+  await sv.waitForSelector('#sub-comments:not([hidden])');
+  const shown = await sv.evaluate(() => document.getElementById('sub-comments').innerText);
+  const svPwned = await sv.evaluate(() => window.pwned === 1 || document.querySelectorAll('#sub-comments img').length > 0);
+  await sv.waitForFunction(() => document.getElementById('btn-history').textContent.trim() === 'Lịch sử');
+  await sv.click('#btn-history');
+  await sv.waitForSelector(`#history-rows [data-sid="${sid}"]`);
+  const rowSeen = await sv.evaluate((sid) => document.querySelector(`#history-rows [data-sid="${sid}"]`).textContent.replace(/\s+/g, ' '), sid);
+  const svWide = await sv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  console.log(JSON.stringify({ empty, needText, listed, afterDelete, gvPwned, badge, row, shown, svPwned, rowSeen, svWide, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Báo kết quả sai: sinh viên mở lượt chấm từ Lịch sử, bấm "Báo kết quả sai"; giảng viên kết luận ở tab Báo sai.
 REPORT = r"""
 const { chromium } = require('playwright');
@@ -1058,6 +1118,8 @@ class ClassUiTests(unittest.TestCase):
         cls.filters.write_text(SKIP_WELCOME + FILTERS, encoding="utf-8")
         cls.class_notes = cls.tmp / "class_notes.js"
         cls.class_notes.write_text(SKIP_WELCOME + CLASS_NOTES, encoding="utf-8")
+        cls.comment = cls.tmp / "comment.js"
+        cls.comment.write_text(SKIP_WELCOME + COMMENT, encoding="utf-8")
         cls.reflect = cls.tmp / "reflect.js"
         cls.reflect.write_text(SKIP_WELCOME + REFLECT, encoding="utf-8")
         cls.watch = cls.tmp / "watch.js"
@@ -1576,6 +1638,44 @@ class ClassUiTests(unittest.TestCase):
             with auth._db() as con:
                 row = con.execute("SELECT helpful, reason, sid FROM qa_answers WHERE email = ?", (sv,)).fetchone()
         self.assertEqual((row["helpful"], row["reason"], row["sid"]), (0, "unclear", sid))
+
+    def test_teacher_comment_reaches_the_student(self):
+        from unittest import mock
+
+        from src import auth, classroom
+
+        sv = "cma@student.tdmu.edu.vn"
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "",
+               "TURSO_DATABASE_URL": "", "DOANTN_TRUST_TDMU_EMAIL": "1",
+               "DOANTN_PACKAGES": str(self.tmp / "packages")}
+        with mock.patch.dict(os.environ, env):
+            auth.register("cmad@tdmu.edu.vn", "12345678")
+            gv = auth.register("cmgv@tdmu.edu.vn", "12345678")
+            auth.register(sv, "12345678")
+            k = classroom.create(gv, "Lớp nhận xét")
+            classroom.join(sv, k["code"])
+            classroom.set_problems(gv, k["id"], [{"id": "dem_o_tuong"}])
+            sid = auth.save_submission(sv, problem="Đếm ô tường", package="dem_o_tuong", code="int main() { return 1; }\n",
+                                       verdict="WA", summary={"error": "sai_ket_qua"})
+        r = subprocess.run([NODE, str(self.comment), self.base, str(sid)], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertIn("Chưa có nhận xét", out["empty"])
+        self.assertIn("Viết nhận xét", out["needText"])
+        self.assertIn("<img src=x", out["listed"])
+        self.assertIn("Thử tay 3 input nhỏ nhất.", out["listed"])
+        self.assertEqual(out["afterDelete"], 1)
+        self.assertFalse(out["gvPwned"] or out["svPwned"])
+        self.assertEqual(out["badge"], ["Lịch sử 1", "Lịch sử, 1 nhận xét mới của giảng viên"])
+        self.assertIn("1 nhận xét mới", out["row"])
+        self.assertIn("Nhận xét của giảng viên", out["shown"])
+        self.assertIn("mới", out["shown"])
+        self.assertIn("Em xét thiếu n = 1.\nThử tay 3 input nhỏ nhất.", out["shown"])  # giữ xuống dòng
+        self.assertIn("1 nhận xét", out["rowSeen"])
+        self.assertNotIn("mới", out["rowSeen"])
+        self.assertLessEqual(out["svWide"], 0)
 
     def test_reflection_after_fixing_and_errorbook(self):
         """Bài nộp WA, WA rồi AC ghi thẳng vào database của máy chủ thử; trang nhận reflect từ /api/run giả lập."""

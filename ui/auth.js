@@ -28,7 +28,10 @@
       const d = prev && s.total && prev.total === s.total ? s.passed - prev.passed : 0;
       const trend = d > 0 ? `<span class="trend tone-success" title="So với lần trước">▲${d}</span>`
         : d < 0 ? `<span class="trend tone-danger" title="So với lần trước">▼${-d}</span>` : '';
-      return `<tr data-sid="${s.id}"><td>${when(s.ts)}</td>${email ? `<td>${esc(s.email)}</td>` : ''}<td>${esc(s.problem)}</td>
+      // nhận xét của giảng viên (src/comments.py): GET /api/submissions của chính mình có comments, unseen
+      const notes = s.comments ? ` <span class="badge ${s.unseen ? 'badge-warning' : 'badge-info'}" title="Nhận xét của giảng viên">` +
+        `${s.unseen ? `${s.unseen} nhận xét mới` : `${s.comments} nhận xét`}</span>` : '';
+      return `<tr data-sid="${s.id}"><td>${when(s.ts)}</td>${email ? `<td>${esc(s.email)}</td>` : ''}<td>${esc(s.problem)}${notes}</td>
         <td><span class="sub-verdict tone-${toneOf(s.verdict)}">${esc(s.verdict || '?')}</span>${s.total ? ` ${s.passed}/${s.total}` : ''} ${trend}</td>
         <td class="num">${s.score ?? '—'}</td><td><button type="button" class="btn btn-ghost btn-sm sub-open">${esc(action)}</button></td></tr>`;
     }).join('');

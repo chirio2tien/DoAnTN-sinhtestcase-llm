@@ -30,7 +30,8 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, auth, classroom, db, jobs, learning, problemset, progress, reports, roadmap, traffic  # noqa: E402
+from src import (api_run, auth, classroom, comments, db, jobs, learning, problemset, progress, reports,  # noqa: E402
+                 roadmap, traffic)
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer import knowledge  # noqa: E402
@@ -424,6 +425,11 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path in ("/api/submissions", "/api/submission"):
             self._handle_submissions(path, query)
+            return
+        if path == "/api/comments/unseen":  # số nhận xét của giảng viên chưa đọc (nút Lịch sử ở trang chấm)
+            me = self._user()
+            got = comments.counts(me["email"]) if me else {}
+            self._json(200, {"ok": True, "count": sum(v["unseen"] for v in got.values())})
             return
         if path == "/api/errorbook":  # Sổ lỗi của chính mình (src/learning.py errorbook); tắt đăng nhập: rỗng
             me = self._user()
@@ -896,15 +902,23 @@ class Handler(SimpleHTTPRequestHandler):
         if me is None:
             self._json(200, {"ok": True, "submissions": [], "auth": False})
             return
-        if path == "/api/submissions":
-            self._json(200, {"ok": True, "submissions": auth.list_submissions(me["email"], 50)})
+        if path == "/api/submissions":  # kèm số nhận xét của giảng viên (src/comments.py), số chưa đọc
+            subs = auth.list_submissions(me["email"], 50)
+            got = comments.counts(me["email"])
+            for sub in subs:
+                sub.update(got.get(sub["id"], {"comments": 0, "unseen": 0}))
+            self._json(200, {"ok": True, "submissions": subs,
+                             "unseen_comments": sum(v["unseen"] for v in got.values())})
             return
         raw = (query.get("id") or [""])[0]
         sub = auth.get_submission(int(raw)) if raw.isdigit() else None
         if sub is None or not classroom.can_view_submission(me, sub):
             self._json(404, {"ok": False, "error": "Không có bài nộp này"})
             return
-        self._json(200, {"ok": True, "submission": sub})
+        notes = comments.listing(sub["id"])  # đọc trước khi đánh dấu: trang tô "mới" các nhận xét chưa đọc
+        if sub["email"] == me["email"]:
+            comments.mark_seen(me["email"], sub["id"])
+        self._json(200, {"ok": True, "submission": sub, "comments": notes})
 
     def _class_call(self, fn) -> None:
         """Chạy một thao tác lớp học; lỗi người dùng → 400, lớp của người khác → 403."""
@@ -1133,6 +1147,27 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self._log("problem_meta", f"{pid} · {problemset.VIS_VI[m['visibility']]}")
             self._json(200, {"ok": True, "meta": m})
+        elif path == "/api/admin/comments":  # nhận xét bài nộp (src/comments.py): {sid, text} thêm, {id, delete} xóa
+            if not self._admin("stats"):
+                return
+            me = self._user()
+            if me is None:
+                self._json(400, {"ok": False, "error": "Cần bật đăng nhập để nhận xét bài nộp"})
+                return
+            try:
+                if data.get("delete") is True:
+                    comments.remove(me, data.get("id"))
+                    out = {}
+                else:
+                    out = {"comment": comments.add(me, data.get("sid"), data.get("text"))}
+            except classroom.Forbidden as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+                return
+            except auth.AuthError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            self._log("comment", f"{'xóa ' + str(data.get('id')) if data.get('delete') is True else data.get('sid')}")
+            self._json(200, {"ok": True, **out})
         else:
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 

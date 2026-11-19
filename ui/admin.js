@@ -10,7 +10,7 @@
     add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM',
     roadmap: 'Sửa lộ trình', knowledge: 'Sửa kho ghi chú', class: 'Quản lý lớp', class_join: 'Vào lớp',
     report: 'Báo kết quả sai', report_resolve: 'Kết luận báo cáo', delete_user: 'Xóa tài khoản', privacy: 'Đổi cài đặt dữ liệu',
-    reflect: 'Tự giải thích sau khi sửa' };
+    reflect: 'Tự giải thích sau khi sửa', comment: 'Nhận xét bài nộp' };
   const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -825,8 +825,22 @@
     renderSubs();
   }
 
+  /* Nhận xét bài nộp (src/comments.py): người viết hoặc Quản trị xóa được; bài của chính mình thì không có ô viết. */
+  function renderComments(list) {
+    $('dlg-sub-comments').innerHTML = list.map((c) => `<li class="cm-item"><p class="hint">${esc(c.author_name || c.author)} · ${when(c.ts)}` +
+      `${c.seen ? ' · sinh viên đã đọc' : ''}</p><p class="cm-text">${esc(c.text)}</p>` +
+      `${c.author === S.me || S.role === 'admin' ? `<button type="button" class="btn btn-ghost btn-sm text-danger" data-cm-del="${esc(c.id)}">Xóa</button>` : ''}</li>`).join('')
+      || '<li class="hint">Chưa có nhận xét.</li>';
+  }
+
   async function showSub(id) {
-    const s = (await get(`/api/submission?id=${encodeURIComponent(id)}`)).submission;
+    const d = await get(`/api/submission?id=${encodeURIComponent(id)}`);
+    const s = d.submission;
+    S.subId = s.id;
+    renderComments(d.comments || []);
+    $('dlg-sub-cm-form').hidden = s.email === S.me;
+    $('dlg-sub-cm-text').value = '';
+    $('dlg-sub-cm-note').textContent = '';
     $('dlg-sub-title').textContent = s.problem;
     $('dlg-sub-meta').textContent = `${s.email} · ${when(s.ts)} · ${s.verdict || '?'}${s.total ? ` ${s.passed}/${s.total} test` : ''}` +
       `${s.score != null ? ` · ${s.score} điểm` : ''} · ${s.language}`;
@@ -908,6 +922,7 @@
     const st = await window.DoanAuth.state.ready;
     const perms = st.auth ? (st.user ? st.user.perms : []) : ['stats', 'problems', 'system', 'users', 'llm']; // không bật đăng nhập: máy chủ tự kiểm
     S.me = st.user && st.user.email;
+    S.role = st.user && st.user.role;
     const tabs = Array.from(document.querySelectorAll('#adm-tabs [data-tab]'));
     tabs.forEach((b) => { b.hidden = !perms.includes(b.dataset.perm); });
     const usable = tabs.filter((b) => !b.hidden).map((b) => b.dataset.tab);
@@ -1020,6 +1035,26 @@
     });
     ['pg-class', 'pg-from', 'pg-to'].forEach((id) => $(id).addEventListener('change', () => loadProgress().catch((ex) => { $('pg-note').textContent = ex.message; })));
     ['lr-class', 'lr-from', 'lr-to'].forEach((id) => $(id).addEventListener('change', () => loadLearning().catch((ex) => { $('lr-note').textContent = ex.message; })));
+    $('dlg-sub-cm-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = $('dlg-sub-cm-text').value.trim();
+      if (!text) { $('dlg-sub-cm-note').textContent = 'Viết nhận xét trước.'; $('dlg-sub-cm-text').focus(); return; }
+      try {
+        await post('/api/admin/comments', { sid: S.subId, text });
+        renderComments((await get(`/api/submission?id=${encodeURIComponent(S.subId)}`)).comments || []);
+        $('dlg-sub-cm-text').value = '';
+        $('dlg-sub-cm-note').textContent = 'Đã gửi. Sinh viên thấy khi mở bài này ở Lịch sử.';
+      } catch (ex) { $('dlg-sub-cm-note').textContent = ex.message; }
+    });
+    $('dlg-sub-comments').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-cm-del]');
+      if (!b || !window.confirm('Xóa nhận xét này?')) return;
+      try {
+        await post('/api/admin/comments', { id: Number(b.dataset.cmDel), delete: true });
+        renderComments((await get(`/api/submission?id=${encodeURIComponent(S.subId)}`)).comments || []);
+        $('dlg-sub-cm-note').textContent = 'Đã xóa nhận xét.';
+      } catch (ex) { $('dlg-sub-cm-note').textContent = ex.message; }
+    });
     $('lr-refl').addEventListener('click', (e) => {
       const b = e.target.closest('[data-lr-sub]');
       if (b) showSub(b.dataset.lrSub).catch((ex) => { $('lr-note').textContent = ex.message; });

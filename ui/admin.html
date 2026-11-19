@@ -226,6 +226,18 @@
       <p id="dlg-sub-reflect" class="callout callout-info small" hidden></p>
       <div id="dlg-sub-subtasks"></div>
       <pre id="dlg-sub-code" class="code-view"></pre>
+      <section class="sub-comments" aria-labelledby="dlg-sub-cm-h">
+        <h3 id="dlg-sub-cm-h" class="sub-title">Nhận xét cho sinh viên</h3>
+        <p class="hint">Sinh viên đọc nhận xét khi mở bài này ở nút Lịch sử của trang chấm. Nên nêu chỗ cần xem lại hoặc thói
+          quen kiểm tra, không đưa code sửa.</p>
+        <ul id="dlg-sub-comments" class="cm-list"></ul>
+        <form id="dlg-sub-cm-form" class="adm-form" novalidate>
+          <label for="dlg-sub-cm-text" class="visually-hidden">Nhận xét mới</label>
+          <textarea id="dlg-sub-cm-text" rows="3" maxlength="1000" placeholder="Ví dụ: Em xét thiếu trường hợp n = 1. Trước khi nộp, thử tay 3 input nhỏ nhất."></textarea>
+          <div class="action-row"><button type="submit" class="btn btn-primary btn-sm">Gửi nhận xét</button>
+            <span id="dlg-sub-cm-note" class="hint" aria-live="polite"></span></div>
+        </form>
+      </section>
     </dialog>
 
     <section class="panel adm-pane" data-pane="llm" aria-label="Máy LLM" hidden>

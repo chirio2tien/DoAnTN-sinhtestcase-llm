@@ -867,15 +867,20 @@ gian, lỗi (`src/auth.py`, `src/llm/client.py`). Lượt chạy bằng script v
 Mỗi lần bấm Kiểm tra khi đã đăng nhập được lưu vào bảng `submissions`: code, ngôn ngữ, đề, verdict (cùng chữ với trang
 kết quả), số test qua, điểm subtask (chỉ khi mọi nhóm test đã kiểm được) và bảng subtask.
 
-- Nút **Lịch sử** trên header mở 50 bài nộp gần nhất của chính mình. Cột kết quả có ▲/▼ khi số test qua tăng/giảm so
-  với lần nộp trước cùng đề; **Mở code** nạp lại code (và đề, nếu đề trong Bộ đề CLB) vào trình soạn để sửa tiếp. Bài nộp trên đề
-  Bộ đề CLB trong 7 ngày gần nhất mở lại được cả kết quả chấm: hỏi đáp, xin gợi ý, thử input tiếp mà không phải nộp
-  lại. Quá 7 ngày thì chỉ còn code.
+- Nút **Lịch sử** trên header mở 50 bài nộp gần nhất của chính mình. Cột kết quả có ▲/▼ khi số test qua tăng/giảm so với
+  lần nộp trước cùng đề; **Mở code** nạp lại code (và đề, nếu đề trong Bộ đề CLB) vào trình soạn để sửa tiếp. Bài nộp
+  trên đề Bộ đề CLB trong 7 ngày gần nhất mở lại được cả kết quả chấm: hỏi đáp, xin gợi ý, thử input tiếp mà không phải
+  nộp lại. Quá 7 ngày thì chỉ còn code. Bài có nhận xét của giảng viên mang nhãn "N nhận xét" (chưa đọc thì "N nhận xét
+  mới"), và nút Lịch sử ghi số nhận xét chưa đọc. Mở bài đó thì nhận xét hiện ngay trên ô code, nhận xét chưa đọc có
+  nhãn "mới" rồi được tính là đã đọc.
 - Tab **Bài nộp** của trang Quản lý (Giảng viên trở lên): theo từng đề trong 30 ngày có số lượt nộp và số người đã AC
   trên số người nộp, để thấy đề nào lớp đang kẹt; danh sách 200 bài gần nhất lọc theo email, đề, verdict; **Xem** mở
-  code và bảng subtask của bài đó. Ô **Lớp** lọc theo một lớp. Giảng viên chỉ thấy bài của sinh viên trong các lớp mình
-  tạo (và bài của chính mình); sinh viên chưa vào lớp nào của giảng viên đó thì giảng viên không xem được bài. Quản trị
-  thấy mọi bài. Sinh viên chỉ xem được bài của mình (API trả 404 với bài người khác).
+  code và bảng subtask của bài đó, kèm phần **Nhận xét cho sinh viên**: viết tối đa 1.000 ký tự (giữ xuống dòng), mỗi
+  bài tối đa 20 nhận xét; danh sách ghi người viết, thời điểm và "sinh viên đã đọc"; người viết hoặc Quản trị xóa được.
+  Không có ô viết với bài của chính mình. Hộp này cũng mở từ ô của tab Tiến độ và nút "Xem bài nộp" của tab Hiệu quả. Ô
+  **Lớp** lọc theo một lớp. Giảng viên chỉ thấy bài của sinh viên trong các lớp mình tạo (và bài của chính mình); sinh
+  viên chưa vào lớp nào của giảng viên đó thì giảng viên không xem được bài. Quản trị thấy mọi bài. Sinh viên chỉ xem
+  được bài của mình (API trả 404 với bài người khác).
 
 ### 7.9. Database trên cloud (Turso)
 
@@ -912,10 +917,10 @@ trách nhiệm ở khoa xem lại trước khi mở cho sinh viên.
 - Người dùng không tự tải dữ liệu (JSON) hay tự xóa tài khoản được nữa (bỏ theo góp ý, 17/11/2026). Muốn xóa thì báo
   Quản trị; Quản trị xóa ở tab Người dùng (không xóa được tài khoản Quản trị hay chính mình): mất tài khoản và mọi dữ
   liệu gắn với email đó, lớp do người bị xóa tạo được chuyển sang lưu trữ.
-- **Thời hạn lưu**: lượt chấm 7 ngày; nhật ký hoạt động và nhật ký gọi LLM 90 ngày; bài nộp, báo cáo kết quả sai,
-  câu hỏi và câu trả lời của trợ giảng kèm đánh giá có ích / không 365 ngày. Máy chủ xóa phần quá hạn mỗi giờ một
-  lần (`auth.purge_old`, `auth.KEEP_DAYS`). Bản sao lưu giữ 14 bản nên dữ liệu đã xóa còn trong đó tới khi bản cuối
-  chứa nó bị thay.
+- **Thời hạn lưu**: lượt chấm 7 ngày; nhật ký hoạt động và nhật ký gọi LLM 90 ngày; bài nộp, báo cáo kết quả sai, câu
+  hỏi và câu trả lời của trợ giảng kèm đánh giá có ích / không, nhận xét của giảng viên 365 ngày. Máy chủ xóa phần quá
+  hạn mỗi giờ một lần (`auth.purge_old`, `auth.KEEP_DAYS`). Bản sao lưu giữ 14 bản nên dữ liệu đã xóa còn trong đó tới
+  khi bản cuối chứa nó bị thay.
 
 ### 7.11. Chạy trên máy chủ thật: kiểm cấu hình, sao lưu, triển khai
 

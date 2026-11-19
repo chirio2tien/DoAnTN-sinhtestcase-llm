@@ -57,3 +57,9 @@
 #pg-groups { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .rp-io { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); }
 .rp-pre { max-height: 220px; overflow: auto; margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Nhận xét bài nộp (hộp dlg-sub) */
+.sub-comments { margin-top: var(--space-4); }
+.cm-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.cm-item { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); }
+.cm-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-1) 0; }

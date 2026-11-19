@@ -120,6 +120,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/reports.py` | Báo "kết quả chấm sai": bảng `reports`, kết luận của giảng viên, loại test khỏi kho test (`testbank.Bank.reject`) | lượt chấm + lý do → báo cáo; kết luận → kho test |
 | `src/progress.py` | Bảng tiến độ của lớp: nhóm lỗi trong 14 ngày, sinh viên × bài, danh sách cần hỗ trợ, xuất CSV | bảng `submissions` trong phạm vi được xem → `{students, problems, cells, groups, need_help}` |
 | `src/watch.py` | Xem giá trị biến trên một input: C++ chèn lệnh ghi ra stderr trước câu lệnh ở dòng được chọn (libclang tìm câu lệnh, bọc { } khi cần, giữ số dòng bằng `#line 1`); Python dùng harness `sys.settrace` theo từng lệnh bytecode | code + dòng + biểu thức → code đã chèn; stderr → `{hits, total, timed_out}` |
+| `src/comments.py` | Giảng viên nhận xét bài nộp: bảng `comments`, quyền viết theo `classroom.can_view_submission`, đánh dấu đã đọc khi chủ bài mở | bài nộp + chữ → nhận xét; email → số nhận xét chưa đọc |
 | `src/learning.py` | Đo hiệu quả học tập cho buổi chạy thử: ghi câu trả lời trợ giảng và đánh giá có ích / không (bảng `qa_answers`), chỉ số theo cặp sinh viên × bài, CSV; `scripts/tong_hop_chay_thu.py` in ra Markdown | `submissions` + `qa_answers` + `reports` trong phạm vi được xem → `{outcome, groups, help, qa, unhelpful, reports}` |
 | `src/runstore.py` | Lượt chấm lưu bền: bảng `runs` (entry + state), hạn 7 ngày | `run_id` ↔ lượt chấm đầy đủ |
 | `src/classroom.py` | Lớp học: bảng `classes`, `class_members`, `class_problems` (bộ đề lớp); mã vào lớp; phạm vi xem bài nộp theo lớp và bộ đề lớp (`_scope`, `can_view_submission`) | người dùng + lớp → bài nộp, thống kê trong phạm vi được xem |
@@ -1005,6 +1006,13 @@ trò hiệu lực Sinh viên. Gom bài nộp theo cặp (email, `package` hoặc
 verdict ngoài AC, CE, JE trước lần AC đầu tiên. Trợ giúp của cặp là `summary.hint` lớn nhất và tổng `summary.asks`
 trên các bài nộp trước lần AC đó; mức trợ giúp: solution (hint = 5) > hint (1–4) > ask > none. JSON không có
 `pair_rows` (có email), chỉ CSV có. Danh sách `unhelpful` (20 câu "Không" mới nhất) không kèm email người hỏi.
+Nhận xét bài nộp (`src/comments.py`): bảng `comments {id, ts, sid, author, text, seen}`. `POST /api/admin/comments {sid,
+text}` (quyền stats) thêm khi người gọi xem được bài (`classroom.can_view_submission`) và không phải chủ bài (không thì
+403); chữ trống, quá `MAX_TEXT` = 1000 ký tự hay quá `MAX_PER_SUBMISSION` = 20 nhận xét → 400. `{id, delete: true}` xóa:
+người viết hoặc Quản trị. `GET /api/submission?id=` trả `comments` (đọc trước, rồi `mark_seen` nếu người gọi là chủ bài,
+nên lần mở đó trang vẫn tô "mới"); `GET /api/submissions` thêm `comments`, `unseen` mỗi dòng và `unseen_comments`; `GET
+/api/comments/unseen` → `{count}` cho nút Lịch sử. `auth.delete_user` xóa nhận xét do người đó viết và nhận xét trên bài
+nộp của người đó (trước khi xóa bài nộp); `KEEP_DAYS["comments"]` = 365.
 Tự giải thích: `/api/run` (đã đăng nhập) trả `reflect = learning.fixed_now(email, sid)`: bài nộp AC mà các lần nộp cùng
 bài (cùng `package`, đề ngoài kho thì cùng tên đề) kể từ lần AC trước có ít nhất một lần sai → `{sid, group, label,
 tries}` với nhóm lỗi của lần sai đầu chuỗi. `POST /api/reflect {sid, text}` (`save_reflection`) gộp khoảng trắng, nhận

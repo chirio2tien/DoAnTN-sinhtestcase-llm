@@ -98,6 +98,10 @@ CREATE TABLE IF NOT EXISTS qa_answers (
   intent TEXT NOT NULL DEFAULT '', llm INTEGER NOT NULL DEFAULT 0, question TEXT NOT NULL DEFAULT '',
   answer TEXT NOT NULL DEFAULT '', helpful INTEGER, reason TEXT NOT NULL DEFAULT '', voted REAL);
 CREATE INDEX IF NOT EXISTS qa_answers_sid ON qa_answers(sid);
+CREATE TABLE IF NOT EXISTS comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, sid INTEGER NOT NULL, author TEXT NOT NULL,
+  text TEXT NOT NULL, seen REAL);
+CREATE INDEX IF NOT EXISTS comments_sid ON comments(sid);
 CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
 CREATE INDEX IF NOT EXISTS llm_calls_ts ON llm_calls(ts);
 CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);
@@ -515,6 +519,7 @@ def log_activity(email: str | None, action: str, detail: str = "", tokens: int =
 # Thời hạn lưu, ghi trong trang "Dữ liệu của bạn"; đổi ở đây thì sửa cả trang đó. Lượt chấm 7 ngày: src/runstore.py.
 KEEP_DAYS = {"activity": 90, "llm_calls": 90, "submissions": 365, "reports": 365,
              "qa_answers": 365,  # câu hỏi, câu trả lời của trợ giảng và đánh giá có ích / không (src/learning.py)
+             "comments": 365,  # nhận xét của giảng viên về bài nộp (src/comments.py)
              "traffic": 365}  # traffic: số liệu tải (src/traffic.py), không có email
 _last_purge = [0.0]
 
@@ -586,6 +591,10 @@ def delete_user(email: str, *, by: str) -> dict[str, int]:
         if _role(row) == "admin":
             raise AuthError("Không xóa tài khoản Quản trị qua trang Quản lý")
         out = {}
+        # nhận xét không có cột email: của người này viết, và trên bài nộp của người này (xóa trước bài nộp)
+        cur = con.execute("DELETE FROM comments WHERE author = ?"
+                          " OR sid IN (SELECT id FROM submissions WHERE email = ?)", (email, email))
+        out["comments"] = max(0, cur.rowcount or 0)
         for table in _PERSONAL:
             out[table] = max(0, con.execute(f"DELETE FROM {table} WHERE email = ?", (email,)).rowcount or 0)
         con.execute("UPDATE classes SET archived = 1 WHERE owner = ?", (email,))

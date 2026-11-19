@@ -442,6 +442,7 @@
   function setProblem(prob, viaLabel) {
     const prevKey = problemKey();
     Tram.state.problem = prob;
+    if (prevKey !== problemKey(prob)) showComments([], '');  // nhận xét là của bài nộp vừa mở, không phải đề mới
     if (prevKey && prevKey !== problemKey(prob)) clearResults();
     stmtLang = 'orig';
     renderProblem();
@@ -876,11 +877,34 @@
     }
   }
 
+  /* Nhận xét của giảng viên (src/comments.py): số chưa đọc trên nút Lịch sử; mở bài nộp thì hiện trên ô code. */
+  async function refreshCommentBadge() {
+    const st = window.DoanAuth && window.DoanAuth.state;
+    const btn = $('btn-history');
+    if (!btn || !st || !st.auth || !st.user) return;
+    let n = 0;
+    try { n = (await api('/api/comments/unseen')).count || 0; } catch (e) { return; }
+    btn.innerHTML = `Lịch sử${n ? ` <span class="badge badge-warning">${n}</span>` : ''}`;
+    btn.setAttribute('aria-label', n ? `Lịch sử, ${n} nhận xét mới của giảng viên` : 'Lịch sử');
+  }
+
+  function showComments(list, problem) {
+    const box = $('sub-comments');
+    box.hidden = !list.length;
+    if (!list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<p><strong>Nhận xét của giảng viên</strong> về bài nộp “${escapeHtml(problem)}”</p>` + list.map((c) =>
+      `<div class="sc-item"><p class="hint">${escapeHtml(c.author_name || c.author)} · ${escapeHtml(new Date(c.ts * 1000).toLocaleString('vi-VN'))}` +
+      `${c.seen ? '' : ' · <span class="badge badge-warning">mới</span>'}</p><p class="sc-text">${escapeHtml(c.text)}</p></div>`).join('');
+  }
+
   async function openSubmission(id) {
     $('dlg-history').close();
     let s;
+    let notes = [];
     try {
-      s = (await api(`/api/submission?id=${encodeURIComponent(id)}`)).submission;
+      const d = await api(`/api/submission?id=${encodeURIComponent(id)}`);
+      s = d.submission;
+      notes = d.comments || [];
     } catch (e) {
       showIngestError('Không mở được bài nộp.', e.message);
       return;
@@ -894,6 +918,8 @@
     if (s.package) await loadPackage(s.package);
     setLanguage(['cpp', 'python', 'pypy'].includes(s.language) ? s.language : 'cpp');
     $('code-buggy').value = s.code;
+    showComments(notes, s.problem);
+    if (notes.length) refreshCommentBadge();
     onEditorInput();
     $('code-buggy').focus();
     // lượt chấm còn lưu trên máy chủ (7 ngày, src/runstore.py): mở lại cả kết quả để hỏi đáp, xin gợi ý tiếp, không
@@ -3476,6 +3502,9 @@
   setStep(1);
   refreshHealth();
   loadPackages();
-  if (window.DoanAuth && window.DoanAuth.state.ready) window.DoanAuth.state.ready.then(applyTuneAccess, applyTuneAccess);
+  if (window.DoanAuth && window.DoanAuth.state.ready) {
+    window.DoanAuth.state.ready.then(applyTuneAccess, applyTuneAccess);
+    window.DoanAuth.state.ready.then(refreshCommentBadge, () => {});
+  }
   setInterval(() => { if (!document.hidden && !running) refreshHealth(); }, 60000);
 })();
