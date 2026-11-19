@@ -612,8 +612,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .cfg3d canvas { display: block; }
 /* Kiểu "Mạng test": sân khấu luôn tối để chấm phát sáng nổi lên (cả giao diện sáng) */
 .cfg3d.cfg3d-net { background: radial-gradient(ellipse at 50% 42%, #0E2A22 0%, #08130F 55%, #050A08 100%); border-color: #12352B; }
-.tg-views { display: inline-flex; gap: var(--space-1); margin-left: auto; }
-.tg-views .btn[aria-pressed="true"] { background: var(--primary); color: var(--on-primary, #fff); border-color: var(--primary); }
 .tg-legend .tg-key-net-pass, .tg-legend .tg-key-net-fail, .tg-legend .tg-key-net-je { border-radius: 50%; width: 12px; height: 12px; box-shadow: 0 0 6px currentColor; }
 .tg-key-net-pass { background: #00E68C; color: #00E68C; }
 .tg-key-net-fail { background: #FF4F5E; color: #FF4F5E; }
@@ -623,14 +621,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .tg-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); list-style: none; margin: 0; padding: 0; color: var(--muted); }
 .tg-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .tg-key { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; font-size: 12px; font-weight: 700; line-height: 1; }
-.tg-key-pass { border-radius: 50%; background: var(--cfg-pass); }
-.tg-key-fail { color: var(--cfg-fail); font-size: 16px; }
-.tg-key-je { background: var(--cfg-je); border-radius: 2px; width: 12px; height: 12px; }
-.tg-key-block { background: var(--cfg-node); border-radius: 2px; width: 13px; height: 13px; }
-.tg-key-cond { background: var(--cfg-node); width: 11px; height: 11px; transform: rotate(45deg); }
-.tg-key-loop { border: 3px solid var(--cfg-node); border-radius: 50%; }
-.tg-key-unc { border: 2px dashed var(--cfg-edge); border-radius: 2px; width: 13px; height: 13px; }
-.tg-key-path { width: 22px; height: 4px; background: var(--cfg-path); border-radius: 2px; }
 .cfg-panel { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-3) var(--space-4); background: var(--surface-2); min-width: 0; }
 .cfg-panel > * + * { margin-top: var(--space-2); }
 .cfg-panel h3 { font-size: var(--fs-md); }

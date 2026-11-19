@@ -341,6 +341,42 @@ const CODE = 'int main(){int n;cin>>n;long long s=0;\nfor(int i=0;i<n;i++){int x
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Tab Đồ thị sau một lượt chấm thật: chỉ còn Mạng test (đã bỏ "CFG + đường đi"), vẽ được, không lỗi JS.
+GRAPH = r"""
+const { chromium } = require('playwright');
+const fs = require('fs');
+const [base, stmt, code] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async () => { await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ consent: true, email: 'gr@student.tdmu.edu.vn', password: '12345678' }) }); });
+  await page.goto(base + '/');
+  await page.click('label[for="src-cf-radio"]');
+  await page.click('#paste-box summary');
+  await page.fill('#problem-paste', fs.readFileSync(stmt, 'utf8'));
+  await page.click('#btn-paste');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent.length > 0);
+  await page.fill('#code-buggy', fs.readFileSync(code, 'utf8'));
+  await page.click('#btn-run');
+  await page.waitForSelector('#panel-results:not([hidden])', { timeout: 240000 });
+  await page.click('[data-tab="graph"]');
+  await page.waitForFunction(() => document.querySelectorAll('#tg-clusters .tg-cluster').length > 0);
+  await page.waitForTimeout(800);
+  const out = await page.evaluate(() => ({ cfgButton: !!document.getElementById('tg-view-cfg'),
+    clusters: document.querySelectorAll('#tg-clusters .tg-cluster').length,
+    drawn: !!document.querySelector('#cfg3d canvas') || !!document.querySelector('.cfg3d-fallback'),
+    legend: document.getElementById('tg-legend').textContent, note: document.getElementById('cfg-note').textContent }));
+  await page.click('#tg-clusters [data-tg-test]');
+  const panel = await page.evaluate(() => document.getElementById('cfg-panel').textContent);
+  console.log(JSON.stringify({ ...out, panel, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Lịch sử → Mở code: lượt chấm còn lưu trên máy chủ thì mở lại cả kết quả (GET /api/run), hỏi đáp tiếp được.
 HISTORY = r"""
 const { chromium } = require('playwright');
@@ -802,6 +838,8 @@ class ClassUiTests(unittest.TestCase):
         cls.traffic.write_text(SKIP_WELCOME + TRAFFIC, encoding="utf-8")
         cls.welcome = cls.tmp / "welcome.js"
         cls.welcome.write_text(WELCOME, encoding="utf-8")
+        cls.graph = cls.tmp / "graph.js"
+        cls.graph.write_text(SKIP_WELCOME + GRAPH, encoding="utf-8")
         cls.nopass = cls.tmp / "nopass.js"
         cls.nopass.write_text(SKIP_WELCOME + NOPASS, encoding="utf-8")
         cls.proto = cls.tmp / "proto.js"
@@ -1003,6 +1041,21 @@ class ClassUiTests(unittest.TestCase):
         self.assertNotIn("làm tiếp", out["svBank"])  # kho đề chung: không có thứ tự lớp
         self.assertIn("giao bộ đề lớp", out["desc"])  # mỗi tab có một dòng nói tab để làm gì
 
+
+    def test_graph_tab_is_test_network_only(self):
+        """Góp ý 19/11/2026: bỏ "CFG + đường đi". Chấm thật p008 (code sai) rồi mở tab Đồ thị."""
+        bench = ROOT / "benchmarks" / "p008_advantage"
+        r = subprocess.run([NODE, str(self.graph), self.base, str(bench / "problem.md"), str(bench / "buggy.cpp")],
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])  # trước bản này: "nodeLines is not defined" khi lỡ xóa hàm dùng chung
+        self.assertFalse(out["cfgButton"])
+        self.assertGreater(out["clusters"], 0)
+        self.assertTrue(out["drawn"])
+        self.assertIn("Mỗi chấm là một test", out["note"])
+        self.assertNotIn("vòng lặp", out["legend"])  # chú giải CFG (khối, điều kiện, vòng lặp) đã bỏ
+        self.assertIn("Test #", out["panel"])
 
     def test_suspect_lines_when_every_test_fails(self):
         r = subprocess.run([NODE, str(self.nopass), self.base], cwd=ROOT, capture_output=True, text=True,

@@ -468,28 +468,21 @@ tự viết thì lặp sinh test được ngay, không cần code trâu. Lệnh 
 
 ### 7.4. [03] Đồ thị kiểm thử
 
-Đồ thị nằm ở tab **Đồ thị** của phần Kết quả; bấm bước "Đồ thị kiểm thử" trên thanh bước cũng mở tab này. Có hai kiểu xem, chọn bằng nút trên đồ thị (lựa chọn lưu trong trình duyệt):
+Đồ thị nằm ở tab **Đồ thị** của phần Kết quả; bấm bước "Đồ thị kiểm thử" trên thanh bước cũng mở tab này. Mỗi test
+là một chấm phát sáng trên nền tối (xanh: đúng, đỏ: sai kèm số test, cam: chưa có kết quả đúng), xếp thành các tầng nở
+rồi thu. Nét nối chỉ vẽ giữa hai test đi cùng một đường qua code (cùng cụm trong danh sách "Các đường đi"), mỗi chấm
+nối tối đa hai chấm gần nhất ở tầng kế; lượt không đo được đường đi thì không có nét nối. Đường đi của từng test lấy từ
+`result.test_paths`: tập dòng đã chạy, đo bằng coverage cho tối đa 60 test, test sai xếp trước (`SBFL_MAX_TESTS`,
+`src/orchestrator.py`); test TLE bị dừng giữa chừng nên không có đường đi. Đồ thị tự xoay chậm, dừng khi đang kéo, đang
+chọn một test, khung đồ thị ra khỏi màn hình, tab bị ẩn hoặc hệ điều hành bật giảm chuyển động.
 
-- **Mạng test** (mặc định, giống bản đầu của đồ án): mỗi test là một chấm phát sáng trên nền tối (xanh: đúng, đỏ: sai
-  kèm số test, cam: chưa có kết quả đúng), xếp thành các tầng nở rồi thu. Nét nối chỉ vẽ giữa hai test đi cùng một
-  đường qua code (cùng cụm bên dưới), mỗi chấm nối tối đa hai chấm gần nhất ở tầng kế; lượt không đo được đường đi
-  thì không có nét nối. Đồ thị tự xoay chậm, dừng khi đang kéo, đang chọn một test, khung đồ thị ra khỏi màn hình, tab
-  bị ẩn hoặc hệ điều hành bật giảm chuyển động.
-- **CFG + đường đi** (chỉ có khi vẽ được CFG): mô tả bên dưới. Đồ thị mở ở góc nghiêng sẵn và lắc qua lại chậm
-  (±0,27 rad) để thấy chiều sâu mà chữ vẫn đọc được; dừng lắc khi bạn bấm chọn một test hay node.
+Kiểu xem "CFG + đường đi" (CFG 3D của chương trình, các cụm test quanh nó) đã bỏ theo góp ý ngày 19/11/2026: rối, không
+giúp người học sửa bài. Dòng nghi ngờ xem ở tab Dòng nghi ngờ.
 
-Kiểu CFG + đường đi vẽ CFG của chương trình (từ `result.cfg_graph`: libclang cho C++, module `ast` cho Python) thành đồ thị 3D:
-khối lệnh, điều kiện (hình thoi), vòng lặp (vòng tròn); khung rỗng là chỗ chưa test nào chạy tới. Hai nhánh T/F của
-một điều kiện tách ra trước và sau mặt phẳng của hàm, lưới mờ dưới đáy làm mốc phối cảnh. Mỗi test là một chấm (đúng:
-chấm tròn, sai: dấu ✗, chưa có kết quả đúng: khối vuông), các test đi cùng một đường qua code rải trên một khối cầu có
-hai vòng quỹ đạo; các cụm xen kẽ trước và sau phần CFG. Đường đi của từng test lấy từ `result.test_paths`: tập dòng đã chạy, đo bằng coverage cho tối đa 60 test, test
-sai xếp trước (`SBFL_MAX_TESTS`, `src/orchestrator.py`); test TLE bị dừng giữa chừng nên không có đường đi.
-
-Kéo để xoay, Ctrl/⌘ + cuộn để phóng to, nút "+", "−", "Đặt lại"; bấm một chấm hoặc một node để xem chi tiết và
-nút "Mở dòng N" (chọn dòng đó trong editor). Danh sách "Các đường đi" bên cạnh cho phép chọn bằng bàn phím. Phía của
-một điều kiện ghi là "thỏa" / "không thỏa" (trước là T/F, người dùng đọc F thành "test sai"); danh sách node và mục
-"Chỗ rẽ" đã bỏ vì khó hiểu. Với Python, phần code ngoài mọi hàm là một đồ thị riêng tên "ngoài hàm". Trường hợp không vẽ được: thiếu
-libclang gom theo dòng đã chạy; trình duyệt không bật được WebGL thì chỉ dùng danh sách. Lượt CE không có bảng này.
+Kéo để xoay, Ctrl/⌘ + cuộn để phóng to, nút "+", "−", "Đặt lại"; bấm một chấm để xem chi tiết test đó và nút "Mở dòng
+N" (chọn dòng đó trong editor). Danh sách "Các đường đi" bên cạnh cho phép chọn bằng bàn phím. Trường hợp không vẽ
+được: không đo được đường đi thì gom theo kết quả; trình duyệt không bật được WebGL thì chỉ dùng danh sách. Lượt CE
+không có bảng này.
 
 Code kiểu Codeforces `#define int long long` kèm `main()` không ghi kiểu: g++ chỉ cảnh báo nên bài vẫn chấm, nhưng Clang
 (bản ASan/coverage và libclang) báo lỗi. Trước đây vì vậy lượt chấm mất cả độ phủ lẫn đường đi ("Không đo được đường đi:

@@ -2272,22 +2272,19 @@
 
   const SKIP_NOTE = 'Bỏ qua: test nhỏ đã tìm ra lỗi (tiết kiệm thời gian chấm).';
 
-  /* ---------- [03] Đồ thị kiểm thử: mạng test (mặc định) hoặc CFG của code + các test gom cụm theo đường đi ----------
+  /* ---------- [03] Đồ thị kiểm thử: mạng test, mỗi test một chấm, các test cùng đường đi trong code nối với nhau ----------
      Mô hình (cụm, phía nhánh, node nghi ngờ) tính thuần JS; danh sách + bảng chi tiết là DOM nên vẫn dùng
-     được bằng bàn phím khi không có WebGL. Phần 3D: three.js tải lười. Kiểu CFG: màu đọc từ biến CSS, chỉ vẽ lại khi
-     có thay đổi. Kiểu mạng test: nền tối cố định, tự xoay chậm (tgSpin) khi đang hiện; cuộn thường vẫn cuộn trang. */
+     được bằng bàn phím khi không có WebGL. Phần 3D: three.js tải lười; nền tối cố định, tự xoay chậm (tgSpin) khi đang
+     hiện; cuộn thường vẫn cuộn trang. Kiểu xem "CFG + đường đi" đã bỏ (góp ý 19/11/2026: rối, không giúp học). */
 
   const TG = {
     three: null, renderer: null, scene: null, camera: null, group: null, ro: null, webglError: '',
     model: null, sel: null, userPicked: false, zoom: 1, fit: 8, builtFor: null,
-    nodeMesh: new Map(), testMesh: new Map(), edges: [], clusterArt: new Map(), links: [], pickables: [], marker: null,
-    // "net": mạng test (chấm phát sáng, tự xoay chậm) · "cfg": CFG của code + cụm test theo đường đi
-    view: storeGet('doantn.tgView') === 'cfg' ? 'cfg' : 'net', netEdges: [], raf: 0, dragging: false, inView: true
+    testMesh: new Map(), pickables: [], marker: null,
+    netEdges: [], raf: 0, dragging: false, inView: true
   };
   // Màu kiểu "Mạng test" (sân khấu luôn tối, xem .cfg3d-net): xanh = đúng, đỏ = sai, cam = chưa có kết quả đúng
   const NET_COLOR = { pass: 0x00e68c, fail: 0xff4f5e, je: 0xffb347, edge: 0x2e8f6c, bg: 0x050a08 };
-  // Góc nhìn ban đầu của kiểu CFG: nghiêng sẵn để thấy chiều sâu (nhánh T/F tách trước/sau, cụm test là khối cầu)
-  const CFG_TILT = { x: 0.16, y: -0.42 };
   const KIND_VI = { entry: 'vào hàm', exit: 'ra khỏi hàm', block: 'khối lệnh', cond: 'điều kiện', loop: 'vòng lặp' };
   const SRC_VI = { sample: 'ví dụ trong đề', bank: 'test từng bắt lỗi bài nộp trước', small: 'bộ test nhỏ tự sinh', large: 'bộ test lớn', llm: 'vòng LLM' };
   const SIDE_VI = { T: 'điều kiện thỏa', F: 'điều kiện không thỏa', TF: 'cả hai phía' };
@@ -2310,36 +2307,6 @@
 
   function cssColor(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888888';
-  }
-
-  function cfgLayers(fn) {
-    const out = new Map();
-    const indeg = new Map(fn.nodes.map((n) => [n.id, 0]));
-    (fn.edges || []).forEach((e) => {
-      if (e.label === 'back' || !indeg.has(e.src) || !indeg.has(e.dst)) return;
-      if (!out.has(e.src)) out.set(e.src, []);
-      out.get(e.src).push(e.dst);
-      indeg.set(e.dst, indeg.get(e.dst) + 1);
-    });
-    const depth = new Map();
-    const queue = fn.nodes.filter((n) => indeg.get(n.id) === 0).map((n) => n.id);
-    queue.forEach((id) => depth.set(id, 0));
-    while (queue.length) {
-      const u = queue.shift();
-      (out.get(u) || []).forEach((v) => {
-        depth.set(v, Math.max(depth.get(v) ?? 0, depth.get(u) + 1));
-        indeg.set(v, indeg.get(v) - 1);
-        if (indeg.get(v) === 0) queue.push(v);
-      });
-    }
-    let maxD = 0;
-    depth.forEach((d) => { maxD = Math.max(maxD, d); });
-    const layers = [];
-    fn.nodes.forEach((n) => {
-      const d = n.kind === 'exit' || indeg.get(n.id) > 0 ? maxD + 1 : (depth.get(n.id) ?? 0);
-      (layers[d] = layers[d] || []).push(n);
-    });
-    return layers.filter(Boolean);
   }
 
   /* ----- mô hình ----- */
@@ -2547,21 +2514,9 @@
     const M = TG.model;
     const item = (cls, label, tip, mark = '') => `<li title="${escapeAttr(tip)}"><span class="tg-key tg-key-${cls}" aria-hidden="true">${mark}</span>${escapeHtml(label)}</li>`;
     const present = (s) => M.tests.some((t) => t.status === s);
-    if (tgView() === 'net') {
-      $('tg-legend').innerHTML = [['pass', 'đúng', 'Test đúng'], ['fail', 'sai', 'Test sai (kèm số test)'], ['je', 'chưa có kết quả đúng', 'JE: chưa có kết quả đúng để so']]
-        .filter(([s]) => present(s)).map(([s, l, tip]) => item(`net-${s}`, l, tip)).join('') +
-        (M.mode === 'verdict' ? '' : item('net-edge', 'cùng đường đi', 'Nét nối hai test chạy qua cùng các dòng code'));
-      return;
-    }
-    const keys = [['pass', '✓', 'đúng', 'Test đúng (chấm tròn)'], ['fail', '✗', 'sai', 'Test sai (dấu ✗)'], ['je', '', 'JE', 'Chưa có kết quả đúng (khối vuông)']]
-      .filter(([s]) => present(s));
-    let legend = keys.map(([s, m, l, tip]) => item(s, l, tip, s === 'fail' ? m : '')).join('');
-    if (M.nodes.length) {
-      legend += item('block', 'khối', 'Khối lệnh') + item('cond', 'điều kiện', 'Điều kiện (hình thoi)') +
-        item('loop', 'vòng lặp', 'Vòng lặp (vòng tròn)') + item('unc', 'chưa chạy', 'Khung rỗng: chưa test nào chạy tới') +
-        item('path', 'đường đi', 'Đường đi của test đang chọn');
-    }
-    $('tg-legend').innerHTML = legend;
+    $('tg-legend').innerHTML = [['pass', 'đúng', 'Test đúng'], ['fail', 'sai', 'Test sai (kèm số test)'], ['je', 'chưa có kết quả đúng', 'JE: chưa có kết quả đúng để so']]
+      .filter(([s]) => present(s)).map(([s, l, tip]) => item(`net-${s}`, l, tip)).join('') +
+      (M.mode === 'verdict' ? '' : item('net-edge', 'cùng đường đi', 'Nét nối hai test chạy qua cùng các dòng code'));
   }
 
   function codeLines(from, to, max = 10) {
@@ -2711,15 +2666,10 @@
     tgApply3d();
   }
 
-  /** Ghi chú trên đồ thị + nút kiểu xem + chú giải theo kiểu xem hiện tại. */
+  /** Ghi chú trên đồ thị + chú giải. */
   function tgViewUi() {
     const M = TG.model;
     const lr = Tram.state.lastRun;
-    const net = tgView() === 'net';
-    $('tg-view-cfg').hidden = !M.fns.length;
-    $('tg-view-net').hidden = !M.fns.length;
-    $('tg-view-net').setAttribute('aria-pressed', String(net));
-    $('tg-view-cfg').setAttribute('aria-pressed', String(!net));
     let note;
     if (M.mode === 'verdict') {
       note = M.fns.length ? 'Không đo được đường đi: gom theo kết quả.' : 'Không có đồ thị luồng: gom theo kết quả.';
@@ -2728,7 +2678,7 @@
     } else {
       note = '';
     }
-    if (net) note = `Mỗi chấm là một test${M.mode === 'verdict' ? '' : '; nét nối = các test đi cùng một đường trong code'}. ${note}`.trim();
+    note = `Mỗi chấm là một test${M.mode === 'verdict' ? '' : '; nét nối = các test đi cùng một đường trong code'}. ${note}`.trim();
     $('cfg-note').textContent = note;
     tgLegend();
   }
@@ -2793,8 +2743,7 @@
     TG.camera.lookAt(0, 0, 0);
     TG.camera.updateProjectionMatrix();
     const d = TG.fit / TG.zoom;
-    TG.scene.fog = tgView() === 'net' ? new window.THREE.Fog(NET_COLOR.bg, Math.max(0.5, d - 1.5), d + 4)
-      : new window.THREE.Fog(cssColor('--cfg-bg'), d, d + 16);
+    TG.scene.fog = new window.THREE.Fog(NET_COLOR.bg, Math.max(0.5, d - 1.5), d + 4);
     tgRender();
   }
 
@@ -2831,16 +2780,6 @@
     return sp;
   }
 
-  function stick(T, a, b, radius, color) {
-    const dir = new T.Vector3().subVectors(b, a);
-    const len = dir.length() || 0.0001;
-    const m = new T.Mesh(new T.CylinderGeometry(radius, radius, len, 8, 1, true),
-      new T.MeshBasicMaterial({ color: new T.Color(color), transparent: true }));
-    m.position.copy(a).addScaledVector(dir, 0.5);
-    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize());
-    return m;
-  }
-
   function tgClear() {
     const dispose = (o) => {
       o.children.slice().forEach(dispose);
@@ -2851,25 +2790,15 @@
       }
     };
     TG.group.children.slice().forEach((ch) => { dispose(ch); TG.group.remove(ch); });
-    TG.nodeMesh = new Map();
     TG.testMesh = new Map();
-    TG.edges = [];
-    TG.clusterArt = new Map();
-    TG.links = [];
     TG.netEdges = [];
     TG.pickables = [];
     TG.marker = null;
   }
 
-  /** Kiểu xem thực tế: không có CFG (thiếu libclang, bài không đo được) thì chỉ có mạng test. */
-  function tgView() {
-    return TG.model && TG.model.fns.length && TG.view === 'cfg' ? 'cfg' : 'net';
-  }
-
   function tgScene(T) {
-    const net = tgView() === 'net';
-    $('cfg3d').classList.toggle('cfg3d-net', net);
-    if (net) tgSceneNet(T); else tgSceneCfg(T);
+    $('cfg3d').classList.add('cfg3d-net');
+    tgSceneNet(T);
     tgSpin();
   }
 
@@ -2955,11 +2884,10 @@
     tgFit();
   }
 
-  /** Tự xoay chậm (mạng test quay tròn, CFG lắc qua lại để thấy chiều sâu mà chữ vẫn đọc được); dừng khi đang kéo,
-      người dùng đã chọn test/node (mạng test: mọi lựa chọn), khung ngoài màn hình, tab ẩn hoặc bật giảm chuyển động. */
+  /** Tự xoay chậm quanh trục đứng; dừng khi đang kéo, đang chọn test/dòng, khung ngoài màn hình, tab ẩn hoặc bật giảm
+      chuyển động. */
   function tgSpinning() {
-    const held = TG.sel && (tgView() === 'net' || TG.userPicked);
-    return !reducedMotion && !document.hidden && TG.inView && !held && !!TG.renderer;
+    return !reducedMotion && !document.hidden && TG.inView && !TG.sel && !!TG.renderer;
   }
 
   function tgSpin() {
@@ -2968,8 +2896,7 @@
       TG.raf = 0;
       if (!tgSpinning()) return;
       if (!TG.dragging) {
-        if (tgView() === 'net') TG.group.rotation.y += 0.0028;
-        else { TG.phase = (TG.phase || 0) + 0.006; TG.group.rotation.y += 0.0016 * Math.cos(TG.phase); } // ±0,27 rad
+        TG.group.rotation.y += 0.0028;
         tgRender();
       }
       TG.raf = requestAnimationFrame(step);
@@ -2977,310 +2904,15 @@
     TG.raf = requestAnimationFrame(step);
   }
 
-  function tgSceneCfg(T) {
-    const M = TG.model;
-    tgClear();
-    TG.group.rotation.set(CFG_TILT.x, CFG_TILT.y, 0);
-    TG.phase = 0;
-    const C = {
-      node: cssColor('--cfg-node'), edge: cssColor('--cfg-edge'), path: cssColor('--cfg-path'),
-      pass: cssColor('--cfg-pass'), fail: cssColor('--cfg-fail'), je: cssColor('--cfg-je')
-    };
-    TG.colors = C;
-    const root = new T.Group();
-    TG.group.add(root);
-    const keyLight = new T.DirectionalLight(0xffffff, 0.5);
-    keyLight.position.set(-5, 6, 7);
-    root.add(keyLight);
-    // vật liệu bóng: có điểm sáng và mặt tối nên khối/cầu ra hình 3D thay vì mảng màu phẳng
-    const shiny = (color, extra = {}) => new T.MeshPhongMaterial({ color: new T.Color(color), emissive: new T.Color(color),
-      emissiveIntensity: 0.18, shininess: 70, specular: 0x666666, transparent: true, ...extra });
-
-    // 1) Xương sống: CFG từng hàm thành một cột, đọc từ trên xuống
-    // Hàm ngắn xếp chồng dưới hàm trước trong cùng cột (không cao quá hàm dài nhất) để đồ thị gọn, chữ to hơn
-    const pos = new Map();
-    const fnLay = M.fns.map((fn, fi) => {
-      const layers = cfgLayers(fn);
-      return { fn, fi, layers, w: Math.max(1, ...layers.map((l) => l.length)) * 1.3 + 0.6, h: 0.7 + (layers.length - 1) * 1.05 };
-    });
-    const tallest = Math.max(0, ...fnLay.map((f) => f.h));
-    const fcols = [];
-    fnLay.forEach((f) => {
-      const c = fcols.find((x) => x.h + 0.6 + f.h <= tallest);
-      if (c) {
-        f.y = -(c.h + 0.6);
-        c.h += 0.6 + f.h;
-        c.w = Math.max(c.w, f.w);
-        c.items.push(f);
-      } else {
-        f.y = 0;
-        fcols.push({ h: f.h, w: f.w, items: [f] });
-      }
-    });
-    let x0 = 0;
-    fcols.forEach((c) => {
-      c.items.forEach((f) => {
-        const mid = x0 + c.w / 2;
-        f.layers.forEach((layer, li) => layer.forEach((n, i) => {
-          // các node cùng tầng (nhánh T/F) tách cả trước/sau → xoay thấy rõ hai nhánh
-          const off = i - (layer.length - 1) / 2;
-          pos.set(`${f.fi}:${n.id}`, new T.Vector3(mid + off * 1.3, f.y - 0.7 - li * 1.05, off * 0.7));
-        }));
-        const lab = textSprite(T, fnLabel(f.fn.name), { size: 0.34, weight: 700 });
-        lab.position.set(mid, f.y, 0);
-        root.add(lab);
-      });
-      x0 += c.w + 0.9;
-    });
-    const spineRight = M.fns.length ? x0 - 0.9 : 0;
-    const spineTop = 0.3;
-    const spineBottom = M.fns.length ? -tallest - 0.2 : 0;
-
-    M.nodes.forEach((o) => {
-      const p = pos.get(o.key);
-      const n = o.n;
-      let geo;
-      if (n.kind === 'cond') { geo = new T.OctahedronGeometry(0.26); }
-      else if (n.kind === 'loop') { geo = new T.TorusGeometry(0.19, 0.065, 10, 28); }
-      else if (n.kind === 'block') { geo = new T.BoxGeometry(0.4, 0.28, 0.28); }
-      else { geo = new T.SphereGeometry(0.13, 18, 14); }
-      const unc = n.covered === false;
-      const mat = unc ? new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true, wireframe: true }) : shiny(C.node);
-      const mesh = new T.Mesh(geo, mat);
-      if (n.kind === 'cond') mesh.scale.set(1, 1.15, 0.55);
-      mesh.position.copy(p);
-      mesh.userData = { pick: { type: 'node', key: o.key }, base: unc ? C.edge : C.node };
-      root.add(mesh);
-      TG.nodeMesh.set(o.key, mesh);
-      TG.pickables.push(mesh);
-      if (n.kind !== 'exit') {
-        const text = n.kind === 'cond' || n.kind === 'loop'
-          ? `d.${n.start} ${String(n.label || '').slice(0, 24)}${String(n.label || '').length > 24 ? '…' : ''}`
-          : n.kind === 'entry' ? '' : `d.${n.start}${n.end > n.start ? `–${n.end}` : ''}`;
-        if (text) {
-          const lab = textSprite(T, text, { size: n.kind === 'block' ? 0.24 : 0.27, color: '--muted', bg: true, weight: 500 });
-          lab.position.set(p.x + 0.3 + lab.userData.width / 2, p.y, p.z);
-          root.add(lab);
-        }
-      }
-    });
-    M.fns.forEach((fn, fi) => (fn.edges || []).forEach((e) => {
-      const ka = `${fi}:${e.src}`, kb = `${fi}:${e.dst}`;
-      const a = pos.get(ka), b = pos.get(kb);
-      if (!a || !b) return;
-      let obj;
-      if (e.label === 'back') {
-        const mid = new T.Vector3(Math.min(a.x, b.x) - 0.85, (a.y + b.y) / 2, Math.max(a.z, b.z) + 0.8);
-        const curve = new T.QuadraticBezierCurve3(a, mid, b);
-        obj = new T.Mesh(new T.TubeGeometry(curve, 32, 0.02, 8, false),
-          new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true }));
-        obj.userData.base = C.edge;
-      } else {
-        obj = new T.Group();
-        const s = stick(T, a, b, 0.022, C.edge);
-        const dir = new T.Vector3().subVectors(b, a).normalize();
-        const cone = new T.Mesh(new T.ConeGeometry(0.075, 0.2, 12), new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true }));
-        cone.position.copy(a).lerp(b, 0.62);
-        cone.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
-        obj.add(s, cone);
-        obj.userData.base = C.edge;
-        if (e.label === 'T' || e.label === 'F') {
-          const lab = textSprite(T, SIDE_SHORT[e.label], { size: 0.2, color: '--muted', bg: true, weight: 700 });
-          lab.position.copy(a).lerp(b, 0.3).add(new T.Vector3(0.14, 0, 0));
-          root.add(lab);
-        }
-      }
-      obj.userData.edge = { a: ka, b: kb, label: e.label };
-      root.add(obj);
-      TG.edges.push(obj);
-    }));
-
-    // 2) Các cụm test: mỗi cụm là một đĩa, thành viên nối về tâm, quanh là quỹ đạo mảnh. Khung rộng → cột bên
-    //    phải xương sống; khung hẹp (điện thoại, dọc) → hàng bên dưới để đồ thị không bị thu quá nhỏ
-    const discs = M.clusters.map((c) => ({ c, R: 0.25 * Math.sqrt(c.tests.length) + 0.3 }));
-    const boxEl = $('cfg3d');
-    TG.narrow = (boxEl.clientWidth || 1) / (boxEl.clientHeight || 1) < 1;
-    if (!TG.narrow) {
-      const spineH = Math.max(spineTop - spineBottom, 3);
-      const columns = [];
-      let col = [], h = 0;
-      const maxH = Math.max(spineH * 1.3, 5);
-      discs.forEach((d) => {
-        const need = 2 * d.R + 0.75;
-        if (col.length && h + need > maxH) { columns.push(col); col = []; h = 0; }
-        col.push(d); h += need;
-      });
-      if (col.length) columns.push(col);
-      let cx = M.fns.length ? spineRight + 1.8 : 0;
-      columns.forEach((cl) => {
-        const width = Math.max(...cl.map((d) => d.R)) * 2;
-        const total = cl.reduce((s, d) => s + 2 * d.R + 0.75, 0);
-        let y = M.fns.length ? (spineTop + spineBottom) / 2 + total / 2 : total / 2;
-        cl.forEach((d) => {
-          y -= 0.55;
-          d.hub = new T.Vector3(cx + width / 2, y - d.R, 0);
-          y -= 2 * d.R + 0.2;
-        });
-        cx += width + 1.4;
-      });
-    } else {
-      const rowW = Math.max(spineRight, 6.5);
-      const rows = [];
-      let row = [], w = 0;
-      discs.forEach((d) => {
-        const need = 2 * d.R + 0.6;
-        if (row.length && w + need > rowW) { rows.push(row); row = []; w = 0; }
-        row.push(d); w += need;
-      });
-      if (row.length) rows.push(row);
-      let y = M.fns.length ? spineBottom - 0.6 : 0;
-      rows.forEach((rw) => {
-        const H = Math.max(...rw.map((d) => d.R)) * 2;
-        const total = rw.reduce((s, d) => s + 2 * d.R + 0.6, 0) - 0.6;
-        let x = (M.fns.length ? spineRight / 2 : 0) - total / 2;
-        rw.forEach((d) => {
-          d.hub = new T.Vector3(x + d.R, y - 0.55 - H / 2, 0);
-          x += 2 * d.R + 0.6;
-        });
-        y -= H + 1.0;
-      });
-    }
-    discs.forEach((d, di) => {
-      const hub = d.hub;
-      hub.z = di % 2 ? -0.9 : 0.9; // cụm xen kẽ trước/sau xương sống → nét đứt tới điểm rẽ đi xiên vào chiều sâu
-      const art = { hub, rings: [], spokes: [], label: null };
-      const lab = textSprite(T, `${d.c.name} · ${d.c.tests.length} test${d.c.fail && M.mode !== 'verdict' ? ` (${d.c.fail} sai)` : ''}`,
-        { size: 0.3, color: d.c.fail ? '--danger' : '--text', weight: 600 });
-      lab.position.set(hub.x, hub.y + d.R + 0.22, hub.z);
-      root.add(lab);
-      art.label = lab;
-      // hai quỹ đạo vuông góc quanh cụm (kiểu quả địa cầu)
-      [0, Math.PI / 2].forEach((rx) => {
-        const ring = new T.Mesh(new T.TorusGeometry(d.R, 0.01, 6, 72), new T.MeshBasicMaterial({ color: new T.Color(C.edge), transparent: true, opacity: 0.8 }));
-        ring.position.copy(hub);
-        ring.rotation.x = rx;
-        root.add(ring);
-        art.rings.push(ring);
-      });
-      const n = d.c.tests.length;
-      d.c.tests.forEach((t, i) => {
-        // test rải đều trên mặt cầu bán kính 0,8R (xoắn Fibonacci)
-        const rr = n === 1 ? 0 : d.R * 0.8;
-        const yy = n === 1 ? 0 : 1 - (2 * (i + 0.5)) / n;
-        const rxz = Math.sqrt(Math.max(0, 1 - yy * yy));
-        const th = i * 2.39996;
-        const p = new T.Vector3(hub.x + rr * rxz * Math.cos(th), hub.y + rr * yy, hub.z + rr * rxz * Math.sin(th));
-        let mesh;
-        const color = C[t.status];
-        if (t.status === 'fail') {
-          mesh = new T.Group();
-          [Math.PI / 4, -Math.PI / 4].forEach((rot) => {
-            const bar = new T.Mesh(new T.BoxGeometry(0.34, 0.085, 0.085), shiny(color));
-            bar.rotation.z = rot;
-            mesh.add(bar);
-          });
-        } else if (t.status === 'je') {
-          mesh = new T.Mesh(new T.BoxGeometry(0.17, 0.17, 0.17), shiny(color));
-        } else {
-          mesh = new T.Mesh(new T.SphereGeometry(0.1, 20, 16), shiny(color));
-        }
-        mesh.position.copy(p);
-        root.add(mesh);
-        const hit = new T.Mesh(new T.SphereGeometry(0.17, 8, 6), new T.MeshBasicMaterial({ visible: false }));
-        hit.position.copy(p);
-        hit.userData.pick = { type: 'test', id: t.id };
-        root.add(hit);
-        TG.pickables.push(hit);
-        if (rr > 0) {
-          const sp = stick(T, hub, p, 0.006, C.edge);
-          sp.material.opacity = 0.7;
-          root.add(sp);
-          art.spokes.push(sp);
-        }
-        let tag = null;
-        if (t.status === 'fail') {
-          tag = textSprite(T, `#${t.id}`, { size: 0.22, color: '--danger', weight: 700 });
-          tag.position.set(p.x + 0.12 + tag.userData.width / 2, p.y + 0.14, p.z + 0.1);
-          root.add(tag);
-        }
-        TG.testMesh.set(String(t.id), { mesh, tag, pos: p });
-      });
-      TG.clusterArt.set(d.c, art);
-    });
-
-    // 3) Nét đứt: cụm → điểm rẽ (node điều kiện mà các cụm đi khác phía), nhãn T/F gần node
-    discs.forEach((d) => {
-      d.c.sides.forEach((side, key) => {
-        const p = pos.get(key);
-        if (!p) return;
-        const g = new T.BufferGeometry().setFromPoints([d.hub, p]);
-        const line = new T.Line(g, new T.LineDashedMaterial({ color: new T.Color(C.edge), dashSize: 0.12, gapSize: 0.09, transparent: true, opacity: 0.85 }));
-        line.computeLineDistances();
-        root.add(line);
-        // nhãn phía nhánh đặt ngay ngoài quỹ đạo của cụm: "cụm này đi phía T/F ở node kia"
-        const lab = textSprite(T, SIDE_SHORT[side] || side, { size: 0.22, color: '--text', weight: 700 });
-        lab.position.copy(d.hub).addScaledVector(new T.Vector3().subVectors(p, d.hub).normalize(), d.R + 0.28);
-        root.add(lab);
-        TG.links.push({ c: d.c, key, line, lab });
-      });
-    });
-
-    // Vòng đánh dấu test đang chọn
-    TG.marker = new T.Mesh(new T.TorusGeometry(0.24, 0.025, 8, 40), new T.MeshBasicMaterial({ color: new T.Color(C.path) }));
-    TG.marker.visible = false;
-    root.add(TG.marker);
-
-    const box = new T.Box3().setFromObject(root);
-    const center = box.getCenter(new T.Vector3());
-    const size = box.getSize(new T.Vector3());
-    // lưới sàn mờ dưới đồ thị: mốc để mắt cảm được phối cảnh khi xoay
-    const span = Math.ceil(Math.max(size.x, size.z) + 2);
-    const grid = new T.GridHelper(span, span, new T.Color(C.edge), new T.Color(C.edge));
-    grid.material.transparent = true;
-    grid.material.opacity = 0.22;
-    grid.position.set(center.x, box.min.y - 0.5, center.z);
-    root.add(grid);
-    root.position.sub(center);
-    // khung nhìn nghiêng CFG_TILT ± biên lắc: bề ngang chiếu ≈ x·cos + z·sin
-    TG.bounds = { w: size.x * 0.92 + size.z * 0.6, h: size.y + size.z * 0.2 };
-    TG.zoom = TG.zoom || 1;
-    tgFit();
-  }
-
-  /** Tô theo lựa chọn: test → đường đi của nó trên CFG + cụm của nó; node → các test đi qua node. */
+  /** Tô theo lựa chọn: test → cụm của nó; dòng nghi ngờ (node) → các test chạy qua dòng đó. */
   function tgApply3d() {
-    if (!TG.renderer || !TG.model || !TG.nodeMesh.size && !TG.testMesh.size) { tgRender(); return; }
-    const T = window.THREE;
+    if (!TG.renderer || !TG.model || !TG.testMesh.size) { tgRender(); return; }
     const M = TG.model;
-    const C = TG.colors;
     const sel = TG.sel;
     const selTest = sel && sel.type === 'test' ? M.testById.get(String(sel.id)) : null;
     const selNode = sel && sel.type === 'node' ? M.nodeByKey.get(sel.key) : null;
-    const onPath = selTest && selTest.nodes ? selTest.nodes : null;
     const through = selNode ? new Set(selNode.tests) : null;
 
-    TG.nodeMesh.forEach((mesh, key) => {
-      const o = M.nodeByKey.get(key);
-      const hot = (onPath && onPath.has(key)) || selNode === o;
-      mesh.material.color = new T.Color(hot ? C.path : mesh.userData.base);
-      mesh.material.opacity = selTest && !hot ? 0.25 : 1;
-      const s = selNode === o ? 1.55 : hot ? 1.25 : 1;
-      mesh.scale.set(s, s * (o.n.kind === 'cond' ? 1.15 : 1), s * (o.n.kind === 'cond' ? 0.55 : 1));
-    });
-    TG.edges.forEach((obj) => {
-      const { a, b, label } = obj.userData.edge;
-      let hot = false;
-      if (onPath && onPath.has(a) && onPath.has(b)) {
-        const side = selTest.sides && selTest.sides.get(a);
-        hot = !(label === 'T' || label === 'F') || !side || side === 'TF' || side === label;
-      }
-      const mats = obj.isGroup ? obj.children.map((c) => c.material) : [obj.material];
-      mats.forEach((m) => {
-        m.color = new T.Color(hot ? C.path : obj.userData.base);
-        m.opacity = selTest && !hot ? 0.2 : 1;
-      });
-      if (obj.isGroup) obj.children[0].scale.set(hot ? 2.6 : 1, 1, hot ? 2.6 : 1);
-    });
     M.tests.forEach((t) => {
       const art = TG.testMesh.get(String(t.id));
       if (!art) return;
@@ -3290,24 +2922,9 @@
       art.mesh.scale.setScalar(selTest === t ? 1.6 : 1);
       if (art.tag) art.tag.material.opacity = dim ? 0.25 : 1;
     });
-    TG.clusterArt.forEach((art, c) => {
-      const active = selTest ? selTest.cluster === c : through ? c.tests.some((t) => through.has(t)) : true;
-      art.rings.forEach((ring) => {
-        ring.material.color = new T.Color(selTest && active ? C.path : C.edge);
-        ring.material.opacity = active ? 0.9 : 0.2;
-      });
-      art.spokes.forEach((sp) => { sp.material.opacity = active ? 0.75 : 0.12; sp.material.color = new T.Color(selTest && active ? C.path : C.edge); });
-      art.label.material.opacity = active ? 1 : 0.35;
-    });
     TG.netEdges.forEach((e) => {
       const active = selTest ? selTest.cluster === e.c : through ? e.c.tests.some((t) => through.has(t)) : true;
       e.line.material.opacity = active ? 0.85 : 0.12;
-    });
-    TG.links.forEach((l) => {
-      const active = selTest ? selTest.cluster === l.c : selNode ? selNode.key === l.key : true;
-      l.line.material.opacity = active ? 0.95 : 0.12;
-      l.line.material.color = new T.Color(active && sel ? C.path : C.edge);
-      l.lab.material.opacity = active ? 1 : 0.2;
     });
     if (TG.marker) {
       const art = selTest && TG.testMesh.get(String(selTest.id));
@@ -3379,18 +2996,9 @@
     $('cfg-zoom-out').addEventListener('click', () => tgZoom(1 / 1.25));
     $('cfg-reset').addEventListener('click', () => {
       TG.zoom = 1;
-      if (TG.group) TG.group.rotation.set(...(tgView() === 'net' ? [0.18, 0, 0] : [CFG_TILT.x, CFG_TILT.y, 0]));
-      TG.phase = 0;
+      if (TG.group) TG.group.rotation.set(0.18, 0, 0);
       tgFit();
     });
-    [['tg-view-net', 'net'], ['tg-view-cfg', 'cfg']].forEach(([id, view]) => $(id).addEventListener('click', () => {
-      if (TG.view === view || !TG.model) return;
-      TG.view = view;
-      storeSet('doantn.tgView', view);
-      TG.zoom = 1;
-      tgViewUi();
-      if (TG.renderer && window.THREE) { tgScene(window.THREE); tgApply3d(); }
-    }));
     $('panel-graph').addEventListener('click', (e) => {
       const tb = e.target.closest('[data-tg-test]');
       if (tb) {
