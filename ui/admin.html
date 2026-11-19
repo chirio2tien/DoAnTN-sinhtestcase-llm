@@ -41,6 +41,7 @@
       <button type="button" role="tab" data-tab="overview" data-perm="system">Tổng quan</button>
       <button type="button" role="tab" data-tab="subs" data-perm="stats">Bài nộp</button>
       <button type="button" role="tab" data-tab="progress" data-perm="stats">Tiến độ</button>
+      <button type="button" role="tab" data-tab="learning" data-perm="stats">Hiệu quả</button>
       <button type="button" role="tab" data-tab="reports" data-perm="stats">Báo sai</button>
       <button type="button" role="tab" data-tab="classes" data-perm="problems">Lớp học</button>
       <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
@@ -117,6 +118,38 @@
       <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng sinh viên theo bài"><table class="table adm-table pg-table">
         <thead id="pg-head"></thead><tbody id="pg-rows"></tbody></table></div>
       <p class="hint">✓ đã AC · ● đã nộp, chưa AC · số là số lần nộp · G1–G4 bậc gợi ý cao nhất đã mở, LG đã xem lời giải.</p>
+    </section>
+
+    <section class="panel adm-pane" data-pane="learning" aria-label="Hiệu quả học tập" hidden>
+      <div class="adm-bar"><label for="lr-class">Lớp</label>
+        <select id="lr-class"><option value="">Mọi lớp của tôi</option></select>
+        <label for="lr-from">Từ ngày</label><input id="lr-from" type="date">
+        <label for="lr-to">đến ngày</label><input id="lr-to" type="date">
+        <a id="lr-csv" class="btn btn-secondary btn-sm" href="/api/admin/learning.csv" download>Tải CSV</a></div>
+      <p class="hint">Mỗi số đếm cặp sinh viên × bài. Một cặp <strong>từng sai</strong> khi có lần nộp WA, TLE, RE hoặc MLE
+        trước lần AC đầu tiên (lỗi biên dịch không tính); trợ giúp tính trên các lần nộp trước lần AC đó. Không có nhóm đối
+        chứng nên đây là quan sát, không chứng minh trợ giúp làm sinh viên sửa được bài. CSV có từng cặp để phân tích lại.</p>
+      <p id="lr-note" class="hint" aria-live="polite"></p>
+      <ul id="lr-tiles" class="adm-tiles"></ul>
+      <h2 class="sub-title">Theo nhóm lỗi của lần sai đầu</h2>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Theo nhóm lỗi"><table class="table adm-table">
+        <thead><tr><th scope="col">Nhóm lỗi</th><th scope="col" class="num">Cặp từng sai</th><th scope="col" class="num">Đã AC</th>
+          <th scope="col" class="num">AC, không xem lời giải</th><th scope="col" class="num">Lần nộp tới AC (trung vị)</th>
+          <th scope="col" class="num">Phút tới AC (trung vị)</th></tr></thead>
+        <tbody id="lr-groups"></tbody></table></div>
+      <h2 class="sub-title">Theo trợ giúp đã dùng trước khi AC</h2>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Theo trợ giúp"><table class="table adm-table">
+        <thead><tr><th scope="col">Trợ giúp cao nhất</th><th scope="col" class="num">Cặp từng sai</th><th scope="col" class="num">Đã AC</th></tr></thead>
+        <tbody id="lr-help"></tbody></table></div>
+      <h2 class="sub-title">Sinh viên đánh giá câu trả lời của trợ giảng</h2>
+      <p id="lr-qa" class="hint"></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Đánh giá câu trả lời"><table class="table adm-table">
+        <thead><tr><th scope="col">Loại câu hỏi / nguồn</th><th scope="col" class="num">Câu trả lời</th><th scope="col" class="num">Được đánh giá</th>
+          <th scope="col" class="num">Có ích</th><th scope="col" class="num">Không</th></tr></thead>
+        <tbody id="lr-qa-rows"></tbody></table></div>
+      <h2 class="sub-title">Câu trả lời bị đánh dấu "Không" gần nhất</h2>
+      <p class="hint">Không kèm tên người hỏi. Câu nào trợ giảng trả lời sai hay khó hiểu thì thêm ghi chú cho lớp ở tab Kho ghi chú.</p>
+      <div id="lr-bad" class="rm-edit-list"></div>
     </section>
 
     <section class="panel adm-pane" data-pane="reports" aria-label="Báo kết quả sai" hidden>

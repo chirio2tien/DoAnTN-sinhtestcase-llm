@@ -564,6 +564,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .msg-text { overflow-wrap: anywhere; }
 .msg-text pre { white-space: pre-wrap; }
 .focus-lines { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); align-items: center; }
+.qa-vote { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); align-items: center; padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.chip[aria-pressed="true"] { background: var(--info-bg); border-color: var(--accent); font-weight: 600; }
 .rich p { margin: 0 0 var(--space-2); }
 .rich pre { margin: var(--space-2) 0; }
 .rich code { background: var(--surface-2); padding: 0 4px; border-radius: 4px; }

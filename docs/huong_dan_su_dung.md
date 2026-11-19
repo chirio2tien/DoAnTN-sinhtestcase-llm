@@ -740,8 +740,9 @@ trong database (cấp qua web ở bản trước ngày 01/11/2026, hoặc tự t
 viên.
 
 Nút **Quản lý** trên header (Giảng viên trở lên) mở trang Quản lý ở địa chỉ `/quan-ly` (`admin.html` vẫn mở được cho
-link cũ). Dưới hàng tab có một dòng nói tab đang mở dùng để làm gì. Giảng viên thấy các tab Bài nộp, Tiến độ, Báo
-sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người dùng:
+link cũ). Dưới hàng tab có một dòng nói tab đang mở dùng để làm gì. Giảng viên thấy các tab Bài nộp, Tiến độ, Hiệu
+quả, Báo sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người
+dùng:
 
 - **Tổng quan**: chọn **Khoảng** (hôm nay, 7 ngày, 30 ngày, hoặc Tùy chọn với Từ ngày / đến ngày) và **Vai trò** (mọi
   người, Sinh viên, Giảng viên, Quản trị). Theo lựa chọn đó: người dùng mới, người hoạt động, lượt chấm, câu hỏi và
@@ -773,6 +774,18 @@ sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị 
   nộp, và G1–G4 / LG nếu sinh viên đã mở gợi ý tới bậc đó hay đã xem lời giải trên bài ấy. Bấm một ô để mở bài nộp gần
   nhất. **Tải CSV** xuất bảng này (UTF-8, mở được bằng Excel). Đây là dữ liệu theo dõi việc học, không phải bảng điểm:
   test do hệ thống tự sinh nên kết quả có thể sai với một số bài.
+- **Hiệu quả**: số liệu cho buổi chạy thử với sinh viên, cùng bộ lọc lớp và khoảng ngày như Tiến độ, chỉ tính tài khoản
+  Sinh viên. Đơn vị là cặp sinh viên × bài; một cặp *từng sai* khi có lần nộp WA, TLE, RE hoặc MLE trước lần AC đầu
+  tiên (CE không tính). Ô số đầu tab: số cặp từng sai, tỷ lệ sửa được tới AC, tỷ lệ AC mà trước đó không xem lời giải
+  (và số cặp AC không dùng trợ giúp nào), số lần nộp tới AC và số phút từ lần sai đầu tới AC (trung vị), tỷ lệ câu trả
+  lời trợ giảng bị sinh viên đánh dấu "Không", số báo "chấm sai" được xác nhận. Hai bảng chia các số đó theo nhóm lỗi
+  của lần sai đầu và theo trợ giúp cao nhất đã dùng trước khi AC (không dùng, chỉ hỏi trợ giảng, gợi ý bậc 1–4, xem
+  lời giải). Bảng đánh giá trợ giảng chia theo loại câu hỏi và theo nguồn (LLM hay trả lời tự động), kèm lý do chọn
+  "Không". Cuối tab là 20 câu trả lời bị đánh dấu "Không" gần nhất, có câu hỏi và câu trả lời nhưng không có tên người
+  hỏi, để giảng viên thêm ghi chú lớp ở Kho ghi chú cho chỗ trợ giảng trả lời sai. **Tải CSV** xuất từng cặp từng sai
+  (email, bài, nhóm lỗi, số lần nộp, số phút, bậc gợi ý, số câu hỏi). Không có nhóm đối chứng nên các số là quan sát,
+  không chứng minh trợ giúp làm sinh viên sửa được bài. `python scripts/tong_hop_chay_thu.py [--class id] [--from
+  YYYY-MM-DD] [--to YYYY-MM-DD] [--out file.md]` in cùng các số ra Markdown cho báo cáo, không có email hay câu hỏi.
 - **Báo sai**: báo cáo "kết quả chấm sai" của sinh viên trong các lớp mình tạo. Đáp án của đề không có lời giải chuẩn
   do máy tự dựng nên có thể sai. Sinh viên đã đăng nhập, sau khi xem kết quả đúng của phản ví dụ, bấm **Báo kết quả
   sai** trên thẻ kết luận và viết lý do (5–500 ký tự; mỗi lượt chấm một báo cáo, sửa được khi chưa có kết luận; 5 báo
@@ -872,9 +885,10 @@ trách nhiệm ở khoa xem lại trước khi mở cho sinh viên.
 - Người dùng không tự tải dữ liệu (JSON) hay tự xóa tài khoản được nữa (bỏ theo góp ý, 17/11/2026). Muốn xóa thì báo
   Quản trị; Quản trị xóa ở tab Người dùng (không xóa được tài khoản Quản trị hay chính mình): mất tài khoản và mọi dữ
   liệu gắn với email đó, lớp do người bị xóa tạo được chuyển sang lưu trữ.
-- **Thời hạn lưu**: lượt chấm 7 ngày; nhật ký hoạt động và nhật ký gọi LLM 90 ngày; bài nộp và báo cáo kết quả sai 365
-  ngày. Máy chủ xóa phần quá hạn mỗi giờ một lần (`auth.purge_old`, `auth.KEEP_DAYS`). Bản sao lưu giữ 14 bản nên dữ
-  liệu đã xóa còn trong đó tới khi bản cuối chứa nó bị thay.
+- **Thời hạn lưu**: lượt chấm 7 ngày; nhật ký hoạt động và nhật ký gọi LLM 90 ngày; bài nộp, báo cáo kết quả sai,
+  câu hỏi và câu trả lời của trợ giảng kèm đánh giá có ích / không 365 ngày. Máy chủ xóa phần quá hạn mỗi giờ một
+  lần (`auth.purge_old`, `auth.KEEP_DAYS`). Bản sao lưu giữ 14 bản nên dữ liệu đã xóa còn trong đó tới khi bản cuối
+  chứa nó bị thay.
 
 ### 7.11. Chạy trên máy chủ thật: kiểm cấu hình, sao lưu, triển khai
 
@@ -931,6 +945,10 @@ chạy ("giải thích luồng hàm main"), hay câu hỏi trên bài đã AC m�
 chú. Có LLM: ghi chú đi vào prompt như tài liệu tham khảo, bằng chứng của lượt chấm vẫn được ưu tiên. Không có LLM: câu
 trả lời tự động thêm một dòng "Tự kiểm tra (…)" lấy từ ghi chú đầu. Tên các ghi chú đã dùng hiện ở dòng "Tham khảo" dưới
 câu trả lời, mở ra đọc được nội dung. Giảng viên sửa kho ở trang Quản lý (mục 7.8).
+
+Dưới mỗi câu trả lời (khi đã đăng nhập) có hàng "Câu trả lời này có giúp bạn không?" với hai nút **Có ích** và
+**Không**. Bấm "Không" thì hiện bốn lý do để chọn thêm: sai so với code của mình, khó hiểu, không trả lời đúng câu hỏi,
+nói gần hết lời giải. Bấm lại nút khác thì ghi đè. Số liệu này dùng cho buổi chạy thử (tab Hiệu quả, mục 7.8).
 
 Khung trợ giảng không hiện bằng chứng JSON hay vết xử lý (bỏ theo góp ý: làm khung rối). Với tài khoản Giảng viên trở
 lên, phản hồi `/api/ask` vẫn kèm `trace` (7 bước: kiểm phạm vi, ý định, vùng code được hỏi, bằng chứng, ghi chú RAG,

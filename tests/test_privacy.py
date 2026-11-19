@@ -103,7 +103,7 @@ class AccountTests(DataDirCase):
             self.assertEqual(con.execute("SELECT COUNT(*) FROM submissions").fetchone()[0], 1)
         self.assertEqual(auth.purge_old(), {})  # một lần mỗi giờ
         self.assertEqual(auth.KEEP_DAYS, {"activity": 90, "llm_calls": 90, "submissions": 365, "reports": 365,
-                                          "traffic": 365})
+                                          "qa_answers": 365, "traffic": 365})
 
 
 class PrivateLlmTests(unittest.TestCase):

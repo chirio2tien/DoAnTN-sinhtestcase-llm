@@ -2033,6 +2033,36 @@
     return { who, html: `<div class="rich">${renderMd(d.answer || '', { keepBreaks: true, baseLevel: 5 })}</div>${focus}${refs}` };
   }
 
+  // "Có ích / Không" dưới câu trả lời (src/learning.py): số liệu buổi chạy thử, giảng viên xem ở tab Hiệu quả.
+  // Máy chủ chỉ gửi answer_id cho người đã đăng nhập.
+  const VOTE_WHY = { wrong: 'Sai so với code của mình', unclear: 'Khó hiểu', off: 'Không trả lời đúng câu hỏi', spoiler: 'Nói gần hết lời giải' };
+  function voteHtml(id) {
+    return `<div class="qa-vote" data-aid="${escapeAttr(id)}"><span class="hint">Câu trả lời này có giúp bạn không?</span>` +
+      '<button type="button" class="btn btn-ghost btn-sm" data-vote="1" aria-pressed="false">Có ích</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-vote="0" aria-pressed="false">Không</button>' +
+      `<span class="qa-why chips" hidden>${Object.entries(VOTE_WHY).map(([k, v]) =>
+        `<button type="button" class="chip" data-why="${k}" aria-pressed="false">${escapeHtml(v)}</button>`).join('')}</span>` +
+      '<span class="hint qa-vote-note" aria-live="polite"></span></div>';
+  }
+
+  async function sendVote(b) {
+    const box = b.closest('.qa-vote');
+    const helpful = !b.dataset.why && b.dataset.vote === '1';
+    const kept = box.querySelector('[data-why][aria-pressed="true"]');
+    const reason = helpful ? '' : b.dataset.why || (kept ? kept.dataset.why : '');
+    const note = box.querySelector('.qa-vote-note');
+    try {
+      await api('/api/ask/feedback', { answer_id: Number(box.dataset.aid), helpful, reason });
+    } catch (e) {
+      note.textContent = e.message;
+      return;
+    }
+    box.querySelectorAll('[data-vote]').forEach((x) => x.setAttribute('aria-pressed', String((x.dataset.vote === '1') === helpful)));
+    box.querySelectorAll('[data-why]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.why === reason)));
+    box.querySelector('.qa-why').hidden = helpful;
+    note.textContent = helpful ? 'Cảm ơn bạn.' : reason ? 'Đã ghi lý do, cảm ơn bạn.' : 'Đã ghi. Chọn lý do nếu được.';
+  }
+
   async function doAsk(q) {
     const lr = Tram.state.lastRun;
     const pending = appendMsg('', 'Trợ giảng', '<span>Đang trả lời…</span>');
@@ -2042,7 +2072,7 @@
     try {
       const d = await api('/api/ask', { run_id: lr.run_id, question: q, notes });
       const a = answerHtml(d);
-      pending.innerHTML = `<div class="msg-who">${a.who}</div><div class="msg-text">${a.html}</div>`;
+      pending.innerHTML = `<div class="msg-who">${a.who}</div><div class="msg-text">${a.html}</div>${d.answer_id ? voteHtml(d.answer_id) : ''}`;
     } catch (e) {
       pending.classList.add('err');
       CHAT_NOTES.unshift(...notes); // gửi lại ở câu hỏi sau
@@ -2077,6 +2107,10 @@
   }
 
   function initChat() {
+    $('chat-box').addEventListener('click', (e) => {
+      const b = e.target.closest('.qa-vote [data-vote], .qa-vote [data-why]');
+      if (b) sendVote(b);
+    });
     $('chat-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const t = $('chat-text').value;

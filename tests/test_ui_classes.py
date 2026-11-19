@@ -478,6 +478,84 @@ const [base, gvEmail] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Đánh giá câu trả lời trợ giảng (src/learning.py): sinh viên mở lượt chấm từ Lịch sử, hỏi, bấm "Có ích" rồi đổi sang
+# "Không" kèm lý do; giảng viên xem tab Hiệu quả. In JSON.
+LEARNING = r"""
+const { chromium } = require('playwright');
+const [base, sid] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const open = async (email, width) => {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(base + '/');
+    await page.evaluate(async (email) => { await fetch('/api/auth/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }); }, email);
+    return page;
+  };
+  const sv = await open('lra@student.tdmu.edu.vn', 375);
+  await sv.goto(base + '/');
+  await sv.waitForSelector('#btn-history');
+  await sv.click('#btn-history');
+  await sv.waitForSelector(`#history-rows [data-sid="${sid}"] button`);
+  await sv.click(`#history-rows [data-sid="${sid}"] button`);
+  await sv.waitForFunction(() => !document.getElementById('panel-results').hidden);
+  await sv.click('#rtabs [data-tab="learn"]');
+  await sv.evaluate(() => { document.getElementById('chat-text').value = '<img src=x onerror="window.pwned=1"> tại sao sai';
+    document.getElementById('chat-form').requestSubmit(); });
+  await sv.waitForSelector('#chat-box .qa-vote');
+  const why0 = await sv.evaluate(() => document.querySelector('.qa-vote .qa-why').hidden);
+  await sv.click('.qa-vote [data-vote="1"]');
+  await sv.waitForFunction(() => /Cảm ơn/.test(document.querySelector('.qa-vote-note').textContent));
+  const helpful = await sv.evaluate(() => [document.querySelector('[data-vote="1"]').getAttribute('aria-pressed'),
+    document.querySelector('.qa-why').hidden]);
+  await sv.click('.qa-vote [data-vote="0"]');
+  await sv.waitForSelector('.qa-why:not([hidden])');
+  const askWhy = await sv.evaluate(() => document.querySelector('.qa-vote-note').textContent);
+  await sv.click('.qa-vote [data-why="unclear"]');
+  await sv.waitForFunction(() => /Đã ghi lý do/.test(document.querySelector('.qa-vote-note').textContent));
+  const voted = await sv.evaluate(() => ({ note: document.querySelector('.qa-vote-note').textContent,
+    no: document.querySelector('[data-vote="0"]').getAttribute('aria-pressed'),
+    yes: document.querySelector('[data-vote="1"]').getAttribute('aria-pressed'),
+    why: Array.from(document.querySelectorAll('[data-why][aria-pressed="true"]')).map((b) => b.dataset.why) }));
+  await sv.click('.qa-vote [data-vote="0"]');  // bấm lại "Không": giữ lý do đã chọn
+  await sv.waitForTimeout(300);
+  const kept = await sv.evaluate(() => Array.from(document.querySelectorAll('[data-why][aria-pressed="true"]'))
+    .map((b) => b.dataset.why));
+  const svWide = await sv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+  const gv = await open('lrgv@tdmu.edu.vn', 375);
+  await gv.goto(base + '/quan-ly');
+  await gv.click('[data-tab="learning"]');
+  await gv.waitForSelector('#lr-tiles li');
+  await gv.waitForSelector('#lr-bad fieldset');
+  const desc = await gv.evaluate(() => document.getElementById('adm-desc').textContent);
+  const tiles = await gv.evaluate(() => Array.from(document.querySelectorAll('#lr-tiles li'))
+    .map((li) => li.innerText.replace(/\s+/g, ' ').trim()));
+  const groups = await gv.evaluate(() => document.getElementById('lr-groups').innerText.replace(/\s+/g, ' ').trim());
+  const help = await gv.evaluate(() => document.getElementById('lr-help').innerText.replace(/\s+/g, ' ').trim());
+  const qa = await gv.evaluate(() => document.getElementById('lr-qa').textContent);
+  const bad = await gv.evaluate(() => document.getElementById('lr-bad').textContent.replace(/\s+/g, ' ').trim());
+  const pwned = await gv.evaluate(() => window.pwned === 1 || document.querySelectorAll('#lr-bad img').length > 0);
+  const gvWide = await gv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await gv.selectOption('#lr-class', { index: 1 });
+  await gv.waitForFunction(() => /class=/.test(document.getElementById('lr-csv').getAttribute('href')));
+  const csv = await gv.evaluate(async () => { const r = await fetch(document.getElementById('lr-csv').getAttribute('href'));
+    return [r.status, (await r.text()).split('\n').slice(0, 2)]; });
+  await gv.fill('#lr-from', '2000-01-01');
+  await gv.fill('#lr-to', '2000-01-31');
+  await gv.dispatchEvent('#lr-to', 'change');
+  await gv.waitForFunction(() => /Chưa có bài nộp/.test(document.getElementById('lr-note').textContent));
+  const empty = await gv.evaluate(() => [document.getElementById('lr-groups').textContent,
+    document.getElementById('lr-bad').textContent]);
+  console.log(JSON.stringify({ why0, helpful, askWhy, voted, kept, svWide, desc, tiles, groups, help, qa, bad, pwned, gvWide,
+    csv, empty, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Báo kết quả sai: sinh viên mở lượt chấm từ Lịch sử, bấm "Báo kết quả sai"; giảng viên kết luận ở tab Báo sai.
 REPORT = r"""
 const { chromium } = require('playwright');
@@ -854,6 +932,8 @@ class ClassUiTests(unittest.TestCase):
         cls.filters.write_text(SKIP_WELCOME + FILTERS, encoding="utf-8")
         cls.class_notes = cls.tmp / "class_notes.js"
         cls.class_notes.write_text(SKIP_WELCOME + CLASS_NOTES, encoding="utf-8")
+        cls.learning = cls.tmp / "learning.js"
+        cls.learning.write_text(SKIP_WELCOME + LEARNING, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
         cls.history.write_text(SKIP_WELCOME + HISTORY, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
@@ -957,8 +1037,12 @@ class ClassUiTests(unittest.TestCase):
                 con.execute("UPDATE users SET role = 'admin' WHERE email = 'tfad@tdmu.edu.vn'")
                 con.execute("DELETE FROM traffic")
             for hours_ago, n in ((5, 2), (2, 5), (0, 1)):
+                anchor = now - hours_ago * 3600
                 for k in range(n):
-                    traffic.record("run", ts=now - hours_ago * 3600 - k * 30, wait_ms=(k + 1) * 60_000,
+                    # các lượt của một giờ phải cùng khung giờ: chạy lúc 17:01 thì lùi 30 giây mỗi lượt từ 15:01 rơi sang
+                    # khung 14:00 thành 4 cột (gặp khi chạy cả bộ test lúc 17:01, 19/11/2026) → không lùi quá đầu khung
+                    ts = max(traffic._floor(anchor, "hour"), anchor - k * 30)
+                    traffic.record("run", ts=ts, wait_ms=(k + 1) * 60_000,
                                    serve_ms=20_000, total_ms=(k + 1) * 60_000 + 20_000, queue=k, workers=4)
             traffic.record("busy", ts=now - 2 * 3600, total_ms=5, queue=44, workers=4)
         r = subprocess.run([NODE, str(self.traffic), self.base, "tfad@tdmu.edu.vn"], cwd=ROOT, capture_output=True,
@@ -1008,7 +1092,8 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
-        self.assertEqual(out["tabs"], ["subs", "progress", "reports", "classes", "problems", "roadmap", "knowledge"])  # Giảng viên
+        self.assertEqual(out["tabs"], ["subs", "progress", "learning", "reports", "classes", "problems", "roadmap",
+                                       "knowledge"])  # Giảng viên
         self.assertRegex(out["code"], r"^[A-HJ-NP-Z2-9]{6}$")
         self.assertIn(out["code"], out["created"])
         self.assertIn("không đúng", out["wrong"])
@@ -1294,6 +1379,73 @@ class ClassUiTests(unittest.TestCase):
         with mock.patch.dict(os.environ, env):
             self.assertEqual(testbank.Bank(key).killers(), [])
 
+
+    def test_answer_feedback_and_learning_tab(self):
+        """Lượt chấm và bài nộp ghi thẳng vào thư mục dữ liệu của máy chủ thử; hỏi, đánh giá, xem số liệu bằng trình
+        duyệt."""
+        from unittest import mock
+
+        from src import auth, classroom, runstore
+
+        sv = "lra@student.tdmu.edu.vn"
+        result = {"run_id": "lr-run-1", "problem": "Đếm ô tường", "package": "dem_o_tuong",
+                  "answer_gate": {"unlocked": False}, "oracle": {"verified": True}, "tests": [],
+                  "icpc": {"verdict": "WA", "tests_passed": 0, "tests_total": 1, "protocol": [
+                      {"id": 1, "name": "test-1", "verdict": "WA", "stdin": "5", "stdout": "17", "stdin_full": "5",
+                       "stdout_full": "17", "expected": "4", "expected_full": "4"}]},
+                  "bugs": [{"input": "5\n", "kind": "logic_mismatch", "user": "17", "brute": "4", "line": 1}]}
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "",
+               "TURSO_DATABASE_URL": "", "DOANTN_TRUST_TDMU_EMAIL": "1",
+               "DOANTN_PACKAGES": str(self.tmp / "packages")}
+        with mock.patch.dict(os.environ, env):
+            auth.register("lrad@tdmu.edu.vn", "12345678")
+            gv = auth.register("lrgv@tdmu.edu.vn", "12345678")
+            auth.register(sv, "12345678")
+            k = classroom.create(gv, "Lớp hiệu quả")
+            classroom.join(sv, k["code"])
+            classroom.set_problems(gv, k["id"], [{"id": "dem_o_tuong"}])
+            sid = auth.save_submission(sv, problem="Đếm ô tường", code="int main() { return 0; }\n",
+                                       package="dem_o_tuong", verdict="WA",
+                                       summary={"run_id": "lr-run-1", "error": "sai_ket_qua", "hint": 1})
+            auth.save_submission(sv, problem="Đếm ô tường", code="int main() { return 1; }\n", package="dem_o_tuong",
+                                 verdict="AC", summary={})
+            entry = {"result": result, "source": "int main() { return 0; }\n", "language": "cpp", "oracle_code": None,
+                     "oracle_runtime": None, "oracle_verified": False, "constraints_yaml": "", "title": "Đếm ô tường",
+                     "checker": None, "statement": "", "samples": []}
+            self.assertTrue(runstore.save("lr-run-1", sv, entry))
+            runstore.set_state("lr-run-1", {"revealed": True, "sid": sid})
+        r = subprocess.run([NODE, str(self.learning), self.base, str(sid)], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertTrue(out["why0"])  # lý do chỉ hiện sau khi bấm "Không"
+        self.assertEqual(out["helpful"], ["true", True])
+        self.assertIn("Chọn lý do", out["askWhy"])
+        self.assertEqual((out["voted"]["no"], out["voted"]["yes"], out["voted"]["why"]), ("true", "false", ["unclear"]))
+        self.assertEqual(out["kept"], ["unclear"])
+        self.assertIn("buổi chạy thử", out["desc"])
+        self.assertIn("1 cặp từng sai 100% số cặp", out["tiles"])
+        self.assertIn("100% sửa được tới AC 1 / 1 cặp từng sai", out["tiles"])
+        self.assertIn("2 lần nộp tới AC (trung vị) từ lần sai đầu tới AC: 0 phút", out["tiles"])
+        self.assertIn("100% câu trả lời bị đánh dấu Không 1 / 1 câu được đánh giá", out["tiles"])
+        self.assertIn("Sai kết quả", out["groups"])
+        self.assertIn("Mở gợi ý bậc 1–4 1 1 (100%)", out["help"])
+        self.assertIn("1 câu trả lời, 1 câu được đánh giá", out["qa"])
+        self.assertIn("Khó hiểu: 1", out["qa"])
+        for part in ("Đếm ô tường", "<img src=x", "tại sao sai", "Khó hiểu"):
+            self.assertIn(part, out["bad"])
+        self.assertNotIn(sv, out["bad"])  # danh sách không kèm người hỏi
+        self.assertFalse(out["pwned"])
+        self.assertLessEqual(max(out["svWide"], out["gvWide"]), 0)
+        self.assertEqual(out["csv"][0], 200)
+        self.assertIn(sv, out["csv"][1][1])
+        self.assertIn("Chưa có dữ liệu", out["empty"][0])
+        self.assertIn("Chưa có câu nào", out["empty"][1])
+        with mock.patch.dict(os.environ, env):
+            with auth._db() as con:
+                row = con.execute("SELECT helpful, reason, sid FROM qa_answers WHERE email = ?", (sv,)).fetchone()
+        self.assertEqual((row["helpful"], row["reason"], row["sid"]), (0, "unclear", sid))
 
     def test_ac_without_llm_tests_is_not_shown_as_settled(self):
         r = subprocess.run([NODE, str(self.needs_llm), self.base], cwd=ROOT, capture_output=True, text=True,

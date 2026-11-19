@@ -14,6 +14,8 @@ làm xong một việc thì chuyển mô tả sang `huong_dan_su_dung.md` và `k
   `tests/test_progress.py`.
 - Báo "kết quả chấm sai" (13/11/2026): `src/reports.py`, `testbank.Bank.reject`, nút báo trên thẻ kết luận, tab Báo
   sai; `tests/test_reports.py`, `tests/test_testbank.py`.
+- Công cụ đo cho buổi chạy thử (19/11/2026): nút "Có ích / Không" dưới câu trả lời trợ giảng, `src/learning.py`, tab
+  Hiệu quả, `scripts/tong_hop_chay_thu.py`; `tests/test_learning.py`, `tests/test_ui_classes.py`.
 - Chính sách dữ liệu (16/11/2026): `ui/privacy.html`, đồng ý khi đăng ký, tắt gửi code cho LLM, tải về và xóa dữ liệu,
   dọn dữ liệu quá hạn; `tests/test_privacy.py`. Còn lại: người có trách nhiệm ở khoa xem lại câu chữ.
 - Sao lưu, kiểm cấu hình, file triển khai (13/11/2026): `scripts/backup.py`, `scripts/preflight.py`, `deploy/`;
@@ -146,15 +148,16 @@ Chỉ số báo cáo:
 |---|---|
 | Tỷ lệ bài AC sau khi từng sai, không mở lời giải | bảng `submissions`, `summary.hint` |
 | Số lần nộp trung vị tới khi AC, theo nhóm lỗi | bảng `submissions` |
-| Tỷ lệ báo cáo "chấm sai" được xác nhận | tab Báo sai (`reports.counts`) |
-| Tỷ lệ câu trả lời hỏi đáp bị sinh viên đánh dấu không giúp ích | thêm nút "có ích / không" dưới câu trả lời |
+| Tỷ lệ báo cáo "chấm sai" được xác nhận | bảng `reports` |
+| Tỷ lệ câu trả lời hỏi đáp bị sinh viên đánh dấu không giúp ích | bảng `qa_answers` (nút "Có ích / Không") |
 | Điểm phiếu khảo sát | phiếu |
 
 Giới hạn phải ghi trong báo cáo: mẫu nhỏ, không có nhóm đối chứng, sinh viên CLB không đại diện cho sinh viên nói
 chung. Kết quả là quan sát ban đầu, không phải chứng minh hiệu quả học tập.
 
-Việc phần mềm cần làm trước buổi thử: nút đánh giá câu trả lời, script
-`scripts/tong_hop_chay_thu.py` xuất các chỉ số trên từ database.
+Bốn chỉ số đầu hiện ở tab Hiệu quả của trang Quản lý; `scripts/tong_hop_chay_thu.py --class <id> --from <ngày đầu>
+--to <ngày cuối>` in chúng ra Markdown để đưa vào báo cáo. Phần mềm đã sẵn cho buổi thử; còn lại là người tổ chức,
+lịch buổi và phiếu khảo sát.
 
 ## 7. Việc không làm
 

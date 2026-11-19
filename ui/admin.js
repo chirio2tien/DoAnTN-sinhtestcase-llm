@@ -551,6 +551,62 @@
     }).join('') || `<tr><td colspan="${probs.length + 2}" class="hint">Chưa có dữ liệu.</td></tr>`;
   }
 
+  /* ---------- Hiệu quả học tập (src/learning.py): số liệu cho buổi chạy thử với sinh viên ---------- */
+  const QA_INTENT_VI = { why_wrong: 'Vì sao sai', explain_flow: 'Chạy tay', optimize: 'Tối ưu', general: 'Chung',
+    boundary: 'Trường hợp biên', off_topic: 'Bị từ chối: ngoài phạm vi', prompt: 'Bị từ chối: hỏi lời dặn hệ thống' };
+  const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
+  const num = (v) => (v == null ? '—' : Number(v).toLocaleString('vi-VN'));
+
+  async function loadLearning() {
+    if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
+    const params = new URLSearchParams();
+    [['class', 'lr-class'], ['from', 'lr-from'], ['to', 'lr-to']].forEach(([k, id]) => { if ($(id).value) params.set(k, $(id).value); });
+    const q = params.toString() ? `?${params}` : '';
+    $('lr-csv').setAttribute('href', `/api/admin/learning.csv${q}`);
+    const d = await get(`/api/admin/learning${q}`);
+    if (d.auth === false) {
+      $('lr-note').textContent = 'Máy chủ đang tắt đăng nhập nên không có dữ liệu theo sinh viên.';
+      ['lr-tiles', 'lr-groups', 'lr-help', 'lr-qa-rows', 'lr-bad'].forEach((id) => { $(id).innerHTML = ''; });
+      $('lr-qa').textContent = '';
+      return;
+    }
+    const o = d.outcome;
+    const qa = d.qa;
+    $('lr-note').textContent = !d.pairs ? 'Chưa có bài nộp nào của sinh viên trong phạm vi này.'
+      : d.truncated ? 'Số bài nộp vượt mức đọc; chọn một lớp hoặc khoảng ngày hẹp hơn.' : '';
+    const tiles = [
+      [fmt(d.students), 'sinh viên đã nộp bài', `${fmt(d.pairs)} cặp sinh viên × bài`],
+      [fmt(o.trouble), 'cặp từng sai', `${pct(o.trouble, d.pairs)} số cặp`],
+      [pct(o.fixed, o.trouble), 'sửa được tới AC', `${fmt(o.fixed)} / ${fmt(o.trouble)} cặp từng sai`],
+      [pct(o.fixed_no_solution, o.trouble), 'AC mà không xem lời giải', `${fmt(o.fixed_no_solution)} / ${fmt(o.trouble)} cặp từng sai; không dùng trợ giúp nào: ${fmt(o.fixed_alone)}`],
+      [num(o.median_tries), 'lần nộp tới AC (trung vị)', `từ lần sai đầu tới AC: ${num(o.median_minutes)} phút`],
+      [pct(qa.unhelpful, qa.voted), 'câu trả lời bị đánh dấu Không', `${fmt(qa.unhelpful)} / ${fmt(qa.voted)} câu được đánh giá`],
+      [fmt(d.reports.wrong), 'báo chấm sai được xác nhận', `${fmt(d.reports.right)} máy chấm đúng, ${fmt(d.reports.open)} chờ xem`]
+    ];
+    $('lr-tiles').innerHTML = tiles.map(([n, lab, sub]) =>
+      `<li><span class="stat-num">${esc(n)}</span><span class="stat-lab">${esc(lab)}</span><span class="hint">${esc(sub)}</span></li>`).join('');
+    const empty = (cols) => `<tr><td colspan="${cols}" class="hint">Chưa có dữ liệu.</td></tr>`;
+    $('lr-groups').innerHTML = d.groups.map((g) => `<tr><th scope="row">${esc(g.label)}</th><td class="num">${fmt(g.trouble)}</td>` +
+      `<td class="num">${fmt(g.fixed)} (${pct(g.fixed, g.trouble)})</td><td class="num">${fmt(g.fixed_no_solution)}</td>` +
+      `<td class="num">${num(g.median_tries)}</td><td class="num">${num(g.median_minutes)}</td></tr>`).join('') || empty(6);
+    $('lr-help').innerHTML = d.help.map((h) => `<tr><th scope="row">${esc(h.label)}</th><td class="num">${fmt(h.pairs)}</td>` +
+      `<td class="num">${fmt(h.fixed)} (${pct(h.fixed, h.pairs)})</td></tr>`).join('');
+    const why = Object.entries(qa.reasons).filter(([, n]) => n).map(([k, n]) => `${k ? d.reason_labels[k] : 'không nêu lý do'}: ${fmt(n)}`);
+    $('lr-qa').textContent = !qa.answers ? 'Chưa có câu trả lời nào của trợ giảng trong phạm vi này.'
+      : `${fmt(qa.answers)} câu trả lời, ${fmt(qa.voted)} câu được đánh giá (${pct(qa.voted, qa.answers)}): ` +
+        `${fmt(qa.helpful)} có ích, ${fmt(qa.unhelpful)} không.${why.length ? ` Lý do chọn Không: ${why.join('; ')}.` : ''}`;
+    const qaRow = (label, x) => `<tr><th scope="row">${esc(label)}</th><td class="num">${fmt(x.answers)}</td><td class="num">${fmt(x.voted)}</td>` +
+      `<td class="num">${fmt(x.helpful)}</td><td class="num">${fmt(x.unhelpful)}</td></tr>`;
+    $('lr-qa-rows').innerHTML = !qa.answers ? empty(5) : [...qa.by_intent.map((x) => qaRow(QA_INTENT_VI[x.intent] || x.intent, x)),
+      ...qa.by_source.map((x) => qaRow(`Nguồn: ${x.label}`, x))].join('');
+    $('lr-bad').innerHTML = d.unhelpful.map((a) => `<fieldset class="rm-edit"><legend>${esc(a.problem || 'Đề không tên')} · ` +
+      `${esc(QA_INTENT_VI[a.intent] || a.intent)} <span class="badge ${a.llm ? 'badge-info' : ''}">${a.llm ? 'LLM' : 'Tự động'}</span>` +
+      `${a.reason ? ` <span class="badge badge-warning">${esc(d.reason_labels[a.reason] || a.reason)}</span>` : ''}</legend>` +
+      `<p><span class="hint">${when(a.ts)} ·</span> <strong>Câu hỏi:</strong> ${esc(a.question)}</p>` +
+      `<details><summary>Câu trả lời</summary><pre class="code-view rp-pre">${esc(a.answer)}</pre></details></fieldset>`).join('')
+      || '<p class="hint">Chưa có câu nào.</p>';
+  }
+
   /* ---------- Báo "kết quả chấm sai" (src/reports.py) ---------- */
   const RP_VI = { open: 'chờ xem', wrong: 'máy chấm sai', right: 'máy chấm đúng' };
   const RP_BADGE = { open: 'badge-warning', wrong: 'badge-danger', right: 'badge-success' };
@@ -625,7 +681,7 @@
           <button type="button" class="btn btn-ghost btn-sm text-danger" data-cl="delete" data-id="${c.id}">Xóa lớp</button>
         </div>${list}${ed ? classSetHtml(c, ed) : ''}</fieldset>`;
     }).join('') || '<p class="hint">Chưa có lớp nào.</p>';
-    ['sub-class', 'pg-class'].forEach((id) => {
+    ['sub-class', 'pg-class', 'lr-class'].forEach((id) => {
       const sel = $(id);
       const cur = sel.value;
       sel.innerHTML = '<option value="">Mọi lớp của tôi</option>' + S.classes.map((c) =>
@@ -806,7 +862,7 @@
 
   /* ---------- tab ---------- */
   const LOAD = { overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
-    knowledge: loadKnowledge, classes: loadClasses, progress: loadProgress, reports: loadReports,
+    knowledge: loadKnowledge, classes: loadClasses, progress: loadProgress, learning: loadLearning, reports: loadReports,
     activity: loadActivity };
 
   /* Một dòng nói tab dùng để làm gì (góp ý 17/11/2026: nhiều tab, không biết tab nào làm gì). */
@@ -814,6 +870,7 @@
     overview: 'Cả hệ thống: người dùng, lượt chấm, token theo việc và lưu lượng chấm bài theo giờ.',
     subs: 'Bài nộp của sinh viên trong lớp bạn vào các đề của bộ đề lớp; bấm Xem để đọc code và kết quả.',
     progress: 'Bảng sinh viên × đề của lớp, nhóm lỗi lớp hay mắc và ai cần hỗ trợ; lọc theo lớp và khoảng ngày.',
+    learning: 'Số liệu cho buổi chạy thử: bài từng sai có sửa được tới AC không, mấy lần nộp, có xem lời giải không, sinh viên đánh giá trợ giảng ra sao.',
     reports: 'Sinh viên báo kết quả chấm sai: đọc input, output rồi kết luận máy chấm sai hay đúng.',
     classes: 'Tạo lớp, phát mã vào lớp, giao bộ đề lớp từ Kho đề, xem và xóa sinh viên, xóa lớp.',
     llm: 'Bật tắt từng máy LLM, đổi model, xem số lời gọi, lỗi và token của mỗi máy.',
@@ -952,6 +1009,7 @@
       inputs[inputs.length - 1].focus();
     });
     ['pg-class', 'pg-from', 'pg-to'].forEach((id) => $(id).addEventListener('change', () => loadProgress().catch((ex) => { $('pg-note').textContent = ex.message; })));
+    ['lr-class', 'lr-from', 'lr-to'].forEach((id) => $(id).addEventListener('change', () => loadLearning().catch((ex) => { $('lr-note').textContent = ex.message; })));
     $('tf-days').addEventListener('change', () => loadTraffic().catch((ex) => { $('tf-warn').textContent = ex.message; }));
     $('pg-rows').addEventListener('click', (e) => {
       const b = e.target.closest('.pg-btn');

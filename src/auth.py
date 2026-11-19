@@ -93,6 +93,11 @@ CREATE TABLE IF NOT EXISTS traffic (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, kind TEXT NOT NULL, wait_ms INTEGER, serve_ms INTEGER,
   total_ms INTEGER, pipeline_ms INTEGER, queue INTEGER, workers INTEGER, llm INTEGER NOT NULL DEFAULT 0, language TEXT);
 CREATE INDEX IF NOT EXISTS traffic_ts ON traffic(ts);
+CREATE TABLE IF NOT EXISTS qa_answers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, email TEXT NOT NULL, sid INTEGER,
+  intent TEXT NOT NULL DEFAULT '', llm INTEGER NOT NULL DEFAULT 0, question TEXT NOT NULL DEFAULT '',
+  answer TEXT NOT NULL DEFAULT '', helpful INTEGER, reason TEXT NOT NULL DEFAULT '', voted REAL);
+CREATE INDEX IF NOT EXISTS qa_answers_sid ON qa_answers(sid);
 CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
 CREATE INDEX IF NOT EXISTS llm_calls_ts ON llm_calls(ts);
 CREATE INDEX IF NOT EXISTS submissions_email ON submissions(email, id);
@@ -509,6 +514,7 @@ def log_activity(email: str | None, action: str, detail: str = "", tokens: int =
 
 # Thời hạn lưu, ghi trong trang "Dữ liệu của bạn"; đổi ở đây thì sửa cả trang đó. Lượt chấm 7 ngày: src/runstore.py.
 KEEP_DAYS = {"activity": 90, "llm_calls": 90, "submissions": 365, "reports": 365,
+             "qa_answers": 365,  # câu hỏi, câu trả lời của trợ giảng và đánh giá có ích / không (src/learning.py)
              "traffic": 365}  # traffic: số liệu tải (src/traffic.py), không có email
 _last_purge = [0.0]
 
@@ -562,7 +568,8 @@ def llm_private(email: str | None) -> bool:
 
 
 # bảng có cột email chứa dữ liệu của người dùng: xóa cùng tài khoản (delete_user)
-_PERSONAL = ("submissions", "class_members", "reports", "activity", "llm_calls", "runs", "sessions", "email_codes")
+_PERSONAL = ("submissions", "class_members", "reports", "activity", "llm_calls", "runs", "sessions", "email_codes",
+             "qa_answers")
 
 
 def delete_user(email: str, *, by: str) -> dict[str, int]:

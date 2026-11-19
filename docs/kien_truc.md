@@ -119,6 +119,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/api_run.py`, `scripts/serve_web.py` | Web backend: dựng benchmark tạm từ payload UI hoặc từ gói đề, chấm DMOJ khi chạy gói, giữ 20 lượt gần nhất trong RAM cho hỏi đáp/gợi ý/thử input, `web_view` (bỏ mã oracle và lời giải, cắt chuỗi dài), `/api/try`, verdict Codeforces theo handle; HTTP server có khóa một lượt chấm tại một thời điểm | HTTP ↔ pipeline (mục 12) |
 | `src/reports.py` | Báo "kết quả chấm sai": bảng `reports`, kết luận của giảng viên, loại test khỏi kho test (`testbank.Bank.reject`) | lượt chấm + lý do → báo cáo; kết luận → kho test |
 | `src/progress.py` | Bảng tiến độ của lớp: nhóm lỗi trong 14 ngày, sinh viên × bài, danh sách cần hỗ trợ, xuất CSV | bảng `submissions` trong phạm vi được xem → `{students, problems, cells, groups, need_help}` |
+| `src/learning.py` | Đo hiệu quả học tập cho buổi chạy thử: ghi câu trả lời trợ giảng và đánh giá có ích / không (bảng `qa_answers`), chỉ số theo cặp sinh viên × bài, CSV; `scripts/tong_hop_chay_thu.py` in ra Markdown | `submissions` + `qa_answers` + `reports` trong phạm vi được xem → `{outcome, groups, help, qa, unhelpful, reports}` |
 | `src/runstore.py` | Lượt chấm lưu bền: bảng `runs` (entry + state), hạn 7 ngày | `run_id` ↔ lượt chấm đầy đủ |
 | `src/classroom.py` | Lớp học: bảng `classes`, `class_members`, `class_problems` (bộ đề lớp); mã vào lớp; phạm vi xem bài nộp theo lớp và bộ đề lớp (`_scope`, `can_view_submission`) | người dùng + lớp → bài nộp, thống kê trong phạm vi được xem |
 | `src/roadmap.py` | Lộ trình học: chủ đề do giảng viên soạn (bảng `settings`), tiến độ theo bài Bộ đề CLB, gợi ý theo nhóm lỗi hay mắc | lộ trình + bảng `submissions` → `{topics, current, suggestions}` |
@@ -978,6 +979,16 @@ gợi ý cao nhất đã mở (5 = xem lời giải) và `/api/ask` đếm câu 
 `sid` mà lượt chấm giữ (`api_run.attach_submission`, lưu trong `state` của bảng `runs`). Ngưỡng `STUCK_SUBMITS` = 5,
 `IDLE_DAYS` = 7, `ERROR_DAYS` = 14. CSV có BOM, ô bắt đầu bằng `= + - @` được thêm dấu nháy để Excel không coi là công
 thức.
+Hiệu quả học tập (`src/learning.py`): `/api/ask` gọi `learning.save_answer` (người đã đăng nhập) ghi một dòng
+`qa_answers {ts, email, sid, intent, llm, question, answer, helpful = NULL, reason, voted}` và trả `answer_id`.
+`POST /api/ask/feedback {answer_id, helpful: bool, reason}` (`learning.vote`) chỉ sửa dòng có `email` của người gọi
+(không thì 404); `reason` ∈ `REASONS` = wrong, unclear, off, spoiler và chỉ giữ khi `helpful` là false; sai kiểu → 400.
+`GET /api/admin/learning[.csv][?class=id&from=&to=]` (quyền stats) gọi `learning.report`: bài nộp trong
+`classroom._scope`, câu trả lời có `sid` thuộc phạm vi đó, báo cáo trong `_scope(…, problems=False)`, chỉ email có vai
+trò hiệu lực Sinh viên. Gom bài nộp theo cặp (email, `package` hoặc tên đề) theo thứ tự `id`; cặp *từng sai* khi có
+verdict ngoài AC, CE, JE trước lần AC đầu tiên. Trợ giúp của cặp là `summary.hint` lớn nhất và tổng `summary.asks`
+trên các bài nộp trước lần AC đó; mức trợ giúp: solution (hint = 5) > hint (1–4) > ask > none. JSON không có
+`pair_rows` (có email), chỉ CSV có. Danh sách `unhelpful` (20 câu "Không" mới nhất) không kèm email người hỏi.
 Chính sách dữ liệu (`ui/privacy.html`, `ui/privacy.js`): cột `users.consent` (lúc đồng ý) và `users.llm_private`
 (migration). `POST /api/auth/register` cần `consent: true`; `POST /api/me/consent | settings {llm_private}`. Người dùng
 không tự tải dữ liệu hay tự xóa tài khoản (bỏ `GET /api/me/export`, `POST /api/me/delete` theo góp ý ngày 17/11/2026);

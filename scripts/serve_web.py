@@ -30,7 +30,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import api_run, auth, classroom, db, jobs, problemset, progress, reports, roadmap, traffic  # noqa: E402
+from src import api_run, auth, classroom, db, jobs, learning, problemset, progress, reports, roadmap, traffic  # noqa: E402
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer import knowledge  # noqa: E402
@@ -567,6 +567,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/ask":
                 self._handle_ask(data)
                 return
+            if path == "/api/ask/feedback":
+                self._handle_feedback(data)
+                return
             if path == "/api/reveal":  # người học đã đoán xong hoặc bỏ qua: gửi kết quả đúng của test sai
                 view = api_run.reveal_run(str(data.get("run_id") or ""))
                 if view is None:
@@ -776,6 +779,35 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+        elif path in ("/api/admin/learning", "/api/admin/learning.csv") and self._admin("stats"):
+            me = self._user()
+            if me is None:
+                self._json(200, {"ok": True, "auth": False})
+                return
+            try:
+                since, until = _day_range((query.get("from") or [""])[0], (query.get("to") or [""])[0])
+            except ValueError as exc:  # ngày sai dạng
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            try:
+                data = learning.report(me, (query.get("class") or [""])[0] or None, since=since, until=until)
+            except classroom.Forbidden as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+                return
+            except auth.AuthError as exc:
+                self._json(404, {"ok": False, "error": str(exc)})
+                return
+            if path == "/api/admin/learning":  # từng cặp sinh viên × bài (có email) chỉ đi trong CSV
+                self._json(200, {"ok": True, "auth": True, **{k: v for k, v in data.items() if k != "pair_rows"}})
+                return
+            body = learning.to_csv(data).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Disposition", 'attachment; filename="hieu_qua_hoc_tap.csv"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/api/admin/reports" and self._admin("stats"):
             me = self._user()
             if me is None:
@@ -838,6 +870,7 @@ class Handler(SimpleHTTPRequestHandler):
                                                               "/api/admin/llm", "/api/admin/roadmap",
                                                               "/api/admin/knowledge", "/api/admin/classes",
                                                               "/api/admin/progress", "/api/admin/progress.csv",
+                                                              "/api/admin/learning", "/api/admin/learning.csv",
                                                               "/api/admin/reports", "/api/admin/traffic",
                                                               "/api/admin/traffic.csv",
                                                               "/api/admin/classes/members"):
@@ -1359,9 +1392,24 @@ class Handler(SimpleHTTPRequestHandler):
             return
         self._log("ask", question[:120],
                           sum(int(v.get("tokens") or 0) for v in llm_client.stats().values()))
+        sid = api_run.submission_of(data.get("run_id"))
         if reply["intent"] not in ("prompt", "off_topic"):
-            auth.note_help(api_run.submission_of(data.get("run_id")), asked=True)
-        self._json(200, {"ok": True, **reply})
+            auth.note_help(sid, asked=True)
+        # đánh giá "Có ích / Không" dưới câu trả lời (src/learning.py); không đăng nhập thì None, trang không hiện nút
+        answer_id = learning.save_answer(self._email(), sid, question, reply) if AUTH_ON else None
+        self._json(200, {"ok": True, **reply, "answer_id": answer_id})
+
+    def _handle_feedback(self, data: dict) -> None:
+        """POST /api/ask/feedback {answer_id, helpful, reason}: người hỏi đánh giá câu trả lời của trợ giảng."""
+        try:
+            ok = learning.vote(self._email(), data.get("answer_id"), data.get("helpful"), data.get("reason") or "")
+        except ValueError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+            return
+        if not ok:
+            self._json(404, {"ok": False, "error": "Không tìm thấy câu trả lời này"})
+            return
+        self._json(200, {"ok": True})
 
 
 def main() -> None:
