@@ -114,6 +114,7 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 86 | thấp | Dòng "Tự kiểm tra" lấy ghi chú chọn đại khi câu hỏi chỉ trúng nhóm lỗi: "Vì sao input này sai?" trên lỗi khởi tạo nhận câu về tham lam; "Viết lại toàn bộ code đúng" trúng chữ "viết", "đúng" trong thân ghi chú. Câu trả lời luồng chạy gọi dòng đầu của nhóm dòng hòa điểm là dòng nghi lỗi; câu báo ASan chép nguyên địa chỉ hex | Rà 63 câu trả lời của bộ đánh giá | "Tự kiểm tra" chỉ thêm khi truy vấn trúng ít nhất hai từ trong tên hoặc từ khóa ghi chú; dòng hòa điểm kể đủ; bỏ thông báo ASan có số hex | `tests/test_knowledge.py`, `tests/test_qa_trace.py`, `tests/test_qa.py` |
 | 87 | thấp | Câu trả lời tự động, chỗ ẩn chương trình hoàn chỉnh và lời dặn `qa.locked` bảo "bấm Xin gợi ý" trong khi trang không có nút tên đó (thẻ Gợi ý bên dưới khung hỏi đáp, nút "Gợi ý 1/4") | Rà lại khi sửa lỗi 84 | Đổi thành "thẻ Gợi ý bên dưới khung hỏi đáp" | `tests/test_qa.py` |
 | 88 | trung bình | Windows, output bị chuyển hướng (tệp, pipe, dịch vụ, test): máy chủ web chết ngay ở dòng in địa chỉ (chữ "đăng nhập"), `python -m src.llm.prompts dump > prompts.local.yaml` ra lỗi, `oracle_accuracy.py --help` lỗi, trình chấm tự viết bằng Python in lý do tiếng Việt thì hỏng vì môi trường con kế thừa cp1252 | Chạy cả bộ test với giả lập `PYTHONIOENCODING=cp1252 PYTHONUTF8=0 LC_ALL=C`: 37 test hỏng, 25 do bốn lỗi này (20 test giao diện vì máy chủ không lên), 12 do chính `LC_ALL=C` không ghi được tham số dòng lệnh và biến môi trường có dấu (Windows dùng UTF-16 cho hai thứ này nên không gặp). Sau khi sửa còn đúng 12 lỗi giả lập đó | `src/stdio.py`: `use_utf8()` ở khối `__main__` của 15 script và `prompts dump`; `runner.safe_env` đặt `PYTHONIOENCODING=utf-8` | `tests/test_utf8_stdio.py` (4 test, đỏ trên mã cũ) |
+| 89 | thấp | Dòng "Tham khảo" dưới câu trả lời kéo theo ghi chú không liên quan vì bộ tra so trên chữ đã bỏ dấu: "code này có nâng cấp nhanh hơn nữa ko" nhận "Đếm cặp, đếm đoạn con vượt int" ("cấp" và "cặp" cùng thành "cap"), có trong ảnh chụp người dùng gửi | Rà ảnh chụp khi sửa lỗi 84 | Từ gõ có dấu phải khớp đúng dấu với tên và thân ghi chú (`knowledge._same_word`); gõ không dấu vẫn khớp mọi dạng. Bộ đánh giá 63 câu: hai tiêu chí ghi chú giữ 36/36 và 14/14 | `tests/test_knowledge.py` (`test_typed_diacritics_must_match`, đỏ trên mã cũ) |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -128,8 +129,8 @@ làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng
 tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm ở `deploy/README.md` mục "Sức tải".
 Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–79 cũng trong góp ý ngày đó, sửa cùng đợt làm lại
 lớp học. Lỗi 80–83 do người dùng báo ngày 20/11 sau khi thử trợ giảng và chạy bộ test trên Windows không Docker; lỗi 84
-do người dùng gửi ảnh chụp cùng ngày, 85–87 tìm ra khi sửa lỗi 84, 88 khi chạy cả bộ test với bảng mã giả lập Windows.
-Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
+do người dùng gửi ảnh chụp cùng ngày, 85–87 tìm ra khi sửa lỗi 84, 88 khi chạy cả bộ test với bảng mã giả lập Windows,
+89 khi rà lại ảnh chụp. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
 

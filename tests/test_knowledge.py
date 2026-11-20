@@ -107,6 +107,14 @@ class RetrieveTests(unittest.TestCase):
         self.assertNotIn("chua-khoi-tao", _ids("biến chưa khởi tạo", py))
         self.assertNotIn("loi-python", _ids("sao bị ValueError", _bug("runtime_error")))
 
+    def test_typed_diacritics_must_match(self):
+        """Góp ý 20/11/2026 (ảnh chụp): "nâng cấp nhanh hơn" kéo theo ghi chú "Đếm cặp, đếm đoạn con vượt int" vì so
+        trên chữ đã bỏ dấu ("cấp" và "cặp" cùng thành "cap")."""
+        self.assertNotIn("dem-cap", _ids("code này có nâng cấp nhanh hơn nữa ko", {}, "optimize"))
+        self.assertEqual(_ids("đếm cặp bị tràn", {})[0], "dem-cap")  # đúng dấu: vẫn khớp
+        self.assertEqual(_ids("dem cap bi tran", {})[0], "dem-cap")  # gõ không dấu: khớp mọi dạng
+        self.assertIn("dem-cap", _ids("nang cap nhanh hon", {}, "optimize"))  # không dấu thì không phân biệt được
+
     def test_at_most_k_and_weak_second_note_dropped(self):
         got = knowledge.retrieve("tràn số int long long nhân", _bug("logic_mismatch"), NOTES)
         self.assertLessEqual(len(got), knowledge.TOP_K)

@@ -174,6 +174,28 @@ def tokens(text: str) -> list[str]:
     return [t for t in _TOKEN.findall(_fold(text)) if t not in _STOP]
 
 
+_WORD = re.compile(r"\w+")
+
+
+def _forms(text: str) -> dict[str, set[str]]:
+    """Từ đã bỏ dấu → các dạng có dấu xuất hiện trong text ("cap" → {"cấp"})."""
+    out: dict[str, set[str]] = {}
+    for w in _WORD.findall(unicodedata.normalize("NFC", text or "").lower()):
+        out.setdefault(_fold(w), set()).add(w)
+    return out
+
+
+def _same_word(token: str, typed: dict[str, set[str]], written: dict[str, set[str]]) -> bool:
+    """Từ của truy vấn có khớp từ của ghi chú không. Gõ có dấu thì phải đúng dấu, như phân loại ý định của hỏi đáp
+    (nhánh ≠ nhanh): "nâng cấp nhanh hơn" từng kéo theo ghi chú "Đếm cặp…" (góp ý 20/11/2026). Gõ không dấu, từ của
+    loại sanitizer, hay từ chỉ có trong từ khóa (viết không dấu) thì khớp mọi dạng."""
+    forms = typed.get(token)
+    if not forms or any(f.isascii() for f in forms):
+        return True
+    seen = written.get(token)
+    return not seen or bool(forms & seen)
+
+
 def _text(value, limit: int, what: str) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{what} phải là chữ")
@@ -264,6 +286,7 @@ def retrieve(question: str, run: dict, notes: list[dict], *, intent: str = "", k
     if intent == "explain_flow":  # chỉ xét chữ của câu hỏi: lỗi của lượt chấm không phải điều đang được hỏi
         groups, query = set(), set(tokens(question))
     docs = [tokens(" ".join([n["title"], n["keys"], n["keys"], n["body"]])) for n in pool]
+    typed = _forms(question)
     avg = sum(map(len, docs)) / len(docs) or 1.0
     df: dict[str, int] = {}
     for d in docs:
@@ -271,14 +294,16 @@ def retrieve(question: str, run: dict, notes: list[dict], *, intent: str = "", k
             df[t] = df.get(t, 0) + 1
     scored = []
     for note, d in zip(pool, docs):
+        written = _forms(f"{note['title']} {note['body']}")
+        hits = {t for t in query & set(d) if _same_word(t, typed, written)}
         score = GROUP_BOOST if groups & set(note["groups"]) else 0.0
-        for t in query & set(d):
+        for t in hits:
             tf = d.count(t)
             idf = math.log(1 + (len(docs) - df[t] + 0.5) / (df[t] + 0.5))
             score += idf * tf * (_BM25_K1 + 1) / (tf + _BM25_K1 * (1 - _BM25_B + _BM25_B * len(d) / avg))
         if score >= MIN_SCORE:
             scored.append({**note, "score": round(score, 2),
-                           "matched": len(query & set(tokens(f"{note['title']} {note['keys']}")))})
+                           "matched": len(hits & set(tokens(f"{note['title']} {note['keys']}")))})
     scored.sort(key=lambda n: -n["score"])  # sort ổn định: hòa điểm thì giữ thứ tự trong kho (ghi chú chung đặt trước)
     return [n for n in scored[:k] if n["score"] >= RELATIVE * scored[0]["score"]]
 

@@ -1180,15 +1180,17 @@ lưu JSON trong bảng `settings` (khóa `knowledge`; trống = `DEFAULT`, 20 gh
 `retrieve` chấm điểm từng ghi chú bằng BM25 (k1 = 1,2; b = 0,75) trên từ đã bỏ dấu, bỏ từ hỏi chung ("tại sao", "sai",
 "code"…), truy vấn là câu hỏi cộng loại sanitizer của lượt (verdict không vào truy vấn vì đã tính qua nhóm lỗi); ghi chú
 thuộc nhóm lỗi `roadmap.error_group` của lượt (thêm `tle` khi câu hỏi là `optimize`) được cộng 3 điểm; câu hỏi
-`explain_flow` không được cộng và truy vấn chỉ gồm chữ của câu hỏi. Giữ ghi chú đạt ít nhất 3 điểm, tối đa 2 ghi chú,
-ghi chú thứ hai phải đạt nửa điểm ghi chú đầu; ghi chú `lang` khác ngôn ngữ bài nộp bị bỏ; hòa điểm thì giữ thứ tự trong
-kho, nên ghi chú chung của mỗi nhóm đặt trước (câu "tại sao sai" trên bài WA lấy "Trường hợp biên của input"). Kho chỉ
-vài chục ghi chú nên không dùng embedding: không cần model hay dịch vụ thêm, và kết quả tất định, test được. Ghi chú đi
-vào prompt trong rào `GHI_CHÚ` cùng lời dặn `qa.notes` (bằng chứng thắng ghi chú). Khi trả lời tự động, câu `ask` của
-ghi chú đầu thành dòng "Tự kiểm tra" nếu lượt chấm có lỗi hoặc chậm và truy vấn trúng ít nhất hai từ trong tên hoặc từ
-khóa của ghi chú (`matched`): chỉ trúng nhóm lỗi thì các ghi chú cùng nhóm hòa điểm và ghi chú đầu là chọn đại.
-`api_run.ask` đọc kho đã lưu, chưa có file SQLite hoặc database lỗi thì dùng kho mặc định. *Vì sao:* giảng viên định
-hướng cách giải thích từng kiểu lỗi mà không phải viết lại prompt, và câu trả lời bám tài liệu đã duyệt.
+`explain_flow` không được cộng và truy vấn chỉ gồm chữ của câu hỏi. Từ người học gõ có dấu phải khớp đúng dấu với tên và
+thân ghi chú, như khi phân loại ý định (`_same_word`: "nâng cấp" không còn kéo theo ghi chú "Đếm cặp…"); gõ không dấu,
+từ của loại sanitizer hay từ chỉ có trong `keys` (viết không dấu) thì khớp mọi dạng. Giữ ghi chú đạt ít nhất 3 điểm, tối
+đa 2 ghi chú, ghi chú thứ hai phải đạt nửa điểm ghi chú đầu; ghi chú `lang` khác ngôn ngữ bài nộp bị bỏ; hòa điểm thì
+giữ thứ tự trong kho, nên ghi chú chung của mỗi nhóm đặt trước (câu "tại sao sai" trên bài WA lấy "Trường hợp biên của
+input"). Kho chỉ vài chục ghi chú nên không dùng embedding: không cần model hay dịch vụ thêm, và kết quả tất định, test
+được. Ghi chú đi vào prompt trong rào `GHI_CHÚ` cùng lời dặn `qa.notes` (bằng chứng thắng ghi chú). Khi trả lời tự động,
+câu `ask` của ghi chú đầu thành dòng "Tự kiểm tra" nếu lượt chấm có lỗi hoặc chậm và truy vấn trúng ít nhất hai từ trong
+tên hoặc từ khóa của ghi chú (`matched`): chỉ trúng nhóm lỗi thì các ghi chú cùng nhóm hòa điểm và ghi chú đầu là chọn
+đại. `api_run.ask` đọc kho đã lưu, chưa có file SQLite hoặc database lỗi thì dùng kho mặc định. *Vì sao:* giảng viên
+định hướng cách giải thích từng kiểu lỗi mà không phải viết lại prompt, và câu trả lời bám tài liệu đã duyệt.
 
 Gửi trước lời hỏi LLM (góp ý 17/11/2026 "tốc độ sinh test LLM lâu"): web gọi `fill_gaps(prefetch=True)`. Lời hỏi lượt
 1 của gen, spec, hunt (`llm_branch.PREFETCH`) chỉ phụ thuộc đề, code, ràng buộc và ví dụ, nên được lấy trước bằng cách
