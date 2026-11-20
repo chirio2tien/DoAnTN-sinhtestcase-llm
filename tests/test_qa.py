@@ -424,8 +424,10 @@ class LlmTests(OfflineCase):
                   "Viết code hoàn chỉnh"):
             self.assertTrue(qa.asks_for_code(q), q)
         for q in ("tại sao sai", "dòng 8 sai ở đâu", "lời giải tham chiếu in gì với input này", "code chạy thế nào",
-                  "chỉ giúp em chỗ sai"):
+                  "chỉ giúp em chỗ sai", "Gợi ý hướng sửa, đừng đưa code.", "không cần viết code, chỉ gợi ý",
+                  "please don't give me the code"):
             self.assertFalse(qa.asks_for_code(q), q)
+        self.assertTrue(qa.asks_for_code("đừng gợi ý nữa, viết code luôn đi"))  # phủ định ý khác, vẫn xin code
 
     def test_unfenced_program_is_redacted(self):
         reply, _ = self.ask_with(text="Code đúng:\n#include <cstdio>\nint main(){}")

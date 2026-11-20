@@ -124,10 +124,24 @@ _CODE_LOCKED = ("Lời giải đang khóa nên mình không viết code và khô
                 "bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:")
 
 
+# Cụm xin code ngay sau lời phủ định là dặn đừng đưa code ("gợi ý hướng sửa, đừng đưa code"): không tính.
+_NEGATED = re.compile(r"(?:\b(?:dung|khong|ko|k|khoi|chua|cam|no|not|dont|don t|without)\b(?:\s+(?:can|phai|"
+                      r"muon|nen|duoc|cho|give|need|want|show|me))*\s*)$")
+
+
 def asks_for_code(question: str) -> bool:
-    """Câu hỏi xin viết code, sửa hộ hay lời giải."""
+    """Câu hỏi xin viết code, sửa hộ hay lời giải; bỏ qua cụm đứng sau lời phủ định."""
     low, plain = _fold(question or "")
-    return any(_has(k, low, plain) for k in _CODE_REQUEST)
+    for k in _CODE_REQUEST:
+        pattern = r"(?<!\w)" + re.escape(_fold(k)[1]) + r"(?!\w)"
+        for m in re.finditer(pattern, plain):
+            typed = low[m.start():m.end()]
+            if typed != k and not typed.isascii():
+                continue
+            before = re.sub(r"[^a-z0-9]+", " ", plain[max(0, m.start() - 30):m.start()])
+            if not _NEGATED.search(before):
+                return True
+    return False
 
 
 # Câu hỏi kiến thức (ý định "concept"): thuật toán, cấu trúc dữ liệu, một bài khác, không nhắc tới code đang nộp.
