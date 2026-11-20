@@ -251,8 +251,9 @@ def _query(question: str, run: dict) -> list[str]:
 
 
 def retrieve(question: str, run: dict, notes: list[dict], *, intent: str = "", k: int = TOP_K) -> list[dict]:
-    """≤ k ghi chú hợp nhất (kèm "score"), điểm giảm dần. Ghi chú viết riêng cho ngôn ngữ khác bị bỏ qua. Câu hỏi về
-    luồng chạy (explain_flow) không hỏi về lỗi: không cộng điểm nhóm lỗi, không thêm loại sanitizer vào truy vấn."""
+    """≤ k ghi chú hợp nhất (kèm "score", và "matched" = số từ của truy vấn trúng tên hoặc từ khóa của ghi chú, phần
+    người viết ghi chú chọn), điểm giảm dần. Ghi chú viết riêng cho ngôn ngữ khác bị bỏ qua. Câu hỏi về luồng chạy
+    (explain_flow) không hỏi về lỗi: không cộng điểm nhóm lỗi, không thêm loại sanitizer vào truy vấn."""
     python = (run.get("submission") or {}).get("language") == "python"
     lang = "python" if python else "cpp"
     pool = [n for n in notes if n.get("lang") in ("", lang)]
@@ -276,7 +277,8 @@ def retrieve(question: str, run: dict, notes: list[dict], *, intent: str = "", k
             idf = math.log(1 + (len(docs) - df[t] + 0.5) / (df[t] + 0.5))
             score += idf * tf * (_BM25_K1 + 1) / (tf + _BM25_K1 * (1 - _BM25_B + _BM25_B * len(d) / avg))
         if score >= MIN_SCORE:
-            scored.append({**note, "score": round(score, 2)})
+            scored.append({**note, "score": round(score, 2),
+                           "matched": len(query & set(tokens(f"{note['title']} {note['keys']}")))})
     scored.sort(key=lambda n: -n["score"])  # sort ổn định: hòa điểm thì giữ thứ tự trong kho (ghi chú chung đặt trước)
     return [n for n in scored[:k] if n["score"] >= RELATIVE * scored[0]["score"]]
 

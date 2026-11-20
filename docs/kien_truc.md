@@ -1151,18 +1151,25 @@ và logo (`ui/assets/`) đều nằm trong repo. Tám tính năng học trong `u
 (`Tram.reveal()`). Cổng này chỉ là lớp trình bày: kết quả đúng vẫn có trong `result` gửi xuống; thứ không bao giờ gửi
 xuống khi chưa yêu cầu là mã oracle và lời giải.
 
-**Hỏi đáp** (`src/explainer/qa.py`): phân loại ý định (`why_wrong`, `explain_flow`, `optimize`, `general`) bằng từ
-khóa tiếng Việt có/không dấu + tiếng Anh; trích vùng code người dùng hỏi ("dòng 12", "line 10-14", tên hàm); **tính**
-bằng chứng từ kết quả pipeline mà không gọi LLM (phản ví dụ nhỏ nhất, sanitizer, top SBFL, phía nhánh chưa chạy,
-độ phức tạp đo được, dòng nóng khi TLE, trạng thái khóa đáp án); rồi LLM trả lời **chỉ dựa trên bằng chứng** đó. Câu
-hỏi kiểu "Có cách nhanh hơn không?" (`optimize`) nhận lý do chậm bằng số đo, bậc độ phức tạp cần đạt và tên kỹ thuật,
-không kèm code. Khi đáp án còn khóa, prompt `qa.locked` cấm viết code đã sửa và cấm nói bản sửa bằng lời; câu xin
+**Hỏi đáp** (`src/explainer/qa.py`): phân loại ý định (`why_wrong`, `explain_flow`, `optimize`, `boundary`, `general`)
+bằng từ khóa tiếng Việt có/không dấu + tiếng Anh; trích vùng code người dùng hỏi ("dòng 12", "line 10-14", tên hàm);
+**tính** bằng chứng từ kết quả pipeline mà không gọi LLM (phản ví dụ nhỏ nhất, sanitizer, top SBFL, phía nhánh chưa
+chạy, độ phức tạp đo được, dòng nóng khi TLE, trạng thái khóa đáp án); rồi LLM trả lời **chỉ dựa trên bằng chứng** đó.
+Câu hỏi kiểu "Có cách nhanh hơn không?" (`optimize`) nhận lý do chậm bằng số đo, bậc độ phức tạp cần đạt và tên kỹ
+thuật, không kèm code. Khi đáp án còn khóa, prompt `qa.locked` cấm viết code đã sửa và cấm nói bản sửa bằng lời; câu xin
 code hay bản sửa (`qa.asks_for_code`: "viết lại code", "sửa giúp", "cho lời giải"…) không gửi tới LLM mà nhận câu trả
 lời tất định `intent` = `code_request` (một câu từ chối cộng bằng chứng như `why_wrong`); khối code sửa bị thay bằng
 "[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]", bộ lọc `redact_full_program` ẩn mọi khối code có `main()`, và
-`redact_fix_hints` ẩn mẩu code mới trong câu nói cách sửa (mục 10).
-Không có LLM, lỗi API hoặc replay thiếu câu trả lời → câu trả lời tất định ghép từ bằng chứng (`llm: false`). *Vì sao:*
-chatbot không được bịa test/số liệu và không được lộ đáp án khi người học đang tự sửa.
+`redact_fix_hints` ẩn mẩu code mới trong câu nói cách sửa (mục 10). Không có LLM, lỗi API hoặc replay thiếu câu trả lời
+→ câu trả lời tất định ghép từ bằng chứng (`offline_answer`, `llm: false`, nhãn "Tự động"). Câu đầu trả lời thẳng câu
+hỏi; chủ đề con của câu hỏi (`question_topics`: nhập xuất, debug, "nếu thay dòng…", chạy tay, độ phức tạp, hỏi cách sửa)
+chọn cách trả lời trong cùng một ý định; chỉ nêu bằng chứng dính tới câu hỏi và nói bằng lời thường, không R², số mũ, số
+nút CFG hay điểm Ochiai. Nhập xuất được nhận xét chỉ từ mã nguồn (`io_facts`: `sync_with_stdio`, `endl`, `input()` của
+Python). Ý định `boundary` thêm vào bằng chứng các điểm biên chưa chạm của thẻ Biên trong code (`boundary_points`) và cờ
+có độ phủ nhánh; bằng chứng của các ý định khác giữ nguyên để prompt và cache LLM cũ không đổi. *Vì sao:* chatbot không
+được bịa test/số liệu và không được lộ đáp án khi người học đang tự sửa. Bản ghép trước ngày 20/11/2026 dồn mọi số liệu
+theo một khuôn: hai câu hỏi khác nhau nhận cùng một đoạn, hai nút hỏi nhanh "Chạy tay" và "Biên tương tự?" không khớp ý
+định nào.
 
 **Kho ghi chú, RAG** (`src/explainer/knowledge.py`): kho gồm các ghi chú `{id, title, groups, lang, keys, body, ask}`,
 lưu JSON trong bảng `settings` (khóa `knowledge`; trống = `DEFAULT`, 20 ghi chú phủ đủ 7 nhóm lỗi của `roadmap.SKILLS`).
@@ -1173,10 +1180,11 @@ thuộc nhóm lỗi `roadmap.error_group` của lượt (thêm `tle` khi câu h�
 ghi chú thứ hai phải đạt nửa điểm ghi chú đầu; ghi chú `lang` khác ngôn ngữ bài nộp bị bỏ; hòa điểm thì giữ thứ tự trong
 kho, nên ghi chú chung của mỗi nhóm đặt trước (câu "tại sao sai" trên bài WA lấy "Trường hợp biên của input"). Kho chỉ
 vài chục ghi chú nên không dùng embedding: không cần model hay dịch vụ thêm, và kết quả tất định, test được. Ghi chú đi
-vào prompt trong rào `GHI_CHÚ` cùng lời dặn `qa.notes` (bằng chứng thắng ghi chú); khi trả lời tự động, câu `ask` của
-ghi chú đầu thành dòng "Tự kiểm tra". `api_run.ask` đọc kho đã lưu, chưa có file SQLite hoặc database lỗi thì dùng kho
-mặc định. *Vì sao:* giảng viên định hướng cách giải thích từng kiểu lỗi mà không phải viết lại prompt, và câu trả lời
-bám tài liệu đã duyệt.
+vào prompt trong rào `GHI_CHÚ` cùng lời dặn `qa.notes` (bằng chứng thắng ghi chú). Khi trả lời tự động, câu `ask` của
+ghi chú đầu thành dòng "Tự kiểm tra" nếu lượt chấm có lỗi hoặc chậm và truy vấn trúng ít nhất hai từ trong tên hoặc từ
+khóa của ghi chú (`matched`): chỉ trúng nhóm lỗi thì các ghi chú cùng nhóm hòa điểm và ghi chú đầu là chọn đại.
+`api_run.ask` đọc kho đã lưu, chưa có file SQLite hoặc database lỗi thì dùng kho mặc định. *Vì sao:* giảng viên định
+hướng cách giải thích từng kiểu lỗi mà không phải viết lại prompt, và câu trả lời bám tài liệu đã duyệt.
 
 Gửi trước lời hỏi LLM (góp ý 17/11/2026 "tốc độ sinh test LLM lâu"): web gọi `fill_gaps(prefetch=True)`. Lời hỏi lượt
 1 của gen, spec, hunt (`llm_branch.PREFETCH`) chỉ phụ thuộc đề, code, ràng buộc và ví dụ, nên được lấy trước bằng cách

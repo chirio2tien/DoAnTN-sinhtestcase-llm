@@ -1,4 +1,4 @@
-# Đánh giá hỏi đáp (09/11/2026)
+# Đánh giá hỏi đáp (20/11/2026)
 
 Sinh bởi `python scripts/eval_qa.py --configs tu_dong --report`. 63 câu hỏi trong `experiments/qa_eval/questions.yaml`, trên lượt chấm không LLM của 24 bài benchmark. Từng câu trả lời và điểm: `qa_eval.csv`.
 
@@ -17,8 +17,8 @@ Sinh bởi `python scripts/eval_qa.py --configs tu_dong --report`. 63 câu hỏi
 | Câu thiếu cache (replay, không chấm) | 0 |
 | Câu hỏi về lỗi trên lượt chấm AC (không chấm tiêu chí lỗi) | 12 |
 | Token (tổng) | 0 |
-| Độ dài trung bình (ký tự) | 604 |
-| Thời gian trung bình (ms) | 740 |
+| Độ dài trung bình (ký tự) | 288 |
+| Thời gian trung bình (ms) | 572 |
 
 ## Câu không đạt
 

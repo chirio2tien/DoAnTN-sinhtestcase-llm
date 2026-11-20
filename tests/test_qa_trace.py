@@ -82,7 +82,10 @@ class OfflineAnswerTests(OfflineCase):
         rank = [{"line": n, "score": 0.31} for n in (4, 5, 6, 8, 9)] + [{"line": 12, "score": 0.1}]
         run = make_run(localization={"method": "sbfl-ochiai", "ranking": rank, "sanitizer": None})
         a = qa.answer("tại sao sai", run, SRC)["answer"]
-        self.assertIn("5 dòng cùng điểm cao nhất 0.31: dòng 4, dòng 5, dòng 6, dòng 8, dòng 9.", a)
+        self.assertIn("5 dòng đáng nghi ngang nhau: dòng 4, dòng 5, dòng 6, dòng 8, dòng 9.", a)
+        flow = qa.answer("luồng xử lý hàm solve như thế nào", run, SRC)["answer"]  # luồng chạy: không chọn dòng 4
+        self.assertIn("đi qua các dòng đáng nghi (dòng 4, dòng 5, dòng 6, dòng 8, dòng 9).", flow)
+        self.assertNotIn("nghi nhất", flow)
 
     def test_many_tied_lines_are_counted_and_sorted(self):
         """p024: 9 dòng hòa 0,71 mà mức trần cũ 6 cắt mất dòng lỗi 32 và báo sai là "6 dòng"."""
@@ -90,10 +93,10 @@ class OfflineAnswerTests(OfflineCase):
         run = make_run(localization={"method": "sbfl-ochiai", "ranking": [{"line": n, "score": 0.71} for n in lines],
                                      "sanitizer": None})
         a = qa.answer("tại sao sai", run, SRC)["answer"]
-        self.assertIn("14 dòng cùng điểm cao nhất 0.71 (liệt kê 12 dòng đầu): dòng 12, dòng 13, dòng 14", a)
+        self.assertIn("14 dòng đáng nghi ngang nhau (kể 12 dòng đầu): dòng 12, dòng 13, dòng 14", a)
         self.assertIn("dòng 32, dòng 33, dòng 40, dòng 41, dòng 42. Bộ test", a)
-        self.assertNotIn("nghi lỗi nhất", a)
-        self.assertNotIn("chạy tay phản ví dụ trên qua dòng 4,", a)
+        self.assertNotIn("nghi nhất", a)
+        self.assertNotIn("Thử chạy tay input này tới dòng", a)  # không chọn một dòng khi SBFL không tách được
 
     def test_branch_score_breaks_the_tie(self):
         """p001 trên web (SBFL theo nhánh): 6 dòng cùng điểm dòng 0,5 nhưng nhánh của dòng 8 được 0,58 → câu trả lời
@@ -101,8 +104,8 @@ class OfflineAnswerTests(OfflineCase):
         rank = [{"line": 8, "score": 0.5, "branch": 0.5774}] + [{"line": n, "score": 0.5} for n in (4, 5, 6, 10, 11)]
         run = make_run(localization={"method": "sbfl-ochiai", "ranking": rank, "sanitizer": None, "line": 8})
         a = qa.answer("tại sao sai", run, SRC)["answer"]
-        self.assertIn("dòng 8 (điểm 0.50, nhánh của dòng này 0.58)", a)
-        self.assertNotIn("cùng điểm cao nhất", a)
+        self.assertIn("Dòng đáng nghi nhất là dòng 8", a)
+        self.assertNotIn("ngang nhau", a)
 
     def test_test_counts_follow_the_subtask_table(self):
         """Người dùng: thẻ kết quả ghi 33/33 mà trợ giảng nói 55/55. Cả hai giờ đếm như bảng subtask: đúng trên số test có
@@ -118,9 +121,9 @@ class OfflineAnswerTests(OfflineCase):
         run = make_run(bugs=[{"kind": "tle", "input": "200000\n"}],
                        tle_profile={"line": 6, "code": "for (...)", "hot_lines": [{"line": 6, "hits": 97000295}]})
         a = qa.answer("tại sao sai", run, SRC)["answer"]
-        self.assertIn("Dòng chạy nhiều nhất: dòng 6", a)
+        self.assertTrue(a.startswith("Code chạy quá thời gian (TLE)"), a)
+        self.assertIn("Dòng chạy nhiều nhất là dòng 6", a)
         self.assertIn("97.000.295 lần", a)
-        self.assertIn("tối ưu được không?", a)
 
 
 class TraceServerTests(DataDirCase):

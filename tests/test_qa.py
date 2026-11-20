@@ -161,15 +161,13 @@ class OfflineAnswerTests(OfflineCase):
         self.assertEqual(r["intent"], "why_wrong")
         self.assertFalse(r["llm"])
         a = r["answer"]
-        self.assertIn("9/12", a)
-        self.assertIn("  stdin:\n    2\n    -5 -3\n", a)  # phản ví dụ ngắn nhất, in thành khối
-        self.assertIn("`0`", a)
-        self.assertIn("`-6`", a)
-        self.assertIn("dòng 4 (điểm 0.87): `int best = 0;`", a)
-        self.assertIn("dòng 8 (0.50)", a)
-        self.assertIn("dòng 8 `s > best`: phía sai (false) CHƯA từng chạy", a)
-        self.assertIn("Xin gợi ý", a)
-        self.assertNotIn("CẦN GỢI Ý", a)
+        self.assertTrue(a.startswith("Với input:\n    2\n    -5 -3\nCode in `0`, đáp án đúng là `-6`."), a)  # câu đầu
+        self.assertIn("Dòng đáng nghi nhất là dòng 4 `int best = 0;`, sau đó là dòng 8.", a)
+        self.assertIn("Trên bộ test, `s > best` ở dòng 8 chưa lần nào sai.", a)
+        self.assertIn("Thử chạy tay input này tới dòng 4", a)
+        for noise in ("9/12", "Ochiai", "0.87", "Kết quả chấm", "Bạn có thể hỏi", "Đáp án đang khóa"):
+            self.assertNotIn(noise, a)  # góp ý 20/11/2026: thẻ kết quả đã ghi; không điểm số, không đuôi cố định
+        self.assertLessEqual(len(a.splitlines()), 8)
         self.assertEqual(r["focus_lines"], [4, 8])
         self.assertEqual(r["evidence"]["counterexample"]["expected"], "-6")
 
@@ -178,9 +176,11 @@ class OfflineAnswerTests(OfflineCase):
         run["localization"]["sanitizer"] = {"tool": "asan", "kind": "heap-buffer-overflow",
                                             "line": 7, "message": "READ of size 4"}
         r = qa.answer("dòng 7 tại sao lỗi", run, SRC)
-        self.assertIn("AddressSanitizer (ASan) báo heap-buffer-overflow tại dòng 7: `int s = a[i] + a[j];`",
-                      r["answer"])
-        self.assertIn("dòng 7 trong hàm solve", r["answer"])
+        self.assertIn("AddressSanitizer (ASan) báo heap-buffer-overflow tại dòng 7: `int s = a[i] + a[j];` "
+                      "(READ of size 4).", r["answer"])
+        self.assertTrue(r["answer"].startswith("Dòng 7 trong hàm solve là chỗ sanitizer báo lỗi."))  # vùng được hỏi
+        run["localization"]["sanitizer"]["message"] = "heap-buffer-overflow on address 0x502000000014 at pc 0x561e"
+        self.assertIn("tại dòng 7: `int s = a[i] + a[j];`.", qa.answer("tại sao sai", run, SRC)["answer"])  # bỏ số hex
         self.assertEqual(r["focus_lines"][:2], [7, 4])
         self.assertEqual(r["evidence"]["focus"]["lines"], [7])
 
@@ -194,36 +194,47 @@ class OfflineAnswerTests(OfflineCase):
     def test_no_bug_says_not_enough_evidence(self):
         run = make_run(bugs=[], localization={})
         self.assertIn("chưa tìm thấy phản ví dụ", qa.answer("tại sao sai", run, SRC)["answer"])
+        run = make_run(bugs=[], localization={}, icpc={"verdict": "AC", "tests_passed": 12, "tests_total": 12})
+        a = qa.answer("Vì sao input này sai?", run, SRC)["answer"]
+        self.assertTrue(a.startswith("Code đã AC: đúng 12/12 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."))
+        self.assertIn("Có một chỗ bộ test chưa kiểm: `s > best` ở dòng 8 chưa lần nào sai.", a)
 
     def test_optimize_reports_measurement_prediction_and_loops(self):
         r = qa.answer("tối ưu code được không?", make_run(), SRC)
         a = r["answer"]
         self.assertEqual(r["intent"], "optimize")
-        self.assertIn("n^2.01", a)
-        self.assertIn("O(n^2)", a)
-        self.assertIn("n = 200000: ~40.2 s", a)
-        self.assertIn("NGUY CƠ TLE", a)
-        self.assertIn("hàm solve có vòng lặp lồng sâu 2 tầng", a)
-        self.assertIn("dòng 5, 6", a)
+        self.assertTrue(a.startswith("Code chưa đủ nhanh: thời gian tăng cỡ O(n^2), ở n = 200000 ước khoảng 40 s, "
+                                     "giới hạn 1 s."), a)
+        self.assertIn("Hàm solve có vòng lặp lồng 2 tầng (dòng 5, dòng 6).", a)
         self.assertIn("O(n log n)", a)   # mục tiêu cho n = 2e5 trong 1 s
         self.assertIn("sync_with_stdio", a)
+        for noise in ("n^2.01", "R²", "NGUY CƠ TLE", "Phân tích tĩnh", "~40.2"):
+            self.assertNotIn(noise, a)
         self.assertEqual(r["focus_lines"], [5, 6, 15])
 
     def test_explain_flow_of_function(self):
         r = qa.answer("luồng xử lý hàm solve như thế nào", make_run(), SRC)
         a = r["answer"]
         self.assertEqual(r["intent"], "explain_flow")
-        self.assertIn("hàm solve (dòng 3–11)", a)
-        self.assertIn("McCabe = 4", a)
-        self.assertIn("dòng 8: if `s > best`", a)
-        self.assertIn("phía sai (false) CHƯA từng chạy", a)
-        self.assertIn("true 30 lần, false 9 lần", a)
+        self.assertTrue(a.startswith("Hàm solve (dòng 3–11) có vòng for ở dòng 5 (`i < n`), vòng for ở dòng 6 "
+                                     "(`j < n`) và lệnh if ở dòng 8 (`s > best`); các vòng lặp lồng nhau tới 2 "
+                                     "tầng."), a)
+        self.assertIn("Trên bộ test, `s > best` ở dòng 8 chưa lần nào sai.", a)
+        self.assertNotIn("McCabe", a)  # số đo CFG không giúp người học hiểu luồng
+        self.assertNotIn("int solve(", a)  # không chép lại cả hàm: editor đã có, nút Mở dòng
         self.assertEqual(r["focus_lines"], [3, 8])
+        a = qa.answer("dòng 5 làm gì", make_run(), SRC)["answer"]
+        self.assertEqual(a, "Dòng 5 là vòng for trong hàm solve, rẽ theo `i < n`.\n"
+                            "Trên bộ test, điều kiện này đúng 30 lần, sai 9 lần.")
 
     def test_general_lists_what_to_ask(self):
         r = qa.answer("xin chào", make_run(), SRC)
         self.assertEqual(r["intent"], "general")
-        self.assertIn("tối ưu được không", r["answer"])
+        self.assertEqual(r["answer"], "Code bị WA: đúng 9/12 test có đáp án.\nHỏi \"vì sao sai?\" để xem input làm "
+                                      "code sai và dòng đáng nghi, hoặc \"chạy tay với input này\" để tự lần theo từng "
+                                      "bước.")
+        ac = make_run(bugs=[], localization={}, icpc={"verdict": "AC", "tests_passed": 12, "tests_total": 12})
+        self.assertNotIn("sai?", qa.answer("xin chào", ac, SRC)["answer"])  # code đã AC: không mời hỏi "vì sao sai"
 
     def test_evidence_is_json(self):
         json.dumps(qa.answer("tại sao sai", make_run(), SRC)["evidence"], ensure_ascii=False)
@@ -241,13 +252,13 @@ class CfgGraphCoverageTests(OfflineCase):
         run = make_run(cfg_graph=graph)
         del run["coverage_llvm"]
         r = qa.answer("giải thích hàm solve", run, SRC)
-        self.assertIn("dòng 8 `if (s > best)`: phía đúng (true) CHƯA từng chạy", r["answer"])
-        self.assertNotIn("phía sai (false) CHƯA", r["answer"])
-        self.assertIn("dòng 5: for", r["answer"])  # điểm điều khiển lấy bằng regex
+        self.assertIn("`if (s > best)` ở dòng 8 chưa lần nào đúng", r["answer"])
+        self.assertNotIn("chưa lần nào sai", r["answer"])
+        self.assertIn("vòng for ở dòng 5", r["answer"])  # điểm điều khiển lấy bằng regex
 
     def test_uncovered_cond_without_edges(self):
         sentence = qa._branch_sentence({"line": 3, "cond": "x > 0", "never": [], "covered": False})
-        self.assertEqual(sentence, "dòng 3 `x > 0`: chưa test nào chạy tới")
+        self.assertEqual(sentence, "chưa lần nào chạy tới dòng 3")
 
     def test_same_line_conditions_matched_by_column(self):
         static = {"branches": [{"line": 8, "col": 9, "cond": "a > 0"}, {"line": 8, "col": 18, "cond": "b > 0"}]}
@@ -331,7 +342,7 @@ class LlmTests(OfflineCase):
         self.assertNotIn("INT_MIN", reply["answer"])            # sửa một phần cũng là code đã sửa: ẩn
         self.assertIn("[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]", reply["answer"])
         self.assertNotIn("int main()", reply["answer"])
-        self.assertIn("bấm Xin gợi ý để mở", reply["answer"])
+        self.assertIn("xem thẻ Gợi ý bên dưới khung hỏi đáp", reply["answer"])  # tên thẻ có thật trên trang
         reply, _ = self.ask_with(text=leaked, gate={"unlocked": True, "reason": "x"})
         self.assertIn("int main()", reply["answer"])
         self.assertIn("int best = INT_MIN;", reply["answer"])
@@ -397,8 +408,13 @@ class LlmTests(OfflineCase):
             client.chat.assert_not_called()  # không gửi LLM: không có gì để lộ
             self.assertEqual((reply["intent"], reply["llm"]), ("code_request", False))
             self.assertTrue(reply["answer"].startswith(qa._CODE_LOCKED))
-            self.assertIn("Phản ví dụ", reply["answer"])  # vẫn có bằng chứng để tự tìm
+            self.assertIn("Với input:\n    2\n    -5 -3", reply["answer"])  # vẫn có bằng chứng để tự tìm
+            self.assertTrue(reply["answer"].endswith(f"Cần thêm gợi ý thì mở {qa.HINTS}."))
             self.assertIn(4, reply["focus_lines"])
+            ac = make_run(bugs=[], localization={}, icpc={"verdict": "AC", "tests_passed": 12, "tests_total": 12})
+            self.assertEqual(qa.answer("Viết lại code cho em đi", ac, SRC)["answer"],
+                             "Code đã AC: đúng 12/12 test có đáp án, nên không có lỗi nào cần sửa; mình không viết "
+                             "lại code thay bạn.")
             reply = qa.answer("Viết lại code cho em đi", make_run(answer_gate={"unlocked": True}), SRC)
         client.chat.assert_called_once()  # đáp án đã mở: LLM được đưa bản sửa
         self.assertNotEqual(reply["intent"], "code_request")
@@ -418,11 +434,160 @@ class LlmTests(OfflineCase):
     def test_missing_or_failing_llm_falls_back_offline(self):
         reply, _ = self.ask_with(missing=True)
         self.assertFalse(reply["llm"])
-        self.assertIn("dòng 4 (điểm 0.87)", reply["answer"])
+        self.assertIn("Dòng đáng nghi nhất là dòng 4", reply["answer"])
         client = mock.Mock()
         client.chat.side_effect = RuntimeError("NO_API_KEY")
         with mock.patch.object(qa, "_llm", return_value=client):
             self.assertFalse(qa.answer("tại sao sai", make_run(), SRC)["llm"])
+
+
+# Bài AC giống ảnh chụp người dùng gửi ngày 20/11/2026: chạy O(n), ~0,15 s ở n = 200000, giới hạn 2 s, đã tắt đồng bộ
+# cin/cout. Dòng 13 là if `ans>sum/(i+1)` (dòng 25 trong code thật của người dùng).
+AC_SRC = """#include <bits/stdc++.h>
+using namespace std;
+#define ll long long
+ll a[200005];
+void clover(){
+    int n; cin >> n;
+    for (int i = 0; i < n; i++) cin >> a[i];
+    ll sum = 0, ans = 0;
+    for (int i = 0; i < n; i++) {
+        sum += a[i];
+        if(i==0){cout<<a[i]<<" ";ans=a[i];}
+        else
+        if(ans>sum/(i+1)){cout<<sum/(i+1)<<" ";ans=sum/(i+1);}
+        else cout<<ans<<" ";
+    }
+    cout << "\\n";
+}
+int main(){
+    ios::sync_with_stdio(false); cin.tie(nullptr);
+    int t; cin >> t;
+    while (t--) clover();
+}
+"""
+AC_STATIC = {
+    "functions": [{"name": "clover", "start": 5, "end": 17}, {"name": "main", "start": 18, "end": 22}],
+    "branches": [{"line": 7, "col": 23, "kind": "for", "cond": "i < n", "function": "clover"},
+                 {"line": 9, "col": 23, "kind": "for", "cond": "i < n", "function": "clover"},
+                 {"line": 11, "col": 12, "kind": "if", "cond": "i==0", "function": "clover"},
+                 {"line": 13, "col": 12, "kind": "if", "cond": "ans>sum/(i+1)", "function": "clover"},
+                 {"line": 21, "col": 12, "kind": "while", "cond": "t--", "function": "main"}],
+    "loop_depth": {"clover": 1, "main": 1}, "call_graph": {"clover": [], "main": ["clover"]}, "input_lines": [6, 7, 20],
+}
+
+
+def ac_run(**over):
+    run = {"icpc": {"verdict": "AC", "tests_passed": 40, "tests_total": 40}, "bugs": [], "localization": {},
+           "coverage_llvm": {"branches": [
+               {"line": 7, "col": 23, "true_count": 802174, "false_count": 69},
+               {"line": 9, "col": 23, "true_count": 802174, "false_count": 69},
+               {"line": 11, "col": 12, "true_count": 69, "false_count": 802105},
+               {"line": 13, "col": 12, "true_count": 100204, "false_count": 701901},
+               {"line": 21, "col": 12, "true_count": 69, "false_count": 1}]},
+           "answer_gate": {"unlocked": False, "reason": "chưa xin gợi ý"},
+           "complexity": {"points": [{"size": 2, "seconds": 0.001}, {"size": 131072, "seconds": 0.1}],
+                          "slope": 0.896, "label": "O(n)", "r2": 1.0, "predicted_seconds": 0.1533, "verdict": "ok",
+                          "max_size": 200000, "time_limit_s": 2.0}}
+    run.update(over)
+    return run
+
+
+class NaturalAnswerTests(OfflineCase):
+    """Góp ý 20/11/2026 (ảnh chụp): câu trả lời Tự động "rập khuôn, không tự nhiên, lan man". "Nâng cấp nhanh hơn" và
+    "nhập xuất nhanh hơn" nhận cùng một đoạn (số mũ 0.896, R², "Phân tích tĩnh (Clang)", câu tự kiểm tra về nhập xuất);
+    "nếu thay dòng 25 có sao không" nhận độ phủ của cả dòng 23, độ phức tạp và lời mời hỏi "tại sao sai?" dù đã AC."""
+
+    static = AC_STATIC
+    NOISE = ("R²", "0.896", "n^", "Phân tích tĩnh", "Clang", "Bạn có thể hỏi", "Kết quả chấm", "Tự kiểm tra", "→",
+             "tại sao sai", "Đáp án đang khóa")
+
+    def ask(self, question, run=None):
+        return qa.answer(question, run or ac_run(), AC_SRC)
+
+    def clean(self, answer):
+        for noise in self.NOISE:
+            self.assertNotIn(noise, answer)
+
+    def test_faster_and_faster_io_get_different_direct_answers(self):
+        faster = self.ask("code này có nâng cấp nhanh hơn nữa ko")
+        io = self.ask("có cách nào nhập xuất nhanh hơn ko hay code debug")
+        self.assertEqual(faster["answer"],
+                         "Không cần nhanh hơn để qua bài: thời gian tăng cỡ O(n), ở n = 200000 ước khoảng 0,15 s, "
+                         "giới hạn 2 s.\nPhần nhập xuất cũng đã nhanh: tắt đồng bộ cin/cout với stdio ở dòng 19.")
+        self.assertTrue(io["answer"].startswith("Nhập xuất của code đã nhanh: tắt đồng bộ cin/cout với stdio ở dòng "
+                                                "19.\nĐo thực nghiệm, cả chương trình ở n = 200000 chỉ khoảng 0,15 s"))
+        self.assertIn("Xem giá trị biến ở tab Thử input", io["answer"])  # "hay code debug": công cụ thay cho cout debug
+        self.assertEqual(io["focus_lines"], [19])  # nút Mở dòng trỏ vào chỗ nhập xuất, không phải các vòng lặp
+        for r in (faster, io):
+            self.clean(r["answer"])
+
+    def test_what_if_line_answers_about_that_line_only(self):
+        r = self.ask("nếu thay dòng 13 đi có sao ko")
+        self.assertEqual(r["answer"],
+                         "Dòng 13 là lệnh if trong hàm clover, rẽ theo `ans>sum/(i+1)`.\n"
+                         "Trên bộ test, điều kiện này đúng 100.204 lần, sai 701.901 lần, nên thay đổi ở đây được "
+                         "kiểm ở cả hai phía.\nCode hiện AC: đúng 40/40 test có đáp án; sửa xong bấm Kiểm tra để biết "
+                         "thay đổi còn giữ AC không.")
+        self.assertEqual(r["focus_lines"], [13])
+        self.clean(r["answer"])
+        self.assertNotIn("dòng 11", r["answer"])  # không kể độ phủ của dòng khác
+        run = ac_run()
+        run["coverage_llvm"]["branches"][3].update(true_count=0)
+        self.assertIn("điều kiện này chưa lần nào đúng, nên thay đổi chỉ ảnh hưởng phía đó sẽ không bị bộ test "
+                      "phát hiện", self.ask("nếu đổi dòng 13 thì sao", run)["answer"])
+
+    def test_quick_chips_get_their_own_answers(self):
+        """Hai nút "Chạy tay" và "Biên tương tự?" trước đây không khớp ý định nào và ra cùng đoạn chung."""
+        trace, edge = self.ask("Chạy tay với input này"), self.ask("Còn trường hợp biên nào tương tự?")
+        self.assertEqual((trace["intent"], edge["intent"]), ("explain_flow", "boundary"))
+        self.assertTrue(trace["answer"].startswith("Code đã AC: đúng 40/40 test có đáp án, nên chưa có input sai để "
+                                                   "chạy tay."))
+        self.assertTrue(edge["answer"].startswith("Trên bộ test, mọi điều kiện đều đã chạy cả hai phía"))
+        wa = make_run()
+        with mock.patch.object(qa, "_static", return_value=STATIC):
+            trace = qa.answer("Chạy tay với input này", wa, SRC)["answer"]
+            edge = qa.answer("Còn trường hợp biên nào tương tự?", wa, SRC)["answer"]
+        self.assertIn("Bắt đầu từ dòng 4 `int best = 0;`, dòng đáng nghi nhất", trace)
+        self.assertIn("bấm nút Xem giá trị ở tab Dòng nghi ngờ", trace)
+        self.assertIn("Phản ví dụ hiện có là input:\n    2\n    -5 -3", edge)
+        self.assertIn("`s > best` ở dòng 8 chưa lần nào sai: thử nghĩ input làm điều kiện đó đổi phía", edge)
+
+    def test_boundary_uses_the_code_boundary_checklist(self):
+        details = [{"line": 7, "kind": "rel", "expr": "i < n", "eval": True, "eq": True},
+                   {"line": 13, "kind": "rel", "expr": "ans > sum / (i + 1)", "eval": True, "eq": False, "near": True},
+                   {"line": 13, "kind": "div", "expr": "sum / (i + 1)", "eval": True, "zero": False},
+                   {"line": 30, "kind": "rel", "expr": "x <= y", "eval": False}]
+        r = self.ask("còn trường hợp biên nào tương tự không", ac_run(boundary={"details": details}))
+        self.assertEqual(r["answer"].splitlines()[0],
+                         "Bộ test chưa chạm các biên này trong code: `ans > sum / (i + 1)` ở dòng 13: hai vế mới lệch "
+                         "nhau 1, chưa lần nào bằng; `sum / (i + 1)` ở dòng 13: số chia chưa lần nào bằng 0; chưa test "
+                         "nào chạy tới `x <= y` ở dòng 30.")
+        self.assertEqual(r["focus_lines"], [13, 30])
+        other = qa.answer("tại sao sai", ac_run(boundary={"details": details}), AC_SRC)
+        self.assertNotIn("boundary", other["evidence"])  # ý định khác: bằng chứng (prompt, cache LLM) không đổi
+
+    def test_other_ac_questions_stay_short(self):
+        cases = {"Vì sao input này sai?": "Code đã AC: đúng 40/40 test có đáp án, hệ thống chưa tìm thấy phản ví dụ "
+                                          "nào.",
+                 "dòng 13 làm gì": "Dòng 13 là lệnh if trong hàm clover, rẽ theo `ans>sum/(i+1)`.\nTrên bộ test, điều "
+                                   "kiện này đúng 100.204 lần, sai 701.901 lần.",
+                 "độ phức tạp bao nhiêu": "Đo thực nghiệm, thời gian tăng cỡ O(n), ở n = 200000 ước khoảng 0,15 s, "
+                                          "giới hạn 2 s, nên code chạy kịp giới hạn.\nTrong hàm clover, các vòng lặp "
+                                          "(dòng 7, dòng 9) không lồng nhau.",
+                 "viết lại code cho em": "Code đã AC: đúng 40/40 test có đáp án, nên không có lỗi nào cần sửa; mình "
+                                         "không viết lại code thay bạn."}
+        for question, answer in cases.items():
+            self.assertEqual(self.ask(question)["answer"], answer, question)
+
+    def test_python_input_and_cpp_endl(self):
+        py = qa.io_facts("n = int(input())\nfor _ in range(n):\n    print(input())  # input()\n", python=True)
+        self.assertEqual((py["fast"], py["lines"]), (False, [1, 3]))
+        self.assertTrue(py["slow"].startswith("code đọc bằng input() ở dòng 1, dòng 3; "))
+        io = qa.io_facts("int main(){ int n; cin >> n; for(;;) cout << n << endl; }")
+        self.assertIn("chưa tắt đồng bộ", io["slow"])
+        self.assertIn("dòng 1 dùng endl", io["endl"])
+        self.assertIs(qa.io_facts("int main(){ int n; scanf(\"%d\", &n); printf(\"%d\", n); }")["fast"], True)
 
 
 class SpeedExplanationTests(OfflineCase):
@@ -451,7 +616,7 @@ class SpeedExplanationTests(OfflineCase):
         r = qa.answer("Có cách nhanh hơn không?", run, SRC)
         a = r["answer"]
         self.assertEqual(r["evidence"]["hot_line"]["line"], 6)
-        self.assertIn("Dòng chạy nhiều nhất: dòng 6", a)
+        self.assertIn("Dòng chạy nhiều nhất là dòng 6", a)
         self.assertIn("97.000.295 lần ngay trên input đã thu nhỏ còn 1560 ký tự", a)
         self.assertIn("bậc O(n log n) là đủ; code đã tăng theo O(n) nên chỗ chậm là chi phí cho mỗi phần tử", a)
         self.assertIn("sàng Eratosthenes", a)

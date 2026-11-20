@@ -42,8 +42,8 @@ DEFAULTS = {
         "bỏ hoặc đổi (ví dụ không nói \"thiếu điều kiện w > 2\", \"đổi int thành long long\", \"sửa < thành <=\"). "
         "Được phép: chỉ dòng hoặc vùng nghi ngờ, nói với input nào code in gì và đề yêu cầu gì, gọi tên loại lỗi "
         "(điều kiện biên, tràn số, khởi tạo…), rồi kết thúc bằng MỘT câu hỏi gợi mở để người học tự thấy chỗ sai. "
-        "Người học xin code, lời giải hay bản sửa: từ chối trong một câu, nhắc nút Xin gợi ý (gợi ý theo bậc), rồi "
-        "đưa câu hỏi gợi mở."
+        "Người học xin code, lời giải hay bản sửa: từ chối trong một câu, nhắc thẻ Gợi ý bên dưới khung hỏi đáp (gợi ý "
+        "theo bậc), rồi đưa câu hỏi gợi mở."
     ),
     "qa.unlocked": "Đáp án đã mở: được phép đưa bản sửa đầy đủ nếu người dùng yêu cầu.",
     "qa.optimize": (

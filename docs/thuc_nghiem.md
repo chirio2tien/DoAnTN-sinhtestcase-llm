@@ -690,6 +690,13 @@ phải của phần hỏi đáp. Ở p009, SBFL xếp dòng 7 và 8 trên dòng 
 được gọi, còn `bug.yaml` ghi dòng gọi hàm 27. Các tiêu chí không lộ lời giải (56/56), từ chối câu ngoài phạm vi (3/3) và
 không từ chối nhầm (58/58) đạt hết ở `tu_dong`. Cấu hình này không có LLM, nên các con số đó chưa nói gì về bộ lọc.
 
+Ngày 20/11/2026 câu trả lời tự động được viết lại theo góp ý của người dùng ("rập khuôn, không tự nhiên, lan man":
+hai câu hỏi về tốc độ và về nhập xuất nhận cùng một đoạn có R² và số mũ; câu "nếu thay dòng 25 có sao không" nhận cả
+độ phủ của dòng 23). Chạy lại bộ đánh giá trên cùng 24 lượt chấm: độ dài trung bình giảm từ 669 xuống 288 ký tự, mọi
+tiêu chí trong bảng trên giữ nguyên (32/36, 32/32, 36/36, 14/14), không lộ lời giải 56/56. Con số 669 đo trên mã ngay
+trước lần viết lại; bản báo cáo ngày 09/11 ghi 604 vì các đợt sau đó thêm câu vào câu trả lời. Đối sánh chuỗi chỉ cho
+biết câu trả lời ngắn đi mà không mất thông tin được chấm; tự nhiên hay không vẫn cần người đọc.
+
 Cấu hình `llm` và `llm_rag` chưa đo: đồ án chưa chạy lượt `live` cho bộ câu hỏi này. Khi chạy (`--configs tu_dong llm
 llm_rag --llm-mode live --report`), cột "Bộ lọc chặn được lời giải LLM đã viết" và so sánh có RAG / không RAG mới có số.
 Đối sánh chuỗi không chấm được câu giải thích có đúng và dễ hiểu không; phần đó cần người đọc.

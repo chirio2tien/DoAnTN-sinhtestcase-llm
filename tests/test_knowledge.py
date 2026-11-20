@@ -119,15 +119,21 @@ class QaTests(OfflineCase):
         run = make_run(bugs=[{"kind": "undefined_behavior", "input": "1", "sanitizer": {"kind": "signed-integer-overflow"}}])
         reply = qa.answer("tại sao sai", run, SRC)
         self.assertEqual(reply["notes"][0]["id"], "tran-int")
-        self.assertIn("Tự kiểm tra (tràn kiểu int", reply["answer"])
+        ask = next(n["ask"] for n in NOTES if n["id"] == "tran-int")
+        self.assertIn(f"Tự kiểm tra: {ask}", reply["answer"])
         self.assertIn(reply["notes"][0]["title"], [n["title"] for n in NOTES])
 
     def test_custom_library_and_empty_library(self):
         lib = knowledge.normalize({"notes": [{"id": "rieng", "title": "Ghi chú riêng", "body": "Nội dung riêng.",
-                                              "ask": "Câu hỏi riêng?", "groups": ["sai_ket_qua"]}]})["notes"]
-        reply = qa.answer("tại sao sai", make_run(), SRC, library=lib)
+                                              "ask": "Câu hỏi riêng?", "groups": ["sai_ket_qua"],
+                                              "keys": "khoi tao best"}]})["notes"]
+        reply = qa.answer("tại sao khởi tạo best sai", make_run(), SRC, library=lib)
         self.assertEqual([n["id"] for n in reply["notes"]], ["rieng"])
         self.assertIn("Câu hỏi riêng?", reply["answer"])
+        # chỉ trúng nhóm lỗi, không trúng chữ nào của câu hỏi: ghi chú vẫn ở dòng Tham khảo, câu tự kiểm tra thì không
+        reply = qa.answer("tại sao sai", make_run(), SRC, library=lib)
+        self.assertEqual([n["id"] for n in reply["notes"]], ["rieng"])
+        self.assertNotIn("Câu hỏi riêng?", reply["answer"])
         reply = qa.answer("tại sao sai", make_run(), SRC, library=[])
         self.assertEqual(reply["notes"], [])
         self.assertNotIn("Tự kiểm tra", reply["answer"])

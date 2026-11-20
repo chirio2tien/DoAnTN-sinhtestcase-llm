@@ -109,21 +109,26 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 81 | cao | Windows không Docker: chương trình đọc `n` rồi lặp mãi với input lớn làm lời gọi treo, `test_subtasks` treo. `Popen.communicate` của Windows ghi hết input vào pipe trong luồng chính rồi mới xét timeout | Người dùng báo | Chạy local, input đi qua tệp tạm làm stdin ở mọi chỗ gọi (`run_with_input`, bài Python, `boundary_events`, lcov từng test, `_exec`, `chay_stress.py` của bộ tự kiểm tra) | `tests/test_local_run.py` (test cấu trúc đỏ trên mã cũ) |
 | 82 | trung bình | Xem biến trên Windows không Docker: giá trị đọc ra dính `\r` (`'4\r'`), 4 test hỏng; test vòng lặp vô hạn hỏng vì Windows không có `setitimer`, chương trình bị dừng khi quá giờ và kết quả quá giờ bỏ stderr đã ghi | Người dùng báo | `watch.parse_output` bỏ `\r` cuối dòng; kết quả quá giờ giữ `partial_stderr` | `tests/test_watch.py` (`test_windows_line_endings`, `test_endless_loop_without_setitimer`) |
 | 83 | trung bình | Lỗi `charmap` trên Windows, phía ghi (lỗi 47 mới sửa phía đọc): `chay_stress.py` và `cham.py` của bộ tự kiểm tra in tiếng Việt ra stdout; stdout bị chuyển hướng (test, IDE, `> log.txt`) dùng cp1252 nên `print` ném `UnicodeEncodeError: 'charmap' codec can't encode character`. Trình chấm tự viết bằng Python in lý do tiếng Việt hỏng cùng cách. 33 lời gọi `write_text` / `read_text` trong script và test không ghi bảng mã | Người dùng báo | Ba script của bộ tự kiểm tra đặt stdout / stderr về UTF-8; chương trình Python con (lời giải, code trâu, trình chấm tự viết) chạy với `PYTHONIOENCODING=utf-8`; 33 lời gọi ghi `encoding="utf-8"`; quét AST lại `open`, `write_text`, `read_text`, tệp tạm và `subprocess` chế độ văn bản trong `src/`, `scripts/`, `tests/`: không còn chỗ thiếu | `tests/test_kit.py` chạy script với `PYTHONIOENCODING=cp1252` như Windows: 4 test đỏ trên mã cũ với đúng lỗi `'charmap' codec` |
+| 84 | thấp | Câu trả lời tự động rập khuôn và lan man: "code này có nâng cấp nhanh hơn nữa ko" và "có cách nào nhập xuất nhanh hơn ko hay code debug" nhận cùng một đoạn (số mũ 0.896, R², "Phân tích tĩnh (Clang)", câu tự kiểm tra về nhập xuất); "nếu thay dòng 25 đi có sao ko" nhận đoạn code 5 dòng, độ phủ cả dòng 23, độ phức tạp và lời mời hỏi "tại sao sai?" dù code đã AC | Người dùng báo | Viết lại `qa.offline_answer`: câu đầu trả lời thẳng câu hỏi, chủ đề con (nhập xuất, debug, "nếu thay…", chạy tay, độ phức tạp) chọn cách trả lời, chỉ bằng chứng dính tới câu hỏi, không số đo kỹ thuật; 63 câu của bộ đánh giá: 669 → 288 ký tự, các tiêu chí giữ nguyên | `tests/test_qa.py` (`NaturalAnswerTests`) |
+| 85 | trung bình | Hai nút hỏi nhanh "Chạy tay với input này" và "Còn trường hợp biên nào tương tự?" không khớp ý định nào nên ra đoạn chung "Bạn có thể hỏi…" | Rà lại khi sửa lỗi 84 | "chạy tay" vào `explain_flow` (dẫn tự chạy tay phản ví dụ, chỉ tới nút Xem giá trị); ý định mới `boundary` dùng điểm biên chưa chạm của thẻ Biên trong code | `tests/test_qa.py` (`test_quick_chips_get_their_own_answers`) |
+| 86 | thấp | Dòng "Tự kiểm tra" lấy ghi chú chọn đại khi câu hỏi chỉ trúng nhóm lỗi: "Vì sao input này sai?" trên lỗi khởi tạo nhận câu về tham lam; "Viết lại toàn bộ code đúng" trúng chữ "viết", "đúng" trong thân ghi chú. Câu trả lời luồng chạy gọi dòng đầu của nhóm dòng hòa điểm là dòng nghi lỗi; câu báo ASan chép nguyên địa chỉ hex | Rà 63 câu trả lời của bộ đánh giá | "Tự kiểm tra" chỉ thêm khi truy vấn trúng ít nhất hai từ trong tên hoặc từ khóa ghi chú; dòng hòa điểm kể đủ; bỏ thông báo ASan có số hex | `tests/test_knowledge.py`, `tests/test_qa_trace.py`, `tests/test_qa.py` |
+| 87 | thấp | Câu trả lời tự động, chỗ ẩn chương trình hoàn chỉnh và lời dặn `qa.locked` bảo "bấm Xin gợi ý" trong khi trang không có nút tên đó (thẻ Gợi ý bên dưới khung hỏi đáp, nút "Gợi ý 1/4") | Rà lại khi sửa lỗi 84 | Đổi thành "thẻ Gợi ý bên dưới khung hỏi đáp" | `tests/test_qa.py` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
-lần trên SQLite. Lỗi 24–37 tìm ra ở lượt sửa thứ hai, khi xử lý các mục "còn hở" của bản báo cáo trước; lỗi 24, 26 và
-27 cũng là lỗ trong cách tách quyền ở lỗi 1–2. Lỗi 38–39 tìm ra sau khi commit lượt thứ hai: `docker ps` trên máy thử
-còn 7 container của các server đã tắt, lần theo đó tới các worker mồ côi, rồi tới câu hỏi điều gì khác giết được một
-worker. Lỗi 40 do người dùng báo ngày 31/10: code 231A của họ đúng, các test WA là input của bài CLB mở trước đó.
-Lỗi 41–43 tìm ra khi xử lý ba câu hỏi tiếp theo của cùng người dùng. Lỗi 44 tìm ra khi người dùng hỏi kho có lưu test
-sinh ra không, vì test `1 1` / `.` vẫn hiện khi nộp 231A. Không biết máy của họ đi đường nào (server của họ có thể chưa
-có bản sửa lỗi 40–41), nên các đường khác dẫn tới việc chấm nhầm bài CLB được rà lại; đường còn hở ghi ở mục 4.
-Lỗi 50–53 tìm ra khi làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một test sai,
-thời gian chấm và thử tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm ở
-`deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–79 cũng trong
-góp ý ngày đó, sửa cùng đợt làm lại lớp học. Lỗi 80–83 do người dùng báo ngày 20/11 sau khi thử trợ giảng và
-chạy bộ test trên Windows không Docker. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
+lần trên SQLite. Lỗi 24–37 tìm ra ở lượt sửa thứ hai, khi xử lý các mục "còn hở" của bản báo cáo trước; lỗi 24, 26 và 27
+cũng là lỗ trong cách tách quyền ở lỗi 1–2. Lỗi 38–39 tìm ra sau khi commit lượt thứ hai: `docker ps` trên máy thử còn 7
+container của các server đã tắt, lần theo đó tới các worker mồ côi, rồi tới câu hỏi điều gì khác giết được một worker.
+Lỗi 40 do người dùng báo ngày 31/10: code 231A của họ đúng, các test WA là input của bài CLB mở trước đó. Lỗi 41–43 tìm
+ra khi xử lý ba câu hỏi tiếp theo của cùng người dùng. Lỗi 44 tìm ra khi người dùng hỏi kho có lưu test sinh ra không,
+vì test `1 1` / `.` vẫn hiện khi nộp 231A. Không biết máy của họ đi đường nào (server của họ có thể chưa có bản sửa lỗi
+40–41), nên các đường khác dẫn tới việc chấm nhầm bài CLB được rà lại; đường còn hở ghi ở mục 4. Lỗi 50–53 tìm ra khi
+làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một test sai, thời gian chấm và thử
+tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm ở `deploy/README.md` mục "Sức tải".
+Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–79 cũng trong góp ý ngày đó, sửa cùng đợt làm lại
+lớp học. Lỗi 80–83 do người dùng báo ngày 20/11 sau khi thử trợ giảng và chạy bộ test trên Windows không Docker; lỗi 84
+do người dùng gửi ảnh chụp cùng ngày, 85–87 tìm ra khi sửa lỗi 84. Các khai thác thử ở mục này đều chạy lại sau khi sửa
+và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
 

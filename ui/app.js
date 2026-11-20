@@ -2048,7 +2048,10 @@
   // vết xử lý của một câu trả lời (src/explainer/qa.py answer(trace=True)); máy chủ chỉ gửi cho Giảng viên trở lên
   function answerHtml(d) {
     const label = d.llm ? 'LLM' : 'Tự động';
-    const who = `Trợ giảng · ${escapeHtml(INTENT_VI[d.intent] || d.intent || 'Trả lời')} · <span class="badge ${d.llm ? 'badge-info' : ''}">${escapeHtml(label)}</span>`;
+    // Tự động: không qua LLM (máy chủ chưa có LLM, LLM lỗi hoặc hết hạn mức, người học tắt gửi code, xin code khi khóa)
+    const tip = d.llm ? 'Câu trả lời do LLM viết từ bằng chứng của lượt chấm'
+      : 'Câu trả lời ghép tự động từ bằng chứng của lượt chấm, không qua LLM';
+    const who = `Trợ giảng · ${escapeHtml(INTENT_VI[d.intent] || d.intent || 'Trả lời')} · <span class="badge ${d.llm ? 'badge-info' : ''}" title="${escapeAttr(tip)}">${escapeHtml(label)}</span>`;
     const lines = (d.focus_lines || []).filter((n) => Number.isInteger(Number(n)));
     const focus = lines.length ? `<div class="focus-lines">${lines.map((n) =>
       `<button type="button" class="btn btn-ghost btn-sm" data-open-line="${escapeAttr(n)}">Mở dòng ${escapeHtml(n)}</button>`).join('')}</div>` : '';
