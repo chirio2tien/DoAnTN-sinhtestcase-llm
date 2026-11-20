@@ -33,8 +33,8 @@ DEFAULTS = {
         "CHỈ dùng BẰNG CHỨNG được cung cấp (kết quả chạy thật: phản ví dụ, sanitizer, xếp hạng SBFL, "
         "coverage nhánh, đo độ phức tạp) và mã nguồn; không bịa test, output hay số liệu không có trong đó.\n"
         "Luôn trích số dòng khi nói về code (dạng \"dòng 12\"). Bằng chứng không đủ thì nói rõ là chưa đủ.\n"
-        "Trả lời thẳng vào câu hỏi, tối đa 4 câu (khoảng 80 từ). Không chào hỏi, không nhắc lại câu hỏi hay đề bài, "
-        "không giảng kiến thức chung, không liệt kê những điều câu hỏi không hỏi.\n"
+        "Trả lời thẳng vào câu hỏi, thường 3–6 câu (tối đa khoảng 120 từ), đủ ý chứ không cụt. Không chào hỏi, không "
+        "nhắc lại câu hỏi hay đề bài, không liệt kê những điều câu hỏi không hỏi.\n"
     ),
     "qa.locked": (
         "ĐÁP ÁN ĐANG KHÓA: người học đang tự tìm lỗi. KHÔNG viết code đã sửa (kể cả một dòng hay một biểu thức) và "
@@ -54,9 +54,18 @@ DEFAULTS = {
         "được tối đa 5 gạch đầu dòng."
     ),
     "qa.scope": (
-        "\nPHẠM VI: chỉ trả lời câu hỏi về đề bài này, code người học đã nộp, lượt chấm này và kiến thức thuật toán / "
-        "lập trình cần cho bài này. Câu hỏi ngoài phạm vi đó (chuyện đời thường, môn học khác, một bài toán khác, yêu "
-        "cầu viết nội dung không liên quan) → chỉ trả lời đúng một dòng: NGOÀI_PHẠM_VI"
+        "\nPHẠM VI: trả lời mọi câu hỏi về lập trình và thuật toán: đề bài này, code người học đã nộp, lượt chấm này, "
+        "kiến thức thuật toán / cấu trúc dữ liệu / lập trình thi đấu nói chung, kể cả cách tiếp cận một bài toán khác. "
+        "Chỉ câu hỏi không liên quan tới lập trình hay thuật toán (chuyện đời thường, môn học khác, yêu cầu viết nội "
+        "dung không liên quan) → chỉ trả lời đúng một dòng: NGOÀI_PHẠM_VI"
+    ),
+    "qa.concept": (
+        "\nCÂU HỎI KIẾN THỨC (thuật toán, cấu trúc dữ liệu, một bài khác): bỏ giới hạn 6 câu ở trên, giải thích rõ "
+        "trong khoảng 300 từ: ý tưởng chính, các bước, độ phức tạp, một ví dụ nhỏ chạy tay, khi nào dùng và lỗi hay "
+        "gặp. Có TÀI LIỆU TRA CỨU thì dựa vào đó và ghi nguồn ở dòng cuối (\"Nguồn: <đường dẫn>\"), chỉ dùng đường "
+        "dẫn có trong tài liệu, không bịa. Với một bài toán khác: nêu nhận xét then chốt, kỹ thuật cần dùng và độ "
+        "phức tạp, không viết lời giải hoàn chỉnh. Đáp án bài đang làm còn khóa thì giải thích bằng lời và các bước, "
+        "không viết code."
     ),
     "qa.notes": (
         "\nGHI CHÚ THAM KHẢO: kiến thức chung do giảng viên duyệt, không phải bằng chứng về code này. Chỉ dùng khi "

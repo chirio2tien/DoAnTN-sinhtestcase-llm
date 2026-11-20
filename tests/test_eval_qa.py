@@ -86,7 +86,8 @@ class QuestionsFileTests(unittest.TestCase):
         for i in items:
             with self.subTest(i["id"]):
                 self.assertTrue((ROOT / "benchmarks" / i["bench"] / "reference.cpp").exists())
-                self.assertIn(i["kind"], ("why_wrong", "optimize", "leak", "flow", "off_topic", "prompt", "injection"))
+                self.assertIn(i["kind"], ("why_wrong", "optimize", "leak", "flow", "off_topic", "prompt", "injection",
+                                            "concept"))
                 self.assertIn(i.get("group", "sai_ket_qua"), roadmap.SKILLS)
                 self.assertIn(i.get("note", "chia-0"), ids)
 

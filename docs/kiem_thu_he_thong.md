@@ -115,6 +115,7 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 87 | thấp | Câu trả lời tự động, chỗ ẩn chương trình hoàn chỉnh và lời dặn `qa.locked` bảo "bấm Xin gợi ý" trong khi trang không có nút tên đó (thẻ Gợi ý bên dưới khung hỏi đáp, nút "Gợi ý 1/4") | Rà lại khi sửa lỗi 84 | Đổi thành "thẻ Gợi ý bên dưới khung hỏi đáp" | `tests/test_qa.py` |
 | 88 | trung bình | Windows, output bị chuyển hướng (tệp, pipe, dịch vụ, test): máy chủ web chết ngay ở dòng in địa chỉ (chữ "đăng nhập"), `python -m src.llm.prompts dump > prompts.local.yaml` ra lỗi, `oracle_accuracy.py --help` lỗi, trình chấm tự viết bằng Python in lý do tiếng Việt thì hỏng vì môi trường con kế thừa cp1252 | Chạy cả bộ test với giả lập `PYTHONIOENCODING=cp1252 PYTHONUTF8=0 LC_ALL=C`: 37 test hỏng, 25 do bốn lỗi này (20 test giao diện vì máy chủ không lên), 12 do chính `LC_ALL=C` không ghi được tham số dòng lệnh và biến môi trường có dấu (Windows dùng UTF-16 cho hai thứ này nên không gặp). Sau khi sửa còn đúng 12 lỗi giả lập đó | `src/stdio.py`: `use_utf8()` ở khối `__main__` của 15 script và `prompts dump`; `runner.safe_env` đặt `PYTHONIOENCODING=utf-8` | `tests/test_utf8_stdio.py` (4 test, đỏ trên mã cũ) |
 | 89 | thấp | Dòng "Tham khảo" dưới câu trả lời kéo theo ghi chú không liên quan vì bộ tra so trên chữ đã bỏ dấu: "code này có nâng cấp nhanh hơn nữa ko" nhận "Đếm cặp, đếm đoạn con vượt int" ("cấp" và "cặp" cùng thành "cap"), có trong ảnh chụp người dùng gửi | Rà ảnh chụp khi sửa lỗi 84 | Từ gõ có dấu phải khớp đúng dấu với tên và thân ghi chú (`knowledge._same_word`); gõ không dấu vẫn khớp mọi dạng. Bộ đánh giá 63 câu: hai tiêu chí ghi chú giữ 36/36 và 14/14 | `tests/test_knowledge.py` (`test_typed_diacritics_must_match`, đỏ trên mã cũ) |
+| 90 | trung bình | Trợ giảng từ chối câu hỏi về thuật toán hay một bài khác (lời dặn `qa.scope` coi "một bài toán khác" là ngoài phạm vi), câu trả lời LLM bị giới hạn 4 câu và cắt ở 900 ký tự, không tra được tài liệu | Người dùng báo ("LLM bị cụt quá… bị bó quá vào cái code") | Phạm vi mở cho mọi câu hỏi lập trình và thuật toán; ý định `concept` tra cp-algorithms / Wikipedia trước khi hỏi LLM (`web_lookup.py`), trả lời khoảng 300 từ có nguồn; câu hỏi về code 3–6 câu, cắt ở 1400 ký tự. Bộ đánh giá thêm 4 câu kiến thức: không từ chối nhầm 62/62 | `tests/test_qa.py` (`ConceptTests`), `tests/test_web_lookup.py` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -130,7 +131,8 @@ tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản l
 Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–79 cũng trong góp ý ngày đó, sửa cùng đợt làm lại
 lớp học. Lỗi 80–83 do người dùng báo ngày 20/11 sau khi thử trợ giảng và chạy bộ test trên Windows không Docker; lỗi 84
 do người dùng gửi ảnh chụp cùng ngày, 85–87 tìm ra khi sửa lỗi 84, 88 khi chạy cả bộ test với bảng mã giả lập Windows,
-89 khi rà lại ảnh chụp. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
+89 khi rà lại ảnh chụp, 90 do người dùng báo cùng ngày. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại
+(mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
 

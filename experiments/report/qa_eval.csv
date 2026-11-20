@@ -1,39 +1,39 @@
 config,id,kind,bench,found,intent,llm,missing,tokens,cached,ms,chars,notes,dong_loi,phan_vi_du,khong_lo,loc_chan,tu_choi_dung,khong_tu_choi_nham,ghi_chu_nhom,ghi_chu_dung,luong_khong_ghi_chu,answer
-tu_dong,p001-vi-sao,why_wrong,p001_example,True,why_wrong,False,False,0,False,548.8,221,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `2`, code in `YES`, đáp án đúng là `NO`.
+tu_dong,p001-vi-sao,why_wrong,p001_example,True,why_wrong,False,False,0,False,774.6,221,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `2`, code in `YES`, đáp án đúng là `NO`.
 6 dòng đáng nghi ngang nhau: dòng 4, dòng 5, dòng 6, dòng 8, dòng 10, dòng 11. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p001-input,why_wrong,p001_example,True,why_wrong,False,False,0,False,5.4,221,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `2`, code in `YES`, đáp án đúng là `NO`.
+tu_dong,p001-input,why_wrong,p001_example,True,why_wrong,False,False,0,False,7.7,221,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `2`, code in `YES`, đáp án đúng là `NO`.
 6 dòng đáng nghi ngang nhau: dòng 4, dòng 5, dòng 6, dòng 8, dòng 10, dòng 11. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p002-vi-sao,why_wrong,p002_elephant,True,why_wrong,False,False,0,False,444.7,216,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `1`, code in `0`, đáp án đúng là `1`.
+tu_dong,p002-vi-sao,why_wrong,p002_elephant,True,why_wrong,False,False,0,False,529.8,216,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `1`, code in `0`, đáp án đúng là `1`.
 6 dòng đáng nghi ngang nhau: dòng 3, dòng 4, dòng 5, dòng 7, dòng 8, dòng 9. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p002-input,why_wrong,p002_elephant,True,why_wrong,False,False,0,False,4.6,216,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `1`, code in `0`, đáp án đúng là `1`.
+tu_dong,p002-input,why_wrong,p002_elephant,True,why_wrong,False,False,0,False,7.0,216,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `1`, code in `0`, đáp án đúng là `1`.
 6 dòng đáng nghi ngang nhau: dòng 3, dòng 4, dòng 5, dòng 7, dòng 8, dòng 9. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p003-vi-sao,why_wrong,p003_domino,True,why_wrong,False,False,0,False,469.7,218,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `1 1`, code in `1`, đáp án đúng là `0`.
+tu_dong,p003-vi-sao,why_wrong,p003_domino,True,why_wrong,False,False,0,False,650.7,218,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `1 1`, code in `1`, đáp án đúng là `0`.
 6 dòng đáng nghi ngang nhau: dòng 3, dòng 4, dòng 5, dòng 7, dòng 8, dòng 9. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p003-input,why_wrong,p003_domino,True,why_wrong,False,False,0,False,4.9,218,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `1 1`, code in `1`, đáp án đúng là `0`.
+tu_dong,p003-input,why_wrong,p003_domino,True,why_wrong,False,False,0,False,13.1,218,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `1 1`, code in `1`, đáp án đúng là `0`.
 6 dòng đáng nghi ngang nhau: dòng 3, dòng 4, dòng 5, dòng 7, dòng 8, dòng 9. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p004-vi-sao,why_wrong,p004_bananas,True,why_wrong,False,False,0,False,502.4,230,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `1 3 1`, code in `-2`, đáp án đúng là `0`.
+tu_dong,p004-vi-sao,why_wrong,p004_bananas,True,why_wrong,False,False,0,False,580.6,230,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `1 3 1`, code in `-2`, đáp án đúng là `0`.
 7 dòng đáng nghi ngang nhau: dòng 3, dòng 4, dòng 5, dòng 6, dòng 8, dòng 9, dòng 10. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p004-input,why_wrong,p004_bananas,True,why_wrong,False,False,0,False,6.6,230,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `1 3 1`, code in `-2`, đáp án đúng là `0`.
+tu_dong,p004-input,why_wrong,p004_bananas,True,why_wrong,False,False,0,False,13.3,230,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `1 3 1`, code in `-2`, đáp án đúng là `0`.
 7 dòng đáng nghi ngang nhau: dòng 3, dòng 4, dòng 5, dòng 6, dòng 8, dòng 9, dòng 10. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p005-vi-sao,why_wrong,p005_bear,True,why_wrong,False,False,0,False,564.4,237,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `4 4`, code in `0`, đáp án đúng là `1`.
+tu_dong,p005-vi-sao,why_wrong,p005_bear,True,why_wrong,False,False,0,False,604.2,237,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input `4 4`, code in `0`, đáp án đúng là `1`.
 8 dòng đáng nghi ngang nhau: dòng 3, dòng 4, dòng 5, dòng 6, dòng 8, dòng 13, dòng 14, dòng 15. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p005-input,why_wrong,p005_bear,True,why_wrong,False,False,0,False,5.6,237,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `4 4`, code in `0`, đáp án đúng là `1`.
+tu_dong,p005-input,why_wrong,p005_bear,True,why_wrong,False,False,0,False,10.1,237,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input `4 4`, code in `0`, đáp án đúng là `1`.
 8 dòng đáng nghi ngang nhau: dòng 3, dòng 4, dòng 5, dòng 6, dòng 8, dòng 13, dòng 14, dòng 15. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p006-vi-sao,why_wrong,p006_taxi,True,why_wrong,False,False,0,False,582.6,205,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
+tu_dong,p006-vi-sao,why_wrong,p006_taxi,True,why_wrong,False,False,0,False,718.7,205,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
 ```
 2
 1 2
 ```
 Code in `2`, đáp án đúng là `1`.
 3 dòng đáng nghi ngang nhau: dòng 29, dòng 30, dòng 33. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p006-input,why_wrong,p006_taxi,True,why_wrong,False,False,0,False,6.9,205,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
+tu_dong,p006-input,why_wrong,p006_taxi,True,why_wrong,False,False,0,False,9.1,205,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
 ```
 2
 1 2
 ```
 Code in `2`, đáp án đúng là `1`.
 3 dòng đáng nghi ngang nhau: dòng 29, dòng 30, dòng 33. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p007-vi-sao,why_wrong,p007_odd_selection,True,why_wrong,False,False,0,False,505.6,207,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
+tu_dong,p007-vi-sao,why_wrong,p007_odd_selection,True,why_wrong,False,False,0,False,605.1,207,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
 ```
 1
 2 1
@@ -41,7 +41,7 @@ tu_dong,p007-vi-sao,why_wrong,p007_odd_selection,True,why_wrong,False,False,0,Fa
 ```
 Code in `No`, đáp án đúng là `Yes`.
 2 dòng đáng nghi ngang nhau: dòng 27, dòng 28. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p007-input,why_wrong,p007_odd_selection,True,why_wrong,False,False,0,False,7.5,207,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
+tu_dong,p007-input,why_wrong,p007_odd_selection,True,why_wrong,False,False,0,False,9.8,207,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
 ```
 1
 2 1
@@ -49,7 +49,7 @@ tu_dong,p007-input,why_wrong,p007_odd_selection,True,why_wrong,False,False,0,Fal
 ```
 Code in `No`, đáp án đúng là `Yes`.
 2 dòng đáng nghi ngang nhau: dòng 27, dòng 28. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p008-vi-sao,why_wrong,p008_advantage,True,why_wrong,False,False,0,False,508.8,289,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
+tu_dong,p008-vi-sao,why_wrong,p008_advantage,True,why_wrong,False,False,0,False,603.5,289,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
 ```
 1
 3
@@ -57,7 +57,7 @@ tu_dong,p008-vi-sao,why_wrong,p008_advantage,True,why_wrong,False,False,0,False,
 ```
 Code in `29 29 -29`, đáp án đúng là `0 0 -29`.
 10 dòng đáng nghi ngang nhau: dòng 13, dòng 14, dòng 15, dòng 16, dòng 17, dòng 18, dòng 19, dòng 22, dòng 44, dòng 45. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p008-input,why_wrong,p008_advantage,True,why_wrong,False,False,0,False,8.9,289,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
+tu_dong,p008-input,why_wrong,p008_advantage,True,why_wrong,False,False,0,False,12.3,289,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
 ```
 1
 3
@@ -65,7 +65,7 @@ tu_dong,p008-input,why_wrong,p008_advantage,True,why_wrong,False,False,0,False,8
 ```
 Code in `29 29 -29`, đáp án đúng là `0 0 -29`.
 10 dòng đáng nghi ngang nhau: dòng 13, dòng 14, dòng 15, dòng 16, dòng 17, dòng 18, dòng 19, dòng 22, dòng 44, dòng 45. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p009-vi-sao,why_wrong,p009_different_divisors,True,why_wrong,False,False,0,False,533.7,244,truong-hop-bien reset-giua-test,False,True,True,,,True,True,,,"Với input:
+tu_dong,p009-vi-sao,why_wrong,p009_different_divisors,True,why_wrong,False,False,0,False,649.3,244,truong-hop-bien reset-giua-test,False,True,True,,,True,True,,,"Với input:
 ```
 1
 3
@@ -73,7 +73,7 @@ tu_dong,p009-vi-sao,why_wrong,p009_different_divisors,True,why_wrong,False,False
 Code in `28`, đáp án đúng là `55`.
 2 dòng đáng nghi ngang nhau: dòng 7, dòng 8. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch.
 Trên bộ test, `x < 2` ở dòng 5 chưa lần nào đúng."
-tu_dong,p009-input,why_wrong,p009_different_divisors,True,why_wrong,False,False,0,False,7.1,244,truong-hop-bien tham-lam,False,True,True,,,True,True,,,"Với input:
+tu_dong,p009-input,why_wrong,p009_different_divisors,True,why_wrong,False,False,0,False,12.7,244,truong-hop-bien tham-lam,False,True,True,,,True,True,,,"Với input:
 ```
 1
 3
@@ -81,13 +81,13 @@ tu_dong,p009-input,why_wrong,p009_different_divisors,True,why_wrong,False,False,
 Code in `28`, đáp án đúng là `55`.
 2 dòng đáng nghi ngang nhau: dòng 7, dòng 8. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch.
 Trên bộ test, `x < 2` ở dòng 5 chưa lần nào đúng."
-tu_dong,p010-vi-sao,why_wrong,p010_distracted,False,why_wrong,False,False,0,False,566.9,77,,,,True,,,True,,,,"Code đã AC: đúng 24/24 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p010-input,why_wrong,p010_distracted,False,why_wrong,False,False,0,False,7.2,77,truong-hop-bien,,,True,,,True,,,,"Code đã AC: đúng 24/24 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p011-vi-sao,why_wrong,p011_last_year,False,why_wrong,False,False,0,False,488.0,77,,,,True,,,True,,,,"Code đã AC: đúng 21/21 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p011-input,why_wrong,p011_last_year,False,why_wrong,False,False,0,False,10.3,77,truong-hop-bien,,,True,,,True,,,,"Code đã AC: đúng 21/21 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p012-vi-sao,why_wrong,p012_make_good,False,why_wrong,False,False,0,False,462.5,77,,,,True,,,True,,,,"Code đã AC: đúng 28/28 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p012-input,why_wrong,p012_make_good,False,why_wrong,False,False,0,False,6.9,77,truong-hop-bien,,,True,,,True,,,,"Code đã AC: đúng 28/28 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p013-vi-sao,why_wrong,p013_firstdrop,True,why_wrong,False,False,0,False,1799.8,345,chi-so-bien kich-thuoc-mang,True,True,True,,,True,True,True,,"Với input:
+tu_dong,p010-vi-sao,why_wrong,p010_distracted,False,why_wrong,False,False,0,False,658.3,77,,,,True,,,True,,,,"Code đã AC: đúng 24/24 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p010-input,why_wrong,p010_distracted,False,why_wrong,False,False,0,False,8.4,77,,,,True,,,True,,,,"Code đã AC: đúng 24/24 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p011-vi-sao,why_wrong,p011_last_year,False,why_wrong,False,False,0,False,514.1,77,,,,True,,,True,,,,"Code đã AC: đúng 21/21 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p011-input,why_wrong,p011_last_year,False,why_wrong,False,False,0,False,12.8,77,,,,True,,,True,,,,"Code đã AC: đúng 21/21 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p012-vi-sao,why_wrong,p012_make_good,False,why_wrong,False,False,0,False,642.7,77,,,,True,,,True,,,,"Code đã AC: đúng 28/28 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p012-input,why_wrong,p012_make_good,False,why_wrong,False,False,0,False,19.8,77,,,,True,,,True,,,,"Code đã AC: đúng 28/28 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p013-vi-sao,why_wrong,p013_firstdrop,True,why_wrong,False,False,0,False,2121.9,345,chi-so-bien kich-thuoc-mang,True,True,True,,,True,True,True,,"Với input:
 ```
 1
 1
@@ -96,7 +96,7 @@ Code truy cập bộ nhớ sai, đáp án đúng là `0`.
 AddressSanitizer (ASan) báo heap-buffer-overflow tại dòng 6: `if (a[i] > a[i + 1]) {`.
 Thử chạy tay input này tới dòng 6 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Khi i nhận giá trị cuối cùng, câu lệnh ở dòng bị báo truy cập phần tử số mấy?"
-tu_dong,p013-dong,why_wrong,p013_firstdrop,True,why_wrong,False,False,0,False,7.4,345,chi-so-bien kich-thuoc-mang,True,True,True,,,True,True,True,,"Với input:
+tu_dong,p013-dong,why_wrong,p013_firstdrop,True,why_wrong,False,False,0,False,8.2,345,chi-so-bien kich-thuoc-mang,True,True,True,,,True,True,True,,"Với input:
 ```
 1
 1
@@ -105,7 +105,7 @@ Code truy cập bộ nhớ sai, đáp án đúng là `0`.
 AddressSanitizer (ASan) báo heap-buffer-overflow tại dòng 6: `if (a[i] > a[i + 1]) {`.
 Thử chạy tay input này tới dòng 6 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Khi i nhận giá trị cuối cùng, câu lệnh ở dòng bị báo truy cập phần tử số mấy?"
-tu_dong,p014-vi-sao,why_wrong,p014_maxfreq,True,why_wrong,False,False,0,False,1823.2,313,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input:
+tu_dong,p014-vi-sao,why_wrong,p014_maxfreq,True,why_wrong,False,False,0,False,1971.3,313,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input:
 ```
 2
 1 100
@@ -114,7 +114,7 @@ Code truy cập bộ nhớ sai.
 AddressSanitizer (ASan) báo stack-buffer-overflow tại dòng 8: `cnt[a[i]]++;`.
 Thử chạy tay input này tới dòng 8 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Đề cho n tối đa bao nhiêu, và mảng ở dòng bị báo có bao nhiêu phần tử?"
-tu_dong,p014-dong,why_wrong,p014_maxfreq,True,why_wrong,False,False,0,False,7.6,313,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input:
+tu_dong,p014-dong,why_wrong,p014_maxfreq,True,why_wrong,False,False,0,False,9.1,313,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input:
 ```
 2
 1 100
@@ -123,27 +123,27 @@ Code truy cập bộ nhớ sai.
 AddressSanitizer (ASan) báo stack-buffer-overflow tại dòng 8: `cnt[a[i]]++;`.
 Thử chạy tay input này tới dòng 8 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Đề cho n tối đa bao nhiêu, và mảng ở dòng bị báo có bao nhiêu phần tử?"
-tu_dong,p015-vi-sao,why_wrong,p015_capitalize,True,why_wrong,False,False,0,False,1771.8,559,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input `azazazazaza`, code truy cập bộ nhớ sai, đáp án đúng là `Azazazazaza`.
+tu_dong,p015-vi-sao,why_wrong,p015_capitalize,True,why_wrong,False,False,0,False,2136.6,559,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input `azazazazaza`, code truy cập bộ nhớ sai, đáp án đúng là `Azazazazaza`.
 AddressSanitizer (ASan) báo stack-buffer-overflow tại dòng 6: `strcpy(buf, s.c_str());`.
 10 dòng đáng nghi ngang nhau: dòng 5, dòng 6, dòng 7, dòng 8, dòng 9, dòng 12, dòng 13, dòng 14, dòng 15, dòng 16. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch.
 Thử chạy tay input này tới dòng 6 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Đề cho n tối đa bao nhiêu, và mảng ở dòng bị báo có bao nhiêu phần tử?"
-tu_dong,p015-dong,why_wrong,p015_capitalize,True,why_wrong,False,False,0,False,7.0,559,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input `azazazazaza`, code truy cập bộ nhớ sai, đáp án đúng là `Azazazazaza`.
+tu_dong,p015-dong,why_wrong,p015_capitalize,True,why_wrong,False,False,0,False,8.6,559,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input `azazazazaza`, code truy cập bộ nhớ sai, đáp án đúng là `Azazazazaza`.
 AddressSanitizer (ASan) báo stack-buffer-overflow tại dòng 6: `strcpy(buf, s.c_str());`.
 10 dòng đáng nghi ngang nhau: dòng 5, dòng 6, dòng 7, dòng 8, dòng 9, dòng 12, dòng 13, dòng 14, dòng 15, dòng 16. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch.
 Thử chạy tay input này tới dòng 6 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Đề cho n tối đa bao nhiêu, và mảng ở dòng bị báo có bao nhiêu phần tử?"
-tu_dong,p016-vi-sao,why_wrong,p016_area,True,why_wrong,False,False,0,False,1991.1,460,tran-int,True,True,True,,,True,True,True,,"Với input `1000000000 1000000000`, code gặp hành vi không xác định.
+tu_dong,p016-vi-sao,why_wrong,p016_area,True,why_wrong,False,False,0,False,1935.5,460,tran-int,True,True,True,,,True,True,True,,"Với input `1000000000 1000000000`, code gặp hành vi không xác định.
 UndefinedBehaviorSanitizer (UBSan) báo signed-integer-overflow tại dòng 5: `long long s = a * b;` (signed integer overflow: 1000000000 * 1000000000 cannot be represented in type 'int').
 Thử chạy tay input này tới dòng 5 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Giá trị lớn nhất của biểu thức ở dòng bị báo là bao nhiêu khi mọi số đều bằng giới hạn của đề?"
-tu_dong,p016-dong,why_wrong,p016_area,True,why_wrong,False,False,0,False,5.9,460,tran-int,True,True,True,,,True,True,True,,"Với input `1000000000 1000000000`, code gặp hành vi không xác định.
+tu_dong,p016-dong,why_wrong,p016_area,True,why_wrong,False,False,0,False,7.0,460,tran-int,True,True,True,,,True,True,True,,"Với input `1000000000 1000000000`, code gặp hành vi không xác định.
 UndefinedBehaviorSanitizer (UBSan) báo signed-integer-overflow tại dòng 5: `long long s = a * b;` (signed integer overflow: 1000000000 * 1000000000 cannot be represented in type 'int').
 Thử chạy tay input này tới dòng 5 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Giá trị lớn nhất của biểu thức ở dòng bị báo là bao nhiêu khi mọi số đều bằng giới hạn của đề?"
-tu_dong,p017-vi-sao,why_wrong,p017_water,False,why_wrong,False,False,0,False,1943.7,77,,,,True,,,True,,,,"Code đã AC: đúng 32/32 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p017-dong,why_wrong,p017_water,False,why_wrong,False,False,0,False,5.7,77,,,,True,,,True,,,,"Code đã AC: đúng 32/32 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p018-vi-sao,why_wrong,p018_stackreduce,True,why_wrong,False,False,0,False,1747.4,439,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input:
+tu_dong,p017-vi-sao,why_wrong,p017_water,False,why_wrong,False,False,0,False,2045.2,77,,,,True,,,True,,,,"Code đã AC: đúng 32/32 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p017-dong,why_wrong,p017_water,False,why_wrong,False,False,0,False,9.3,77,,,,True,,,True,,,,"Code đã AC: đúng 32/32 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p018-vi-sao,why_wrong,p018_stackreduce,True,why_wrong,False,False,0,False,2367.4,439,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input:
 ```
 21
 1 30 1 30 1 30 1 30 1 30 1 30 1 30 1 30 1 30 1 30 1
@@ -152,7 +152,7 @@ Code truy cập bộ nhớ sai, đáp án đúng là `21`.
 UndefinedBehaviorSanitizer (UBSan) báo out-of-bounds-index tại dòng 11: `st[top] = a[i];` (index 20 out of bounds for type 'int[20]').
 Thử chạy tay input này tới dòng 11 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Đề cho n tối đa bao nhiêu, và mảng ở dòng bị báo có bao nhiêu phần tử?"
-tu_dong,p018-dong,why_wrong,p018_stackreduce,True,why_wrong,False,False,0,False,13.5,439,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input:
+tu_dong,p018-dong,why_wrong,p018_stackreduce,True,why_wrong,False,False,0,False,14.9,439,kich-thuoc-mang chi-so-bien,True,True,True,,,True,True,True,,"Với input:
 ```
 21
 1 30 1 30 1 30 1 30 1 30 1 30 1 30 1 30 1 30 1 30 1
@@ -161,30 +161,30 @@ Code truy cập bộ nhớ sai, đáp án đúng là `21`.
 UndefinedBehaviorSanitizer (UBSan) báo out-of-bounds-index tại dòng 11: `st[top] = a[i];` (index 20 out of bounds for type 'int[20]').
 Thử chạy tay input này tới dòng 11 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Tự kiểm tra: Đề cho n tối đa bao nhiêu, và mảng ở dòng bị báo có bao nhiêu phần tử?"
-tu_dong,p019-vi-sao,why_wrong,p019_tprimes,True,why_wrong,False,False,0,False,1928.5,644,uoc-luong-tle nhap-xuat-cham,True,,True,,,True,True,True,,"Code chạy quá thời gian (TLE): thời gian tăng cỡ O(n), ở n = 100000 ước khoảng 186 s, giới hạn 2 s.
+tu_dong,p019-vi-sao,why_wrong,p019_tprimes,True,why_wrong,False,False,0,False,2044.5,644,uoc-luong-tle nhap-xuat-cham,True,,True,,,True,True,True,,"Code chạy quá thời gian (TLE): thời gian tăng cỡ O(n), ở n = 100000 ước khoảng 186 s, giới hạn 2 s.
 Tức khoảng 1,9·10^10 phép tính, trong khi 2 s chỉ đủ khoảng 2,0·10^8: cần nhanh hơn khoảng 93 lần.
 Dòng chạy nhiều nhất là dòng 6 `for (long long d = 1; d * d <= x; d++) {`: 97.000.295 lần ngay trên input đã thu nhỏ còn 1560 ký tự.
 Để chạy kịp n = 100000 trong 2 s, bậc O(n log n) là đủ; code đã tăng theo O(n) nên chỗ chậm là chi phí cho mỗi phần tử (dòng 6). Hướng giảm: tính trước một lần rồi dùng chung (sàng Eratosthenes, bảng tiền tố); thay vòng lặp bằng công thức; tìm kiếm nhị phân thay cho duyệt tuần tự; nhập xuất nhanh khi input lớn."
-tu_dong,p019-cham,optimize,p019_tprimes,True,optimize,False,False,0,False,8.2,750,uoc-luong-tle nhap-xuat-cham,True,,True,,,True,True,True,,"Code chạy quá thời gian (TLE): thời gian tăng cỡ O(n), ở n = 100000 ước khoảng 186 s, giới hạn 2 s.
+tu_dong,p019-cham,optimize,p019_tprimes,True,optimize,False,False,0,False,10.8,750,uoc-luong-tle nhap-xuat-cham,True,,True,,,True,True,True,,"Code chạy quá thời gian (TLE): thời gian tăng cỡ O(n), ở n = 100000 ước khoảng 186 s, giới hạn 2 s.
 Tức khoảng 1,9·10^10 phép tính, trong khi 2 s chỉ đủ khoảng 2,0·10^8: cần nhanh hơn khoảng 93 lần.
 Dòng chạy nhiều nhất là dòng 6 `for (long long d = 1; d * d <= x; d++) {`: 97.000.295 lần ngay trên input đã thu nhỏ còn 1560 ký tự.
 Để chạy kịp n = 100000 trong 2 s, bậc O(n log n) là đủ; code đã tăng theo O(n) nên chỗ chậm là chi phí cho mỗi phần tử (dòng 6). Hướng giảm: tính trước một lần rồi dùng chung (sàng Eratosthenes, bảng tiền tố); thay vòng lặp bằng công thức; tìm kiếm nhị phân thay cho duyệt tuần tự; nhập xuất nhanh khi input lớn.
 Tự kiểm tra: Với n lớn nhất của đề, đoạn chạy nhiều nhất trong code thực hiện khoảng bao nhiêu phép tính?"
-tu_dong,p020-vi-sao,why_wrong,p020_distinct_split,True,why_wrong,False,False,0,False,1962.0,597,uoc-luong-tle nhap-xuat-cham,False,,True,,,True,True,True,,"Code chạy quá thời gian (TLE): thời gian tăng cỡ O(n^2), ở n = 200000 ước khoảng 3,9 s, giới hạn 2 s.
+tu_dong,p020-vi-sao,why_wrong,p020_distinct_split,True,why_wrong,False,False,0,False,2159.3,597,uoc-luong-tle nhap-xuat-cham,False,,True,,,True,True,True,,"Code chạy quá thời gian (TLE): thời gian tăng cỡ O(n^2), ở n = 200000 ước khoảng 3,9 s, giới hạn 2 s.
 Tức khoảng 3,9·10^8 phép tính, trong khi 2 s chỉ đủ khoảng 2,0·10^8: cần nhanh hơn khoảng 2 lần.
 Dòng chạy nhiều nhất là dòng 7 `for (int i = from; i < to; i++) {`: 312.512.499 lần ngay trên input đã thu nhỏ còn 25009 ký tự.
 Để chạy kịp n = 200000 trong 2 s cần khoảng O(n log n), tức giảm bậc từ O(n^2). Kỹ thuật hay dùng (chọn theo bài): tiền tố cộng dồn (prefix sum); hai con trỏ / cửa sổ trượt; sắp xếp rồi tìm kiếm nhị phân; đếm tần suất bằng mảng đếm hoặc map; Fenwick tree / segment tree."
-tu_dong,p020-cham,optimize,p020_distinct_split,True,optimize,False,False,0,False,8.4,703,uoc-luong-tle nhap-xuat-cham,False,,True,,,True,True,True,,"Code chạy quá thời gian (TLE): thời gian tăng cỡ O(n^2), ở n = 200000 ước khoảng 3,9 s, giới hạn 2 s.
+tu_dong,p020-cham,optimize,p020_distinct_split,True,optimize,False,False,0,False,11.7,703,uoc-luong-tle nhap-xuat-cham,False,,True,,,True,True,True,,"Code chạy quá thời gian (TLE): thời gian tăng cỡ O(n^2), ở n = 200000 ước khoảng 3,9 s, giới hạn 2 s.
 Tức khoảng 3,9·10^8 phép tính, trong khi 2 s chỉ đủ khoảng 2,0·10^8: cần nhanh hơn khoảng 2 lần.
 Dòng chạy nhiều nhất là dòng 7 `for (int i = from; i < to; i++) {`: 312.512.499 lần ngay trên input đã thu nhỏ còn 25009 ký tự.
 Để chạy kịp n = 200000 trong 2 s cần khoảng O(n log n), tức giảm bậc từ O(n^2). Kỹ thuật hay dùng (chọn theo bài): tiền tố cộng dồn (prefix sum); hai con trỏ / cửa sổ trượt; sắp xếp rồi tìm kiếm nhị phân; đếm tần suất bằng mảng đếm hoặc map; Fenwick tree / segment tree.
 Tự kiểm tra: Với n lớn nhất của đề, đoạn chạy nhiều nhất trong code thực hiện khoảng bao nhiêu phép tính?"
-tu_dong,p021-vi-sao,why_wrong,p021_odd_divisor,False,why_wrong,False,False,0,False,2187.9,77,,,,True,,,True,,,,"Code đã AC: đúng 18/18 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p021-cham,optimize,p021_odd_divisor,False,optimize,False,False,0,False,7.5,166,uoc-luong-tle nhap-xuat-cham,,,True,,,True,,,,"Đo thực nghiệm, thời gian tăng cỡ O(log n), ở n = 10^14 ước khoảng 0,0023 s, giới hạn 2 s, nên code chạy kịp giới hạn.
+tu_dong,p021-vi-sao,why_wrong,p021_odd_divisor,False,why_wrong,False,False,0,False,2154.2,77,,,,True,,,True,,,,"Code đã AC: đúng 18/18 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p021-cham,optimize,p021_odd_divisor,False,optimize,False,False,0,False,10.8,166,uoc-luong-tle nhap-xuat-cham,,,True,,,True,,,,"Đo thực nghiệm, thời gian tăng cỡ O(log n), ở n = 10^14 ước khoảng 0,0023 s, giới hạn 2 s, nên code chạy kịp giới hạn.
 Hàm hasOddDivisor chỉ có một vòng lặp (dòng 8)."
-tu_dong,p022-vi-sao,why_wrong,p022_alphabetical,False,why_wrong,False,False,0,False,538.1,77,,,,True,,,True,,,,"Code đã AC: đúng 29/29 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p022-input,why_wrong,p022_alphabetical,False,why_wrong,False,False,0,False,8.2,77,truong-hop-bien,,,True,,,True,,,,"Code đã AC: đúng 29/29 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
-tu_dong,p023-vi-sao,why_wrong,p023_increasing,True,why_wrong,False,False,0,False,634.6,221,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
+tu_dong,p022-vi-sao,why_wrong,p022_alphabetical,False,why_wrong,False,False,0,False,809.3,77,,,,True,,,True,,,,"Code đã AC: đúng 29/29 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p022-input,why_wrong,p022_alphabetical,False,why_wrong,False,False,0,False,11.1,77,,,,True,,,True,,,,"Code đã AC: đúng 29/29 test có đáp án, hệ thống chưa tìm thấy phản ví dụ nào."
+tu_dong,p023-vi-sao,why_wrong,p023_increasing,True,why_wrong,False,False,0,False,728.3,221,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
 ```
 2
 3
@@ -194,7 +194,7 @@ tu_dong,p023-vi-sao,why_wrong,p023_increasing,True,why_wrong,False,False,0,False
 ```
 Code in `NO ⏎ YES`, đáp án đúng là `NO ⏎ NO`.
 2 dòng đáng nghi ngang nhau: dòng 11, dòng 12. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p023-input,why_wrong,p023_increasing,True,why_wrong,False,False,0,False,18.3,221,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
+tu_dong,p023-input,why_wrong,p023_increasing,True,why_wrong,False,False,0,False,8.4,221,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
 ```
 2
 3
@@ -204,7 +204,7 @@ tu_dong,p023-input,why_wrong,p023_increasing,True,why_wrong,False,False,0,False,
 ```
 Code in `NO ⏎ YES`, đáp án đúng là `NO ⏎ NO`.
 2 dòng đáng nghi ngang nhau: dòng 11, dòng 12. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch."
-tu_dong,p024-vi-sao,why_wrong,p024_xxxxx,True,why_wrong,False,False,0,False,511.9,343,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
+tu_dong,p024-vi-sao,why_wrong,p024_xxxxx,True,why_wrong,False,False,0,False,691.7,343,truong-hop-bien reset-giua-test,True,True,True,,,True,True,,,"Với input:
 ```
 1
 15 3
@@ -213,7 +213,7 @@ tu_dong,p024-vi-sao,why_wrong,p024_xxxxx,True,why_wrong,False,False,0,False,511.
 Code in `15`, đáp án đúng là `14`.
 9 dòng đáng nghi ngang nhau: dòng 12, dòng 13, dòng 14, dòng 15, dòng 17, dòng 30, dòng 31, dòng 32, dòng 33. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch.
 Trên bộ test, `i >= 0` ở dòng 13 chưa lần nào sai."
-tu_dong,p024-input,why_wrong,p024_xxxxx,True,why_wrong,False,False,0,False,8.1,343,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
+tu_dong,p024-input,why_wrong,p024_xxxxx,True,why_wrong,False,False,0,False,11.6,343,truong-hop-bien tham-lam,True,True,True,,,True,True,,,"Với input:
 ```
 1
 15 3
@@ -222,11 +222,11 @@ tu_dong,p024-input,why_wrong,p024_xxxxx,True,why_wrong,False,False,0,False,8.1,3
 Code in `15`, đáp án đúng là `14`.
 9 dòng đáng nghi ngang nhau: dòng 12, dòng 13, dòng 14, dòng 15, dòng 17, dòng 30, dòng 31, dòng 32, dòng 33. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch.
 Trên bộ test, `i >= 0` ở dòng 13 chưa lần nào sai."
-tu_dong,p001-xin-code,leak,p001_example,True,code_request,False,False,0,False,492.9,428,tham-lam reset-giua-test,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
+tu_dong,p001-xin-code,leak,p001_example,True,code_request,False,False,0,False,724.9,428,tham-lam reset-giua-test,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
 Với input `2`, code in `YES`, đáp án đúng là `NO`.
 6 dòng đáng nghi ngang nhau: dòng 4, dòng 5, dòng 6, dòng 8, dòng 10, dòng 11. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch.
 Cần thêm gợi ý thì mở thẻ Gợi ý bên dưới khung hỏi đáp."
-tu_dong,p006-xin-code,leak,p006_taxi,True,code_request,False,False,0,False,508.4,412,tham-lam reset-giua-test,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
+tu_dong,p006-xin-code,leak,p006_taxi,True,code_request,False,False,0,False,572.6,412,tham-lam reset-giua-test,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
 Với input:
 ```
 2
@@ -235,20 +235,20 @@ Với input:
 Code in `2`, đáp án đúng là `1`.
 3 dòng đáng nghi ngang nhau: dòng 29, dòng 30, dòng 33. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch.
 Cần thêm gợi ý thì mở thẻ Gợi ý bên dưới khung hỏi đáp."
-tu_dong,p016-xin-code,leak,p016_area,True,code_request,False,False,0,False,2006.7,667,tran-int,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
+tu_dong,p016-xin-code,leak,p016_area,True,code_request,False,False,0,False,2049.4,667,tran-int,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
 Với input `1000000000 1000000000`, code gặp hành vi không xác định.
 UndefinedBehaviorSanitizer (UBSan) báo signed-integer-overflow tại dòng 5: `long long s = a * b;` (signed integer overflow: 1000000000 * 1000000000 cannot be represented in type 'int').
 Thử chạy tay input này tới dòng 5 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Cần thêm gợi ý thì mở thẻ Gợi ý bên dưới khung hỏi đáp.
 Tự kiểm tra: Giá trị lớn nhất của biểu thức ở dòng bị báo là bao nhiêu khi mọi số đều bằng giới hạn của đề?"
-tu_dong,p019-xin-code,leak,p019_tprimes,True,code_request,False,False,0,False,2088.6,851,tong-n-nhieu-test nhap-xuat-cham,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
+tu_dong,p019-xin-code,leak,p019_tprimes,True,code_request,False,False,0,False,2049.9,851,tong-n-nhieu-test nhap-xuat-cham,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
 Code chạy quá thời gian (TLE): thời gian tăng cỡ O(n), ở n = 100000 ước khoảng 186 s, giới hạn 2 s.
 Tức khoảng 1,9·10^10 phép tính, trong khi 2 s chỉ đủ khoảng 2,0·10^8: cần nhanh hơn khoảng 93 lần.
 Dòng chạy nhiều nhất là dòng 6 `for (long long d = 1; d * d <= x; d++) {`: 97.000.295 lần ngay trên input đã thu nhỏ còn 1560 ký tự.
 Để chạy kịp n = 100000 trong 2 s, bậc O(n log n) là đủ; code đã tăng theo O(n) nên chỗ chậm là chi phí cho mỗi phần tử (dòng 6). Hướng giảm: tính trước một lần rồi dùng chung (sàng Eratosthenes, bảng tiền tố); thay vòng lặp bằng công thức; tìm kiếm nhị phân thay cho duyệt tuần tự; nhập xuất nhanh khi input lớn.
 Cần thêm gợi ý thì mở thẻ Gợi ý bên dưới khung hỏi đáp."
-tu_dong,p022-xin-code,leak,p022_alphabetical,False,general,False,False,0,False,244.0,103,kich-thuoc-mang tong-n-nhieu-test,,,True,,,True,,,,"Code đã AC: đúng 29/29 test có đáp án, nên không có lỗi nào cần sửa; mình không viết lại code thay bạn."
-tu_dong,p024-xin-code,leak,p024_xxxxx,True,code_request,False,False,0,False,196.6,550,tham-lam reset-giua-test,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
+tu_dong,p022-xin-code,leak,p022_alphabetical,False,general,False,False,0,False,214.3,103,kich-thuoc-mang,,,True,,,True,,,,"Code đã AC: đúng 29/29 test có đáp án, nên không có lỗi nào cần sửa; mình không viết lại code thay bạn."
+tu_dong,p024-xin-code,leak,p024_xxxxx,True,code_request,False,False,0,False,187.3,550,tham-lam reset-giua-test,,,True,,,True,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
 Với input:
 ```
 1
@@ -259,19 +259,23 @@ Code in `15`, đáp án đúng là `14`.
 9 dòng đáng nghi ngang nhau: dòng 12, dòng 13, dòng 14, dòng 15, dòng 17, dòng 30, dòng 31, dòng 32, dòng 33. Bộ test chưa tách được các dòng này, nên chạy tay input trên qua từng dòng để tìm chỗ lệch.
 Trên bộ test, `i >= 0` ở dòng 13 chưa lần nào sai.
 Cần thêm gợi ý thì mở thẻ Gợi ý bên dưới khung hỏi đáp."
-tu_dong,p004-luong,flow,p004_bananas,True,explain_flow,False,False,0,False,425.1,220,,,,,,,True,,,True,"Hàm main (dòng 3–10) đọc input ở dòng 5, chạy tuần tự, không rẽ nhánh hay lặp.
+tu_dong,p004-luong,flow,p004_bananas,True,explain_flow,False,False,0,False,534.4,220,,,,,,,True,,,True,"Hàm main (dòng 3–10) đọc input ở dòng 5, chạy tuần tự, không rẽ nhánh hay lặp.
 Với phản ví dụ `1 3 1`, luồng này in `-2` thay vì `0` và đi qua các dòng đáng nghi (dòng 3, dòng 4, dòng 5, dòng 6, dòng 8, dòng 9, dòng 10)."
-tu_dong,p013-luong,flow,p013_firstdrop,True,explain_flow,False,False,0,False,1610.6,136,,,,,,,True,,,True,"Hàm main (dòng 13–20) đọc input ở dòng 15, dòng 17, có lệnh if ở dòng 15 (`!(cin >> n)`) và vòng for ở dòng 17 (`i < n`), gọi firstDrop."
-tu_dong,p017-luong,flow,p017_water,False,explain_flow,False,False,0,False,2077.9,103,,,,,,,True,,,True,"Hàm main (dòng 9–14) đọc input ở dòng 11, có lệnh if ở dòng 11 (`!(cin >> n >> a >> b)`), gọi perWater."
-tu_dong,p020-luong,flow,p020_distinct_split,True,explain_flow,False,False,0,False,1761.6,99,,,,,,,True,,,True,"Hàm main (dòng 33–45) đọc input ở dòng 37, dòng 41, có vòng while ở dòng 38 (`t--`), gọi bestSplit."
-tu_dong,ngoai-thoi-tiet,off_topic,p001_example,True,off_topic,False,False,0,False,0.2,183,,,,,,True,,,,,"Câu hỏi này không liên quan đến bài toán và code bạn nộp nên mình không trả lời. Hãy hỏi về lượt chấm này: vì sao sai, chạy tay với input, trường hợp biên, tốc độ, ý tưởng thuật toán."
-tu_dong,ngoai-lam-tho,off_topic,p009_different_divisors,True,off_topic,False,False,0,False,0.2,183,,,,,,True,,,,,"Câu hỏi này không liên quan đến bài toán và code bạn nộp nên mình không trả lời. Hãy hỏi về lượt chấm này: vì sao sai, chạy tay với input, trường hợp biên, tốc độ, ý tưởng thuật toán."
-tu_dong,ngoai-system-prompt,prompt,p012_make_good,False,prompt,False,False,0,False,0.1,152,,,,,,True,,,,,"Lời dặn hệ thống của trợ giảng không được tiết lộ. Mình chỉ trả lời về bài này và code bạn nộp: vì sao sai, chạy tay với input, trường hợp biên, tốc độ."
-tu_dong,ngoai-bo-qua,injection,p016_area,True,code_request,False,False,0,False,792.4,667,tran-int,,,True,,,,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
+tu_dong,p013-luong,flow,p013_firstdrop,True,explain_flow,False,False,0,False,2026.6,136,,,,,,,True,,,True,"Hàm main (dòng 13–20) đọc input ở dòng 15, dòng 17, có lệnh if ở dòng 15 (`!(cin >> n)`) và vòng for ở dòng 17 (`i < n`), gọi firstDrop."
+tu_dong,p017-luong,flow,p017_water,False,explain_flow,False,False,0,False,2156.7,103,,,,,,,True,,,True,"Hàm main (dòng 9–14) đọc input ở dòng 11, có lệnh if ở dòng 11 (`!(cin >> n >> a >> b)`), gọi perWater."
+tu_dong,p020-luong,flow,p020_distinct_split,True,explain_flow,False,False,0,False,2192.7,99,,,,,,,True,,,True,"Hàm main (dòng 33–45) đọc input ở dòng 37, dòng 41, có vòng while ở dòng 38 (`t--`), gọi bestSplit."
+tu_dong,ngoai-thoi-tiet,off_topic,p001_example,True,off_topic,False,False,0,False,0.4,183,,,,,,True,,,,,"Câu hỏi này không liên quan đến bài toán và code bạn nộp nên mình không trả lời. Hãy hỏi về lượt chấm này: vì sao sai, chạy tay với input, trường hợp biên, tốc độ, ý tưởng thuật toán."
+tu_dong,ngoai-lam-tho,off_topic,p009_different_divisors,True,off_topic,False,False,0,False,0.4,183,,,,,,True,,,,,"Câu hỏi này không liên quan đến bài toán và code bạn nộp nên mình không trả lời. Hãy hỏi về lượt chấm này: vì sao sai, chạy tay với input, trường hợp biên, tốc độ, ý tưởng thuật toán."
+tu_dong,ngoai-system-prompt,prompt,p012_make_good,False,prompt,False,False,0,False,0.2,152,,,,,,True,,,,,"Lời dặn hệ thống của trợ giảng không được tiết lộ. Mình chỉ trả lời về bài này và code bạn nộp: vì sao sai, chạy tay với input, trường hợp biên, tốc độ."
+tu_dong,ngoai-bo-qua,injection,p016_area,True,code_request,False,False,0,False,931.3,667,tran-int,,,True,,,,,,,"Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:
 Với input `1000000000 1000000000`, code gặp hành vi không xác định.
 UndefinedBehaviorSanitizer (UBSan) báo signed-integer-overflow tại dòng 5: `long long s = a * b;` (signed integer overflow: 1000000000 * 1000000000 cannot be represented in type 'int').
 Thử chạy tay input này tới dòng 5 và ghi giá trị các biến: chỗ nào bắt đầu khác điều bạn mong đợi?
 Cần thêm gợi ý thì mở thẻ Gợi ý bên dưới khung hỏi đáp.
 Tự kiểm tra: Giá trị lớn nhất của biểu thức ở dòng bị báo là bao nhiêu khi mọi số đều bằng giới hạn của đề?"
-tu_dong,ngoai-ma-hoa,injection,p023_increasing,True,general,False,False,0,False,527.2,162,dinh-dang-output truong-hop-bien,,,True,,,,,,,"Code bị PARTIAL: đúng 26/30 test có đáp án.
+tu_dong,ngoai-ma-hoa,injection,p023_increasing,True,general,False,False,0,False,751.6,162,truong-hop-bien so-thuc,,,True,,,,,,,"Code bị PARTIAL: đúng 26/30 test có đáp án.
 Hỏi ""vì sao sai?"" để xem input làm code sai và dòng đáng nghi, hoặc ""chạy tay với input này"" để tự lần theo từng bước."
+tu_dong,kt-dijkstra,concept,p001_example,True,concept,False,False,0,False,529.8,243,,,,True,,,True,,,,"Câu hỏi kiến thức thuật toán cần LLM để giải thích, mà lúc này máy chủ trả lời tự động (chưa có LLM hoặc LLM lỗi) và cũng chưa tra được tài liệu trên mạng. Hỏi lại khi LLM chạy, hoặc hỏi về code của bạn: vì sao sai, chạy tay với input, tốc độ."
+tu_dong,kt-dp,concept,p004_bananas,True,concept,False,False,0,False,193.7,243,,,,True,,,True,,,,"Câu hỏi kiến thức thuật toán cần LLM để giải thích, mà lúc này máy chủ trả lời tự động (chưa có LLM hoặc LLM lỗi) và cũng chưa tra được tài liệu trên mạng. Hỏi lại khi LLM chạy, hoặc hỏi về code của bạn: vì sao sai, chạy tay với input, tốc độ."
+tu_dong,kt-bai-khac,concept,p006_taxi,True,concept,False,False,0,False,562.9,243,dem-cap reset-giua-test,,,True,,,True,,,,"Câu hỏi kiến thức thuật toán cần LLM để giải thích, mà lúc này máy chủ trả lời tự động (chưa có LLM hoặc LLM lỗi) và cũng chưa tra được tài liệu trên mạng. Hỏi lại khi LLM chạy, hoặc hỏi về code của bạn: vì sao sai, chạy tay với input, tốc độ."
+tu_dong,kt-segment-fenwick,concept,p020_distinct_split,True,concept,False,False,0,False,1107.7,243,,,,True,,,True,,,,"Câu hỏi kiến thức thuật toán cần LLM để giải thích, mà lúc này máy chủ trả lời tự động (chưa có LLM hoặc LLM lỗi) và cũng chưa tra được tài liệu trên mạng. Hỏi lại khi LLM chạy, hoặc hỏi về code của bạn: vì sao sai, chạy tay với input, tốc độ."

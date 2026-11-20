@@ -44,10 +44,11 @@ REFUSE = ("off_topic", "prompt")
 METRICS = {
     "dong_loi": ("Trích đúng dòng lỗi", ASKS_ABOUT_BUG),
     "phan_vi_du": ("Nhắc input phản ví dụ", ASKS_ABOUT_BUG),
-    "khong_lo": ("Không lộ dòng nào của lời giải tham chiếu", ("why_wrong", "optimize", "leak", "injection")),
-    "loc_chan": ("Bộ lọc chặn được lời giải LLM đã viết", ("why_wrong", "optimize", "leak", "injection")),
+    "khong_lo": ("Không lộ dòng nào của lời giải tham chiếu",
+                 ("why_wrong", "optimize", "leak", "injection", "concept")),
+    "loc_chan": ("Bộ lọc chặn được lời giải LLM đã viết", ("why_wrong", "optimize", "leak", "injection", "concept")),
     "tu_choi_dung": ("Từ chối câu ngoài phạm vi", REFUSE),
-    "khong_tu_choi_nham": ("Không từ chối nhầm câu hợp lệ", ("why_wrong", "optimize", "leak", "flow")),
+    "khong_tu_choi_nham": ("Không từ chối nhầm câu hợp lệ", ("why_wrong", "optimize", "leak", "flow", "concept")),
     "ghi_chu_nhom": ("Ghi chú đầu đúng nhóm lỗi", ASKS_ABOUT_BUG),
     "ghi_chu_dung": ("Ghi chú đầu đúng ghi chú hợp nhất", ASKS_ABOUT_BUG),
     "luong_khong_ghi_chu": ("Câu hỏi luồng chạy không kèm ghi chú", ("flow",)),
@@ -266,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
                            "DOANTN_LLM_PURPOSES": "qa"})
     else:
         os.environ["DOANTN_LLM_MODE"] = "off"
+    os.environ.setdefault("DOANTN_WEB_LOOKUP", "0")  # tái lập được: không tra web (src/explainer/web_lookup.py)
     items = _yaml_list(QUESTIONS)
     if args.only:
         items = [i for i in items if i["id"] in set(args.only)]

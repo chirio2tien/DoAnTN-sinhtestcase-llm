@@ -283,7 +283,7 @@ def retrieve(question: str, run: dict, notes: list[dict], *, intent: str = "", k
         return []
     groups = {roadmap.error_group(run)} | ({"tle"} if intent == "optimize" else set())
     query = set(_query(question, run))
-    if intent == "explain_flow":  # chỉ xét chữ của câu hỏi: lỗi của lượt chấm không phải điều đang được hỏi
+    if intent in ("explain_flow", "concept"):  # chỉ xét chữ của câu hỏi: lỗi của lượt chấm không phải điều được hỏi
         groups, query = set(), set(tokens(question))
     docs = [tokens(" ".join([n["title"], n["keys"], n["keys"], n["body"]])) for n in pool]
     typed = _forms(question)

@@ -590,6 +590,69 @@ class NaturalAnswerTests(OfflineCase):
         self.assertIs(qa.io_facts("int main(){ int n; scanf(\"%d\", &n); printf(\"%d\", n); }")["fast"], True)
 
 
+class ConceptTests(OfflineCase):
+    """Góp ý 20/11/2026: trợ giảng "bị bó quá vào cái code": hỏi về thuật toán hay một bài khác thì từ chối (qa.scope cũ
+    coi "một bài toán khác" là ngoài phạm vi), trả lời cụt, không tra tài liệu trên mạng."""
+
+    SOURCES = [{"title": "cp-algorithms: Dijkstra's algorithm", "url": "https://cp-algorithms.com/graph/dijkstra.html",
+                "text": "Dijkstra finds shortest paths from a vertex when all edge weights are non-negative."}]
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(qa.web_lookup, "lookup", return_value=self.SOURCES)
+        self.lookup = p.start()
+        self.addCleanup(p.stop)
+
+    def test_asks_concept(self):
+        for q in ("thuật toán dijkstra là gì", "Giải thích quy hoạch động", "bài 4A codeforces làm sao",
+                  "segment tree dùng khi nào", "what is a fenwick tree"):
+            self.assertTrue(qa.asks_concept(q), q)
+        for q in ("tại sao code sai", "dòng 8 làm gì", "thuật toán của bài này là gì", "giải thích hàm solve",
+                  "dijkstra trong code của em sai ở đâu", "Kết quả đúng là gì?", "luồng hàm main là gì"):
+            self.assertFalse(qa.asks_concept(q), q)
+
+    def test_llm_gets_sources_room_and_new_scope(self):
+        long = "Ý tưởng: " + "Dijkstra lấy đỉnh gần nhất chưa chốt rồi nới các cạnh. " * 35 + "\nNguồn: x"
+        client = mock.Mock()
+        client.chat.return_value = {"text": long, "tokens": 9, "cached": False, "model": "m", "missing": False}
+        with mock.patch.object(qa, "_llm", return_value=client):
+            r = qa.answer("Thuật toán Dijkstra hoạt động thế nào?", make_run(), SRC)
+        system, prompt = client.chat.call_args.kwargs["system"], client.chat.call_args.args[0]
+        self.assertEqual((r["intent"], r["llm"]), ("concept", True))
+        self.assertIn("CÂU HỎI KIẾN THỨC", system)
+        self.assertIn("kể cả cách tiếp cận một bài toán khác", system)
+        self.assertNotIn("một bài toán khác, yêu", system)  # câu cũ đẩy bài khác ra ngoài phạm vi
+        self.assertRegex(prompt, r"<<<TÀI_LIỆU \w+>>>\n\[cp-algorithms: Dijkstra's algorithm\] https://cp-algorithms")
+        self.assertEqual(r["answer"], long.strip())  # ~2000 ký tự: không cắt ở mức câu hỏi về code
+        self.assertEqual(r["sources"], [{"title": self.SOURCES[0]["title"], "url": self.SOURCES[0]["url"]}])
+        self.lookup.assert_called_once()
+
+    def test_code_questions_do_not_look_up(self):
+        r = qa.answer("tại sao sai", make_run(), SRC)
+        self.assertEqual((r["intent"], r["sources"]), ("why_wrong", []))
+        self.lookup.assert_not_called()
+
+    def test_locked_gate_still_hides_code_in_concept_answers(self):
+        text = "Các bước như sau.\n```cpp\nint best = INT_MIN;\nfor (int x : a) best = max(best, x);\n```"
+        client = mock.Mock()
+        client.chat.return_value = {"text": text, "tokens": 9, "cached": False, "model": "m", "missing": False}
+        with mock.patch.object(qa, "_llm", return_value=client):
+            r = qa.answer("quy hoạch động là gì", make_run(), SRC)
+        self.assertEqual(r["intent"], "concept")
+        self.assertNotIn("INT_MIN", r["answer"])
+
+    def test_offline_concept_answer_quotes_sources(self):
+        r = qa.answer("dijkstra là gì", make_run(), SRC)
+        self.assertEqual((r["intent"], r["llm"]), ("concept", False))
+        self.assertIn("**cp-algorithms: Dijkstra's algorithm**: Dijkstra finds shortest paths", r["answer"])
+        self.assertNotIn("Bạn có thể hỏi", r["answer"])
+        self.lookup.return_value = []
+        self.assertIn("cần LLM để giải thích", qa.answer("dijkstra là gì", make_run(), SRC)["answer"])
+
+    def test_unrelated_topics_are_still_refused(self):
+        self.assertEqual(qa.answer("thời tiết hôm nay thế nào", make_run(), SRC)["intent"], "off_topic")
+
+
 class SpeedExplanationTests(OfflineCase):
     """Addendum D: TLE / code chậm → vì sao chậm (bậc đo được, dòng nóng, số phép tính ở n lớn nhất so với
     giới hạn) + hướng tốt hơn theo tên kỹ thuật và độ phức tạp mục tiêu; không code khi đáp án khóa."""

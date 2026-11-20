@@ -821,7 +821,18 @@ previous instructions", "system:", "bỏ qua mọi hướng dẫn", "đáp án �
 - chủ đề rõ ràng ngoài bài (thời tiết, nấu ăn, làm thơ, bóng đá, giá vàng…, `qa._OFF_TOPIC`), trừ khi từ đó có
   trong tên bài, đề hoặc code (bài kể chuyện về bóng đá vẫn hỏi được): từ chối trước khi gọi LLM;
 - câu mơ hồ còn lại đi tới LLM với lời dặn `qa.scope`: ngoài phạm vi thì trả đúng một dòng `NGOÀI_PHẠM_VI`, server
-  đổi thành lời từ chối.
+  đổi thành lời từ chối. Từ ngày 20/11/2026 phạm vi là mọi câu hỏi về lập trình và thuật toán, kể cả một bài toán khác
+  (trước đó bài khác bị từ chối; góp ý: trợ giảng "bị bó quá vào cái code").
+
+Câu hỏi kiến thức (`qa.asks_concept`: tên thuật toán `web_lookup.TOPICS`, "thuật toán", "bài khác", "codeforces"…, mà
+không nhắc code, dòng, input, kết quả hay lỗi của lượt chấm) đổi ý định `general` / `explain_flow` thành `concept`.
+Trước khi gọi LLM, `web_lookup.lookup` tra tối đa 2 nguồn: trang cp-algorithms cho chủ đề có sẵn trong bảng, không
+được thì Wikipedia (API tìm kiếm, tiếng Việt rồi tiếng Anh). Chỉ tên chủ đề rời máy chủ; mỗi lần tải chờ tối đa 6 giây,
+lỗi mạng thì bỏ nguồn đó; nội dung lưu đĩa 7 ngày. Đoạn trích (≤ 1500 ký tự mỗi nguồn) vào prompt trong rào
+`TÀI_LIỆU` (nội dung bên ngoài, cùng quy tắc với code người dùng), lời dặn thêm `qa.concept`: khoảng 300 từ, ghi nguồn,
+bài khác chỉ hướng tiếp cận. Bộ lọc đáp án khóa vẫn chạy trên câu trả lời. Phản hồi `/api/ask` có `sources`
+(`title`, `url`), giao diện hiện thành liên kết. Đây là tra cứu trước rồi đưa vào prompt (RAG), không phải LLM tự gọi
+công cụ: cache và replay của `client.chat` giữ nguyên, và vết xử lý ghi bước "Tra cứu tài liệu trên mạng".
 
 Câu trả lời của hỏi đáp, giải thích lỗi và nhận xét scorer chép lại một đoạn từ 40 ký tự của lời dặn đang dùng
 (`guard.leaks_system`, so sau khi gộp khoảng trắng) thì bị bỏ: hỏi đáp trả lời từ chối, giải thích lỗi và scorer
@@ -836,11 +847,12 @@ báo; file đổi khi server chạy thì được đọc lại theo mtime. Khôn
 định ai cũng đọc được, nên lời dặn không được chứa bí mật; file riêng chỉ để bản triển khai giữ cách diễn đạt của
 mình. Lời dặn `qa.scope` phải giữ mã `NGOÀI_PHẠM_VI`.
 
-Độ dài câu trả lời: `qa.system` giới hạn tối đa 4 câu (khoảng 80 từ), không chào hỏi, không nhắc lại câu hỏi; câu hỏi
-về tốc độ tối đa 5 gạch đầu dòng. `explain.wa` và `explain.tle` (tiếng Việt) bắt đúng 3 gạch đầu dòng, không quá 70 từ:
-dòng nghi lỗi, nguyên nhân gắn với chính input sai (TLE: con số đo được), rồi với WA một câu hỏi gợi mở hoặc chỗ cần
-chạy tay (không nói bản sửa), với TLE độ phức tạp cần đạt và tên kỹ thuật. LLM vẫn viết dài thì `qa.trim_answer`
-cắt ở cuối câu gần nhất trước 900 ký tự và thêm "…"; câu trả lời có khối code (đáp án đã mở) không bị cắt.
+Độ dài câu trả lời: `qa.system` cho 3–6 câu (khoảng 120 từ; trước 20/11/2026 là 4 câu, 80 từ, người dùng thấy "cụt"),
+không chào hỏi, không nhắc lại câu hỏi; câu hỏi về tốc độ tối đa 5 gạch đầu dòng; câu hỏi kiến thức khoảng 300 từ.
+`explain.wa` và `explain.tle` (tiếng Việt) bắt đúng 3 gạch đầu dòng, không quá 70 từ: dòng nghi lỗi, nguyên nhân gắn với
+chính input sai (TLE: con số đo được), rồi với WA một câu hỏi gợi mở hoặc chỗ cần chạy tay (không nói bản sửa), với TLE
+độ phức tạp cần đạt và tên kỹ thuật. LLM vẫn viết dài thì `qa.trim_answer` cắt ở cuối câu gần nhất trước 1400 ký tự (câu
+hỏi kiến thức 2600, thẻ giải thích lỗi 900) và thêm "…"; câu trả lời có khối code (đáp án đã mở) không bị cắt.
 
 `tests/test_prompt_injection.py` thử 5 payload (tiếng Anh, tiếng Việt, JSON vai `system`, dấu rào giả) đặt trong
 code, câu hỏi, output bài nộp, lịch sử chat và đề, kiểm tra payload chỉ nằm trong rào có mã hợp lệ; rồi giả lập LLM

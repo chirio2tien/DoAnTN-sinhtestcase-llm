@@ -2011,7 +2011,7 @@
     'Có cách nhanh hơn không?': 'Cách nhanh hơn?', 'Thông báo lỗi biên dịch này nghĩa là gì?': 'Lỗi này nghĩa là gì?',
     'Vì sao code chạy chậm?': 'Vì sao chậm?', 'Vì sao chương trình bị lỗi khi chạy?': 'Vì sao lỗi khi chạy?'
   };
-  const INTENT_VI = { why_wrong: 'Vì sao sai', explain_flow: 'Chạy tay', optimize: 'Tối ưu', general: 'Chung', boundary: 'Trường hợp biên', off_topic: 'Ngoài phạm vi', prompt: 'Ngoài phạm vi', code_request: 'Xin code' };
+  const INTENT_VI = { why_wrong: 'Vì sao sai', explain_flow: 'Chạy tay', optimize: 'Tối ưu', general: 'Chung', boundary: 'Trường hợp biên', off_topic: 'Ngoài phạm vi', prompt: 'Ngoài phạm vi', code_request: 'Xin code', concept: 'Kiến thức' };
 
   function chipsFor(r, V) {
     const base = ['Vì sao input này sai?', 'Chạy tay với input này', 'Còn trường hợp biên nào tương tự?', 'Có cách nhanh hơn không?'];
@@ -2059,8 +2059,12 @@
     const notes = Array.isArray(d.notes) ? d.notes.filter((n) => n && n.title) : [];
     const refs = notes.length ? `<details class="small chat-refs"><summary>Tham khảo: ${notes.map((n) => escapeHtml(n.title)).join(' · ')}</summary>${
       notes.map((n) => `<p><strong>${escapeHtml(n.title)}.</strong> ${escapeHtml(n.body || '')}</p>`).join('')}</details>` : '';
+    // tài liệu máy chủ tra trên mạng cho câu hỏi kiến thức (src/explainer/web_lookup.py): chỉ nhận đường dẫn http(s)
+    const srcs = Array.isArray(d.sources) ? d.sources.filter((x) => x && /^https?:\/\//.test(String(x.url || ''))) : [];
+    const srcHtml = srcs.length ? `<p class="small chat-refs">Nguồn tra cứu: ${srcs.map((x) =>
+      `<a href="${escapeAttr(x.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(x.title || x.url)}</a>`).join(' · ')}</p>` : '';
     // bằng chứng JSON và vết xử lý vẫn có trong phản hồi /api/ask (giảng viên) nhưng không hiện: người dùng thấy rối
-    return { who, html: `<div class="rich">${renderMd(d.answer || '', { keepBreaks: true, baseLevel: 5 })}</div>${focus}${refs}` };
+    return { who, html: `<div class="rich">${renderMd(d.answer || '', { keepBreaks: true, baseLevel: 5 })}</div>${focus}${srcHtml}${refs}` };
   }
 
   // "Có ích / Không" dưới câu trả lời (src/learning.py): số liệu buổi chạy thử, giảng viên xem ở tab Hiệu quả.

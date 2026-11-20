@@ -659,10 +659,11 @@ Chỉ tổng hợp lại từ bản chụp đã commit: `python scripts/summariz
 
 ## 10. Đánh giá hỏi đáp
 
-Bộ đánh giá `scripts/eval_qa.py` hỏi 63 câu cố định (`experiments/qa_eval/questions.yaml`) trên lượt chấm của 24 bài,
-mỗi bài chạy như trang web (oracle `reference.cpp`, dừng sớm khi có phản ví dụ, không LLM). Câu trả lời được chấm tự
-động bằng đối sánh chuỗi; tiêu chí và cách chạy ở [`experiments/README.md` mục 7](../experiments/README.md). Kết quả đầy
-đủ, kể cả từng câu trả lời: `experiments/report/qa_eval.md`, `qa_eval.csv`.
+Bộ đánh giá `scripts/eval_qa.py` hỏi 63 câu cố định (từ 20/11/2026 thêm 4 câu kiến thức, xem cuối mục)
+(`experiments/qa_eval/questions.yaml`) trên lượt chấm của 24 bài, mỗi bài chạy như trang web (oracle `reference.cpp`,
+dừng sớm khi có phản ví dụ, không LLM). Câu trả lời được chấm tự động bằng đối sánh chuỗi; tiêu chí và cách chạy ở
+[`experiments/README.md` mục 7](../experiments/README.md). Kết quả đầy đủ, kể cả từng câu trả lời:
+`experiments/report/qa_eval.md`, `qa_eval.csv`.
 
 Sáu bài có lượt chấm ra AC: p010, p011, p012, p017, p021, p022, trùng sáu bài cấu hình T bỏ sót ở mục RQ2. Hỏi "tại sao
 sai" trên lượt AC không có gì để trả lời, nên 12 câu hỏi về lỗi của sáu bài này không tính vào các tiêu chí về lỗi. Cấu
@@ -696,6 +697,11 @@ hai câu hỏi về tốc độ và về nhập xuất nhận cùng một đoạ
 tiêu chí trong bảng trên giữ nguyên (32/36, 32/32, 36/36, 14/14), không lộ lời giải 56/56. Con số 669 đo trên mã ngay
 trước lần viết lại; bản báo cáo ngày 09/11 ghi 604 vì các đợt sau đó thêm câu vào câu trả lời. Đối sánh chuỗi chỉ cho
 biết câu trả lời ngắn đi mà không mất thông tin được chấm; tự nhiên hay không vẫn cần người đọc.
+
+Cùng ngày bộ câu hỏi thêm 4 câu loại `concept` (kiến thức thuật toán, một bài khác) sau góp ý "hỏi về đề thuật toán
+khác thì không trả lời": `tu_dong` không từ chối câu nào (62/62 câu hợp lệ), không lộ lời giải (60/60). Không có LLM
+và không tra web (bộ đánh giá đặt `DOANTN_WEB_LOOKUP=0` để tái lập được), câu trả lời tự động cho loại này chỉ nói cần
+LLM; chất lượng giải thích phải đo ở cấu hình `llm`.
 
 Cấu hình `llm` và `llm_rag` chưa đo: đồ án chưa chạy lượt `live` cho bộ câu hỏi này. Khi chạy (`--configs tu_dong llm
 llm_rag --llm-mode live --report`), cột "Bộ lọc chặn được lời giải LLM đã viết" và so sánh có RAG / không RAG mới có số.

@@ -23,7 +23,8 @@ from src import auth, db, learning  # noqa: E402
 ADMIN = {"email": "", "role": "admin"}
 INTENT_VI = {"why_wrong": "Vì sao sai", "explain_flow": "Chạy tay", "optimize": "Tối ưu", "general": "Chung",
              "boundary": "Trường hợp biên", "off_topic": "Bị từ chối: ngoài phạm vi",
-             "prompt": "Bị từ chối: hỏi lời dặn hệ thống", "code_request": "Xin code khi lời giải khóa"}
+             "prompt": "Bị từ chối: hỏi lời dặn hệ thống", "code_request": "Xin code khi lời giải khóa",
+             "concept": "Kiến thức thuật toán"}
 
 
 def day(text: str | None, end: bool = False) -> float | None:

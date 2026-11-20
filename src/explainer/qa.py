@@ -27,7 +27,7 @@ import re
 import time
 import unicodedata
 
-from src.explainer import knowledge
+from src.explainer import knowledge, web_lookup
 from src.llm import prompts
 from src.llm.guard import asks_for_prompt, fence, leaks_system, strip_fence_marks
 from src.localize import sbfl
@@ -128,6 +128,24 @@ def asks_for_code(question: str) -> bool:
     """Câu hỏi xin viết code, sửa hộ hay lời giải."""
     low, plain = _fold(question or "")
     return any(_has(k, low, plain) for k in _CODE_REQUEST)
+
+
+# Câu hỏi kiến thức (ý định "concept"): thuật toán, cấu trúc dữ liệu, một bài khác, không nhắc tới code đang nộp.
+# Góp ý 20/11/2026: trợ giảng "bị bó quá vào cái code", hỏi về đề thuật toán khác thì từ chối (lời dặn qa.scope cũ coi
+# "một bài toán khác" là ngoài phạm vi) và trả lời cụt.
+_CONCEPT = ("thuật toán", "giải thuật", "cấu trúc dữ liệu", "kỹ thuật", "khái niệm", "bài khác", "đề khác",
+            "bài toán khác", "codeforces", "atcoder", "leetcode", "vnoi", "algorithm*", "data structure*")
+_CODE_REF = ("code", "dòng", "hàm", "input", "output", "bài này", "đề này", "của em", "của mình", "của tôi", "chỗ này",
+             "test", "sai", "lỗi", "biến", "chạy tay", "line", "my", "kết quả", "đáp án", "phản ví dụ", "expected",
+             "verdict")
+
+
+def asks_concept(question: str) -> bool:
+    """Hỏi kiến thức chung (tên thuật toán, "là gì", bài khác) mà không nói tới code / lượt chấm đang xem."""
+    low, plain = _fold(question or "")
+    if any(_has(k, low, plain) for k in _CODE_REF):
+        return False
+    return bool(web_lookup.topics(question)) or any(_has(k, low, plain) for k in _CONCEPT)
 
 
 def classify_intent(question: str) -> str:
@@ -980,11 +998,27 @@ def _code_request(ev: dict, focus: dict | None, source: str) -> list[str]:
     return [_CODE_LOCKED] + _why_wrong(ev, focus, source) + [_gate_note(ev)]
 
 
+def _concept(sources: list[dict]) -> list[str]:
+    """Câu hỏi kiến thức khi không có LLM: không tự viết bài giảng từ khuôn, đưa đoạn trích tài liệu tra được."""
+    if not sources:
+        return ["Câu hỏi kiến thức thuật toán cần LLM để giải thích, mà lúc này máy chủ trả lời tự động (chưa có LLM "
+                "hoặc LLM lỗi) và cũng chưa tra được tài liệu trên mạng. Hỏi lại khi LLM chạy, hoặc hỏi về code của "
+                "bạn: vì sao sai, chạy tay với input, tốc độ."]
+    out = ["Lúc này máy chủ trả lời tự động (không qua LLM) nên mình đưa đoạn đầu của tài liệu tra được; đường dẫn ở "
+           "dòng Nguồn bên dưới."]
+    for s in sources:
+        first = s["text"].split("\n", 1)[0]
+        out.append(f"**{s['title']}**: {_clip(first, 500)}")
+    return out
+
+
 def offline_answer(intent: str, evidence: dict, focus: dict | None, source: str, topics: set[str] | None = None,
-                   python: bool = False) -> str:
+                   python: bool = False, sources: list[dict] | None = None) -> str:
     topics = topics or set()
     ev = evidence
-    if intent == "code_request" or "code" in topics:
+    if intent == "concept":
+        parts = _concept(sources or [])
+    elif intent == "code_request" or "code" in topics:
         parts = _code_request(ev, focus, source)
     elif intent == "why_wrong":
         parts = _why_wrong(ev, focus, source, topics)
@@ -1005,14 +1039,17 @@ def offline_answer(intent: str, evidence: dict, focus: dict | None, source: str,
 def system_parts(intent: str, evidence: dict, notes: list[dict] | None = None) -> list[str]:
     """Tên các lời dặn (src/llm/prompts.py) ghép thành system prompt, theo thứ tự."""
     parts = ["qa.system", "untrusted_rule", "qa.unlocked" if evidence["gate"]["unlocked"] else "qa.locked", "qa.scope"]
-    return parts + (["qa.optimize"] if intent == "optimize" else []) + (["qa.notes"] if notes else [])
+    return (parts + (["qa.optimize"] if intent == "optimize" else []) + (["qa.concept"] if intent == "concept" else [])
+            + (["qa.notes"] if notes else []))
 
 
 def build_prompt(question: str, intent: str, evidence: dict, focus: dict | None,
-                 source: str, history: list[dict] | None, notes: list[dict] | None = None) -> tuple[str, str]:
+                 source: str, history: list[dict] | None, notes: list[dict] | None = None,
+                 sources: list[dict] | None = None) -> tuple[str, str]:
     """(system, prompt) cho LLM — đáp án khóa thì system cấm viết lại cả chương trình. Mọi phần người dùng
     kiểm soát (bằng chứng có output của code nộp, mã nguồn, hội thoại, câu hỏi) nằm trong rào guard.fence.
-    notes: ghi chú truy xuất từ kho (knowledge.retrieve); kho do giảng viên sửa nên cũng nằm trong rào."""
+    notes: ghi chú truy xuất từ kho (knowledge.retrieve); kho do giảng viên sửa nên cũng nằm trong rào.
+    sources: đoạn trích tài liệu tra trên mạng (web_lookup.lookup), nội dung bên ngoài nên cũng nằm trong rào."""
     system = "".join(prompts.get(name) for name in system_parts(intent, evidence, notes))
     lines = source.splitlines()
     parts = [f"LOẠI CÂU HỎI: {intent}", "BẰNG CHỨNG (từ lần chạy thật, JSON):",
@@ -1020,6 +1057,9 @@ def build_prompt(question: str, intent: str, evidence: dict, focus: dict | None,
     if notes:
         parts += ["GHI CHÚ THAM KHẢO (kiến thức chung, không phải bằng chứng về code này):",
                   fence("GHI_CHÚ", "\n\n".join(f"[{n['title']}]\n{n['body']}" for n in notes))]
+    if sources:
+        parts += ["TÀI LIỆU TRA CỨU TRÊN MẠNG (đoạn trích, kèm nguồn):",
+                  fence("TÀI_LIỆU", "\n\n".join(f"[{s['title']}] {s['url']}\n{s['text']}" for s in sources))]
     if focus:
         parts += ["ĐOẠN CODE NGƯỜI DÙNG HỎI:", fence("ĐOẠN_CODE", focus["code"])]
     parts += ["MÃ NGUỒN (đánh số dòng):", fence("MÃ_NGUỒN", _numbered(lines, 1, min(len(lines), 300)))]
@@ -1040,14 +1080,15 @@ def _llm():
         return None
 
 
-def _ask_llm(question, intent, evidence, focus, source, history, notes=None, meta: dict | None = None) -> str | None:
+def _ask_llm(question, intent, evidence, focus, source, history, notes=None, meta: dict | None = None,
+             sources=None) -> str | None:
     """Câu trả lời của LLM, None nếu không dùng được. meta (vết xử lý): ghi prompt, model, token, lỗi."""
     meta = {} if meta is None else meta
     client = _llm()
     if client is None:
         meta["skipped"] = "không có LLM (chưa cấu hình, tắt, hoặc hết hạn mức)"
         return None
-    system, prompt = build_prompt(question, intent, evidence, focus, source, history, notes)
+    system, prompt = build_prompt(question, intent, evidence, focus, source, history, notes, sources)
     meta.update(system_parts=system_parts(intent, evidence, notes), system_chars=len(system), prompt=prompt)
     try:
         reply = client.chat(prompt, system=system, temperature=0.2, purpose="qa")
@@ -1258,11 +1299,13 @@ def _evidence_brief(ev: dict) -> dict:
             "compile_error": bool(ev.get("compile_error")), "answer_unlocked": ev["gate"]["unlocked"]}
 
 
-MAX_ANSWER_CHARS = 900
+MAX_ANSWER_CHARS = 900  # mặc định của trim_answer: thẻ giải thích lỗi (3 gạch đầu dòng)
+MAX_QA_CHARS = 1400  # hỏi đáp; 900 trước 20/11/2026, người dùng thấy câu trả lời LLM "cụt"
+MAX_CONCEPT_CHARS = 2600  # câu hỏi kiến thức: ý tưởng, các bước, độ phức tạp, ví dụ, nguồn
 
 
 def trim_answer(text: str, limit: int = MAX_ANSWER_CHARS) -> str:
-    """LLM vẫn viết dài dù lời dặn giới hạn ~80 từ → cắt ở cuối câu / dòng gần nhất trước `limit` ký tự. Câu trả lời
+    """LLM vẫn viết dài dù lời dặn giới hạn độ dài → cắt ở cuối câu / dòng gần nhất trước `limit` ký tự. Câu trả lời
     có khối code (đáp án đã mở, người học xin bản sửa) giữ nguyên để khỏi cắt giữa code."""
     text = (text or "").strip()
     if len(text) <= limit or "```" in text:
@@ -1303,10 +1346,12 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     python = (run.get("submission") or {}).get("language") == "python"
     intent = classify_intent(question)
     topics = question_topics(question) | ({"code"} if asks_for_code(question) else set())
-    step("Phân loại ý định", intent=intent, topics=sorted(topics))
     static = None if python else _static(source)
     functions = (static or {}).get("functions") or _regex_functions(source, python=python)
     focus = extract_focus(question, source, functions)
+    if focus is None and intent in ("general", "explain_flow") and asks_concept(question):
+        intent = "concept"
+    step("Phân loại ý định", intent=intent, topics=sorted(topics))
     step("Vùng code được hỏi", focus=_where(focus))
     evidence = collect_evidence(run, source, focus=focus, static=static, functions=functions)
     if intent == "boundary":  # chỉ ý định này: bằng chứng (và prompt, cache LLM) của các ý định khác giữ nguyên
@@ -1317,12 +1362,17 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     notes = knowledge.retrieve(question, run, pool, intent=intent)
     step("Tra kho ghi chú (RAG)", library=len(pool), error_group=knowledge.roadmap.error_group(run),
          notes=[{k: n[k] for k in ("id", "title", "score")} for n in notes])
+    sources: list[dict] = []
+    if intent == "concept":
+        sources = web_lookup.lookup(question)
+        step("Tra cứu tài liệu trên mạng", enabled=web_lookup.enabled(),
+             topics=[t for t, _ in web_lookup.topics(question)], sources=[s["url"] for s in sources])
     meta: dict = {}
     if asks_for_code(question) and not evidence["gate"]["unlocked"]:
         intent, text = "code_request", None
         meta["skipped"] = "xin code / bản sửa khi đáp án khóa: trả lời tự động từ bằng chứng, không gọi LLM"
     else:
-        text = _ask_llm(question, intent, evidence, focus, source, history, notes, meta)
+        text = _ask_llm(question, intent, evidence, focus, source, history, notes, meta, sources)
     used_llm = text is not None
     step("Gọi LLM", used=used_llm, **meta)
     checks = []
@@ -1334,11 +1384,11 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         return _refusal("prompt", used_llm=True, steps=steps)
     if used_llm:
         before = strip_fence_marks(text)
-        text = trim_answer(before)
+        text = trim_answer(before, MAX_CONCEPT_CHARS if intent == "concept" else MAX_QA_CHARS)
         checks.append(f"cắt độ dài: {len(before)} → {len(text)} ký tự" if len(text) < len(before)
                       else "không chép lời dặn hệ thống, độ dài trong giới hạn")
     if not used_llm:
-        text = offline_answer(intent, evidence, focus, source, topics=topics, python=python)
+        text = offline_answer(intent, evidence, focus, source, topics=topics, python=python, sources=sources)
         checks.append("trả lời tự động ghép từ bằng chứng")
         # câu tự kiểm tra của ghi chú: chỉ khi có lỗi / chậm để tự tìm (code AC chạy kịp thì không có gì để kiểm)
         # và chỉ khi câu hỏi / loại sanitizer trúng ít nhất hai từ trong tên hoặc từ khóa của ghi chú: chỉ trúng nhóm
@@ -1358,5 +1408,6 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     out = {"intent": intent, "answer": text, "evidence": evidence, "llm": used_llm,
            "focus_lines": _focus_lines(intent, evidence, focus, topics,
                                        io_facts(source, python)["lines"] if "io" in topics else ()),
-           "notes": [{k: n[k] for k in ("id", "title", "body", "score")} for n in notes]}
+           "notes": [{k: n[k] for k in ("id", "title", "body", "score")} for n in notes],
+           "sources": [{"title": s["title"], "url": s["url"]} for s in sources]}
     return {**out, "trace": steps} if steps is not None else out
