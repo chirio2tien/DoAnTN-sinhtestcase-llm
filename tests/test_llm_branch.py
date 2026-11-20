@@ -56,7 +56,7 @@ def _can_cover() -> bool:
         return False
     with tempfile.TemporaryDirectory() as d:
         src = Path(d) / "p.cpp"
-        src.write_text("int main(){}\n")
+        src.write_text("int main(){}\n", encoding="utf-8")
         r = subprocess.run(["clang++", "-fprofile-instr-generate", "-fcoverage-mapping",
                             str(src), "-o", str(Path(d) / "p")], capture_output=True)
         return r.returncode == 0
@@ -574,7 +574,7 @@ class RealCoverageTests(unittest.TestCase):
     def test_llm_input_covers_branch_random_missed(self):
         with tempfile.TemporaryDirectory() as d, patch.object(sandbox, "_docker_available", return_value=False):
             src = Path(d) / "user.cpp"
-            src.write_text(SRC)
+            src.write_text(SRC, encoding="utf-8")
             binary = sandbox.compile_program(str(src), work_dir=d, mode="cov")
             sandbox.run_with_input(binary, "3\n")  # "thuật toán" chỉ chạy n=3
 

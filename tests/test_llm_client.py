@@ -201,7 +201,7 @@ class CacheTests(_EnvCase):
         self.set_env(DEEPSEEK_API_KEY="sk-d")
         _, cls = _fake_openai("fresh")
         self.cache.mkdir(parents=True)
-        (self.cache / f"{llm.cache_key('deepseek-flash', None, 'p', 0.2)}.json").write_text("{oops")
+        (self.cache / f"{llm.cache_key('deepseek-flash', None, 'p', 0.2)}.json").write_text("{oops", encoding="utf-8")
         self.assertEqual(llm.chat("p")["text"], "fresh")
         self.assertEqual(llm.chat("p")["cached"], True)
 

@@ -54,11 +54,11 @@ def _rss_mb(pid: int) -> float:
     while todo:
         p = todo.pop()
         try:
-            for line in Path(f"/proc/{p}/status").read_text().splitlines():
+            for line in Path(f"/proc/{p}/status").read_text(encoding="utf-8").splitlines():
                 if line.startswith("VmRSS:"):
                     total += int(line.split()[1])
             todo += [int(c) for t in Path(f"/proc/{p}/task").iterdir()
-                     for c in (t / "children").read_text().split()]
+                     for c in (t / "children").read_text(encoding="utf-8").split()]
         except OSError:
             pass
     return total / 1024

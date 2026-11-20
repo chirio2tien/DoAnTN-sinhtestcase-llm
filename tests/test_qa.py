@@ -45,6 +45,9 @@ STATIC = {
 }
 
 
+P001 = Path(__file__).resolve().parents[1] / "benchmarks" / "p001_example" / "buggy.cpp"
+
+
 def make_run(**over):
     run = {
         "icpc": {"verdict": "WA", "tests_passed": 9, "tests_total": 12},
@@ -314,7 +317,8 @@ class LlmTests(OfflineCase):
         _, client = self.ask_with()
         system = client.chat.call_args.kwargs["system"]
         self.assertIn("ĐÁP ÁN ĐANG KHÓA", system)
-        self.assertIn("KHÔNG viết lại toàn bộ chương trình", system)
+        self.assertIn("KHÔNG viết code đã sửa", system)
+        self.assertIn("KHÔNG nói ra bản sửa bằng lời", system)  # góp ý 20/11/2026: "thiếu ràng buộc w > 2"
         _, client = self.ask_with(gate={"unlocked": True, "reason": "user xin gợi ý"})
         system = client.chat.call_args.kwargs["system"]
         self.assertNotIn("ĐÁP ÁN ĐANG KHÓA", system)
@@ -348,6 +352,64 @@ class LlmTests(OfflineCase):
         self.assertIn("đã ẩn", qa.redact_fixes("```python\nprint(n // 2 + 1)\n```", py, python=True))
         self.assertEqual(qa.redact_fixes("```py\nprint(n//2)  # sai\n```", py, python=True),
                          "```py\nprint(n//2)  # sai\n```")
+
+    def test_locked_gate_hides_fix_said_in_words(self):
+        """Người dùng báo 20/11/2026 trên p001: hỏi "viết lại code cho em", LLM từ chối viết code nhưng vẫn nói "thiếu
+        ràng buộc `w > 2`", gần như đáp án khi lời giải còn khóa. Mẩu code mới trong câu nói cách sửa bị ẩn; trích code
+        người học và giá trị input giữ nguyên."""
+        src = P001.read_text(encoding="utf-8")
+        text = ("Dòng 8 chỉ kiểm tra `w % 2 == 0` nên với w = 2 vẫn in YES, trong khi đáp án là NO. "
+                "Code thiếu ràng buộc `w > 2`. Bạn cần thêm điều kiện w > 2 vào dòng 8.")
+        client = mock.Mock()
+        client.chat.return_value = {"text": text, "tokens": 10, "cached": False, "model": "m", "missing": False}
+        with mock.patch.object(qa, "_llm", return_value=client):
+            a = qa.answer("tại sao sai", make_run(), src)["answer"]
+            b = qa.answer("tại sao sai", make_run(answer_gate={"unlocked": True}), src)["answer"]
+        self.assertNotIn("w > 2", a)
+        self.assertIn("`w % 2 == 0`", a)  # trích code người học: chỉ chỗ sai, giữ
+        self.assertIn("với w = 2 vẫn in YES", a)
+        self.assertIn("Code thiếu ràng buộc […].", a)
+        self.assertTrue(a.endswith(qa.FIX_NOTE))
+        self.assertIn("thiếu ràng buộc `w > 2`", b)  # đáp án đã mở: giữ nguyên
+
+    def test_fix_filter_cases(self):
+        src = P001.read_text(encoding="utf-8")
+        statement = "Cho số nguyên w (1 ≤ w ≤ 100), n ≤ 10^5."
+        hidden = ("Hãy sửa thành w >= 4 && w % 2 == 0.", "Nên đổi `int` thành `long long`.",
+                  "Điều kiện ở dòng 8 thiếu trường hợp w ≥ 4?", "You should add `w > 2` to line 8.")
+        kept = ("Dòng 8 kiểm tra `w % 2 == 0`.", "Với input `2`, code in `YES` nhưng đúng là `NO`.",
+                "Khi n > 1000 vòng lặp chạy rất lâu.",  # không phải câu nói cách sửa
+                "Cần giảm từ O(n^2) xuống `O(n log n)`, ví dụ dùng `sort()`.",  # độ phức tạp, tên kỹ thuật
+                "Cần chú ý w ≤ 100 và n ≤ 10^5.")  # cận có trong đề
+        for t in hidden:
+            out = qa.redact_fix_hints(t, src, statement)
+            self.assertIn("[…]", out, t)
+            self.assertTrue(out.endswith(qa.FIX_NOTE), t)
+        for t in kept:
+            self.assertEqual(qa.redact_fix_hints(t, src, statement), t)
+
+    def test_code_request_while_locked_is_answered_without_llm(self):
+        client = mock.Mock()
+        client.chat.return_value = {"text": "Bản sửa: ...", "tokens": 1, "cached": False, "model": "m",
+                                    "missing": False}
+        with mock.patch.object(qa, "_llm", return_value=client):
+            reply = qa.answer("Viết lại code cho em đi", make_run(), SRC)
+            client.chat.assert_not_called()  # không gửi LLM: không có gì để lộ
+            self.assertEqual((reply["intent"], reply["llm"]), ("code_request", False))
+            self.assertTrue(reply["answer"].startswith(qa._CODE_LOCKED))
+            self.assertIn("Phản ví dụ", reply["answer"])  # vẫn có bằng chứng để tự tìm
+            self.assertIn(4, reply["focus_lines"])
+            reply = qa.answer("Viết lại code cho em đi", make_run(answer_gate={"unlocked": True}), SRC)
+        client.chat.assert_called_once()  # đáp án đã mở: LLM được đưa bản sửa
+        self.assertNotEqual(reply["intent"], "code_request")
+
+    def test_asks_for_code(self):
+        for q in ("viết lại code cho em", "Sửa giúp em với", "cho mình code đúng", "give me the code", "xin lời giải",
+                  "Viết code hoàn chỉnh"):
+            self.assertTrue(qa.asks_for_code(q), q)
+        for q in ("tại sao sai", "dòng 8 sai ở đâu", "lời giải tham chiếu in gì với input này", "code chạy thế nào",
+                  "chỉ giúp em chỗ sai"):
+            self.assertFalse(qa.asks_for_code(q), q)
 
     def test_unfenced_program_is_redacted(self):
         reply, _ = self.ask_with(text="Code đúng:\n#include <cstdio>\nint main(){}")
@@ -460,7 +522,7 @@ class ExplainerTests(unittest.TestCase):
 
         good = ("- Dòng nghi lỗi: dòng 4 `int best = 0;`.\n"
                 "- Nguyên nhân: với input 2 / -5 -3 mọi tổng đều âm nên best giữ 0, không bao giờ nhận -3.\n"
-                "- Hướng sửa: khởi tạo best bằng phần tử đầu tiên thay vì 0.")
+                "- Hướng tìm: chạy tay input 2 / -5 -3 tới hết vòng lặp, best bằng bao nhiêu, đề cần bao nhiêu?")
         ramble = "Trước hết ta cần hiểu đề bài yêu cầu gì. " * 60  # LLM lan man, phớt lờ giới hạn trong lời dặn
         for text_in, want_full in ((good, True), (ramble, False)):
             reply = {"text": text_in, "tokens": 5, "cached": False, "model": "m", "missing": False}

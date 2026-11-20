@@ -57,7 +57,7 @@ def _sanitizer_works() -> bool:
         return False
     with tempfile.TemporaryDirectory() as d:
         src = Path(d) / "p.cpp"
-        src.write_text("int main(){}\n")
+        src.write_text("int main(){}\n", encoding="utf-8")
         binary, _ = _compile("clang++", SAN_FLAGS, src, Path(d) / "p")
         return binary is not None and _run(binary, "", env=SAN_ENV).returncode == 0
 

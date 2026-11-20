@@ -98,10 +98,11 @@ def _post(url: str, body: dict, timeout: float = 600) -> tuple[int, float]:
 
 def bench_server(clients: list[int], port: int) -> list[dict]:
     bench = ROOT / "benchmarks" / "p001_example"
-    body = {"problem": {"title": "4A", "statement": (bench / "problem.md").read_text(),
+    body = {"problem": {"title": "4A", "statement": (bench / "problem.md").read_text(encoding="utf-8"),
                         "samples": [{"input": "8", "output": "YES"}],
-                        "constraints_yaml": (bench / "constraints.yaml").read_text()},
-            "code": (bench / "buggy.cpp").read_text(), "reference": (bench / "reference.cpp").read_text(),
+                        "constraints_yaml": (bench / "constraints.yaml").read_text(encoding="utf-8")},
+            "code": (bench / "buggy.cpp").read_text(encoding="utf-8"),
+            "reference": (bench / "reference.cpp").read_text(encoding="utf-8"),
             "language": "cpp"}
     env = {**os.environ, "DOANTN_LLM_MODE": "off", "DOANTN_RATE_LIMIT": "0"}  # mọi client cùng IP 127.0.0.1
     log = open(REPORT / "perf_server.log", "w")

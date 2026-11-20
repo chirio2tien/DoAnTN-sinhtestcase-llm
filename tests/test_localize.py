@@ -88,7 +88,7 @@ def _has_clang_tools() -> bool:
         return False
     with tempfile.TemporaryDirectory() as d:
         src, out = Path(d) / "p.cpp", Path(d) / "p"
-        src.write_text("int main(){}\n")
+        src.write_text("int main(){}\n", encoding="utf-8")
         flags = [*sandbox.SANITIZE_FLAGS, *sandbox.COVERAGE_FLAGS]
         if subprocess.run(["clang++", *flags, str(src), "-o", str(out)], capture_output=True).returncode:
             return False
@@ -361,7 +361,7 @@ class RealSanitizerReportTests(unittest.TestCase):
     def setUpClass(cls):
         cls._tmp = tempfile.TemporaryDirectory()
         src = Path(cls._tmp.name) / "user.cpp"
-        src.write_text(BUGGY)
+        src.write_text(BUGGY, encoding="utf-8")
         with _local():
             cls.binary = sandbox.compile_program(str(src), work_dir=cls._tmp.name, mode="asan")
 
@@ -425,7 +425,7 @@ class EndToEndSbflTests(unittest.TestCase):
     def test_buggy_line_in_top3_and_cumulative_coverage_untouched(self):
         with tempfile.TemporaryDirectory() as d, _local():
             src = Path(d) / "user.cpp"
-            src.write_text(SBFL_SRC)
+            src.write_text(SBFL_SRC, encoding="utf-8")
             binary = sandbox.compile_program(str(src), work_dir=d, mode="cov")
             inputs = [f"{n}\n" for n in range(1, 16)]
             covs = sandbox.line_coverage_per_test(binary, inputs, d)
@@ -455,7 +455,7 @@ class EndToEndSbflTests(unittest.TestCase):
     def test_crash_without_sanitizer_has_no_coverage(self):
         with tempfile.TemporaryDirectory() as d, _local():
             src = Path(d) / "user.cpp"
-            src.write_text(BUGGY)
+            src.write_text(BUGGY, encoding="utf-8")
             binary = sandbox.compile_program(str(src), work_dir=d, mode="cov")
             ok, crash = sandbox.line_coverage_per_test(binary, ["5 2 3\n", "7 0 0\n"], d)
             self.assertEqual(ok[_line(BUGGY, "cout << x + y")], 1)
@@ -507,7 +507,7 @@ class CfgCoverageTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d, _local():
             src = Path(d) / "user.cpp"
-            src.write_text(ONE_LINE_IF)
+            src.write_text(ONE_LINE_IF, encoding="utf-8")
             binary = sandbox.compile_program(str(src), work_dir=d, mode="cov")
             for w in ("3\n", "4\n", "6\n"):
                 sandbox.run_with_input(binary, w)
@@ -534,7 +534,8 @@ class CfgCoverageTests(unittest.TestCase):
     def test_branchless_program_is_not_llvm_cov_unavailable(self):
         with tempfile.TemporaryDirectory() as d, _local():
             src = Path(d) / "user.cpp"
-            src.write_text("#include <iostream>\nint main() { long long x; std::cin >> x; std::cout << x / 5; }\n")
+            src.write_text("#include <iostream>\nint main() { long long x; std::cin >> x; std::cout << x / 5; }\n",
+                           encoding="utf-8")
             binary = sandbox.compile_program(str(src), work_dir=d, mode="cov")
             sandbox.run_with_input(binary, "7\n")
             cov = sandbox.measure_coverage(d, binary)
@@ -569,7 +570,7 @@ class DockerEntrypointPathTests(unittest.TestCase):
                 patch.object(sandbox, "_start_session", return_value="cid"), \
                 patch.object(sandbox, "_exec", side_effect=_fake_docker_exec(d)):
             src = Path(d) / "user.cpp"
-            src.write_text(BUGGY)
+            src.write_text(BUGGY, encoding="utf-8")
             binary = sandbox.compile_program(str(src), work_dir=d, mode="asan")
 
             ub, mem, ok = sandbox.batch_run(binary, ["3 100000 100000\n", "1 5 0\n", "5 2 3\n"])
@@ -596,7 +597,7 @@ class DockerEntrypointPathTests(unittest.TestCase):
                 patch.object(sandbox, "_start_session", return_value="cid"), \
                 patch.object(sandbox, "_exec", side_effect=_fake_docker_exec(d)):
             src = Path(d) / "user.cpp"
-            src.write_text(BUGGY)
+            src.write_text(BUGGY, encoding="utf-8")
             binary = sandbox.compile_program(str(src), work_dir=d, mode="asan")
             hung, ok = sandbox.batch_run(binary, ["6 1 0\n", "5 2 3\n"], timeout_s=0.5)
             self.assertTrue(hung["timed_out"])
@@ -666,7 +667,8 @@ class DockerIsolationTests(unittest.TestCase):
         0/300. Trên máy đặt 28 test này qua cả với image cũ."""
         src = Path(self.tmp.name) / "user.cpp"
         src.write_text("#include <bits/stdc++.h>\nint main(){long long n;std::cin>>n;std::vector<long long>v(n);"
-                       "for(int i=0;i<n;i++)v[i]=i;std::cout<<std::accumulate(v.begin(),v.end(),0LL)<<\"\\n\";}\n")
+                       "for(int i=0;i<n;i++)v[i]=i;std::cout<<std::accumulate(v.begin(),v.end(),0LL)<<\"\\n\";}\n",
+                       encoding="utf-8")
         binary = sandbox.compile_program(str(src), work_dir=self.tmp.name, mode="asan")
         runs = sandbox.batch_run(binary, [f"{n}\n" for n in range(1, 61)])
         bad = [(i + 1, r["exit_code"], (r.get("asan_report") or "")[:120]) for i, r in enumerate(runs)
@@ -676,7 +678,7 @@ class DockerIsolationTests(unittest.TestCase):
 
     def test_network_pids_and_memory_limits_hold(self):
         src = Path(self.tmp.name) / "probe.cpp"
-        src.write_text(PROBE)
+        src.write_text(PROBE, encoding="utf-8")
         binary = sandbox.compile_program(str(src), work_dir=self.tmp.name)
         res = sandbox.run_with_input(binary, "", timeout_s=10)
         out = res["stdout"]

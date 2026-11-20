@@ -5,6 +5,7 @@ trị ghi được khi chạy thật bằng g++, chương trình in ra y như b�
 ghi; bản Python theo từng lệnh bytecode; API dùng chung quỹ lượt với Thử input."""
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -118,6 +119,13 @@ class OutputTests(unittest.TestCase):
         long = watch.parse_output("\x1eDW\x1f" + "9" * 200 + "\n", 1)["hits"][0][0]
         self.assertEqual(len(long), watch.VALUE_CHARS)
 
+    def test_windows_line_endings(self):
+        """Windows không Docker: chương trình C++ ghi stderr ở chế độ văn bản, \n thành \r\n (người dùng báo
+        20/11/2026: đọc ra '4\r' thay vì '4')."""
+        err = "\x1eDW\x1f4\x1f[1, 2]\r\n\x1eDW\x1f5\r\n\x1eDWTO 2\r\n"
+        self.assertEqual(watch.parse_output(err, 2),
+                         {"hits": [["4", "[1, 2]"], ["5", ""]], "total": 2, "timed_out": True})
+
 
 @unittest.skipUnless(clang_ast.available(), "cần libclang")
 class SpotTests(unittest.TestCase):
@@ -167,22 +175,31 @@ class RunCppTests(unittest.TestCase):
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         return r, self.tmp / name
 
+    def execute(self, exe, inp):
+        """Chạy như máy chủ không Docker (runner.run_with_input): Windows không có setitimer nên chương trình lặp vô hạn
+        bị runner dừng, các lần ghi đã có nằm trong partial_stderr."""
+        from src.sandbox import runner
+
+        with mock.patch.object(runner, "USE_DOCKER", False):
+            return runner.run_with_input(str(exe), inp, timeout_s=5.0)
+
     def watch(self, src, line, exprs="", inp=CPP_IN, compare=True):
         code, info = watch.instrument_cpp(src, line, watch.parse_exprs(exprs))
         r, exe = self.build(code)
         if r.returncode:
             return None, watch.explain_compile_error(r.stderr, line), None
-        run = subprocess.run([str(exe)], input=inp.encode(), capture_output=True, timeout=20)
+        run = self.execute(exe, inp)
         if compare:  # chèn lệnh ghi không đổi output của bài
             _, orig = self.build(src, "o")
-            base = subprocess.run([str(orig)], input=inp.encode(), capture_output=True, timeout=20)
-            self.assertEqual((run.stdout, run.returncode), (base.stdout, base.returncode))
-        return info, watch.parse_output(run.stderr.decode("utf-8", "replace"), len(info["exprs"])), run.returncode
+            base = self.execute(orig, inp)
+            self.assertEqual((run["stdout"], run["exit_code"]), (base["stdout"], base["exit_code"]))
+        err = run.get("partial_stderr") or run["stderr"]
+        return info, watch.parse_output(err, len(info["exprs"])), run
 
     def test_values(self):
-        info, out, rc = self.watch(CPP, 14)
+        info, out, run = self.watch(CPP, 14)
         self.assertEqual(out["hits"], [["0", "3", "0"], ["3", "-1", "1"], ["2", "5", "2"], ["7", "2", "3"]])
-        self.assertEqual((out["total"], rc), (4, 0))
+        self.assertEqual((out["total"], run["exit_code"]), (4, 0))
         _, out, _ = self.watch(CPP, 4)  # mỗi lần gọi dfs
         self.assertEqual(out["hits"], [["3", "0"], ["2", "2"], ["1", "4"], ["0", "6"]])
         _, out, _ = self.watch(CPP, 16)  # nhánh else if không chạy với input này
@@ -203,18 +220,21 @@ class RunCppTests(unittest.TestCase):
         self.assertIn("Không có biến “s” ở dòng 7", msg)
 
     def test_endless_loop_and_crash_keep_what_was_recorded(self):
-        info, out, rc = self.watch(ALLMAN, 22, "i, n", inp="7\n1 2 3 4 5 6 7\n", compare=False)  # dòng 23 lặp mãi
-        self.assertEqual((out["timed_out"], out["total"], rc), (True, 7, 3))
+        info, out, run = self.watch(ALLMAN, 22, "i, n", inp="7\n1 2 3 4 5 6 7\n", compare=False)  # dòng 23 lặp mãi
+        self.assertTrue(out["timed_out"] or run["timed_out"])
+        self.assertEqual(len(out["hits"]), 7)
         self.assertEqual(out["hits"][-1], ["6", "7"])
-        info, out, rc = self.watch(ALLMAN, 24, "n", inp="8\n1 2 3 4 5 6 7 8\n", compare=False)  # con trỏ null
+        if hasattr(signal, "setitimer"):  # Linux, Docker: chương trình tự dừng trước TL nên biết cả tổng số lần
+            self.assertEqual((out["total"], run["exit_code"]), (7, 3))
+        info, out, run = self.watch(ALLMAN, 24, "n", inp="8\n1 2 3 4 5 6 7 8\n", compare=False)  # con trỏ null
         self.assertEqual((out["hits"], out["total"]), ([["8"]], None))
-        self.assertNotEqual(rc, 0)
+        self.assertNotEqual(run["exit_code"], 0)
 
     def test_users_2232b_else_if_line(self):
         """Dòng 24 của code người dùng (else if kèm else cout … ;): bọc { } phải gồm cả nhánh else và dấu ;."""
         src = (ROOT / "tests" / "fixtures" / "cf2232b" / "user_sum_late.cpp").read_text(encoding="utf-8")
-        info, out, rc = self.watch(src, 24, inp="2\n3\n1 2 3\n4\n5 1 4 2\n")
-        self.assertEqual((info["exprs"], rc), (["ans", "sum", "i"], 0))
+        info, out, run = self.watch(src, 24, inp="2\n3\n1 2 3\n4\n5 1 4 2\n")
+        self.assertEqual((info["exprs"], run["exit_code"]), (["ans", "sum", "i"], 0))
         self.assertEqual(out["hits"][0], ["1", "1", "1"])  # i = 1: sum mới có a[0], chưa cộng a[1]
 
 
@@ -275,6 +295,16 @@ class WatchInputTests(unittest.TestCase):
                                  (1, "", "không có câu lệnh"), (8, "x = 1", "Không xem được")):
             with self.assertRaisesRegex(api_run.TryError, msg):
                 api_run.watch_input(e, "4\n1 2 3 4\n", line, exprs)
+
+    def test_endless_loop_without_setitimer(self):
+        """Như Windows không Docker: chương trình không tự dừng, runner dừng ở TL; bảng vẫn có các lần đã ghi."""
+        no_alarm = watch._HEADER.replace("#if defined(__unix__)", "#if 0")
+        self.assertNotEqual(no_alarm, watch._HEADER)
+        with mock.patch.object(watch, "_HEADER", no_alarm):
+            out = api_run.watch_input(self.entry(ALLMAN), "7\n1 2 3 4 5 6 7\n", 22, "i, n")
+        self.assertEqual((out["timed_out"], out["complete"], out["total"], out["hits"][-1]),
+                         (True, False, 7, ["6", "7"]))
+        self.assertIn("quá 2 giây", out["note"])
 
     def test_python_runs_with_cpython(self):
         e = self.entry(PY, "pypy")

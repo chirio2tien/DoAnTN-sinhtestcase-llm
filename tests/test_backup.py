@@ -124,7 +124,7 @@ class BackupTests(Env):
         self.out.mkdir()
         for day in range(1, 6):
             (self.out / f"doantn-2026010{day}-020000.tar.gz").write_bytes(b"x")
-        (self.out / "ghi-chu.txt").write_text("không phải bản sao lưu")
+        (self.out / "ghi-chu.txt").write_text("không phải bản sao lưu", encoding="utf-8")
         new = bk.backup(self.out, keep=3)
         left = sorted(p.name for p in self.out.glob("doantn-*.tar.gz"))
         self.assertEqual(left, ["doantn-20260104-020000.tar.gz", "doantn-20260105-020000.tar.gz", new.name])

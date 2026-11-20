@@ -257,7 +257,7 @@ class ClangCrossCheckTests(unittest.TestCase):
     def test_decisions_and_cyclomatic_match_clang_cfg(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d, "x.cpp")
-            path.write_text(LOOPS)
+            path.write_text(LOOPS, encoding="utf-8")
             ref = clang_dump_cfg(str(path))
         r = clang_ast.analyze_source(LOOPS)
         self.assertEqual(set(ref), {"f", "g", "h", "main"})
@@ -273,7 +273,7 @@ class ClangCrossCheckTests(unittest.TestCase):
     def test_branch_positions_match_llvm_cov_regions(self):
         with tempfile.TemporaryDirectory() as d:
             src, exe = Path(d, "user.cpp"), Path(d, "user")
-            src.write_text(LOOPS)
+            src.write_text(LOOPS, encoding="utf-8")
             subprocess.run(["clang++", "-fprofile-instr-generate", "-fcoverage-mapping", str(src), "-o", str(exe)],
                            check=True, capture_output=True, timeout=120)
             subprocess.run([str(exe)], input="7\n", text=True,
@@ -395,7 +395,7 @@ class ToDotTests(unittest.TestCase):
 class AnalyzerFallbackTests(unittest.TestCase):
     def _write(self, d: str, text: str) -> str:
         path = Path(d, "buggy.cpp")
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
         return str(path)
 
     def test_regex_when_libclang_unavailable(self):
@@ -422,7 +422,7 @@ class AnalyzerFallbackTests(unittest.TestCase):
                 patch.object(clang_ast, "available", return_value=True), \
                 patch.object(clang_ast, "analyze_source") as parse:
             path = Path(d, "buggy.py")
-            path.write_text("w = int(input())\nif w % 2 == 0:\n    print('YES')\n")
+            path.write_text("w = int(input())\nif w % 2 == 0:\n    print('YES')\n", encoding="utf-8")
             r = analyzer.analyze_file(str(path))
         parse.assert_not_called()
         self.assertEqual((r["static_backend"], r["clang"]), ("regex", None))
@@ -478,7 +478,7 @@ class DumpCfgScriptTests(unittest.TestCase):
     def test_dot_and_summary(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d, "x.cpp")
-            path.write_text(SINGLE_IF)
+            path.write_text(SINGLE_IF, encoding="utf-8")
             run = lambda *a: subprocess.run([sys.executable, str(ROOT / "scripts" / "dump_cfg.py"), str(path), *a],
                                             capture_output=True, text=True,
                                                 encoding="utf-8", errors="replace", timeout=120, cwd=ROOT)

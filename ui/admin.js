@@ -554,7 +554,8 @@
 
   /* ---------- Hiệu quả học tập (src/learning.py): số liệu cho buổi chạy thử với sinh viên ---------- */
   const QA_INTENT_VI = { why_wrong: 'Vì sao sai', explain_flow: 'Chạy tay', optimize: 'Tối ưu', general: 'Chung',
-    boundary: 'Trường hợp biên', off_topic: 'Bị từ chối: ngoài phạm vi', prompt: 'Bị từ chối: hỏi lời dặn hệ thống' };
+    boundary: 'Trường hợp biên', off_topic: 'Bị từ chối: ngoài phạm vi', prompt: 'Bị từ chối: hỏi lời dặn hệ thống',
+    code_request: 'Xin code khi lời giải khóa' };
   const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
   const num = (v) => (v == null ? '—' : Number(v).toLocaleString('vi-VN'));
 

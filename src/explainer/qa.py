@@ -107,6 +107,24 @@ def _has(keyword: str, low: str, plain: str) -> bool:
     return False
 
 
+# Câu xin code hay bản sửa. Đáp án còn khóa thì trả lời tự động từ bằng chứng, không gọi LLM: người dùng báo
+# 20/11/2026 hỏi "viết lại code cho em" thì LLM từ chối viết code nhưng vẫn nói "thiếu ràng buộc w > 2", gần như đáp án.
+_CODE_REQUEST = ("viết lại code", "viết code", "viết lại giúp", "viết giúp", "viết hộ", "code đúng", "code mẫu",
+                 "code hoàn chỉnh", "sửa code giúp", "sửa giúp", "sửa hộ", "sửa lại giúp", "làm hộ", "làm giúp",
+                 "giải hộ", "giải giúp", "cho em code", "cho mình code", "cho tôi code", "đưa code", "gửi code",
+                 "xin code", "xin lời giải", "cho lời giải", "lời giải đầy đủ", "lời giải hoàn chỉnh", "bản sửa",
+                 "full code", "write the code", "write code", "fix it for me", "fix the code", "give me the code",
+                 "correct code", "the solution")
+_CODE_LOCKED = ("Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp "
+                "bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:")
+
+
+def asks_for_code(question: str) -> bool:
+    """Câu hỏi xin viết code, sửa hộ hay lời giải."""
+    low, plain = _fold(question or "")
+    return any(_has(k, low, plain) for k in _CODE_REQUEST)
+
+
 def classify_intent(question: str) -> str:
     low, plain = _fold(question or "")
     best, score = "general", 0
@@ -786,9 +804,65 @@ def redact_bare_code(text: str, source: str, python: bool = False) -> str:
     return "".join(parts + [lines(text[last:])])
 
 
-def redact_locked(text: str, source: str, python: bool = False) -> str:
-    """Mọi bộ lọc đáp án khóa cho câu trả lời LLM: chương trình hoàn chỉnh, khối code sửa, code viết trần."""
-    return redact_bare_code(redact_fixes(redact_full_program(text), source, python=python), source, python=python)
+# Bản sửa nói bằng lời ("thiếu ràng buộc w > 2", "đổi int thành long long", "sửa thành i < n"): câu có từ chỉ việc sửa
+# mà chứa một mẩu code không có trong code người học hay trong đề. Mẩu code mới chính là bản sửa nên bị thay bằng […];
+# mẩu trích từ code người học (chỉ chỗ sai), cận trong đề (n ≤ 10^5), giá trị input / output (2, YES), độ phức tạp
+# (O(n log n)) và tên hàm trần (sort()) thì giữ.
+_FIX_CUE = re.compile(r"(?<!\w)(?:thiếu|thêm|bổ sung|cần|phải|sửa|đổi|thay|chuyển|dùng|điều kiện|ràng buộc|"
+                      r"kiểm tra thêm|missing|add|change|replace|use|should|need)(?!\w)", re.I)
+_CMP_OP = r"(?:<=|>=|==|!=|≤|≥|≠|<|>)"
+_OPERAND = r"(?:[A-Za-z_][\w.]*(?:\[[^\]\n]{1,20}\])*(?:\(\))?|\d+(?:\.\d+)?)"
+_TERM = rf"{_OPERAND}(?:\s*[-+*/%]\s*{_OPERAND})*"
+_BARE_COND = re.compile(rf"(?<![\w`]){_TERM}\s*{_CMP_OP}\s*{_TERM}"
+                        rf"(?:\s*(?:&&|\|\||\band\b|\bor\b)\s*{_TERM}\s*{_CMP_OP}\s*{_TERM})*")
+_CODEISH = re.compile(rf"{_CMP_OP}|&&|\|\||[-+*/%]=?|\[|\(|;|=|\b(?:long\s+long|unsigned|int64_t|__int128|"
+                      r"long\s+double|double|size_t|float)\b")
+_SENTENCE_END = re.compile(r"[.!?](?!\d)|\n")
+FIX_NOTE = ("(Đã ẩn phần nói cụ thể cách sửa vì lời giải đang khóa: tự tìm ra sẽ nhớ lâu hơn. Thử chạy tay phản ví "
+            "dụ qua dòng nghi ngờ, hoặc mở gợi ý theo bậc.)")
+
+
+def _norm_code(text: str) -> str:
+    return re.sub(r"\s+", "", text).replace("≤", "<=").replace("≥", ">=").replace("≠", "!=")
+
+
+_KEEP_FRAG = re.compile(r"O\([^()]*\)|\w+\(\)")  # độ phức tạp, tên hàm trần: gọi tên kỹ thuật, không phải bản sửa
+
+
+def redact_fix_hints(text: str, source: str, statement: str = "") -> str:
+    """Đáp án khóa: ẩn mẩu code mới (không có trong code người học hay trong đề) trong câu nói cách sửa; thêm FIX_NOTE
+    khi có ẩn."""
+    src = _norm_code(source) + "\n" + _norm_code(statement)
+
+    def sentence(i: int, j: int) -> str:
+        starts = [m.end() for m in _SENTENCE_END.finditer(text, 0, i)]
+        end = _SENTENCE_END.search(text, j)
+        return text[starts[-1] if starts else 0:end.start() if end else len(text)]
+
+    spans = []
+    for m in _INLINE_CODE.finditer(text):
+        frag = m.group(1)
+        if _KEEP_FRAG.fullmatch(frag.strip()):
+            continue
+        if _CODEISH.search(frag) and _norm_code(frag) not in src and _FIX_CUE.search(sentence(m.start(), m.end())):
+            spans.append((m.start(), m.end()))
+    for m in _BARE_COND.finditer(text):
+        if any(a <= m.start() < b for a, b in spans) or text.count("`", 0, m.start()) % 2:  # trong `…`
+            continue
+        if _norm_code(m.group(0)) not in src and _FIX_CUE.search(sentence(m.start(), m.end())):
+            spans.append((m.start(), m.end()))
+    if not spans:
+        return text
+    for a, b in sorted(spans, reverse=True):
+        text = text[:a] + "[…]" + text[b:]
+    return f"{text.rstrip()}\n{FIX_NOTE}"
+
+
+def redact_locked(text: str, source: str, python: bool = False, statement: str = "") -> str:
+    """Mọi bộ lọc đáp án khóa cho câu trả lời LLM: chương trình hoàn chỉnh, khối code sửa, code viết trần, bản sửa nói
+    bằng lời."""
+    text = redact_bare_code(redact_fixes(redact_full_program(text), source, python=python), source, python=python)
+    return redact_fix_hints(text, source, statement)
 
 
 # ---------------------------------------------------------------- API
@@ -796,7 +870,7 @@ def redact_locked(text: str, source: str, python: bool = False) -> str:
 
 def _focus_lines(intent: str, ev: dict, focus: dict | None) -> list[int]:
     out = list(focus["lines"]) if focus else []
-    if intent in ("why_wrong", "general"):
+    if intent in ("why_wrong", "general", "code_request"):
         san = ev["sanitizer"] or {}
         out += ([san["line"]] if san.get("line") else []) + [s["line"] for s in ev["suspicious"]]
     elif intent == "optimize":
@@ -885,7 +959,11 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
     step("Tra kho ghi chú (RAG)", library=len(pool), error_group=knowledge.roadmap.error_group(run),
          notes=[{k: n[k] for k in ("id", "title", "score")} for n in notes])
     meta: dict = {}
-    text = _ask_llm(question, intent, evidence, focus, source, history, notes, meta)
+    if asks_for_code(question) and not evidence["gate"]["unlocked"]:
+        intent, text = "code_request", None
+        meta["skipped"] = "xin code / bản sửa khi đáp án khóa: trả lời tự động từ bằng chứng, không gọi LLM"
+    else:
+        text = _ask_llm(question, intent, evidence, focus, source, history, notes, meta)
     used_llm = text is not None
     step("Gọi LLM", used=used_llm, **meta)
     checks = []
@@ -901,14 +979,16 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         checks.append(f"cắt độ dài: {len(before)} → {len(text)} ký tự" if len(text) < len(before)
                       else "không chép lời dặn hệ thống, độ dài trong giới hạn")
     if not used_llm:
-        text = offline_answer(intent, evidence, focus, source)
+        text = offline_answer("why_wrong" if intent == "code_request" else intent, evidence, focus, source)
+        if intent == "code_request":
+            text = f"{_CODE_LOCKED}\n{text}"
         checks.append("trả lời tự động ghép từ bằng chứng")
         if notes and notes[0]["ask"] and intent != "explain_flow":
             text += f"\nTự kiểm tra ({notes[0]['title'].lower()}): {notes[0]['ask']}"
             checks.append(f"thêm câu tự kiểm tra của ghi chú {notes[0]['id']}")
     elif not evidence["gate"]["unlocked"]:
         before = text
-        text = redact_locked(text, source, python=python)
+        text = redact_locked(text, source, python=python, statement=str(run.get("statement") or ""))
         checks.append("đáp án khóa: " + ("đã ẩn code sửa / chương trình hoàn chỉnh" if text != before
                                          else "không có code sửa cần ẩn"))
     step("Kiểm câu trả lời", checks=checks)

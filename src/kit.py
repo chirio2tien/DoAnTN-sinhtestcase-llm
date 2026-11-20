@@ -49,6 +49,11 @@ from pathlib import Path
 
 import sinh_test_lib as g
 
+# Windows: in ra tệp hay pipe thì Python dùng bảng mã cp1252, chữ tiếng Việt làm print lỗi "charmap"
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace")
+
 C = json.loads(Path(__file__).with_name("constraints.json").read_text(encoding="utf-8"))
 
 
@@ -89,14 +94,21 @@ sys.stdout.write(test if test.endswith("\\n") else test + "\\n")
 CHAM_PY = '''# -*- coding: utf-8 -*-
 """So output theo cách chấm của đề:  python cham.py <file input> <file output của bạn> <file đáp án>
 In "AC" hoặc "WA <lý do>"; mã thoát 0 = AC, 1 = WA."""
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import trinh_cham_lib as tc
 
+# Windows: in ra tệp hay pipe thì Python dùng bảng mã cp1252, chữ tiếng Việt làm print lỗi "charmap"
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace")
+
 HERE = Path(__file__).parent
 CACH_CHAM = __CACH_CHAM__
+UTF8_ENV = {**os.environ, "PYTHONIOENCODING": "utf-8"}  # chương trình Python con đọc / in UTF-8 như ở đây
 
 
 def judge(inp, out, ans):
@@ -112,7 +124,7 @@ def judge(inp, out, ans):
             subprocess.run(["g++", "-O2", "-std=c++17", str(HERE / "cham_rieng.cpp"), "-o", str(exe)], check=True)
         cmd = [str(exe)]
     r = subprocess.run(cmd, input=tc.custom_stdin(inp, out, ans), capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", timeout=10)
+                       encoding="utf-8", errors="replace", timeout=10, env=UTF8_ENV)
     return tc.parse_custom_verdict(r.stdout)
 
 
@@ -133,10 +145,11 @@ Test sai được lưu vào test_sai.in / test_sai.out (output của bạn) / te
 """
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
-from cham import CACH_CHAM, judge
+from cham import CACH_CHAM, UTF8_ENV, judge  # nạp cham cũng đặt stdout / stderr về UTF-8 (Windows)
 
 HERE = Path(__file__).parent
 TL_SOL, TL_TRAU = 2.0, 10.0
@@ -157,14 +170,20 @@ def build(name):
 
 def run(cmd, inp, tl):
     t = time.time()
-    try:
-        r = subprocess.run(cmd, input=inp, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=tl)
-    except subprocess.TimeoutExpired:
-        return None, f"quá {tl:g} giây"
+    # input qua tệp tạm, không qua pipe: trên Windows, code đọc chưa hết input mà chạy quá giờ (đọc n rồi lặp mãi)
+    # làm lệnh ghi pipe treo và timeout không có tác dụng
+    with tempfile.TemporaryFile() as f:
+        f.write(inp.encode("utf-8"))
+        f.seek(0)
+        try:
+            r = subprocess.run(cmd, stdin=f, capture_output=True, timeout=tl, env=UTF8_ENV)
+        except subprocess.TimeoutExpired:
+            return None, f"quá {tl:g} giây"
+    out = r.stdout.decode("utf-8", errors="replace").replace("\\r\\n", "\\n")
     if r.returncode != 0:
-        return None, f"lỗi khi chạy (mã thoát {r.returncode}): {r.stderr.strip()[-300:]}"
-    return r.stdout, f"{time.time() - t:.2f}s"
+        err = r.stderr.decode("utf-8", errors="replace")
+        return None, f"lỗi khi chạy (mã thoát {r.returncode}): {err.strip()[-300:]}"
+    return out, f"{time.time() - t:.2f}s"
 
 
 def fail(inp, out, ans, why):

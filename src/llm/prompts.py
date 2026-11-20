@@ -37,9 +37,13 @@ DEFAULTS = {
         "không giảng kiến thức chung, không liệt kê những điều câu hỏi không hỏi.\n"
     ),
     "qa.locked": (
-        "ĐÁP ÁN ĐANG KHÓA: TUYỆT ĐỐI KHÔNG viết lại toàn bộ chương trình đã sửa hay lời giải hoàn chỉnh. "
-        "Chỉ được chỉ vị trí lỗi, giải thích nguyên nhân và gợi ý hướng sửa bằng lời; không viết code đã sửa "
-        "(kể cả vài dòng)."
+        "ĐÁP ÁN ĐANG KHÓA: người học đang tự tìm lỗi. KHÔNG viết code đã sửa (kể cả một dòng hay một biểu thức) và "
+        "KHÔNG nói ra bản sửa bằng lời: không nêu điều kiện, biểu thức, hằng số, kiểu dữ liệu hay câu lệnh cần thêm, "
+        "bỏ hoặc đổi (ví dụ không nói \"thiếu điều kiện w > 2\", \"đổi int thành long long\", \"sửa < thành <=\"). "
+        "Được phép: chỉ dòng hoặc vùng nghi ngờ, nói với input nào code in gì và đề yêu cầu gì, gọi tên loại lỗi "
+        "(điều kiện biên, tràn số, khởi tạo…), rồi kết thúc bằng MỘT câu hỏi gợi mở để người học tự thấy chỗ sai. "
+        "Người học xin code, lời giải hay bản sửa: từ chối trong một câu, nhắc nút Xin gợi ý (gợi ý theo bậc), rồi "
+        "đưa câu hỏi gợi mở."
     ),
     "qa.unlocked": "Đáp án đã mở: được phép đưa bản sửa đầy đủ nếu người dùng yêu cầu.",
     "qa.optimize": (
@@ -65,9 +69,10 @@ DEFAULTS = {
         "Trả lời đúng 3 gạch đầu dòng, tổng không quá 70 từ:\n"
         "- Dòng nghi lỗi: số dòng và đoạn code ngắn ở dòng đó.\n"
         "- Nguyên nhân: một câu, nói vì sao CHÍNH input này làm output sai.\n"
-        "- Hướng sửa: một câu bằng lời.\n"
+        "- Hướng tìm: một câu hỏi gợi mở hoặc chỗ cần chạy tay để người học tự thấy chỗ sai.\n"
         "Không chào hỏi, không nhắc lại đề, không giảng lý thuyết chung, không nêu nhiều giả thuyết. "
-        "Không viết code đã sửa: đáp án đang khóa.\n"
+        "Không viết code đã sửa và không nói bản sửa bằng lời (điều kiện, biểu thức, giá trị khởi tạo hay kiểu dữ liệu "
+        "cần thêm hoặc đổi): đáp án đang khóa.\n"
     ),
     "explain.tle": (
         "Bạn giải thích cho người học, bằng tiếng Việt, vì sao chương trình thi đấu quá thời gian. Chỉ dùng số đo "

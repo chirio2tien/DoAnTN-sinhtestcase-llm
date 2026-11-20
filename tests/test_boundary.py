@@ -104,9 +104,9 @@ class InstrumentTests(unittest.TestCase):
     @unittest.skipUnless(CXX, "cần g++ hoặc clang++")
     def test_instrumented_program_behaves_like_original_and_records_events(self):
         with tempfile.TemporaryDirectory() as d:
-            Path(d, "o.cpp").write_text(PROG)
+            Path(d, "o.cpp").write_text(PROG, encoding="utf-8")
             orig = _compile(Path(d, "o.cpp"), Path(d, "o"))
-            Path(d, "bv.cpp").write_text(self.code)
+            Path(d, "bv.cpp").write_text(self.code, encoding="utf-8")
             inst = _compile(Path(d, "bv.cpp"), Path(d, "bv"))
             for inp in INPUTS:
                 a = subprocess.run([orig], input=inp, capture_output=True, text=True,
@@ -131,7 +131,7 @@ class InstrumentTests(unittest.TestCase):
     @unittest.skipUnless(CXX, "cần g++ hoặc clang++")
     def test_zero_event_survives_division_by_zero_crash(self):
         with tempfile.TemporaryDirectory() as d:
-            Path(d, "bv.cpp").write_text(self.code)
+            Path(d, "bv.cpp").write_text(self.code, encoding="utf-8")
             inst = _compile(Path(d, "bv.cpp"), Path(d, "bv"))
             proc, hits = _events(inst, "3 7 a\n")  # n − 3 = 0 → SIGFPE ngay sau khi ghi zero
         self.assertNotEqual(proc.returncode, 0)

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import atexit
 import base64
+import contextlib
 import functools
 import json
 import os
@@ -291,12 +292,14 @@ def _exec(
     # env: biến môi trường thêm cho lệnh này (docker exec -e), vd DOANTN_BV_OUT của bản đo biên
     # untrusted: chạy bằng nobody (xem UNTRUSTED_USER)
     flags = [f"--env={k}={v}" for k, v in (env or {}).items()] + (["--user", UNTRUSTED_USER] if untrusted else [])
-    r = subprocess.run(
-        ["docker", "exec", *flags, "-i", cid, "/opt/doantn/entrypoint.sh", *args],
-        input=input_text.encode("utf-8") if input_text is not None else None,
-        capture_output=True,
-        timeout=timeout,
-    )
+    with contextlib.ExitStack() as stack:  # input qua tệp tạm như chạy local (_stdin_file): Windows không treo khi ghi
+        stdin = stack.enter_context(_stdin_file(input_text)) if input_text is not None else None
+        r = subprocess.run(
+            ["docker", "exec", *flags, "-i", cid, "/opt/doantn/entrypoint.sh", *args],
+            stdin=stdin,
+            capture_output=True,
+            timeout=timeout,
+        )
     return subprocess.CompletedProcess(
         r.args, r.returncode,
         stdout=r.stdout.decode("utf-8", errors="replace") if r.stdout is not None else None,
@@ -494,6 +497,22 @@ def compile_program(
     return str(binary)
 
 
+@contextlib.contextmanager
+def _stdin_file(text: str):
+    """Input của chương trình chạy local đi qua một tệp tạm làm stdin, không qua pipe. Trên Windows,
+    Popen.communicate ghi hết input vào pipe ngay trong luồng chính rồi mới đợi theo timeout: input lớn hơn bộ đệm
+    pipe mà chương trình không đọc hết (đọc n rồi lặp vô hạn, hay vừa đọc vừa tính rất lâu) thì lời gọi treo, timeout
+    không bao giờ được xét (người dùng báo 20/11/2026: test_subtasks treo). Tệp thì chương trình đọc tới đâu tùy nó,
+    tiến trình cha chỉ còn đọc stdout / stderr nên timeout luôn có hiệu lực."""
+    f = tempfile.TemporaryFile()
+    try:
+        f.write(text.encode("utf-8"))
+        f.seek(0)
+        yield f
+    finally:
+        f.close()
+
+
 def run_with_input(
     binary_path: str,
     test_input: str,
@@ -521,7 +540,7 @@ def run_with_input(
         except subprocess.TimeoutExpired:
             return _timeout_result(t0, "docker")
         if r.returncode == 124:
-            return _timeout_result(t0, "docker")
+            return _timeout_result(t0, "docker", r.stderr)
         return _ok_result(r, t0, "docker", _source_name(bin_path))
 
     cmd = [str(bin_path)]
@@ -530,19 +549,18 @@ def run_with_input(
         # Mỗi lần chạy một file profraw riêng (giống Docker) để gộp coverage tích lũy
         env["LLVM_PROFILE_FILE"] = str(bin_path.parent / "local_%p.profraw")
     try:
-        # input bytes (không text=True): tránh Windows universal-newlines dịch \n -> \r\n
+        # input ghi dạng bytes (không text=True): tránh Windows universal-newlines dịch \n -> \r\n
         # khi ghi stdin, phá chương trình so sánh string literal (vd. checker).
-        r_raw = subprocess.run(
-            cmd, input=inp.encode("utf-8"), capture_output=True, timeout=timeout_s, env=env
-        )
+        with _stdin_file(inp) as stdin:
+            r_raw = subprocess.run(cmd, stdin=stdin, capture_output=True, timeout=timeout_s, env=env)
         r = subprocess.CompletedProcess(
             r_raw.args, r_raw.returncode,
             stdout=r_raw.stdout.decode("utf-8", errors="replace"),
             stderr=r_raw.stderr.decode("utf-8", errors="replace"),
         )
         return _ok_result(r, t0, "local", _source_name(bin_path))
-    except subprocess.TimeoutExpired:
-        return _timeout_result(t0, "local")
+    except subprocess.TimeoutExpired as exc:
+        return _timeout_result(t0, "local", exc.stderr)
 
 
 def python_command(language: str = "python") -> list[str]:
@@ -568,14 +586,15 @@ def _run_python(path: Path, inp: str, timeout_s: float, language: str, t0: float
         except subprocess.TimeoutExpired:
             return _timeout_result(t0, "docker")
         if r.returncode == 124:
-            return _timeout_result(t0, "docker")
+            return _timeout_result(t0, "docker", r.stderr)
         via = "docker"
     else:
         try:
-            raw = subprocess.run(python_command(language) + [str(path)], input=inp.encode("utf-8"),
-                                 capture_output=True, timeout=timeout_s, env=safe_env())
-        except subprocess.TimeoutExpired:
-            return _timeout_result(t0, "local")
+            with _stdin_file(inp) as stdin:
+                raw = subprocess.run(python_command(language) + [str(path)], stdin=stdin,
+                                     capture_output=True, timeout=timeout_s, env=safe_env())
+        except subprocess.TimeoutExpired as exc:
+            return _timeout_result(t0, "local", exc.stderr)
         r = subprocess.CompletedProcess(raw.args, raw.returncode,
                                         stdout=raw.stdout.decode("utf-8", errors="replace"),
                                         stderr=raw.stderr.decode("utf-8", errors="replace"))
@@ -691,8 +710,8 @@ def boundary_events(binary_path: str, inputs: list[str], timeout_s: float = 2.0)
         for t in inputs:
             inp = t if t.endswith("\n") else t + "\n"
             try:
-                subprocess.run([str(bin_path)], input=inp.encode("utf-8"), capture_output=True,
-                               timeout=timeout_s, env=env)
+                with _stdin_file(inp) as stdin:
+                    subprocess.run([str(bin_path)], stdin=stdin, capture_output=True, timeout=timeout_s, env=env)
             except subprocess.TimeoutExpired:
                 pass
     try:
@@ -896,8 +915,8 @@ def _pertest_lcov_local(bin_path: Path, inp: str, prof: Path, timeout_s: float) 
     env["LLVM_PROFILE_FILE"] = str(prof)
     data = prof.with_suffix(".profdata")
     try:
-        subprocess.run([str(bin_path)], input=inp.encode("utf-8"), capture_output=True,
-                       timeout=timeout_s, env=env)
+        with _stdin_file(inp) as stdin:
+            subprocess.run([str(bin_path)], stdin=stdin, capture_output=True, timeout=timeout_s, env=env)
         # Runtime tạo file rỗng lúc khởi động; bị kill/crash trước khi thoát → vẫn rỗng
         if not prof.exists() or prof.stat().st_size == 0:
             return ""
@@ -968,11 +987,15 @@ def _ok_result(
     }
 
 
-def _timeout_result(t0: float, via: str) -> dict:
+def _timeout_result(t0: float, via: str, partial_stderr: str | bytes | None = None) -> dict:
+    """partial_stderr: stderr chương trình đã ghi trước khi bị dừng (xem giá trị biến, src/watch.py, cần các lần ghi
+    đã có khi code lặp vô hạn trên máy không có setitimer như Windows)."""
+    if isinstance(partial_stderr, bytes):
+        partial_stderr = partial_stderr.decode("utf-8", errors="replace")
     return {
         "stdout": "", "stderr": "TIMEOUT", "exit_code": -1,
         "timed_out": True, "asan_report": None, "sanitizer": None,
-        "elapsed_s": time.time() - t0, "via": via,
+        "elapsed_s": time.time() - t0, "via": via, "partial_stderr": partial_stderr or "",
     }
 
 

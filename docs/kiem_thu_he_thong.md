@@ -105,6 +105,10 @@ năng với một nhóm người dùng thật; thấp là thông báo, giao di�
 | 77 | cao | Trợ giảng trả "Dữ liệu gửi lên không đúng định dạng, hoặc máy chủ gặp lỗi" với mọi câu hỏi trên máy dùng Turso. `knowledge.for_student` (ghi chú theo lớp, lỗi do chính đợt thêm tính năng) duyệt thẳng con trỏ `for r in con.execute(...)`: SQLite được, con trỏ Turso (`db._Cursor`) không duyệt được → TypeError → 500. Test chỉ chạy SQLite nên không thấy | Người dùng báo | Thêm `.fetchall()`; `db._Cursor` có `__iter__` như sqlite3; lỗi khi tra ghi chú lớp chỉ ghi log, câu hỏi vẫn trả lời bằng kho chung | `tests/test_knowledge.py` (`TursoAskTests`, đỏ trên mã cũ) |
 | 78 | thấp | Kiểu xem "CFG + đường đi" ở tab Đồ thị rối, không giúp học | Người dùng báo | Bỏ kiểu xem này (nút chuyển, cảnh 3D CFG, chú giải khối / điều kiện / vòng lặp); tab Đồ thị chỉ còn Mạng test | `tests/test_ui_classes.py` (`test_graph_tab_is_test_network_only`) |
 | 79 | thấp | Danh sách "Các đường đi" chỉ ghi "Đường đi 1, 2…" và số test, không nói mỗi đường làm gì; khung chi tiết của đồ thị chọn dòng theo Ochiai đồng hạng trong khi tab Dòng nghi ngờ đã chỉ dòng khác | Người dùng báo | Mỗi đường một dòng mô tả: phía rẽ ở từng điều kiện / vòng lặp, kèm dòng chạy thêm / không chạy khi hai đường giống nhau; đồ thị dùng dòng của phân tích output khi Ochiai không tách được | `tests/test_ui_classes.py` (`test_graph_tab_is_test_network_only`) |
+| 80 | cao | Trợ giảng nói bản sửa bằng lời khi lời giải còn khóa: hỏi "viết lại code cho em" trên bài Watermelon, LLM từ chối viết code nhưng vẫn trả "thiếu ràng buộc `w > 2`". Prompt chỉ cấm viết code; bộ lọc chỉ bắt code (khối ```, dòng lệnh, `` ` `` có dáng câu lệnh) | Người dùng báo | Prompt `qa.locked` và `explain.wa` cấm nói bản sửa bằng lời; câu xin code khi đáp án khóa được trả lời tự động, không gửi LLM; `qa.redact_fix_hints` thay mẩu code mới trong câu nói cách sửa bằng […] | `tests/test_qa.py` (`test_locked_gate_hides_fix_said_in_words`, `test_code_request_while_locked_is_answered_without_llm`) |
+| 81 | cao | Windows không Docker: chương trình đọc `n` rồi lặp mãi với input lớn làm lời gọi treo, `test_subtasks` treo. `Popen.communicate` của Windows ghi hết input vào pipe trong luồng chính rồi mới xét timeout | Người dùng báo | Chạy local, input đi qua tệp tạm làm stdin ở mọi chỗ gọi (`run_with_input`, bài Python, `boundary_events`, lcov từng test, `_exec`, `chay_stress.py` của bộ tự kiểm tra) | `tests/test_local_run.py` (test cấu trúc đỏ trên mã cũ) |
+| 82 | trung bình | Xem biến trên Windows không Docker: giá trị đọc ra dính `\r` (`'4\r'`), 4 test hỏng; test vòng lặp vô hạn hỏng vì Windows không có `setitimer`, chương trình bị dừng khi quá giờ và kết quả quá giờ bỏ stderr đã ghi | Người dùng báo | `watch.parse_output` bỏ `\r` cuối dòng; kết quả quá giờ giữ `partial_stderr` | `tests/test_watch.py` (`test_windows_line_endings`, `test_endless_loop_without_setitimer`) |
+| 83 | trung bình | Lỗi `charmap` trên Windows, phía ghi (lỗi 47 mới sửa phía đọc): `chay_stress.py` và `cham.py` của bộ tự kiểm tra in tiếng Việt ra stdout; stdout bị chuyển hướng (test, IDE, `> log.txt`) dùng cp1252 nên `print` ném `UnicodeEncodeError: 'charmap' codec can't encode character`. Trình chấm tự viết bằng Python in lý do tiếng Việt hỏng cùng cách. 33 lời gọi `write_text` / `read_text` trong script và test không ghi bảng mã | Người dùng báo | Ba script của bộ tự kiểm tra đặt stdout / stderr về UTF-8; chương trình Python con (lời giải, code trâu, trình chấm tự viết) chạy với `PYTHONIOENCODING=utf-8`; 33 lời gọi ghi `encoding="utf-8"`; quét AST lại `open`, `write_text`, `read_text`, tệp tạm và `subprocess` chế độ văn bản trong `src/`, `scripts/`, `tests/`: không còn chỗ thiếu | `tests/test_kit.py` chạy script với `PYTHONIOENCODING=cp1252` như Windows: 4 test đỏ trên mã cũ với đúng lỗi `'charmap' codec` |
 
 Lỗi 1–3 cùng một gốc: mọi việc trong container chạy bằng một người dùng. Lỗi 21 và 22 nằm trong chính bản sửa của lỗi
 1–2 và lỗi 10, tìm ra khi rà lại diff trước khi commit. Lỗi 23 có từ trước đợt này: chưa test nào nhập sai mã quá một
@@ -118,7 +122,8 @@ có bản sửa lỗi 40–41), nên các đường khác dẫn tới việc ch�
 Lỗi 50–53 tìm ra khi làm ba việc người dùng nêu cần sửa trước khi cho sinh viên dùng: định vị khi chỉ có một test sai,
 thời gian chấm và thử tải. Lỗi 54–55 tìm ra khi làm mục "Lưu lượng" của trang Quản lý. Bảng sức tải nằm ở
 `deploy/README.md` mục "Sức tải". Lỗi 56–61 do người dùng liệt kê ngày 17/11 là "nên sửa trước"; lỗi 62–79 cũng trong
-góp ý ngày đó, sửa cùng đợt làm lại lớp học. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
+góp ý ngày đó, sửa cùng đợt làm lại lớp học. Lỗi 80–83 do người dùng báo ngày 20/11 sau khi thử trợ giảng và
+chạy bộ test trên Windows không Docker. Các khai thác thử ở mục này đều chạy lại sau khi sửa và thất bại (mục 3).
 
 ## 3. Kết quả kiểm thử đầu-cuối sau khi sửa
 
@@ -242,6 +247,12 @@ sức tải phải đo lại trên chính máy chủ sẽ dùng.
 Mọi mục "còn hở" của bản báo cáo trước đã được sửa (lỗi 25, 28–35), trừ mục đầu dưới đây. Các mục còn lại là giới
 hạn của thiết kế, ghi ra để người đọc biết.
 
+- Lỗi 81–83 chưa chạy trên Windows: máy thử không có Windows, cần chạy lại bộ test trên máy của người dùng. Trên
+  Linux, lỗi 81 không tái hiện được (`communicate` ở đây đợi theo timeout cả khi đang ghi input); test cấu trúc
+  bắt mọi lời gọi chạy local nhận stdin là tệp, đỏ trên mã cũ. Lỗi 82 tái hiện bằng cách tắt `setitimer` trong
+  header, lỗi 83 bằng `PYTHONIOENCODING=cp1252`.
+- Bộ lọc bản sửa nói bằng lời (lỗi 80) chỉ bắt câu có ký hiệu code. "Khởi tạo best bằng phần tử đầu tiên" không có
+  ký hiệu nào, chỉ prompt `qa.locked` ngăn được.
 - Chưa gọi được LLM thật: mạng của máy thử chặn DeepSeek. Phần đã kiểm là đường gọi API qua thư viện `openai` tới máy
   LLM giả (trả lời, lỗi, treo), các nhánh dự phòng khi LLM lỗi, bộ lọc đáp án khi LLM trả cả chương trình, và phát lại
   cache câu trả lời của đợt thực nghiệm (mục 3; nhãn model `agent-replay`, do tác tử AI trong Claude Code trả lời theo

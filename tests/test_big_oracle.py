@@ -263,7 +263,8 @@ class VoteAnswerTests(unittest.TestCase):
         with mock.patch.object(runner, "USE_DOCKER", False):
             def build(name, body):
                 src = cls.tmp / f"{name}.cpp"
-                src.write_text("#include <bits/stdc++.h>\nint main(){long long x;std::cin>>x;" + body + "}\n")
+                src.write_text("#include <bits/stdc++.h>\nint main(){long long x;std::cin>>x;" + body + "}\n",
+                               encoding="utf-8")
                 return runner.compile_program(str(src), work_dir=str(cls.tmp))
             cls.double = build("double", "std::cout<<2*x<<'\\n';")
             cls.double2 = build("double2", "std::cout<<x+x<<'\\n';")

@@ -623,7 +623,8 @@ def watch_input(entry: dict, text: str, line: int, exprs_text: str) -> dict:
         except sandbox.CompileError as exc:
             raise TryError(400, watch.explain_compile_error(exc.stderr or str(exc), line)) from exc
         run, limit = _execute(binary, "cpp", text, watch.CPP_TIMEOUT_S), watch.CPP_TIMEOUT_S
-    got = watch.parse_output(run.get("stderr") or "", len(info["exprs"]))
+    # bị dừng vì quá giờ (Windows không có setitimer nên chương trình không tự dừng): đọc các lần ghi đã có
+    got = watch.parse_output(run.get("partial_stderr") or run.get("stderr") or "", len(info["exprs"]))
     hits, total = got["hits"], got["total"]
     timed_out = got["timed_out"] or bool(run.get("timed_out"))
     complete = total is not None and not timed_out

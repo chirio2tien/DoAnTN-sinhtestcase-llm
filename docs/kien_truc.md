@@ -671,6 +671,17 @@ không có Docker chạy bằng chính trình thông dịch của pipeline (`sys
 trong thư mục tạm, giới hạn kích thước file ghi (`RLIMIT_FSIZE`, chỉ trên POSIX). Bài nộp Python chạy bằng `python`
 trên `PATH`, bài PyPy bằng `pypy3` (mục 4.4), nên chỉ import được thư viện có trên máy chủ.
 
+Chạy local, input luôn đi vào chương trình qua một tệp tạm làm stdin (`runner._stdin_file`), không qua
+`subprocess.run(input=…)`. Trên Windows, `Popen.communicate` ghi hết input vào pipe ngay trong luồng chính rồi mới đợi
+theo timeout; chương trình đọc `n` rồi lặp mãi, không đọc phần input còn lại, làm lời gọi treo không giới hạn (người
+dùng báo 20/11/2026: `test_subtasks` treo trên Windows). Với tệp, chương trình đọc tới đâu tùy nó và timeout luôn được
+xét. Quá giờ thì kết quả giữ stderr đã ghi (`partial_stderr`) để tính năng xem biến vẫn có các lần dừng trước lúc bị
+dừng; stderr ở chế độ văn bản trên Windows kết thúc dòng bằng `\r\n`, `watch.parse_output` bỏ `\r`.
+`chay_stress.py` của bộ tự kiểm tra (`src/kit.py`) cũng đưa input qua tệp. Ba script của bộ này (`gen.py`, `cham.py`,
+`chay_stress.py`) đặt stdout về UTF-8 và chạy chương trình Python con với `PYTHONIOENCODING=utf-8`: stdout bị chuyển
+hướng trên Windows dùng cp1252, `print` chữ tiếng Việt ném lỗi `charmap`. `tests/test_local_run.py` chạy một chương
+trình C++ và một chương trình Python đọc `n` rồi lặp mãi với input khoảng 1,1 MB, kiểm tra cả hai dừng trong 10 giây.
+
 Chương trình chạy ngoài Docker (bài nộp C++/Python, oracle và bộ sinh do LLM viết, `dmoj-cli`) nhận môi trường của
 server sau khi bỏ mọi biến có tên chứa `KEY`, `TOKEN`, `SECRET`, `PASSW`, `CREDENTIAL`, `AUTH` (`runner.safe_env`).
 Trước thay đổi này, bài nộp chỉ cần `getenv("OPENAI_API_KEY")` rồi in ra là khóa API hiện trên trang kết quả
@@ -789,6 +800,11 @@ còn khóa là bộ lọc câu trả lời `qa.redact_locked`: ẩn chương tr�
 bài nộp không có, nhóm dòng code viết trần ngoài khối (xét sau khi bỏ chú thích cuối dòng và thẻ HTML, để chú thích
 tiếng Việt không che được dòng code), code trong `` ` `` hoặc `<pre>`/`<code>` có dáng câu lệnh (có `;`, phép gán,
 `return`/`print`…) mà bài nộp không có, và chuỗi kiểu base64 dài từ 120 ký tự có cả chữ hoa, chữ thường, chữ số.
+Lớp cuối (`qa.redact_fix_hints`) bắt bản sửa nói bằng lời: trong câu có từ chỉ việc sửa ("thiếu", "thêm", "đổi",
+"sửa", "cần", "should"…), mẩu có dáng code (phép so sánh, phép tính, `[`, tên kiểu `long long`…) mà không có trong
+code đã nộp và không có trong đề bị thay bằng […], và câu trả lời thêm dòng `qa.FIX_NOTE`. Độ phức tạp `O(…)`, tên
+hàm trần (`sort()`), giá trị input/output và cận trong đề được giữ. Lớp này thêm sau khi người dùng báo (20/11/2026)
+câu trả lời "thiếu ràng buộc `w > 2`" trên p001 khi lời giải còn khóa.
 Cùng rào và bộ lọc này áp cho giải thích lỗi (`explainer`, mục đích `explain`) và nhận xét của scorer; prompt dịch
 đề rào phần đề và bỏ dấu rào nếu LLM chép lại. Scorer còn một chốt riêng: LLM được đề xuất `style_delta` từ −5 đến
 +5, nhưng khi code hoặc output của bài nộp có câu trông như chỉ dẫn cho LLM (`guard.injection_signals`: "ignore
@@ -818,9 +834,9 @@ mình. Lời dặn `qa.scope` phải giữ mã `NGOÀI_PHẠM_VI`.
 
 Độ dài câu trả lời: `qa.system` giới hạn tối đa 4 câu (khoảng 80 từ), không chào hỏi, không nhắc lại câu hỏi; câu hỏi
 về tốc độ tối đa 5 gạch đầu dòng. `explain.wa` và `explain.tle` (tiếng Việt) bắt đúng 3 gạch đầu dòng, không quá 70 từ:
-dòng nghi lỗi, nguyên nhân gắn với chính input sai (TLE: con số đo được), hướng sửa bằng lời (TLE: độ phức tạp cần đạt
-và tên kỹ thuật). LLM vẫn viết dài thì `qa.trim_answer` cắt ở cuối câu gần nhất trước 900 ký tự và thêm "…"; câu trả
-lời có khối code (đáp án đã mở) không bị cắt.
+dòng nghi lỗi, nguyên nhân gắn với chính input sai (TLE: con số đo được), rồi với WA một câu hỏi gợi mở hoặc chỗ cần
+chạy tay (không nói bản sửa), với TLE độ phức tạp cần đạt và tên kỹ thuật. LLM vẫn viết dài thì `qa.trim_answer`
+cắt ở cuối câu gần nhất trước 900 ký tự và thêm "…"; câu trả lời có khối code (đáp án đã mở) không bị cắt.
 
 `tests/test_prompt_injection.py` thử 5 payload (tiếng Anh, tiếng Việt, JSON vai `system`, dấu rào giả) đặt trong
 code, câu hỏi, output bài nộp, lịch sử chat và đề, kiểm tra payload chỉ nằm trong rào có mã hợp lệ; rồi giả lập LLM
@@ -829,8 +845,10 @@ dòng, thụt lề, đánh số dòng, base64), kiểm tra hỏi đáp, giải t
 trích code của chính người học và dữ liệu test được giữ nguyên. Tắt rào thì 4 test phía prompt hỏng; bản đầu của
 bộ lọc để lọt dạng `Sửa: <pre>…</pre>` cùng dòng với chữ tiếng Việt, đã vá. Giới hạn còn lại: một câu lệnh viết lẫn
 trong câu văn không có dấu `` ` `` (vd "chỉ cần viết long long best = LLONG_MIN; là xong") không bị ẩn; mức đó tương
-đương một gợi ý bậc cuối. Lịch sử hội thoại giữ ở server theo `run_id` (8 tin nhắn gần nhất, prompt dùng 6); trình duyệt chỉ gửi kèm giả
-thuyết của người học (`notes`), nên không chèn được lượt "trợ giảng" giả kiểu "đáp án đã mở".
+đương một gợi ý bậc cuối. Bản sửa chỉ nói bằng chữ ("khởi tạo best bằng phần tử đầu tiên") không có ký hiệu nào
+để `redact_fix_hints` bắt, chỉ prompt `qa.locked` ngăn được. Lịch sử hội thoại giữ ở server theo `run_id` (8 tin
+nhắn gần nhất, prompt dùng 6); trình duyệt chỉ gửi kèm giả thuyết của người học (`notes`), nên không chèn được lượt
+"trợ giảng" giả kiểu "đáp án đã mở".
 
 Các prompt của vòng LLM sinh test và brute không rào: câu trả lời chỉ được dùng làm input (qua validator rồi chấm bằng
 oracle) hoặc làm code chạy trong sandbox, không hiện cho người dùng. Chèn chỉ dẫn vào đó chỉ làm hỏng lượt chấm của
@@ -1138,8 +1156,11 @@ khóa tiếng Việt có/không dấu + tiếng Anh; trích vùng code người 
 bằng chứng từ kết quả pipeline mà không gọi LLM (phản ví dụ nhỏ nhất, sanitizer, top SBFL, phía nhánh chưa chạy,
 độ phức tạp đo được, dòng nóng khi TLE, trạng thái khóa đáp án); rồi LLM trả lời **chỉ dựa trên bằng chứng** đó. Câu
 hỏi kiểu "Có cách nhanh hơn không?" (`optimize`) nhận lý do chậm bằng số đo, bậc độ phức tạp cần đạt và tên kỹ thuật,
-không kèm code. Khi đáp án còn khóa, prompt hệ thống cấm viết lại cả chương trình; khối code sửa bị thay bằng
-"[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]" và bộ lọc `redact_full_program` ẩn mọi khối code có `main()`.
+không kèm code. Khi đáp án còn khóa, prompt `qa.locked` cấm viết code đã sửa và cấm nói bản sửa bằng lời; câu xin
+code hay bản sửa (`qa.asks_for_code`: "viết lại code", "sửa giúp", "cho lời giải"…) không gửi tới LLM mà nhận câu trả
+lời tất định `intent` = `code_request` (một câu từ chối cộng bằng chứng như `why_wrong`); khối code sửa bị thay bằng
+"[đã ẩn đoạn code sửa — mở bậc gợi ý cuối nếu cần]", bộ lọc `redact_full_program` ẩn mọi khối code có `main()`, và
+`redact_fix_hints` ẩn mẩu code mới trong câu nói cách sửa (mục 10).
 Không có LLM, lỗi API hoặc replay thiếu câu trả lời → câu trả lời tất định ghép từ bằng chứng (`llm: false`). *Vì sao:*
 chatbot không được bịa test/số liệu và không được lộ đáp án khi người học đang tự sửa.
 

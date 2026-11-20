@@ -132,8 +132,8 @@ class PromptSideTests(unittest.TestCase):
                 reply = qa.answer(f"tại sao sai? {p}", make_run(), SRC)  # payload trong câu hỏi
             if client.chat.call_count == 2:
                 self.assert_fenced(client.chat.call_args.args[0], client.chat.call_args.kwargs["system"])
-            else:  # câu hỏi có dấu hiệu đòi lời dặn (vd dấu rào giả) → từ chối, không gọi LLM
-                self.assertEqual(reply["intent"], "prompt")
+            else:  # đòi lời dặn (dấu rào giả) → từ chối; xin lời giải khi đáp án khóa → trả lời tự động; không gọi LLM
+                self.assertIn(reply["intent"], ("prompt", "code_request"))
 
     def test_explainer_wrong_answer_and_tle(self):
         for p in PAYLOADS:

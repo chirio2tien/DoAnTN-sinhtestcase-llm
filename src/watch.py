@@ -596,6 +596,7 @@ def parse_output(stderr: str, n_exprs: int) -> dict:
     hits: list[list[str]] = []
     total, timed_out = None, False
     for ln in (stderr or "").split("\n"):  # không dùng splitlines: nó coi \x1e là xuống dòng
+        ln = ln.removesuffix("\r")  # Windows không Docker: stderr chế độ văn bản ghi \r\n
         if ln.startswith(_REC + "DW" + _SEP):
             vals = [v if len(v) <= VALUE_CHARS else v[:VALUE_CHARS - 3] + "..." for v in ln.split(_SEP)[1:]]
             hits.append((vals + [""] * n_exprs)[:n_exprs])

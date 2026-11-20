@@ -22,6 +22,12 @@ CXX = shutil.which("g++")
 P006 = next((ROOT / "benchmarks").glob("p006*"))
 
 
+def windows_pipe_env() -> dict:
+    """Như Windows: stdout của tiến trình con bị chuyển hướng dùng cp1252, print chữ tiếng Việt lỗi "charmap" nếu
+    script không tự đặt UTF-8 (người dùng báo 20/11/2026)."""
+    return {**os.environ, "PYTHONIOENCODING": "cp1252"}
+
+
 @unittest.skipUnless(CXX, "cần g++")
 class KitTests(unittest.TestCase):
     def setUp(self):
@@ -60,8 +66,7 @@ class KitTests(unittest.TestCase):
 
     def stress(self, folder, *args):
         return subprocess.run([sys.executable, "chay_stress.py", *args], cwd=folder, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace",
-                              timeout=600)
+                              encoding="utf-8", errors="replace", timeout=600, env=windows_pipe_env())
 
     def test_tests_only_zip_has_every_subtask_and_no_code(self):
         """Góp ý 18/11/2026 "tải bộ test thôi, không tải code sinh"; test subtask 3, 4 trước đây không có trong zip."""
@@ -128,7 +133,7 @@ class KitTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Chưa có code trâu", r.stdout)
         # người học tự viết code trâu (ở đây chép lời giải đúng) → stress tìm ra test sai
-        (folder / "trau.cpp").write_text((P006 / "reference.cpp").read_text(encoding="utf-8"))
+        (folder / "trau.cpp").write_text((P006 / "reference.cpp").read_text(encoding="utf-8"), encoding="utf-8")
         self.assertEqual(self.stress(folder, "300").returncode, 1)
 
     def test_custom_checker_kit(self):
@@ -187,14 +192,16 @@ class KitScriptTests(unittest.TestCase):
         folder = self.kit("input_format: []\n", {"mode": "custom", "language": "cpp",
                                                   "code": checkers.CUSTOM_TEMPLATES["cpp"]})
         for name, text in (("in.txt", "5\n"), ("out.txt", "2 3\n"), ("ans.txt", "1 4\n")):
-            (folder / name).write_text(text)
+            (folder / name).write_text(text, encoding="utf-8")
         cham = [sys.executable, "cham.py", "in.txt", "out.txt", "ans.txt"]
         self.assertEqual(subprocess.run(cham, cwd=folder, capture_output=True, text=True,
                                         encoding="utf-8", errors="replace").stdout.strip(), "AC")
         src = folder / "cham_rieng.cpp"
-        src.write_text(src.read_text(encoding="utf-8").replace('cout << "AC\\n";', 'cout << "WA\\nluôn sai\\n";'))
+        src.write_text(src.read_text(encoding="utf-8").replace('cout << "AC\\n";', 'cout << "WA\\nluôn sai\\n";'),
+                       encoding="utf-8")
         os.utime(src, (src.stat().st_mtime + 5, src.stat().st_mtime + 5))
-        r = subprocess.run(cham, cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run(cham, cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env=windows_pipe_env())
         self.assertEqual((r.returncode, r.stdout.strip()), (1, "WA luôn sai"))  # bản cũ: vẫn AC (binary cũ)
 
 
