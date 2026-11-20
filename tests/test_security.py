@@ -31,7 +31,8 @@ class SecretEnvTests(unittest.TestCase):
         env = {"PATH": "/bin", "OPENAI_API_KEY": "sk-1", "DEEPSEEK_API_KEY": "sk-2", "GH_TOKEN": "t",
                "DB_PASSWORD": "p", "LANG": "C.UTF-8"}
         with mock.patch.dict(os.environ, env, clear=True):
-            self.assertEqual(runner.safe_env(X="1"), {"PATH": "/bin", "LANG": "C.UTF-8", "X": "1"})
+            self.assertEqual(runner.safe_env(X="1"), {"PATH": "/bin", "LANG": "C.UTF-8", "X": "1",
+                                                      "PYTHONIOENCODING": "utf-8"})  # Python con đọc ghi UTF-8
 
     @unittest.skipUnless(shutil.which("python"), "cần `python` trên PATH")
     def test_local_python_submission_cannot_read_api_key(self):

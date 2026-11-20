@@ -153,4 +153,7 @@ def source() -> str:
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["dump"]:
+    from src.stdio import use_utf8
+
+    use_utf8()  # "dump > prompts.local.yaml" trên Windows: không có dòng này thì lỗi charmap, file rỗng
     sys.stdout.write(yaml.safe_dump(DEFAULTS, allow_unicode=True, sort_keys=False, width=1000))

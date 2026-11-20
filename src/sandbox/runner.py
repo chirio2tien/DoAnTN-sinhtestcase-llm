@@ -1017,8 +1017,10 @@ def _symbolizer() -> str | None:
 def safe_env(**extra: str) -> dict:
     """Môi trường cho chương trình không tin cậy chạy NGOÀI Docker (code nộp, oracle/bộ sinh do LLM viết): bỏ
     biến có dáng bí mật (DEEPSEEK_API_KEY, OPENAI_API_KEY…) — nếu không, code nộp chỉ cần getenv rồi in ra là
-    API key hiện trên trang kết quả."""
-    return {**{k: v for k, v in os.environ.items() if not _SECRET_VAR.search(k)}, **extra}
+    API key hiện trên trang kết quả. Chương trình Python đọc ghi UTF-8 như runner (Windows mặc định cp1252: trình chấm
+    tự viết in lý do tiếng Việt thì lỗi charmap)."""
+    return {**{k: v for k, v in os.environ.items() if not _SECRET_VAR.search(k)}, "PYTHONIOENCODING": "utf-8",
+            **extra}
 
 
 def _sanitizer_env() -> dict:

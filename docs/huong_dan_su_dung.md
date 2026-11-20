@@ -1195,6 +1195,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Bài Python/PyPy báo lỗi cú pháp hoặc thiếu hàm dù Codeforces chấm AC | Image dùng CPython 3.12 và PyPy 7.3.15 (≈ Python 3.9); Codeforces dùng PyPy 3.10 | Chọn Python thay cho PyPy, hoặc tránh cú pháp mới hơn 3.9 (`match`) |
 | Windows: `Activate.ps1 cannot be loaded` | Execution policy | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Windows: ký tự tiếng Việt lỗi trong console | Code page của console | `chcp 65001` và/hoặc `$env:PYTHONIOENCODING="utf-8"` |
+| Windows: `UnicodeEncodeError: 'charmap' codec can't encode character` khi chạy script tự viết, có chuyển hướng output (`> log.txt`), trong IDE hay dịch vụ | Output bị chuyển hướng thì Python trên Windows ghi bằng cp1252, không có chữ tiếng Việt. Các script trong `scripts/`, máy chủ web, `python -m src.llm.prompts dump` và bộ tự kiểm tra đã tự chuyển sang UTF-8 (`src/stdio.py`) | Script tự viết: gọi `use_utf8()` của `src/stdio.py` đầu khối `__main__`, hoặc đặt `PYTHONUTF8=1` trước khi chạy |
 
 ## Phụ lục — Môi trường phát triển với Claude Code + Graft
 

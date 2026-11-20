@@ -123,6 +123,7 @@ có cache đĩa (mục 10), nên một lượt chạy có thể tái lập mà k
 | `src/comments.py` | Giảng viên nhận xét bài nộp: bảng `comments`, quyền viết theo `classroom.can_view_submission`, đánh dấu đã đọc khi chủ bài mở | bài nộp + chữ → nhận xét; email → số nhận xét chưa đọc |
 | `src/learning.py` | Đo hiệu quả học tập cho buổi chạy thử: ghi câu trả lời trợ giảng và đánh giá có ích / không (bảng `qa_answers`), chỉ số theo cặp sinh viên × bài, CSV; `scripts/tong_hop_chay_thu.py` in ra Markdown | `submissions` + `qa_answers` + `reports` trong phạm vi được xem → `{outcome, groups, help, qa, unhelpful, reports}` |
 | `src/runstore.py` | Lượt chấm lưu bền: bảng `runs` (entry + state), hạn 7 ngày | `run_id` ↔ lượt chấm đầy đủ |
+| `src/stdio.py` | `use_utf8()`: stdout / stderr UTF-8 và `PYTHONIOENCODING=utf-8` cho tiến trình con, gọi ở khối `__main__` của script (Windows: output chuyển hướng dùng cp1252, chữ tiếng Việt lỗi `charmap`) | — |
 | `src/classroom.py` | Lớp học: bảng `classes`, `class_members`, `class_problems` (bộ đề lớp); mã vào lớp; phạm vi xem bài nộp theo lớp và bộ đề lớp (`_scope`, `can_view_submission`) | người dùng + lớp → bài nộp, thống kê trong phạm vi được xem |
 | `src/roadmap.py` | Lộ trình học: chủ đề do giảng viên soạn (bảng `settings`), tiến độ theo bài Bộ đề CLB, gợi ý theo nhóm lỗi hay mắc | lộ trình + bảng `submissions` → `{topics, current, suggestions}` |
 | `ui/` | Giao diện tĩnh theo nhận diện CLB Sáng tạo số TDMU: `index.html`, `app.js` (lõi: nạp đề, editor, bốn bảng [01]–[04], đồ thị kiểm thử 3D, hỏi đáp, cổng che kết quả đúng, `window.Tram` cho các tính năng), `css/` (`tokens.css` sáng/tối, `app.css`), `features/*.js` (8 tính năng học), `vendor/` (font, three.js), `assets/` (logo) | JSON của `/api/*` → DOM |
@@ -679,7 +680,10 @@ xét. Quá giờ thì kết quả giữ stderr đã ghi (`partial_stderr`) để
 dừng; stderr ở chế độ văn bản trên Windows kết thúc dòng bằng `\r\n`, `watch.parse_output` bỏ `\r`.
 `chay_stress.py` của bộ tự kiểm tra (`src/kit.py`) cũng đưa input qua tệp. Ba script của bộ này (`gen.py`, `cham.py`,
 `chay_stress.py`) đặt stdout về UTF-8 và chạy chương trình Python con với `PYTHONIOENCODING=utf-8`: stdout bị chuyển
-hướng trên Windows dùng cp1252, `print` chữ tiếng Việt ném lỗi `charmap`. `tests/test_local_run.py` chạy một chương
+hướng trên Windows dùng cp1252, `print` chữ tiếng Việt ném lỗi `charmap`. Cùng lý do, mọi script trong `scripts/` (kể
+cả máy chủ web) và `python -m src.llm.prompts dump` gọi `src.stdio.use_utf8()` ở đầu khối `__main__`, và
+`runner.safe_env` đặt `PYTHONIOENCODING=utf-8` cho bài nộp, trình chấm tự viết bằng Python chạy ngoài Docker.
+`tests/test_utf8_stdio.py` giả lập Windows bằng `PYTHONIOENCODING=cp1252`. `tests/test_local_run.py` chạy một chương
 trình C++ và một chương trình Python đọc `n` rồi lặp mãi với input khoảng 1,1 MB, kiểm tra cả hai dừng trong 10 giây.
 
 Chương trình chạy ngoài Docker (bài nộp C++/Python, oracle và bộ sinh do LLM viết, `dmoj-cli`) nhận môi trường của

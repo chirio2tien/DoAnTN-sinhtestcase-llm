@@ -87,6 +87,9 @@ def main(bench: str):
 
 
 if __name__ == "__main__":
+    from src.stdio import use_utf8
+
+    use_utf8()  # Windows: output chuyển hướng dùng cp1252, chữ tiếng Việt lỗi charmap
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("benchmark", nargs="?", default="benchmarks/p001_example", help="thư mục bài (có problem.md)")
     bench = ap.parse_args().benchmark
