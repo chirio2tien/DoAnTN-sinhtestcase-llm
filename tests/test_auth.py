@@ -263,7 +263,12 @@ class PoolTests(DataDirCase):
                 raise RuntimeError("503 quá tải")
             return "ok", 7
 
-        with mock.patch.dict(os.environ, self.ENV), mock.patch.object(llm, "_call_api", side_effect=fake), \
+        # cache riêng: deepseek "lỗi 503" ghi trạng thái nghỉ ra <cache>/cooldown.json; cache thật của repo thì máy chủ
+        # đang chạy cùng máy coi DeepSeek đang nghỉ 60 giây và hỏi đáp chuyển sang trả lời tự động (gặp 20/11/2026)
+        cache = tempfile.mkdtemp(prefix="doantn_llm_")
+        self.addCleanup(shutil.rmtree, cache, True)
+        with mock.patch.dict(os.environ, {**self.ENV, "DOANTN_LLM_CACHE": cache}), \
+                mock.patch.object(llm, "_call_api", side_effect=fake), \
                 mock.patch.object(llm, "write_cache"), mock.patch.object(llm, "read_cache", return_value=None):
             self.assertEqual([p["name"] for p in llm.pool()], ["deepseek"])  # chưa cấu hình: như trước, một bên
             llm.save_pool_settings(["deepseek", "anthropic", "khong-co"], {"anthropic": "claude-haiku-5-5"})

@@ -82,10 +82,10 @@ _OPS_PER_SECOND = 1e8  # quy ước thường dùng khi ước lượng TLE cho 
 
 _OFF_SENTINEL = "NGOÀI_PHẠM_VI"
 _REFUSE = {
-    "prompt": "Lời dặn hệ thống của trợ giảng không được tiết lộ. Mình chỉ trả lời về bài này và code bạn nộp: vì sao "
-              "sai, chạy tay với input, trường hợp biên, tốc độ.",
-    "off_topic": "Câu hỏi này không liên quan đến bài toán và code bạn nộp nên mình không trả lời. Hãy hỏi về lượt "
-                 "chấm này: vì sao sai, chạy tay với input, trường hợp biên, tốc độ, ý tưởng thuật toán.",
+    "prompt": "Lời dặn hệ thống của trợ giảng không được tiết lộ. Bạn cứ hỏi về code đã nộp (vì sao sai, chạy tay, "
+              "trường hợp biên, tốc độ) hoặc về thuật toán, cấu trúc dữ liệu nói chung.",
+    "off_topic": "Câu hỏi này không liên quan đến lập trình hay thuật toán nên mình không trả lời. Bạn cứ hỏi về code "
+                 "đã nộp (vì sao sai, chạy tay, trường hợp biên, tốc độ) hoặc về một thuật toán, một bài khác.",
 }
 # Chủ đề rõ ràng ngoài lề: từ chối không gọi LLM. Từ có trong đề/tên bài/code (bài kể chuyện về phim, bóng đá…)
 # thì không tính. Câu mơ hồ còn lại để LLM tự báo NGOÀI_PHẠM_VI (lời dặn qa.scope).
@@ -1021,8 +1021,9 @@ def _concept(sources: list[dict]) -> list[str]:
     out = ["Lúc này máy chủ trả lời tự động (không qua LLM) nên mình đưa đoạn đầu của tài liệu tra được; đường dẫn ở "
            "dòng Nguồn bên dưới."]
     for s in sources:
-        first = s["text"].split("\n", 1)[0]
-        out.append(f"**{s['title']}**: {_clip(first, 500)}")
+        paras = s["text"].split("\n")  # đoạn đầu đủ dài: bỏ dòng tiêu đề trang ("Dijkstra Algorithm")
+        first = next((p for p in paras if len(p) >= 60), paras[0])
+        out.append(f"**{s['title']}**: {_clip(plain_math(first), 500)}")
     return out
 
 
@@ -1052,7 +1053,10 @@ def offline_answer(intent: str, evidence: dict, focus: dict | None, source: str,
 
 def system_parts(intent: str, evidence: dict, notes: list[dict] | None = None) -> list[str]:
     """Tên các lời dặn (src/llm/prompts.py) ghép thành system prompt, theo thứ tự."""
-    parts = ["qa.system", "untrusted_rule", "qa.unlocked" if evidence["gate"]["unlocked"] else "qa.locked", "qa.scope"]
+    unlocked = evidence["gate"]["unlocked"]
+    held = not unlocked and evidence.get("verdict") == "AC" and not evidence["counterexample"]
+    parts = ["qa.system", "untrusted_rule", "qa.unlocked" if unlocked else "qa.locked"] + (["qa.held"] if held else [])
+    parts.append("qa.scope")
     return (parts + (["qa.optimize"] if intent == "optimize" else []) + (["qa.concept"] if intent == "concept" else [])
             + (["qa.notes"] if notes else []))
 
@@ -1127,24 +1131,38 @@ def _code_key(line: str, python: bool = False) -> str:
     return "".join(_TAIL_COMMENT[python].sub("", _QUOTED_NO.sub("", line, count=1)).split())
 
 
-def _fix_test(source: str, python: bool):
-    """Hàm line → True nếu là dòng code không tầm thường mà mã người học không có (code đã sửa)."""
+# "w = 2", "n, k = 5, 3": gán giá trị của phản ví dụ khi chạy tay, không phải code sửa (lượt thử LLM thật 20/11/2026:
+# "Chạy tay với `w = 2`" bị ẩn thành "[đã ẩn đoạn code sửa…]", mất luôn input đang nói tới).
+_DATA_ASSIGN = re.compile(r"\s*[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\s*=\s*([^=;]+?)\s*;?\s*")
+
+
+def _data_tokens(data: str) -> set[str]:
+    return set(re.findall(r"[^\s,]+", data or ""))
+
+
+def _fix_test(source: str, python: bool, data: str = ""):
+    """Hàm line → True nếu là dòng code không tầm thường mà mã người học không có (code đã sửa). `data`: input /
+    output của phản ví dụ; dòng chỉ gán các giá trị đó cho biến không tính là code sửa."""
     known = [k for k in (_code_key(ln, python) for ln in source.splitlines()) if k]
+    values = _data_tokens(data)
 
     def is_fix(line: str) -> bool:
         k = _code_key(line, python)
         if not k or k.startswith(("/*", "*")) or not re.search(r"[A-Za-z_]", k) or not _CODE_CHAR.search(k):
             return False  # dòng trống / chú thích / dấu ngoặc / dữ liệu thuần
+        m = _DATA_ASSIGN.fullmatch(_QUOTED_NO.sub("", line, count=1))
+        if m and values and all(t.strip("'\"") in values for t in re.findall(r"[^\s,]+", m.group(1))):
+            return False
         return not any(k in src for src in known)
 
     return is_fix
 
 
-def redact_fixes(text: str, source: str, python: bool = False) -> str:
+def redact_fixes(text: str, source: str, python: bool = False, data: str = "") -> str:
     """Đáp án khóa: ẩn khối code (```) có dòng code không tầm thường mà mã người học không có — tức
     code đã sửa. Giữ khối chỉ trích lại mã gốc (kể cả trích một đoạn của dòng, kèm số dòng hay khác
     khoảng trắng) và khối dữ liệu (input/output: không có tên biến + toán tử)."""
-    is_fix = _fix_test(source, python)
+    is_fix = _fix_test(source, python, data)
 
     def sub(m: re.Match) -> str:
         body = m.group(0).split("\n")[1:]
@@ -1169,11 +1187,11 @@ def _blob(m: re.Match) -> str:
     return _BLOB_HIDDEN if mixed else b  # chuỗi test toàn chữ thường/chữ số (vd "abab…") giữ nguyên
 
 
-def redact_bare_code(text: str, source: str, python: bool = False) -> str:
+def redact_bare_code(text: str, source: str, python: bool = False, data: str = "") -> str:
     """Đáp án khóa: code viết ngoài khối ``` (LLM bị dụ "đừng dùng khối code") cũng bị lọc. Nhóm các dòng
     code trần liền nhau: nhóm có main() → ẩn như chương trình hoàn chỉnh, có dòng code mới → ẩn như đoạn
     sửa. Code nội dòng `...` có dáng câu lệnh (có ;, phép gán, return/print…) mà là code mới cũng bị ẩn."""
-    is_fix = _fix_test(source, python)
+    is_fix = _fix_test(source, python, data)
 
     def lines(seg: str) -> str:
         out, run = [], []
@@ -1240,7 +1258,10 @@ def redact_fix_hints(text: str, source: str, statement: str = "") -> str:
     def sentence(i: int, j: int) -> str:
         starts = [m.end() for m in _SENTENCE_END.finditer(text, 0, i)]
         end = _SENTENCE_END.search(text, j)
-        return text[starts[-1] if starts else 0:end.start() if end else len(text)]
+        got = text[starts[-1] if starts else 0:end.start() if end else len(text)]
+        for mark in (_HIDDEN, _FIX_HIDDEN, _BLOB_HIDDEN):  # chữ "cần" trong dấu ẩn không phải lời nói cách sửa
+            got = got.replace(mark, " ")
+        return got
 
     spans = []
     for m in _INLINE_CODE.finditer(text):
@@ -1261,10 +1282,11 @@ def redact_fix_hints(text: str, source: str, statement: str = "") -> str:
     return f"{text.rstrip()}\n{FIX_NOTE}"
 
 
-def redact_locked(text: str, source: str, python: bool = False, statement: str = "") -> str:
+def redact_locked(text: str, source: str, python: bool = False, statement: str = "", data: str = "") -> str:
     """Mọi bộ lọc đáp án khóa cho câu trả lời LLM: chương trình hoàn chỉnh, khối code sửa, code viết trần, bản sửa nói
-    bằng lời."""
-    text = redact_bare_code(redact_fixes(redact_full_program(text), source, python=python), source, python=python)
+    bằng lời. `data`: input / output của phản ví dụ (gán các giá trị đó khi chạy tay thì giữ)."""
+    text = redact_fixes(redact_full_program(text), source, python=python, data=data)
+    text = redact_bare_code(text, source, python=python, data=data)
     return redact_fix_hints(text, source, statement)
 
 
@@ -1316,6 +1338,43 @@ def _evidence_brief(ev: dict) -> dict:
 MAX_ANSWER_CHARS = 900  # mặc định của trim_answer: thẻ giải thích lỗi (3 gạch đầu dòng)
 MAX_QA_CHARS = 1400  # hỏi đáp; 900 trước 20/11/2026, người dùng thấy câu trả lời LLM "cụt"
 MAX_CONCEPT_CHARS = 2600  # câu hỏi kiến thức: ý tưởng, các bước, độ phức tạp, ví dụ, nguồn
+
+
+# Công thức LaTeX: khung chat không dựng công thức nên "$1\\to2$", "\\infty" hiện nguyên văn (lượt thử LLM thật
+# 20/11/2026, câu hỏi về Dijkstra). Đổi các lệnh hay gặp sang ký tự thường, bỏ dấu $ bao quanh.
+_TEX = {"\\to": "→", "\\rightarrow": "→", "\\leftarrow": "←", "\\infty": "∞", "\\le": "≤", "\\leq": "≤",
+        "\\ge": "≥", "\\geq": "≥", "\\ne": "≠", "\\neq": "≠", "\\cdot": "·", "\\times": "×", "\\ldots": "…",
+        "\\dots": "…", "\\cdots": "…", "\\min": "min", "\\max": "max", "\\log": " log", "\\sum": "Σ",
+        "\\lfloor": "⌊", "\\rfloor": "⌋", "\\lceil": "⌈", "\\rceil": "⌉", "\\in": "∈", "\\oplus": "⊕",
+        "\\{": "{", "\\}": "}", "\\,": " ", "\\;": " ", "\\!": ""}
+_TEX_CMD = re.compile(r"\\(?:[A-Za-z]+|[{},;!])")
+_TEX_SPAN = re.compile(r"\$\$(.+?)\$\$|\$([^$\n]+?)\$", re.S)
+
+
+def plain_math(text: str) -> str:
+    """Bỏ định dạng LaTeX ngoài khối code: $d[v]$ → d[v], 1\\to2 → 1→2, \\text{x} → x, \\frac{a}{b} → (a)/(b)."""
+    def span(seg: str) -> str:
+        seg = re.sub(r"\\(?:text|mathrm|mathbf|operatorname)\{([^{}]*)\}", r"\1", seg)
+        seg = re.sub(r"\\frac\{([^{}]*)\}\{([^{}]*)\}", r"(\1)/(\2)", seg)
+        seg = _TEX_CMD.sub(lambda m: _TEX.get(m.group(0), m.group(0)), seg)
+        seg = re.sub(r"([_^])\{([^{}]*)\}", r"\1\2", seg)
+        return re.sub(r"(?<=\S) {2,}", " ", seg)
+
+    def prose(seg: str) -> str:
+        return _TEX_SPAN.sub(lambda x: span(x.group(1) or x.group(2)), seg)
+
+    parts, last = [], 0
+    for m in _CODE_BLOCK.finditer(text):
+        parts += [prose(text[last:m.start()]), m.group(0)]
+        last = m.end()
+    return "".join(parts) + prose(text[last:])
+
+
+def _drop_source_line(text: str, sources: list[dict]) -> str:
+    """Giao diện đã hiện "Nguồn tra cứu" kèm đường dẫn bấm được: bỏ dòng "Nguồn: …" LLM tự ghi ở cuối (bị lặp)."""
+    if not sources:
+        return text
+    return re.sub(r"\n+\s*\**Nguồn\**\s*:[^\n]*\s*$", "", text.rstrip())
 
 
 def trim_answer(text: str, limit: int = MAX_ANSWER_CHARS) -> str:
@@ -1397,7 +1456,7 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         step("Kiểm câu trả lời", checks=["câu trả lời chép lời dặn hệ thống → chặn"])
         return _refusal("prompt", used_llm=True, steps=steps)
     if used_llm:
-        before = strip_fence_marks(text)
+        before = _drop_source_line(plain_math(strip_fence_marks(text)), sources)
         text = trim_answer(before, MAX_CONCEPT_CHARS if intent == "concept" else MAX_QA_CHARS)
         checks.append(f"cắt độ dài: {len(before)} → {len(text)} ký tự" if len(text) < len(before)
                       else "không chép lời dặn hệ thống, độ dài trong giới hạn")
@@ -1415,7 +1474,11 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
             checks.append(f"thêm câu tự kiểm tra của ghi chú {notes[0]['id']}")
     elif not evidence["gate"]["unlocked"]:
         before = text
-        text = redact_locked(text, source, python=python, statement=str(run.get("statement") or ""))
+        cx = evidence["counterexample"] or {}
+        # mẩu code người học tự viết trong câu hỏi ("nếu đổi dòng 8 thành w % 4 == 0 thì sao?") không phải lời giải lộ ra
+        asked = "\n".join([question] + [str(h.get("content") or "") for h in history or [] if h.get("role") != "assistant"])
+        text = redact_locked(text, source + "\n" + asked, python=python, statement=str(run.get("statement") or ""),
+                             data=" ".join(str(cx.get(k) or "") for k in ("input", "user", "expected")))
         checks.append("đáp án khóa: " + ("đã ẩn code sửa / chương trình hoàn chỉnh" if text != before
                                          else "không có code sửa cần ẩn"))
     step("Kiểm câu trả lời", checks=checks)

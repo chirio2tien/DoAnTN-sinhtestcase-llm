@@ -123,6 +123,9 @@ def _get(url: str) -> str | None:
     return body
 
 
+# Đầu trang cp-algorithms ("Last update: … Created: …", "Translated", "From: e-maxx.ru"): chiếm chỗ trong đoạn trích, câu
+# trả lời tự động từng đưa đúng dòng ngày cập nhật cho câu hỏi về Dijkstra (lượt thử 20/11/2026)
+_BOILER = re.compile(r"(?:Last update:|Created:|Translated$|From: e-maxx|Contributors:|Table of contents$)", re.I)
 _DROP = re.compile(r"<(script|style|nav|header|footer|aside)\b.*?</\1\s*>", re.S | re.I)
 
 
@@ -132,8 +135,8 @@ def html_text(page: str) -> str:
     page = _DROP.sub(" ", m.group(0) if m else page)
     page = re.sub(r"<br\s*/?>|</p\s*>|</h\d\s*>|</li\s*>", "\n", page, flags=re.I)
     text = html.unescape(re.sub(r"<[^>]+>", " ", page))
-    lines = [re.sub(r"[ \t\r\f\v]+", " ", x).strip() for x in text.split("\n")]
-    return "\n".join(x for x in lines if x)
+    lines = [re.sub(r"[ \t\r\f\v]+", " ", x.replace("¶", "")).strip() for x in text.split("\n")]
+    return "\n".join(x for x in lines if x and not _BOILER.match(x))
 
 
 def _clip(text: str, limit: int = EXCERPT_CHARS) -> str:

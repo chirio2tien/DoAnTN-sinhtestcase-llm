@@ -10,7 +10,8 @@ from unittest import mock
 
 from src.explainer import web_lookup
 
-CP_PAGE = ("<html><head><script>var x = 1;</script></head><body><nav>menu menu</nav><article><h1>Dijkstra Algorithm"
+CP_PAGE = ("<html><head><script>var x = 1;</script></head><body><nav>menu menu</nav><article><div>Last update: "
+           "September 24, 2023 Created: October 8, 2016</div><p>Translated<br>From: e-maxx.ru</p><h1>Dijkstra Algorithm ¶"
            "</h1><p>You are given a directed or undirected weighted graph with n vertices and m edges. The weights of "
            "all edges are non-negative. You are also given a starting vertex s.</p><p>This article discusses finding "
            "the lengths of the shortest paths from a starting vertex s to all other vertices &amp; output the shortest "
@@ -61,7 +62,8 @@ class WebLookupTests(unittest.TestCase):
         self.assertEqual(got[0]["url"], "https://cp-algorithms.com/graph/dijkstra.html")
         self.assertIn("shortest paths from a starting vertex s", got[0]["text"])
         self.assertIn("& output", got[0]["text"])
-        for junk in ("var x", "menu", "footer"):
+        self.assertTrue(got[0]["text"].startswith("Dijkstra Algorithm\nYou are given"))
+        for junk in ("var x", "menu", "footer", "Last update", "e-maxx", "¶"):
             self.assertNotIn(junk, got[0]["text"])
         self.assertEqual(web_lookup.lookup("dijkstra là gì"), got)
         self.assertEqual(len(fake.calls), 1)  # lần hai đọc cache đĩa
