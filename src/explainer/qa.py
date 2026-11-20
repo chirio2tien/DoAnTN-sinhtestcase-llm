@@ -453,7 +453,8 @@ def _status(ev: dict) -> str:
 
 
 def _cx_sentence(cx: dict, lead: str = "Với input") -> str:
-    """"Với input `2`, code in `YES`, đáp án đúng là `NO`." Input nhiều dòng thành khối thụt lề."""
+    """"Với input `2`, code in `YES`, đáp án đúng là `NO`." Input nhiều dòng thành khối code: khung chat (renderMd)
+    bỏ khoảng trắng đầu dòng, khối thụt lề hiện thành các dòng chữ thường lẫn vào câu."""
     lines = str(cx["input"]).strip("\n").splitlines() or [""]
     if len(lines) > 8:
         lines = lines[:6] + ["…"]
@@ -463,7 +464,7 @@ def _cx_sentence(cx: dict, lead: str = "Với input") -> str:
         what += f", đáp án đúng là `{_inline(cx['expected'])}`"
     if len(lines) == 1:
         return f"{lead} `{_clip(lines[0], 120)}`, {what}."
-    return f"{lead}:\n" + "\n".join("    " + x for x in lines) + f"\n{_cap(what)}."
+    return f"{lead}:\n```\n" + "\n".join(lines) + f"\n```\n{_cap(what)}."
 
 
 def _tied(ev: dict) -> list[dict]:
@@ -544,7 +545,7 @@ def _focus_note(ev: dict, focus: dict) -> str:
 def _why_wrong(ev: dict, focus: dict | None, source: str, topics: set[str] = frozenset()) -> list[str]:
     if ev["compile_error"]:
         head = "\n".join(ev["compile_error"].splitlines()[:6])
-        return ["Code chưa biên dịch được (CE) nên chưa test nào chạy. Trình biên dịch báo:", head]
+        return ["Code chưa biên dịch được (CE) nên chưa test nào chạy. Trình biên dịch báo:", f"```\n{head}\n```"]
     cx, san = ev["counterexample"], ev["sanitizer"] or {}
     if cx and cx["kind"] == "tle":
         return _too_slow(ev, tle=True)

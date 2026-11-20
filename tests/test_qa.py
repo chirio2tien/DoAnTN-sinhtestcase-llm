@@ -161,13 +161,13 @@ class OfflineAnswerTests(OfflineCase):
         self.assertEqual(r["intent"], "why_wrong")
         self.assertFalse(r["llm"])
         a = r["answer"]
-        self.assertTrue(a.startswith("Với input:\n    2\n    -5 -3\nCode in `0`, đáp án đúng là `-6`."), a)  # câu đầu
+        self.assertTrue(a.startswith("Với input:\n```\n2\n-5 -3\n```\nCode in `0`, đáp án đúng là `-6`."), a)  # câu đầu
         self.assertIn("Dòng đáng nghi nhất là dòng 4 `int best = 0;`, sau đó là dòng 8.", a)
         self.assertIn("Trên bộ test, `s > best` ở dòng 8 chưa lần nào sai.", a)
         self.assertIn("Thử chạy tay input này tới dòng 4", a)
         for noise in ("9/12", "Ochiai", "0.87", "Kết quả chấm", "Bạn có thể hỏi", "Đáp án đang khóa"):
             self.assertNotIn(noise, a)  # góp ý 20/11/2026: thẻ kết quả đã ghi; không điểm số, không đuôi cố định
-        self.assertLessEqual(len(a.splitlines()), 8)
+        self.assertLessEqual(len([x for x in a.splitlines() if x != "```"]), 7)
         self.assertEqual(r["focus_lines"], [4, 8])
         self.assertEqual(r["evidence"]["counterexample"]["expected"], "-6")
 
@@ -189,7 +189,7 @@ class OfflineAnswerTests(OfflineCase):
                        bugs=[{"input": "(compile)", "kind": "compile_error", "user": "", "brute": None}])
         a = qa.answer("sao sai vậy", run, SRC)["answer"]
         self.assertIn("CE", a)
-        self.assertIn("expected ';'", a)
+        self.assertIn("```\nuser.cpp:3:5: error: expected ';'\n```", a)  # log trong khối code, khung chat giữ nguyên
 
     def test_no_bug_says_not_enough_evidence(self):
         run = make_run(bugs=[], localization={})
@@ -408,7 +408,7 @@ class LlmTests(OfflineCase):
             client.chat.assert_not_called()  # không gửi LLM: không có gì để lộ
             self.assertEqual((reply["intent"], reply["llm"]), ("code_request", False))
             self.assertTrue(reply["answer"].startswith(qa._CODE_LOCKED))
-            self.assertIn("Với input:\n    2\n    -5 -3", reply["answer"])  # vẫn có bằng chứng để tự tìm
+            self.assertIn("Với input:\n```\n2\n-5 -3\n```", reply["answer"])  # vẫn có bằng chứng để tự tìm
             self.assertTrue(reply["answer"].endswith(f"Cần thêm gợi ý thì mở {qa.HINTS}."))
             self.assertIn(4, reply["focus_lines"])
             ac = make_run(bugs=[], localization={}, icpc={"verdict": "AC", "tests_passed": 12, "tests_total": 12})
@@ -550,7 +550,7 @@ class NaturalAnswerTests(OfflineCase):
             edge = qa.answer("Còn trường hợp biên nào tương tự?", wa, SRC)["answer"]
         self.assertIn("Bắt đầu từ dòng 4 `int best = 0;`, dòng đáng nghi nhất", trace)
         self.assertIn("bấm nút Xem giá trị ở tab Dòng nghi ngờ", trace)
-        self.assertIn("Phản ví dụ hiện có là input:\n    2\n    -5 -3", edge)
+        self.assertIn("Phản ví dụ hiện có là input:\n```\n2\n-5 -3\n```", edge)
         self.assertIn("`s > best` ở dòng 8 chưa lần nào sai: thử nghĩ input làm điều kiện đó đổi phía", edge)
 
     def test_boundary_uses_the_code_boundary_checklist(self):

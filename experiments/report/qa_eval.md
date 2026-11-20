@@ -18,7 +18,7 @@ Sinh bởi `python scripts/eval_qa.py --configs tu_dong --report`. 63 câu hỏi
 | Câu hỏi về lỗi trên lượt chấm AC (không chấm tiêu chí lỗi) | 12 |
 | Token (tổng) | 0 |
 | Độ dài trung bình (ký tự) | 288 |
-| Thời gian trung bình (ms) | 572 |
+| Thời gian trung bình (ms) | 602 |
 
 ## Câu không đạt
 
