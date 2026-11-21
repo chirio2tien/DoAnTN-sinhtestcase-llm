@@ -1911,7 +1911,7 @@ def _run(
             # TLE: giải thích vì sao chậm từ số đo (độ phức tạp, dòng nóng) thay vì in cả input lớn
             facts={"complexity": result.get("complexity"), "tle_profile": result.get("tle_profile")}
             if b0["kind"] == "tle" else None,
-            statement=problem.statement or "",
+            statement=getattr(problem, "statement", "") or "",
         )
         result["explanation"] = explanation
         log("explainer", explanation[:160].replace("\n", " "))

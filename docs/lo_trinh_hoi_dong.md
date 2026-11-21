@@ -66,7 +66,7 @@ Phần này hội đồng thử trực tiếp trên máy, nên mọi lỗi đề
 | 4.2 | Code độc (fork, mạng, đọc file) có thoát sandbox? | `tests/test_security.py`; `src/sandbox/runner.py` | Docker `--network=none`, `--pids-limit`, tiến trình nền bị giết | Đạt ở chế độ Docker (có test fork + setsid). Phải nói rõ máy chủ thật chạy chế độ nào | Nặng |
 | 4.3 | 40 sinh viên nộp cùng lúc thì sao? | [`deploy/README.md`](../deploy/README.md) mục "Sức tải"; `experiments/report/load_*.csv` | Có số đo độ trễ và tỷ lệ lỗi | Đạt, đã đo | Vừa |
 | 4.4 | DeepSeek lỗi hoặc hết hạn mức thì sao? | `tests/test_llm_client.py`; nhãn LLM trên câu trả lời | Chuyển trả lời tự động, có nhãn | Đạt. Lỗi 97 cho thấy trạng thái nghỉ dùng chung file giữa các tiến trình, test cũ từng làm máy chủ mất LLM | Vừa |
-| 4.5 | Bộ test 858 cái chứng minh được gì? | `python -m unittest discover -s tests -p "test_*.py"` | Hiểu đúng: đó là kiểm thử phần mềm, không phải đánh giá chất lượng sinh test | Bộ test đầy đủ chạy lại sau các bản sửa ngày 21/11 (số ở cuối mục Thứ tự xử lý) | Vừa |
+| 4.5 | Bộ test 858 cái chứng minh được gì? | `python -m unittest discover -s tests -p "test_*.py"` | Hiểu đúng: đó là kiểm thử phần mềm, không phải đánh giá chất lượng sinh test | 871 test sau các bản sửa ngày 21/11: lần chạy đầy đủ báo 16 lỗi, đều do một dòng mới đọc `problem.statement` trên đề giả của test; sửa xong `test_pipeline_generation` qua 30/30, 855 test còn lại đã qua trong lần chạy đó; 28 bỏ qua | Vừa |
 
 ## Vòng 5. Hội đồng tự gõ thử trên máy
 
