@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 546A — Soldier and Bananas\n\n# 546A — Soldier and Bananas\n\nA soldier wants to buy w bananas. The cost of the first banana is k dollars,\nthe second is 2k, …, the w-th is w·k. He has n dollars. How many dollars must\nhe borrow to buy all w bananas? If he does not need to borrow, print 0.\n\n## Input\nThree integers k, n, w (1 ≤ k,w ≤ 1000; 0 ≤ n ≤ 10^9).\n\n## Output\nPrint one integer — dollars to borrow.\n\n## Samples\n### Sample 1\nInput:\n```\n3 17 4\n```\nOutput:\n```\n13\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: k\n    type: int\n    min: 1\n    max: 100\n  - name: n\n    type: int\n    min: 0\n    max: 10000\n  - name: w\n    type: int\n    min: 1\n    max: 100\nnotes: |\n  need = k*w*(w+1)/2; answer = max(0, need-n).\n\n\nSample 1 Input:\n3 17 4\nSample 1 Output:\n13\n",
+ "temperature": 0.2,
+ "sample": 1,
+ "text": "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long k, n, w;\n    cin >> k >> n >> w;\n    long long need = k * w * (w + 1) / 2;\n    long long ans = need - n;\n    if (ans < 0) ans = 0;\n    cout << ans << endl;\n    return 0;\n}",
+ "tokens": 493,
+ "key": "8362e2f7197d586bc64b85e1dfa1b23949157b6ca8a9977bfe8e929054982b05"
+}

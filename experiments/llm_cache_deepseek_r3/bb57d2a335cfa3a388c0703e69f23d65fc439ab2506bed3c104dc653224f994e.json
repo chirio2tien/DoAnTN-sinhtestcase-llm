@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 1791D — Distinct Split\n\nFor a string x let f(x) be the number of different letters that occur in x. For\nexample f(abc) = 3, f(bbbbb) = 1 and f(babacaba) = 3.\n\nYou are given a string s. Cut it into two non-empty pieces a and b so that s = a + b\n(a is a prefix of s, b is the remaining suffix) and the value f(a) + f(b) is as large\nas possible. Print this largest value.\n\nTime limit: 2 seconds.\n\n## Input\nThe first line contains t (1 ≤ t ≤ 10^4) — the number of test cases.\nEach test case consists of two lines. The first line contains n (2 ≤ n ≤ 2·10^5) —\nthe length of the string. The second line contains the string s of n lowercase Latin\nletters. The sum of n over all test cases does not exceed 2·10^5.\n\n## Output\nFor each test case print one integer — the maximum possible value of f(a) + f(b).\n\n## Samples\n### Sample 1\nInput:\n```\n5\n2\naa\n7\nabcabcd\n5\naaaaa\n10\npaiumoment\n4\naazz\n```\nOutput:\n```\n2\n7\n2\n10\n3\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 10000}\n- {'name': 'n', 'type': 'int', 'min': 2, 'max': 200000}\n- {'name': 's', 'type': 'string', 'length_from': 'n', 'charset': 'lower', 'min_len': 2, 'max_len': 200000}\n\nSample inputs:\n```input\n5\n2\naa\n7\nabcabcd\n5\naaaaa\n10\npaiumoment\n4\naazz\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "```input\n1\n2\nab\n```\n\n```input\n1\n2\naa\n```\n\n```input\n1\n3\naba\n```\n\n```input\n1\n4\nabab\n```\n\n```input\n2\n2\nab\n2\nba\n```",
+ "tokens": 627,
+ "key": "bb57d2a335cfa3a388c0703e69f23d65fc439ab2506bed3c104dc653224f994e"
+}

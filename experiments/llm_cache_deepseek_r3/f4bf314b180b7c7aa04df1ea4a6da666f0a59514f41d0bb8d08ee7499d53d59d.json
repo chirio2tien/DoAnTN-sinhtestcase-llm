@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# Original (CF-style) — Stack Reduction\n\nCho một dãy a gồm n số nguyên. Duyệt dãy từ trái sang phải và dùng một ngăn xếp:\nvới mỗi phần tử, nếu nó bằng phần tử đang ở đỉnh ngăn xếp thì bỏ phần tử đỉnh ra\n(hai phần tử triệt tiêu nhau); ngược lại thì đẩy phần tử hiện tại vào ngăn xếp.\n\nHãy in ra số phần tử còn lại trong ngăn xếp sau khi duyệt hết dãy.\n\n## Input\nDòng đầu chứa số nguyên n (1 ≤ n ≤ 40).\nDòng thứ hai chứa n số nguyên a_1, …, a_n (1 ≤ a_i ≤ 100).\n\n## Output\nIn ra một số nguyên: số phần tử còn lại trong ngăn xếp.\n\n## Samples\n### Sample 1\nInput:\n```\n3\n1 2 2\n```\nOutput:\n```\n1\n```\n\n### Sample 2\nInput:\n```\n4\n5 5 3 3\n```\nOutput:\n```\n0\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 40}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 100}\n\nSample inputs:\n```input\n3\n1 2 2\n```\n```input\n4\n5 5 3 3\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "```input\n1\n1\n```\n\n```input\n40\n1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1\n```\n\n```input\n40\n1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2\n```\n\n```input\n40\n1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 10 10 11 11 12 12 13 13 14 14 15 15 16 16 17 17 18 18 19 19 20 20\n```\n\n```input\n40\n100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1 100 1\n```",
+ "tokens": 842,
+ "key": "f4bf314b180b7c7aa04df1ea4a6da666f0a59514f41d0bb8d08ee7499d53d59d"
+}

@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# Original (CF-style) — Rectangle Area\n\nCho một hình chữ nhật có chiều rộng a và chiều cao b. Hãy tính diện tích của nó.\n\n## Input\nMột dòng chứa hai số nguyên a và b (1 ≤ a, b ≤ 1000000000).\n\n## Output\nIn ra một số nguyên: diện tích a × b.\n\n## Samples\n### Sample 1\nInput:\n```\n3 4\n```\nOutput:\n```\n12\n```\n\n### Sample 2\nInput:\n```\n7 8\n```\nOutput:\n```\n56\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'a', 'type': 'int', 'min': 1, 'max': 1000000000}\n- {'name': 'b', 'type': 'int', 'min': 1, 'max': 1000000000}\n\nSample inputs:\n```input\n3 4\n```\n```input\n7 8\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "```input\n1 1\n```\n\n```input\n1 1000000000\n```\n\n```input\n1000000000 1\n```\n\n```input\n1000000000 1000000000\n```\n\n```input\n999999999 999999999\n```",
+ "tokens": 403,
+ "key": "6d5355a406ce3c488843c66075acbc5c450d425f3ca81a7855043c91a8d8c63e"
+}

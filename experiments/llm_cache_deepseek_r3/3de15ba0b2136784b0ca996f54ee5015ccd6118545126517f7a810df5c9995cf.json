@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 50A — Domino piling\n\n# 50A — Domino piling\n\nYou are given a rectangular board of M × N squares. Also you are given an unlimited\nnumber of standard domino pieces of 2 × 1. Find the maximum number of dominoes\nthat can be placed on the board so that each covers exactly two squares and no two\noverlap.\n\n## Input\nTwo integers M and N (1 ≤ M,N ≤ 16).\n\n## Output\nPrint one integer — the maximum number of dominoes.\n\n## Samples\n### Sample 1\nInput:\n```\n2 4\n```\nOutput:\n```\n4\n```\n\n### Sample 2\nInput:\n```\n3 3\n```\nOutput:\n```\n4\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: m\n    type: int\n    min: 1\n    max: 16\n  - name: n\n    type: int\n    min: 1\n    max: 16\nnotes: |\n  Answer is (m*n)/2. Odd area leaves one cell empty.\n\n\nSample 1 Input:\n2 4\nSample 1 Output:\n4\n\nSample 2 Input:\n3 3\nSample 2 Output:\n4\n",
+ "temperature": 0.2,
+ "sample": 1,
+ "text": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int m, n;\n    cin >> m >> n;\n    cout << (m * n) / 2 << endl;\n    return 0;\n}",
+ "tokens": 444,
+ "key": "3de15ba0b2136784b0ca996f54ee5015ccd6118545126517f7a810df5c9995cf"
+}

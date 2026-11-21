@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 1474B — Different Divisors\n\n# 1474B — Different Divisors\n\nA positive integer y divides x if x mod y = 0. For a given number d, find the\nsmallest positive integer a that has at least four divisors and such that any two\ndistinct divisors of a differ by at least d.\n\n## Input\nThe first line contains t (1 ≤ t ≤ 3000) — the number of test cases.\nEach of the next t lines contains one integer d (1 ≤ d ≤ 10000).\n\n## Output\nFor each test case print the smallest such integer a on its own line.\n\n## Samples\n### Sample 1\nInput:\n```\n2\n1\n2\n```\nOutput:\n```\n6\n15\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: t\n    type: int\n    role: test_count\n    min: 1\n    max: 3000\n  - name: d\n    type: int\n    min: 1\n    max: 10000\n\n\nSample 1 Input:\n2\n1\n2\nSample 1 Output:\n6\n15\n",
+ "temperature": 0.2,
+ "sample": 1,
+ "text": "```cpp\n#include <iostream>\nusing namespace std;\n\nbool isPrime(int n) {\n    if (n < 2) return false;\n    for (int i = 2; (long long)i * i <= n; i++)\n        if (n % i == 0) return false;\n    return true;\n}\n\nint main() {\n    int t;\n    cin >> t;\n    while (t--) {\n        int d;\n        cin >> d;\n        // Find smallest prime p >= 1+d\n        int p = 1 + d;\n        while (!isPrime(p)) p++;\n        // Find smallest prime q >= p+d\n        int q = p + d;\n        while (!isPrime(q)) q++;\n        cout << (long long)p * q << \"\\n\";\n    }\n    return 0;\n}\n```",
+ "tokens": 550,
+ "key": "672b65dc24ef82ddeaa5edcd7b813ab086a62f32184ddfc52fa5db646e22b689"
+}

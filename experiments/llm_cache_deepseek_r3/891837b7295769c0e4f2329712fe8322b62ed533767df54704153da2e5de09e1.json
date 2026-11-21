@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 791A — Bear and Big Brother\n\n# 791A — Bear and Big Brother\n\nLimak and Bob weigh a and b. Each year Limak's weight triples, Bob's doubles.\nHow many years until Limak becomes strictly heavier than Bob?\n\n## Input\nTwo integers a and b (1 ≤ a ≤ b ≤ 10).\n\n## Output\nPrint one integer — number of years.\n\n## Samples\n### Sample 1\nInput:\n```\n4 7\n```\nOutput:\n```\n2\n```\n\n### Sample 2\nInput:\n```\n4 9\n```\nOutput:\n```\n3\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: a\n    type: int\n    min: 1\n    max: 10\n  - name: b\n    type: int\n    min: 1\n    max: 10\nnotes: |\n  While a<=b: a*=3, b*=2, years++. Bug uses a<b misses a==b.\n\n\nSample 1 Input:\n4 7\nSample 1 Output:\n2\n\nSample 2 Input:\n4 9\nSample 2 Output:\n3\n",
+ "temperature": 0.2,
+ "sample": 1,
+ "text": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int a, b;\n    cin >> a >> b;\n    int years = 0;\n    while (a <= b) {\n        a *= 3;\n        b *= 2;\n        years++;\n    }\n    cout << years << endl;\n    return 0;\n}",
+ "tokens": 447,
+ "key": "891837b7295769c0e4f2329712fe8322b62ed533767df54704153da2e5de09e1"
+}

@@ -1,0 +1,25 @@
+{
+ "argv": [
+  "--configs",
+  "T",
+  "TL",
+  "--oracle",
+  "auto",
+  "--llm-mode",
+  "live",
+  "--llm-cache",
+  "experiments/llm_cache_deepseek",
+  "--out",
+  "experiments/results/auto_deepseek",
+  "--jobs",
+  "2"
+ ],
+ "started_utc": "2026-11-21T20:11:43.960643+00:00",
+ "git_head": "c16e3bfb0890-dirty",
+ "python": "3.13.18",
+ "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+ "llm_model": "deepseek-chat",
+ "llm_mode": "live",
+ "planned": 48,
+ "to_run": 48
+}

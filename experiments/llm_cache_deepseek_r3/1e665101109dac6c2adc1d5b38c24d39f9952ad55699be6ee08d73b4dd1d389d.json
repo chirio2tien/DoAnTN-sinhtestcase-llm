@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 617A — Elephant\n\nAn elephant decided to visit his friend. It lives at point 0, friend at point x\non the OX axis. In one step the elephant can move 1, 2, 3, 4 or 5 positions forward.\nWhat is the minimum number of steps to reach x?\n\n## Input\nOne integer x (1 ≤ x ≤ 1 000 000).\n\n## Output\nPrint the minimum number of steps.\n\n## Samples\n### Sample 1\nInput:\n```\n5\n```\nOutput:\n```\n1\n```\n\n### Sample 2\nInput:\n```\n10\n```\nOutput:\n```\n2\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'x', 'type': 'int', 'min': 1, 'max': 1000}\n\nSample inputs:\n```input\n5\n```\n```input\n10\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "```input\n1\n```\n```input\n1000\n```\n```input\n6\n```\n```input\n4\n```\n```input\n999\n```",
+ "tokens": 351,
+ "key": "1e665101109dac6c2adc1d5b38c24d39f9952ad55699be6ee08d73b4dd1d389d"
+}

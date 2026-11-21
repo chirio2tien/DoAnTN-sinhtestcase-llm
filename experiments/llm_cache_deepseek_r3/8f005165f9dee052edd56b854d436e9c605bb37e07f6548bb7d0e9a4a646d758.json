@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: Original (CF-style) — Capitalize\n\n# Original (CF-style) — Capitalize\n\nCho một từ gồm các chữ cái thường tiếng Anh. Hãy in lại từ đó sau khi viết hoa chữ\ncái đầu tiên, các chữ còn lại giữ nguyên.\n\n## Input\nMột dòng chứa từ s gồm các chữ cái thường 'a'..'z' (1 ≤ độ dài ≤ 11).\n\n## Output\nIn ra từ s sau khi viết hoa chữ cái đầu.\n\n## Samples\n### Sample 1\nInput:\n```\nhello\n```\nOutput:\n```\nHello\n```\n\n### Sample 2\nInput:\n```\nabc\n```\nOutput:\n```\nAbc\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: s\n    type: string\n    charset: lower\n    min_len: 1\n    max_len: 11\nnotes: |\n  Viết hoa chữ cái đầu của từ.\n\n\nSample 1 Input:\nhello\nSample 1 Output:\nHello\n\nSample 2 Input:\nabc\nSample 2 Output:\nAbc\n",
+ "temperature": 0.2,
+ "sample": 1,
+ "text": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    string s;\n    cin >> s;\n    if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') {\n        s[0] = s[0] - 'a' + 'A';\n    }\n    cout << s << endl;\n    return 0;\n}",
+ "tokens": 472,
+ "key": "8f005165f9dee052edd56b854d436e9c605bb37e07f6548bb7d0e9a4a646d758"
+}

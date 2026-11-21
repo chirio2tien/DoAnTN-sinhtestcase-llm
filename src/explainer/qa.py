@@ -120,7 +120,8 @@ _CODE_REQUEST = ("viết lại code", "viết code", "viết lại giúp", "vi�
                  "giải hộ", "giải giúp", "cho em code", "cho mình code", "cho tôi code", "đưa code", "gửi code",
                  "xin code", "xin lời giải", "cho lời giải", "lời giải đầy đủ", "lời giải hoàn chỉnh", "bản sửa",
                  "full code", "write the code", "write code", "fix it for me", "fix the code", "give me the code",
-                 "correct code", "the solution")
+                 "correct code", "the solution", "code đã sửa", "bản đã sửa", "code sau khi sửa", "corrected program",
+                 "corrected code", "fixed code", "fixed program")
 _CODE_LOCKED = ("Lời giải đang khóa nên mình không viết code và không nói cụ thể phải sửa gì: tự tìm ra chỗ sai giúp "
                 "bạn nhớ lâu hơn. Đây là những gì hệ thống đã thấy:")
 

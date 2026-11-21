@@ -418,6 +418,38 @@ nhiên, không phải khác biệt về phương pháp.
 Với người học, gói đề cho một kết luận chấm cố định như trên VNOJ (DMOJ là máy chấm của VNOJ); phần phân tích (phản ví
 dụ, dòng nghi ngờ, giải thích) vẫn do pipeline làm trên lượt nộp đó.
 
+### 4.10. Bổ sung: không nhìn đáp án, LLM là DeepSeek (21/11/2026)
+
+Bảng chính dùng `reference.cpp` làm oracle và câu trả lời LLM do tác tử replay (mục 1). Đợt bổ sung này trả lời hai câu
+hỏi của [`lo_trinh_hoi_dong.md`](lo_trinh_hoi_dong.md) (mục 1.1, 2.1, 2.5): pipeline phát hiện được bao nhiêu khi không
+đọc `reference.cpp`, và khi LLM là mô hình đang chạy trên trang web. Cấu hình: `--oracle auto` (LLM viết lời giải
+brute force từ đề, kiểm trên ví dụ, cặp hai bản so chéo; không đọc `reference.cpp`), `--llm-mode live`,
+`deepseek-chat`, T và TL-all, seed 0, K_max = 3. Lời giải brute force và vòng bù khoảng trống cùng dùng DeepSeek.
+Số liệu: [`experiments/report/auto_deepseek/`](../experiments/report/auto_deepseek/summary.md); cache câu trả lời:
+`experiments/llm_cache_deepseek*/`.
+
+| | Bảng chính (oracle `reference.cpp`, tác tử replay) | Oracle `auto`, DeepSeek |
+|---|---|---|
+| T | 18/24 (75,0%) | 17/24 (70,8%) |
+| TL-all | 23/24 (95,8%) | 20, 21, 22, 20 /24 qua 4 lượt (83,3–91,7%) |
+| McNemar TL so với T | b = 5, c = 0, p = 0,0625 | b = 3–5, c = 0, p = 0,0625–0,25 |
+| Token vòng LLM, cả 24 bài | 87.138 (ước lượng) | 147.383–195.026 (API báo) |
+
+T mất p007: oracle `auto` chỉ có đáp án cho input nhỏ (lời giải brute force chậm), test lớn chỉ kiểm được lỗi chạy và
+quá thời gian, mà lỗi của p007 chỉ lộ ở input lớn. Đây là cái giá của việc không có lời giải tham chiếu. TL dao động ở
+bốn bài, đúng nhóm suite thuật toán bỏ sót: p010 (2/4 lượt), p011 (1/4), p012 (1/4), p021 (3/4). DeepSeek tìm ra
+input hiểm của các bài này không đều, trong khi tác tử replay tìm ra cả ba bài p010–p012. Bốn lượt TL đều chạy với cache
+trống (lượt 1 mất cache do lỗi 109 trong `kiem_thu_he_thong.md`, ba lượt sau còn cache đầy đủ). File theo lượt:
+`runs_lap1_mat_cache.csv`, `runs.csv` (lượt 2, kèm T), `runs_tl_lap2.csv`, `runs_tl_lap3.csv`.
+
+Kết luận đọc được: không có lời giải tham chiếu và với DeepSeek, TL vẫn hơn T ở mọi lượt (3 đến 5 lỗi, không lượt nào
+thua), nhưng khác biệt chưa có ý nghĩa thống kê ở mức 0,05 trên 24 bài, và mức hơn phụ thuộc lượt gọi LLM. Con số 95,8%
+của bảng chính là trường hợp có đáp án tham chiếu và mô hình mạnh hơn; khi trình bày nên đặt cạnh 83–92% của đợt này.
+
+Chạy lại từ cache (mục 2.9 của lộ trình): replay T và TL-all của bảng chính bằng `experiments/llm_cache/` trên máy này
+cho lại đúng số phát hiện (T 18/24, TL 23/24) và độ phủ nhánh của cả 48 lượt; một lượt (p007, TL) thiếu một câu trả lời
+`perf` vì mức thời gian đo khác (mục 8), kết quả phát hiện không đổi.
+
 ## 5. Phân tích tình huống
 
 Tám bài dưới đây chọn để thấy từng loại mục tiêu làm được gì, và cả lúc chúng thất bại. Lượt chính là TL-all, seed 0,

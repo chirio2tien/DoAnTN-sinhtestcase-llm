@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 1364A — XXXXX\n\nEhab dislikes the number m. You are given an array a of n integers. Find the length of\nthe longest subarray (a contiguous, non-empty block of the array, possibly the whole\narray) whose sum is not divisible by m. If no such subarray exists, print -1.\n\n(In the original statement the disliked number is called x; here it is m.)\n\n## Input\nThe first line contains t (1 ≤ t ≤ 5) — the number of test cases.\nEach test case consists of two lines. The first line contains n and m\n(1 ≤ n, m ≤ 10^5). The second line contains n integers a_1, …, a_n (0 ≤ a_i ≤ 10^4).\n\n## Output\nFor each test case print the length of the longest subarray whose sum is not divisible\nby m, or -1 if there is none.\n\n## Samples\n### Sample 1\nInput:\n```\n3\n3 3\n1 2 3\n3 4\n1 2 3\n2 2\n0 6\n```\nOutput:\n```\n2\n3\n-1\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 5}\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'm', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 0, 'max': 10000}\n\nSample inputs:\n```input\n3\n3 3\n1 2 3\n3 4\n1 2 3\n2 2\n0 6\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "```input\n1\n1 1\n0\n```\n\n```input\n1\n1 1\n1\n```\n\n```input\n2\n3 3\n1 2 3\n3 3\n1 2 3\n```\n\n```input\n1\n5 5\n5 5 5 5 5\n```\n\n```input\n1\n6 2\n1 1 1 1 1 1\n```",
+ "tokens": 639,
+ "key": "c78ce8c25f06ae5e8a4d797d2eaf111d54223bc330dc92f6b26f88bcf63ad34d"
+}

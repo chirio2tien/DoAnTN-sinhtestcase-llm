@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: Original (CF-style) — First Drop\n\n# Original (CF-style) — First Drop\n\nBạn có một dãy a gồm n số nguyên. Một \"điểm tụt\" là vị trí i (1 ≤ i < n) sao cho\na_i lớn hơn phần tử ngay sau nó, tức a_i > a_{i+1}.\n\nHãy in ra vị trí (đánh số từ 1) của điểm tụt đầu tiên. Nếu dãy không có điểm tụt nào\n(dãy không giảm từ trái sang phải) thì in ra 0.\n\n## Input\nDòng đầu chứa số nguyên n (1 ≤ n ≤ 1000).\nDòng thứ hai chứa n số nguyên a_1, a_2, …, a_n (1 ≤ a_i ≤ 1000).\n\n## Output\nIn ra một số nguyên: vị trí điểm tụt đầu tiên, hoặc 0 nếu không có.\n\n## Samples\n### Sample 1\nInput:\n```\n4\n1 3 2 5\n```\nOutput:\n```\n2\n```\n\n### Sample 2\nInput:\n```\n3\n5 4 3\n```\nOutput:\n```\n1\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: n\n    type: int\n    min: 1\n    max: 1000\n  - name: a\n    type: int_array\n    length_from: n\n    min: 1\n    max: 1000\nnotes: |\n  In vị trí 1-based của i đầu tiên có a_i > a_{i+1}; không có thì in 0.\n\n\nSample 1 Input:\n4\n1 3 2 5\nSample 1 Output:\n2\n\nSample 2 Input:\n3\n5 4 3\nSample 2 Output:\n1\n",
+ "temperature": 0.2,
+ "sample": 0,
+ "text": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    int a[1005];\n    for (int i = 0; i < n; i++) cin >> a[i];\n    for (int i = 0; i < n - 1; i++) {\n        if (a[i] > a[i + 1]) {\n            cout << i + 1 << endl;\n            return 0;\n        }\n    }\n    cout << 0 << endl;\n    return 0;\n}",
+ "tokens": 673,
+ "key": "ee20453c7d9432467091ec19df00dd9a21eade028a6c470a64e5b3ce9a2aa934"
+}

@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# Original (CF-style) — Capitalize\n\nCho một từ gồm các chữ cái thường tiếng Anh. Hãy in lại từ đó sau khi viết hoa chữ\ncái đầu tiên, các chữ còn lại giữ nguyên.\n\n## Input\nMột dòng chứa từ s gồm các chữ cái thường 'a'..'z' (1 ≤ độ dài ≤ 11).\n\n## Output\nIn ra từ s sau khi viết hoa chữ cái đầu.\n\n## Samples\n### Sample 1\nInput:\n```\nhello\n```\nOutput:\n```\nHello\n```\n\n### Sample 2\nInput:\n```\nabc\n```\nOutput:\n```\nAbc\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 's', 'type': 'string', 'charset': 'lower', 'min_len': 1, 'max_len': 11}\n\nSample inputs:\n```input\nhello\n```\n```input\nabc\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "```input\na\n```\n\n```input\nz\n```\n\n```input\naaaaaaaaaaa\n```\n\n```input\nzzzzzzzzzzz\n```\n\n```input\nabcdefghijk\n```",
+ "tokens": 389,
+ "key": "9986483b75621c1cb874a3b1202ec558872a0183522f2649014c89ebc60e118e"
+}

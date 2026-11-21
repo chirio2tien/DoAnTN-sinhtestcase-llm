@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You generate stdin test inputs for a C++ program.\nGoal: make the divisor `w` of `n / w` at line 6 equal to 0 at least once when that division is evaluated (boundary value of the divisor).\n\nRelevant code (other code omitted):\n    // ... (3 dòng lược bỏ)\n   4 | long long perWater(long long n, long long a, long long b) {\n   5 |     long long w = n - a - b;\n   6 |     return n / w;   // <-- TARGET: cần số chia `w` = 0\n    // ... (2 dòng lược bỏ)\n   9 | int main() {\n  10 |     long long n, a, b;\n  11 |     if (!(cin >> n >> a >> b)) return 0;\n  12 |     cout << perWater(n, a, b) << \"\\n\";\n    // ... (2 dòng lược bỏ)\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100}\n- {'name': 'a', 'type': 'int', 'min': 0, 'max': 100}\n- {'name': 'b', 'type': 'int', 'min': 0, 'max': 100}\n\nSample inputs:\n```input\n10 3 4\n```\n```input\n6 1 2\n```\n\nAttempt 1. Already tried, did NOT reach the target:\n(chưa có)\n\nReason briefly about which values reach the target, then output up to 3 different complete inputs, each in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "We need `w = n - a - b = 0`, so `n = a + b`.  \nConstraints: `n` in [1,100], `a` and `b` in [0,100].  \n\nPossible examples:  \n- `n = 5, a = 2, b = 3` → w = 0  \n- `n = 1, a = 0, b = 1` → w = 0  \n- `n = 100, a = 50, b = 50` → w = 0  \n\n```input\n5 2 3\n```\n```input\n1 0 1\n```\n```input\n100 50 50\n```",
+ "tokens": 521,
+ "key": "02b289b4ffa115eb6c715d74f4dff427ef762e388d7e38b270921309f1957811"
+}

@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: Original (CF-style) — Rectangle Area\n\n# Original (CF-style) — Rectangle Area\n\nCho một hình chữ nhật có chiều rộng a và chiều cao b. Hãy tính diện tích của nó.\n\n## Input\nMột dòng chứa hai số nguyên a và b (1 ≤ a, b ≤ 1000000000).\n\n## Output\nIn ra một số nguyên: diện tích a × b.\n\n## Samples\n### Sample 1\nInput:\n```\n3 4\n```\nOutput:\n```\n12\n```\n\n### Sample 2\nInput:\n```\n7 8\n```\nOutput:\n```\n56\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: a\n    type: int\n    min: 1\n    max: 1000000000\n  - name: b\n    type: int\n    min: 1\n    max: 1000000000\nnotes: |\n  Diện tích a*b có thể tới 1e18, cần dùng kiểu 64-bit.\n\n\nSample 1 Input:\n3 4\nSample 1 Output:\n12\n\nSample 2 Input:\n7 8\nSample 2 Output:\n56\n",
+ "temperature": 0.2,
+ "sample": 0,
+ "text": "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long a, b;\n    cin >> a >> b;\n    cout << a * b << endl;\n    return 0;\n}",
+ "tokens": 437,
+ "key": "31d54afa35e8438dcb6796542404da7bdbc50acfa8b2eb9a3ab439317f960288"
+}

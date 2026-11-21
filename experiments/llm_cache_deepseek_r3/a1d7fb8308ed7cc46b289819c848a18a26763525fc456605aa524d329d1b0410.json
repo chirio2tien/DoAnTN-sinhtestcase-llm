@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 1474B — Different Divisors\n\nA positive integer y divides x if x mod y = 0. For a given number d, find the\nsmallest positive integer a that has at least four divisors and such that any two\ndistinct divisors of a differ by at least d.\n\n## Input\nThe first line contains t (1 ≤ t ≤ 3000) — the number of test cases.\nEach of the next t lines contains one integer d (1 ≤ d ≤ 10000).\n\n## Output\nFor each test case print the smallest such integer a on its own line.\n\n## Samples\n### Sample 1\nInput:\n```\n2\n1\n2\n```\nOutput:\n```\n6\n15\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 't', 'type': 'int', 'role': 'test_count', 'min': 1, 'max': 3000}\n- {'name': 'd', 'type': 'int', 'min': 1, 'max': 10000}\n\nSample inputs:\n```input\n2\n1\n2\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "```input\n1\n1\n```\n\n```input\n1\n10000\n```\n\n```input\n3\n1\n1\n1\n```\n\n```input\n5\n2\n3\n5\n7\n11\n```\n\n```input\n4\n10000\n9999\n5000\n1\n```",
+ "tokens": 426,
+ "key": "a1d7fb8308ed7cc46b289819c848a18a26763525fc456605aa524d329d1b0410"
+}

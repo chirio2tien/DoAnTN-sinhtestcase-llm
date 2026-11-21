@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: Original (CF-style) — Water Drinkers\n\n# Original (CF-style) — Water Drinkers\n\nTrong một nhóm có n người: a người thích trà, b người thích cà phê, những người còn\nlại (n - a - b) thích nước lọc. Hãy in ra n chia cho số người thích nước lọc (lấy phần\nnguyên). Nếu không có ai thích nước lọc, in ra 0.\n\n## Input\nMột dòng chứa ba số nguyên n, a, b (1 ≤ n ≤ 100, 0 ≤ a, 0 ≤ b, a + b ≤ n).\n\n## Output\nIn ra một số nguyên theo mô tả trên.\n\n## Samples\n### Sample 1\nInput:\n```\n10 3 4\n```\nOutput:\n```\n3\n```\n\n### Sample 2\nInput:\n```\n6 1 2\n```\nOutput:\n```\n2\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: n\n    type: int\n    min: 1\n    max: 100\n  - name: a\n    type: int\n    min: 0\n    max: 100\n  - name: b\n    type: int\n    min: 0\n    max: 100\nnotes: |\n  Số người thích nước = n-a-b. In n/(n-a-b), hoặc 0 khi n-a-b == 0.\n\n\nSample 1 Input:\n10 3 4\nSample 1 Output:\n3\n\nSample 2 Input:\n6 1 2\nSample 2 Output:\n2\n",
+ "temperature": 0.2,
+ "sample": 0,
+ "text": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n, a, b;\n    cin >> n >> a >> b;\n    int water = n - a - b;\n    if (water == 0) {\n        cout << 0 << endl;\n    } else {\n        cout << n / water << endl;\n    }\n    return 0;\n}",
+ "tokens": 581,
+ "key": "6dbfb68d3859d54fc62a330c86541d72fd119b6f6a7a09cb851c554d6bdaf3a9"
+}
