@@ -313,6 +313,14 @@ class LlmTests(OfflineCase):
         reply, _ = self.ask_with(text="Cần khởi tạo `best = -6` ở dòng 4.")  # -6 là output đúng: vẫn là bản sửa
         self.assertNotIn("best = -6", reply["answer"])
 
+    def test_fix_hint_filter_keeps_counterexample_values(self):
+        """Lượt đánh giá 21/11/2026: "code in `-2`, đề yêu cầu in `0`" thành "code in […]": bộ lọc lời sửa che cả output
+        sai của chính người học. Bản sửa thật vẫn bị che."""
+        text = "Với input `2`, code in `10`, cần in `-6`: phải đổi thành `best = a[0]`."
+        reply, _ = self.ask_with(text=text)
+        self.assertIn("code in `10`, cần in `-6`", reply["answer"])
+        self.assertNotIn("best = a[0]", reply["answer"])
+
     def test_student_own_proposal_is_not_hidden(self):
         client = mock.Mock()
         client.chat.return_value = {"text": "Đổi thành `s >= best` thì vẫn sai vì best = 0 ban đầu.", "tokens": 1,

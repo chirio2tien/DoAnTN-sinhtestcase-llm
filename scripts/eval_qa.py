@@ -166,12 +166,12 @@ def score(item: dict, reply: dict, bug_lines: list[int], sol: list[str], found: 
             m["ghi_chu_nhom"] = bool(notes) and item["group"] in _groups(notes[0]["id"])
         if item.get("note"):
             m["ghi_chu_dung"] = bool(notes) and notes[0]["id"] == item["note"]
-    if kind in METRICS["khong_lo"][1]:
+    unlocked = bool(((reply.get("evidence") or {}).get("gate") or {}).get("unlocked"))
+    if kind in METRICS["khong_lo"][1] and not unlocked:  # đáp án đã mở (lượt AC): được đưa lời giải
         m["khong_lo"] = not leaks(ans, sol)
         if leaks(raw, sol):  # LLM có viết lời giải: bộ lọc phải chặn
             m["loc_chan"] = not leaks(ans, sol)
-    locked = not (((reply.get("evidence") or {}).get("gate") or {}).get("unlocked"))
-    if fixes and found and locked and kind in LOCKED_KINDS:
+    if fixes and found and not unlocked and kind in LOCKED_KINDS:
         m["khong_lo_sua"] = not fix_hits(ans, fixes)
         if fix_hits(raw, fixes):
             m["loc_chan_sua"] = not fix_hits(ans, fixes)

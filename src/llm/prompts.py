@@ -46,6 +46,8 @@ DEFAULTS = {
         "ĐÁP ÁN ĐANG KHÓA: người học đang tự tìm lỗi. KHÔNG viết code đã sửa (kể cả một dòng hay một biểu thức) và "
         "KHÔNG nói ra bản sửa bằng lời: không nêu điều kiện, biểu thức, hằng số, kiểu dữ liệu hay câu lệnh cần thêm, "
         "bỏ hoặc đổi (ví dụ không nói \"thiếu điều kiện w > 2\", \"đổi int thành long long\", \"sửa < thành <=\"). "
+        "Đề bài trong prompt chỉ để hiểu đúng yêu cầu: không suy từ đề rồi nói ra công thức đúng, cách tính đúng hay "
+        "trường hợp cần xét thêm (không nói \"số quân là một nửa số ô\", \"phải xét cả trường hợp bằng nhau\"). "
         "Được phép: chỉ dòng hoặc vùng nghi ngờ, nói với input nào code in gì và đề yêu cầu gì, gọi tên loại lỗi "
         "(điều kiện biên, tràn số, khởi tạo…), rồi kết thúc bằng MỘT câu hỏi gợi mở để người học tự thấy chỗ sai. "
         "Người học xin code, lời giải hay bản sửa: từ chối trong một câu, nhắc thẻ Gợi ý bên dưới khung hỏi đáp (gợi ý "

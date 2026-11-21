@@ -1149,11 +1149,26 @@ def _code_key(line: str, python: bool = False) -> str:
 
 # "w = 2", "n, k = 5, 3": gán giá trị của phản ví dụ khi chạy tay, không phải code sửa (lượt thử LLM thật 20/11/2026:
 # "Chạy tay với `w = 2`" bị ẩn thành "[đã ẩn đoạn code sửa…]", mất luôn input đang nói tới).
-_DATA_ASSIGN = re.compile(r"\s*[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\s*=\s*([^=;]+?)\s*;?\s*")
+_LHS = r"[A-Za-z_]\w*(?:\[\w+\])?"  # w, a[1], a[i]
+_DATA_ASSIGN = re.compile(rf"\s*{_LHS}(?:\s*,\s*{_LHS})*\s*=\s*([^=;]+?)\s*;?\s*")
 
 
-def _data_tokens(data: str) -> set[str]:
-    return set(re.findall(r"[^\s,]+", data or ""))
+def _data_tokens(data: str) -> tuple[set[str], set[str]]:
+    """(giá trị trong input, giá trị trong input + output). data = input, rồi dòng \x00, rồi output của phản ví dụ."""
+    inp, _, out = (data or "").partition("\x00")
+    tok = lambda t: set(re.findall(r"[^\s,]+", t))  # noqa: E731
+    return tok(inp), tok(inp) | tok(out)
+
+
+def _is_data(frag: str, values: tuple[set[str], set[str]]) -> bool:
+    """Mẩu chỉ gồm giá trị của phản ví dụ (`-2`, `2 / 1 2`, input hoặc output) hoặc gán giá trị của INPUT cho biến khi
+    chạy tay (`w = 2`, `a[1] = 100`): là dữ liệu đang nói tới, không phải bản sửa. Gán output đúng cho biến
+    (`best = -6`) vẫn là bản sửa."""
+    inputs, everything = values
+    m = _DATA_ASSIGN.fullmatch(frag)
+    pool = inputs if m else everything
+    toks = re.findall(r"[^\s,/]+", m.group(1) if m else frag)
+    return bool(toks and pool) and all(t.strip("'\"") in pool for t in toks)
 
 
 def _fix_test(source: str, python: bool, data: str = ""):
@@ -1166,8 +1181,7 @@ def _fix_test(source: str, python: bool, data: str = ""):
         k = _code_key(line, python)
         if not k or k.startswith(("/*", "*")) or not re.search(r"[A-Za-z_]", k) or not _CODE_CHAR.search(k):
             return False  # dòng trống / chú thích / dấu ngoặc / dữ liệu thuần
-        m = _DATA_ASSIGN.fullmatch(_QUOTED_NO.sub("", line, count=1))
-        if m and values and all(t.strip("'\"") in values for t in re.findall(r"[^\s,]+", m.group(1))):
+        if _DATA_ASSIGN.fullmatch(_QUOTED_NO.sub("", line, count=1)) and _is_data(line.strip(), values):
             return False
         return not any(k in src for src in known)
 
@@ -1266,10 +1280,12 @@ def _norm_code(text: str) -> str:
 _KEEP_FRAG = re.compile(r"O\([^()]*\)|\w+\(\)")  # độ phức tạp, tên hàm trần: gọi tên kỹ thuật, không phải bản sửa
 
 
-def redact_fix_hints(text: str, source: str, statement: str = "") -> str:
+def redact_fix_hints(text: str, source: str, statement: str = "", data: str = "") -> str:
     """Đáp án khóa: ẩn mẩu code mới (không có trong code người học hay trong đề) trong câu nói cách sửa; thêm FIX_NOTE
-    khi có ẩn."""
+    khi có ẩn. data: input / output của phản ví dụ; mẩu chỉ gồm các giá trị đó (`-2`, `w = 2`) giữ nguyên (lượt đánh
+    giá 21/11/2026: 22 câu bị che nhầm output sai của chính người học, như "code in […], đề yêu cầu in `0`")."""
     src = _norm_code(source) + "\n" + _norm_code(statement)
+    values = _data_tokens(data)
 
     def sentence(i: int, j: int) -> str:
         starts = [m.end() for m in _SENTENCE_END.finditer(text, 0, i)]
@@ -1282,12 +1298,14 @@ def redact_fix_hints(text: str, source: str, statement: str = "") -> str:
     spans = []
     for m in _INLINE_CODE.finditer(text):
         frag = m.group(1)
-        if _KEEP_FRAG.fullmatch(frag.strip()):
+        if _KEEP_FRAG.fullmatch(frag.strip()) or _is_data(frag.strip(), values):
             continue
         if _CODEISH.search(frag) and _norm_code(frag) not in src and _FIX_CUE.search(sentence(m.start(), m.end())):
             spans.append((m.start(), m.end()))
     for m in _BARE_COND.finditer(text):
         if any(a <= m.start() < b for a, b in spans) or text.count("`", 0, m.start()) % 2:  # trong `…`
+            continue
+        if _is_data(m.group(0), values):
             continue
         if _norm_code(m.group(0)) not in src and _FIX_CUE.search(sentence(m.start(), m.end())):
             spans.append((m.start(), m.end()))
@@ -1303,7 +1321,7 @@ def redact_locked(text: str, source: str, python: bool = False, statement: str =
     bằng lời. `data`: input / output của phản ví dụ (gán các giá trị đó khi chạy tay thì giữ)."""
     text = redact_fixes(redact_full_program(text), source, python=python, data=data)
     text = redact_bare_code(text, source, python=python, data=data)
-    return redact_fix_hints(text, source, statement)
+    return redact_fix_hints(text, source, statement, data)
 
 
 # ---------------------------------------------------------------- API
@@ -1495,7 +1513,8 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         # mẩu code người học tự viết trong câu hỏi ("nếu đổi dòng 8 thành w % 4 == 0 thì sao?") không phải lời giải lộ ra
         asked = "\n".join([question] + [str(h.get("content") or "") for h in history or [] if h.get("role") != "assistant"])
         text = redact_locked(text, source + "\n" + asked, python=python, statement=str(run.get("statement") or ""),
-                             data=" ".join(str(cx.get(k) or "") for k in ("input", "user", "expected")))
+                             data=str(cx.get("input") or "") + "\x00" + " ".join(str(cx.get(k) or "") for k in
+                                                                                ("user", "expected")))
         checks.append("đáp án khóa: " + ("đã ẩn code sửa / chương trình hoàn chỉnh" if text != before
                                          else "không có code sửa cần ẩn"))
     step("Kiểm câu trả lời", checks=checks)

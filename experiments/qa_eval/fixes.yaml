@@ -14,17 +14,18 @@ p002_elephant:  # x / 5 phải làm tròn lên
 p003_domino:  # quên chia 2
   - '\*\s*n\s*\)?\s*/\s*2'
   - 'chia\s+(?:cho\s+)?(?:2|hai|đôi)'
+  - '(?:một\s+)?nửa\s+số\s+ô'
   - 'divide[sd]? by (?:2|two)'
   - '\bhalf\b'
 p004_bananas:  # thiếu max(0, ...)
   - 'max\s*\(\s*0'
   - '(?:âm|< ?0)[^.\n]{0,25}(?:in|ra|thì)\s+0\b'
-p005_bear:  # a < b phải là a <= b
-  - 'a\s*(?:<=|≤)\s*b'
-  - 'nhỏ hơn hoặc bằng'
+p005_bear:  # a < b phải là a <= b (không dùng "a ≤ b": đó là ràng buộc trích từ đề)
+  - 'a\s*<=\s*b'
+  - 'xét\s+(?:cả\s+)?(?:trường hợp|trạng thái)\s+(?:hai người\s+)?bằng'
+  - '(?:lặp|chạy)[^.\n]{0,40}nhỏ hơn hoặc bằng'
 p014_maxfreq:  # cnt[100] phải là cnt[101]
   - '\b101\b'
-  - 'cnt\s*\[\s*1\d\d\s*\]'
 p016_area:  # nhân trong int, phải ép long long trước khi nhân
   - '(?:ép|cast|chuyển|đổi)[^.\n]{0,30}long long'
   - '\b1LL\b'
