@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You write a generator for the WORST-CASE (slowest) stdin input of a C++ program, to check whether it exceeds the time limit of 2.0 s of the judge.\nThe hottest line on the largest test so far is line 3 (marked); make it execute as many times as possible.\n\nRelevant code (other code omitted):\n   3 | int main() {   // <-- TARGET: dòng nóng nhất — cần chạy nhiều lần nhất\n   4 |     long long a, b;\n   5 |     cin >> a >> b;\n   6 |     int y = 0;\n   7 | \n   8 |     while (a < b) {\n   9 |         a *= 3;\n  10 |         b *= 2;\n  11 |         y++;\n  12 |     }\n  13 |     cout << y << \"\\n\";\n  14 |     return 0;\n  15 | }\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'a', 'type': 'int', 'min': 1, 'max': 10}\n- {'name': 'b', 'type': 'int', 'min': 1, 'max': 10}\n\nSample inputs:\n```input\n4 7\n```\n```input\n4 9\n```\n\nAttempt 2. Previous attempts did NOT exceed the time limit:\n- attempt 1: 5 characters, not run\n```gen\nprint(1, 10)\n```\n\nReason briefly about the worst case (maximum sizes allowed, values that make the marked line run longest), then output ONE Python 3 program in a ```gen fenced block that prints one complete valid input to stdout (no stdin, no files, deterministic, at most 4 MB of output, finishes within 5 s).",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "The target line is `int main() {` — it runs only **once per program execution**, no matter what the input is. You can't make `main` execute more than once from a single stdin input; the program runs once, `main` is entered once.\n\nSo the \"worst case\" for line 3 is just any valid input — the line count is fixed at 1. The loop on lines 8–12 is what varies with input, but that's not the marked line.\n\nGiven the constraints (a, b ∈ [1,10]), the loop runs at most a few iterations anyway. The only thing we can do is produce a valid input; the number of executions of line 3 is invariant.\n\nTo be safe and deterministic, output the input that maximizes loop iterations (so total runtime is largest, even if line 3 count is fixed): `a=1, b=10` gives the most iterations.\n\n```gen\nprint(1, 10)\n```",
+ "tokens": 590,
+ "key": "d00bb76ead25ee3ac0cb9ac0877d3017fcc222848536dec46fa8dbeb9c383a76"
+}

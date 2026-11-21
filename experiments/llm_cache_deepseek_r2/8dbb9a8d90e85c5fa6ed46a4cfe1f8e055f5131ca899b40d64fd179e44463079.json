@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 4A — Watermelon (ví dụ benchmark)\n\n# 4A — Watermelon (ví dụ benchmark)\n\nOne hot summer day Pete and his friend Billy decided to buy a watermelon.\nThey chose the biggest and the ripest one, and then weighed it. The scales\nshowed w kilos. They want to divide the watermelon so that each of them gets\na positive even number of kilos.\n\n## Input\nThe only line contains an integer w (1 ≤ w ≤ 100).\n\n## Output\nPrint YES if they can divide, otherwise NO.\n\n## Samples\n### Sample 1\nInput:\n```\n8\n```\nOutput:\n```\nYES\n```\n\n### Sample 2\nInput:\n```\n7\n```\nOutput:\n```\nNO\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: w\n    type: int\n    min: 1\n    max: 100\nnotes: |\n  Two parts must be positive even integers. w=2 must be NO.\n\nSample 1 Input:\n8\nSample 1 Output:\nYES\n\nSample 2 Input:\n7\nSample 2 Output:\nNO\n",
+ "temperature": 0.2,
+ "sample": 0,
+ "text": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int w;\n    cin >> w;\n    if (w > 2 && w % 2 == 0)\n        cout << \"YES\" << endl;\n    else\n        cout << \"NO\" << endl;\n    return 0;\n}",
+ "tokens": 433,
+ "key": "8dbb9a8d90e85c5fa6ed46a4cfe1f8e055f5131ca899b40d64fd179e44463079"
+}
