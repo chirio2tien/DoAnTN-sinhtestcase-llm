@@ -1,0 +1,11 @@
+{
+ "purpose": "brute",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "Write a correct brute-force solution in cpp for this competitive programming problem. Correctness matters far more than speed, but the solution still must finish within 2 seconds on any input that respects the stated constraints — pick the simplest algorithm that is fast enough for the given N/Q bounds (e.g. O(n^2) is fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\nTitle: 617A — Elephant\n\n# 617A — Elephant\n\nAn elephant decided to visit his friend. It lives at point 0, friend at point x\non the OX axis. In one step the elephant can move 1, 2, 3, 4 or 5 positions forward.\nWhat is the minimum number of steps to reach x?\n\n## Input\nOne integer x (1 ≤ x ≤ 1 000 000).\n\n## Output\nPrint the minimum number of steps.\n\n## Samples\n### Sample 1\nInput:\n```\n5\n```\nOutput:\n```\n1\n```\n\n### Sample 2\nInput:\n```\n10\n```\nOutput:\n```\n2\n```\n\nParsed input structure (constraints.yaml):\ninput_format:\n  - name: x\n    type: int\n    min: 1\n    max: 1000\nnotes: |\n  Answer is ceil(x/5). Bug often uses integer x/5 without ceiling.\n\n\nSample 1 Input:\n5\nSample 1 Output:\n1\n\nSample 2 Input:\n10\nSample 2 Output:\n2\n",
+ "temperature": 0.2,
+ "sample": 0,
+ "text": "```cpp\n#include <iostream>\nusing namespace std;\n\nint main() {\n    int x;\n    cin >> x;\n    cout << (x + 4) / 5 << endl;\n    return 0;\n}\n```",
+ "tokens": 407,
+ "key": "fa7072c32f381f583be80b5b21e03a2fdd65eab32def08d394a18a7a0b0552f0"
+}

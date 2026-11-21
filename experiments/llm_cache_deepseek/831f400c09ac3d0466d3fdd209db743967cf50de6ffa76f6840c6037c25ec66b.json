@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# Original (CF-style) — First Drop\n\nBạn có một dãy a gồm n số nguyên. Một \"điểm tụt\" là vị trí i (1 ≤ i < n) sao cho\na_i lớn hơn phần tử ngay sau nó, tức a_i > a_{i+1}.\n\nHãy in ra vị trí (đánh số từ 1) của điểm tụt đầu tiên. Nếu dãy không có điểm tụt nào\n(dãy không giảm từ trái sang phải) thì in ra 0.\n\n## Input\nDòng đầu chứa số nguyên n (1 ≤ n ≤ 1000).\nDòng thứ hai chứa n số nguyên a_1, a_2, …, a_n (1 ≤ a_i ≤ 1000).\n\n## Output\nIn ra một số nguyên: vị trí điểm tụt đầu tiên, hoặc 0 nếu không có.\n\n## Samples\n### Sample 1\nInput:\n```\n4\n1 3 2 5\n```\nOutput:\n```\n2\n```\n\n### Sample 2\nInput:\n```\n3\n5 4 3\n```\nOutput:\n```\n1\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 1000}\n- {'name': 'a', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000}\n\nSample inputs:\n```input\n4\n1 3 2 5\n```\n```input\n3\n5 4 3\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "```input\n1\n1\n```\n\n```input\n2\n1 1\n```\n\n```input\n2\n2 1\n```\n\n```input\n5\n1 2 3 4 5\n```\n\n```input\n5\n5 4 3 2 1\n```",
+ "tokens": 565,
+ "key": "831f400c09ac3d0466d3fdd209db743967cf50de6ffa76f6840c6037c25ec66b"
+}

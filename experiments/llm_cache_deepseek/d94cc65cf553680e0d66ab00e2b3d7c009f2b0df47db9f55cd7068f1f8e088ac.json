@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 158B — Taxi\n\nAfter a school trip, n groups of friends want to get home by taxi. The i-th group\nconsists of s_i children (1 ≤ s_i ≤ 4). One taxi carries at most four passengers and\nmay take several groups at once, but the members of a group refuse to be split\nbetween different cars. Find the minimum number of taxis needed so that every child\ngets a ride.\n\n## Input\nThe first line contains one integer n (1 ≤ n ≤ 10^5) — the number of groups.\nThe second line contains n integers s_1, s_2, …, s_n (1 ≤ s_i ≤ 4) — the group sizes.\n\n## Output\nPrint one integer — the minimum number of taxis.\n\n## Samples\n### Sample 1\nInput:\n```\n5\n1 2 4 3 3\n```\nOutput:\n```\n4\n```\n\n### Sample 2\nInput:\n```\n8\n2 3 4 4 2 1 3 1\n```\nOutput:\n```\n5\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 's', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 4}\n\nSample inputs:\n```input\n5\n1 2 4 3 3\n```\n```input\n8\n2 3 4 4 2 1 3 1\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "```input\n1\n4\n```\n\n```input\n1\n1\n```\n\n```input\n4\n1 1 1 1\n```\n\n```input\n4\n2 2 2 2\n```\n\n```input\n6\n3 3 3 3 3 3\n```",
+ "tokens": 533,
+ "key": "d94cc65cf553680e0d66ab00e2b3d7c009f2b0df47db9f55cd7068f1f8e088ac"
+}
