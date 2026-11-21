@@ -1,0 +1,11 @@
+{
+ "purpose": "llm_branch",
+ "model": "deepseek-chat",
+ "system": null,
+ "prompt": "You test a solution of a competitive programming problem WITHOUT seeing its code (black-box).\nProblem statement:\n# 230B — T-primes\n\nA positive integer is called a T-prime if it has exactly three distinct positive\ndivisors. For instance 4 is a T-prime (its divisors are 1, 2 and 4), while 5 has only\ntwo divisors and 6 has four, so neither of them is a T-prime.\n\nYou are given n positive integers. For every one of them decide whether it is a T-prime.\n\nTime limit: 2 seconds.\n\n## Input\nThe first line contains an integer n (1 ≤ n ≤ 10^5). The second line contains n\nintegers x_1, …, x_n (1 ≤ x_i ≤ 10^12).\n\n## Output\nPrint n lines. The i-th line must be YES if x_i is a T-prime and NO otherwise.\n\n## Samples\n### Sample 1\nInput:\n```\n3\n4 5 6\n```\nOutput:\n```\nYES\nNO\nNO\n```\n\nInput format and constraints (every input MUST satisfy them):\n- {'name': 'n', 'type': 'int', 'min': 1, 'max': 100000}\n- {'name': 'x', 'type': 'int_array', 'length_from': 'n', 'min': 1, 'max': 1000000000000}\n\nSample inputs:\n```input\n3\n4 5 6\n```\n\nAttempt 1. Already tried, no failure found:\n(chưa có)\n\nPropose up to 5 tricky edge-case inputs that commonly break solutions: when the input has several test cases, an order of test cases where state left over from a previous test case changes the answer; minimum and maximum values; all values equal; repeated characters or letters; special structures (sorted, reverse-sorted, alternating, powers of two, ...). Keep inputs small enough to check by hand. Output each complete input in its own ```input fenced block.",
+ "temperature": 0.4,
+ "sample": 0,
+ "text": "Here are several tricky edge-case inputs for this problem:\n\n```input\n1\n1\n```\n\n```input\n1\n1000000000000\n```\n\n```input\n5\n4 4 4 4 4\n```\n\n```input\n6\n999999999989 999999999989 999999999989 999999999989 999999999989 999999999989\n```\n\n```input\n8\n1 2 3 4 9 25 49 1000000000000\n```",
+ "tokens": 537,
+ "key": "289eb082b962820246fc522ffebb4c2fe22df9034a20e7d1a3587b76d628eca5"
+}
