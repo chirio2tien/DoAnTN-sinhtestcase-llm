@@ -24,7 +24,7 @@ from pathlib import Path
 
 TIMEOUT_S = 6.0
 MAX_BYTES = 600_000
-EXCERPT_CHARS = 1500
+EXCERPT_CHARS = 2200
 TTL_S = 7 * 24 * 3600
 _UA = "DoAnTN-tro-giang/1.0 (tra cuu thuat toan)"
 _REPO = Path(__file__).resolve().parents[2]
@@ -139,6 +139,34 @@ def html_text(page: str) -> str:
     return "\n".join(x for x in lines if x and not _BOILER.match(x))
 
 
+# Đoạn nói về độ phức tạp, giới hạn, truy vết: lượt thử 21/11/2026 (lộ trình hội đồng mục 3.5) cho thấy đoạn trích chỉ
+# là 1.312 ký tự phần mở đầu trang Dijkstra, còn độ phức tạp, cạnh âm, truy vết đường đi trong câu trả lời đều do LLM tự
+# nhớ, dù giao diện ghi "Nguồn tra cứu: cp-algorithms".
+_KEY_LINE = re.compile(r"complexity|\bO\(|negative|predecessor|restor|limitation|cannot|memory|time\b", re.I)
+
+
+def excerpt(text: str, limit: int = EXCERPT_CHARS, head: int = 900) -> str:
+    """Phần mở đầu (≈ head ký tự) + các dòng nói về độ phức tạp / giới hạn / truy vết, giữ thứ tự trong trang."""
+    lines = [x for x in text.split("\n") if x.strip()]
+    keep, size = [], 0
+    for i, x in enumerate(lines):
+        if size >= head:
+            break
+        keep.append(i)
+        size += len(x) + 1
+    for i, x in enumerate(lines):
+        if i not in keep and _KEY_LINE.search(x) and size + len(x) < limit:
+            keep.append(i)
+            size += len(x) + 1
+    out, prev = [], None
+    for i in sorted(keep):
+        if prev is not None and i != prev + 1:
+            out.append("…")
+        out.append(lines[i])
+        prev = i
+    return _clip("\n".join(out), limit)
+
+
 def _clip(text: str, limit: int = EXCERPT_CHARS) -> str:
     text = text.strip()
     if len(text) <= limit:
@@ -181,7 +209,7 @@ def lookup(question: str, limit: int = 2) -> list[dict]:
             body = _get(page)
             text = html_text(body) if body else ""
             if len(text) > 200:
-                got = {"title": f"cp-algorithms: {title}", "url": page, "text": _clip(text)}
+                got = {"title": f"cp-algorithms: {title}", "url": page, "text": excerpt(text)}
         got = got or _wikipedia(title)
         if got:
             out.append(got)

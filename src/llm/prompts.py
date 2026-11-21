@@ -75,8 +75,9 @@ DEFAULTS = {
     "qa.concept": (
         "\nCÂU HỎI KIẾN THỨC (thuật toán, cấu trúc dữ liệu, một bài khác): bỏ giới hạn 6 câu ở trên, giải thích rõ "
         "trong khoảng 300 từ: ý tưởng chính, các bước, độ phức tạp, một ví dụ nhỏ chạy tay, khi nào dùng và lỗi hay "
-        "gặp. Có TÀI LIỆU TRA CỨU thì dựa vào đó; giao diện tự hiện đường dẫn nguồn bên dưới nên không viết dòng "
-        "\"Nguồn:\" và không bịa đường dẫn. Với một bài toán khác: nêu nhận xét then chốt, kỹ thuật cần dùng và độ "
+        "gặp. Có TÀI LIỆU TRA CỨU thì dựa vào đó; ý nào không có trong tài liệu (lấy từ kiến thức chung) thì nói "
+        "rõ là theo kiến thức chung. Giao diện tự hiện đường dẫn nguồn bên dưới nên không viết dòng \"Nguồn:\" và "
+        "không bịa đường dẫn. Với một bài toán khác: nêu nhận xét then chốt, kỹ thuật cần dùng và độ "
         "phức tạp, không viết lời giải hoàn chỉnh. Đáp án bài đang làm còn khóa thì giải thích bằng lời và các bước, "
         "không viết code."
     ),

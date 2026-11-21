@@ -68,6 +68,16 @@ class WebLookupTests(unittest.TestCase):
         self.assertEqual(web_lookup.lookup("dijkstra là gì"), got)
         self.assertEqual(len(fake.calls), 1)  # lần hai đọc cache đĩa
 
+    def test_excerpt_keeps_complexity_paragraphs(self):
+        """Lộ trình hội đồng mục 3.5: đoạn trích chỉ có phần mở đầu thì mọi ý về độ phức tạp trong câu trả lời là LLM tự
+        nhớ, dù giao diện ghi nguồn. Nay đoạn trích thêm các dòng nói về độ phức tạp, truy vết."""
+        text = "\n".join(["Intro line about the problem." * 3] + [f"Detail {i} " * 20 for i in range(40)]
+                         + ["The total complexity is O(n^2 + m).", "Footer."])
+        got = web_lookup.excerpt(text, limit=1200, head=300)
+        self.assertTrue(got.startswith("Intro line"))
+        self.assertIn("…\nThe total complexity is O(n^2 + m).", got)
+        self.assertNotIn("Footer", got)
+
     def test_falls_back_to_wikipedia(self):
         search = json.dumps({"query": {"search": [{"title": "Quy hoạch động"}]}})
         extract = json.dumps({"query": {"pages": {"1": {"extract": "Quy hoạch động là phương pháp giải bài toán bằng "
