@@ -949,6 +949,12 @@ class RunP001Tests(unittest.TestCase):
         self.assertEqual(ok["llm_branch"]["prefetched"], 3)
         self.assertIn("chưa tìm ra test sai", ok["llm_tests"]["note"])
 
+    def test_web_runs_leave_no_report_files(self):
+        """Báo cáo <tên>_last.json/.md chứa code người nộp: lượt chấm web không ghi ra thư mục báo cáo (trước 21/11/2026
+        mỗi lượt để lại một cặp file không ai dọn, trái hạn 7 ngày ghi trên trang chính sách dữ liệu)."""
+        self.assertTrue(self.wa["result"]["run_id"])
+        self.assertEqual(sorted(os.listdir(_report_dir)), [])
+
     def test_web_runs_default_to_no_llm_loop(self):
         self.assertEqual(self.wa["result"]["llm_tests"], {"requested": False, "active": False, "note": "", "stage": None})
         self.assertFalse(self.wa["result"]["config"]["llm_branch"])

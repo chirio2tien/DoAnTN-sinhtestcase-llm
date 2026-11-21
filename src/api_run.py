@@ -1245,6 +1245,7 @@ def compute_live(
                 print_summary=False,  # log máy chủ không chứa code lời giải (nhật ký từng giai đoạn vẫn in)
                 branch_sbfl=True,  # SBFL theo nhánh: tách dòng `if (…) a; else b;` mà mọi test đều chạy qua
                 progress=progress,  # trang chấm hiện bước đang làm trong lúc chờ
+                save_report=False,  # báo cáo *_last.json chứa code người nộp: không ghi ra experiments/results
             )
         if lang == "pypy":
             if result.get("submission"):

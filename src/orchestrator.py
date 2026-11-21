@@ -422,7 +422,7 @@ def _estimate_complexity(constraints: dict, run, seed: int, log) -> dict:
     return {**est, **pred, "max_n": hi, "size_var": var.get("name")}
 
 
-def _finish_compilation_error(result, problem, source, stderr, *, via: str, log) -> dict:
+def _finish_compilation_error(result, problem, source, stderr, *, via: str, log, save: bool = True) -> dict:
     """Kết thúc pipeline sớm với verdict CE + scorecard."""
     from src.answer_gate import evaluate_gate
 
@@ -482,11 +482,12 @@ def _finish_compilation_error(result, problem, source, stderr, *, via: str, log)
     result["icpc"]["executed_exact"] = False
     log("scorer", f"ICPC CE 0/100 (Compilation Error) via={via}")
     log("judge", "submission %s verdict=CE" % result["icpc"]["submission_id"])
-    out_json = _report_dir() / "ce_last.json"
-    out_json.parent.mkdir(parents=True, exist_ok=True)
     result["llm_stats"] = llm_client.stats()
-    write_report(result, out_json)
-    write_markdown(result, out_json.with_suffix(".md"))
+    if save:
+        out_json = _report_dir() / "ce_last.json"
+        out_json.parent.mkdir(parents=True, exist_ok=True)
+        write_report(result, out_json)
+        write_markdown(result, out_json.with_suffix(".md"))
     return result
 
 
@@ -510,8 +511,12 @@ def run_pipeline(
     print_summary: bool = True,
     branch_sbfl: bool = False,
     progress=None,
+    save_report: bool = True,
 ) -> dict:
-    """progress (web): hàm progress(giai_đoạn) gọi khi xong mỗi giai đoạn của result["timing"] (trang chấm hiện bước
+    """save_report=False (web): không ghi báo cáo <tên>_last.json/.md ra experiments/results. Mỗi lượt chấm web có thư
+    mục tạm riêng nên cũng có một cặp báo cáo riêng, chứa code người nộp, không ai dọn: máy thử ngày 21/11/2026 có 2.532
+    file, 2,1 GB, trong khi trang chính sách dữ liệu hứa lượt chấm chỉ giữ 7 ngày.
+    progress (web): hàm progress(giai_đoạn) gọi khi xong mỗi giai đoạn của result["timing"] (trang chấm hiện bước
     đang làm trong lúc chờ). Lỗi của hàm này không làm hỏng lượt chấm.
     branch_sbfl (web): SBFL lấy thêm điểm theo nhánh (sbfl._branch_scores) để tách dòng điều kiện mọi test đều chạy
     qua; False (thực nghiệm) giữ cách tính theo dòng của các số liệu đã công bố.
@@ -592,7 +597,7 @@ def run_pipeline(
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
             checker=checker, subtasks=subtasks, consensus=consensus, official_tests=official_tests,
             reference_private=reference_private, print_summary=print_summary, branch_sbfl=branch_sbfl,
-            progress=progress,
+            progress=progress, save_report=save_report,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -605,7 +610,7 @@ def _run(
     test_paths: bool = False, llm_staged: bool = False, fail_fast: bool = False, test_bank: bool = False,
     checker: dict | None = None, subtasks: bool = False, consensus: bool = False,
     official_tests: list[tuple[str, str]] | None = None, reference_private: bool = False,
-    print_summary: bool = True, branch_sbfl: bool = False, progress=None,
+    print_summary: bool = True, branch_sbfl: bool = False, progress=None, save_report: bool = True,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -821,7 +826,7 @@ def _run(
         if lint_msg:
             log("sandbox", f"CE (lint): {lint_msg}")
             return _finish_compilation_error(
-                result, problem, source_text, lint_msg, via="lint", log=log
+                result, problem, source_text, lint_msg, via="lint", log=log, save=save_report
             )
 
         try:
@@ -834,13 +839,13 @@ def _run(
             nice = sandbox.humanize_compile_stderr(raw)
             log("sandbox", f"CE ({exc.via}): {nice[:200]}")
             return _finish_compilation_error(
-                result, problem, source_text, nice, via=exc.via, log=log
+                result, problem, source_text, nice, via=exc.via, log=log, save=save_report
             )
         except Exception as exc:
             if sandbox.can_compile_cpp():
                 log("sandbox", f"C++ compile failed: {exc}")
                 return _finish_compilation_error(
-                    result, problem, source_text, str(exc), via="compile", log=log
+                    result, problem, source_text, str(exc), via="compile", log=log, save=save_report
                 )
             msg = (
                 "ICPC Judge: không có C++ compiler (Docker doantn-sandbox / clang++). "
@@ -849,7 +854,7 @@ def _run(
             )
             log("sandbox", "CE (no-compiler): refuse python-guess fallback")
             return _finish_compilation_error(
-                result, problem, source_text, msg, via="no-compiler", log=log
+                result, problem, source_text, msg, via="no-compiler", log=log, save=save_report
             )
 
         # Bản chạy suite nhỏ/LLM: ASan+UBSan+coverage -g (lỗi bộ nhớ/UB có dòng nguồn, llvm-cov,
@@ -1966,9 +1971,10 @@ def _run(
     )
 
     out_json = _report_dir() / f"{root.name}_last.json"
-    out_json.parent.mkdir(parents=True, exist_ok=True)
     out_md = out_json.with_suffix(".md")
-    log("report", f"{out_json.name} + {out_md.name}")
+    if save_report:
+        out_json.parent.mkdir(parents=True, exist_ok=True)
+        log("report", f"{out_json.name} + {out_md.name}")
     lap("judge")
     timing["total"] = round(time.time() - t0, 3)
     if bank:
@@ -1988,8 +1994,9 @@ def _run(
             log("judge", f"fail_fast: đã có test sai từ ví dụ/test nhỏ → bỏ {', '.join(skipped_fast)}")
     result["timing"] = timing
     result["llm_stats"] = llm_client.stats()
-    write_report(result, out_json)
-    write_markdown(result, out_md)
+    if save_report:
+        write_report(result, out_json)
+        write_markdown(result, out_md)
     # Giữ code oracle nội bộ cho API unlock (không đưa vào answer_gate khi khóa)
     result["oracle"]["code"] = oracle.code if oracle.verified else None
     if not print_summary:
