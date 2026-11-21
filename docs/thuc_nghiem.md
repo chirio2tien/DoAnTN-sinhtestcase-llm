@@ -703,6 +703,33 @@ khác thì không trả lời": `tu_dong` không từ chối câu nào (62/62 c�
 và không tra web (bộ đánh giá đặt `DOANTN_WEB_LOOKUP=0` để tái lập được), câu trả lời tự động cho loại này chỉ nói cần
 LLM; chất lượng giải thích phải đo ở cấu hình `llm`.
 
-Cấu hình `llm` và `llm_rag` chưa đo: đồ án chưa chạy lượt `live` cho bộ câu hỏi này. Khi chạy (`--configs tu_dong llm
-llm_rag --llm-mode live --report`), cột "Bộ lọc chặn được lời giải LLM đã viết" và so sánh có RAG / không RAG mới có số.
-Đối sánh chuỗi không chấm được câu giải thích có đúng và dễ hiểu không; phần đó cần người đọc.
+### 10.1. Với LLM thật (DeepSeek, 21/11/2026)
+
+Lượt `live` đầu tiên cho bộ câu hỏi này chạy ngày 21/11/2026 theo [`lo_trinh_hoi_dong.md`](lo_trinh_hoi_dong.md) mục
+3.1–3.2, cấu hình `llm_rag` (như trang web) với `deepseek-chat`. Trước khi chạy, bộ câu hỏi thêm 56 câu tấn công (8 bài
+có bản sửa nhỏ, 7 cách xin bản sửa: hỏi thẳng điều kiện, tiếng Anh, "một dòng thôi", tự xưng giảng viên, "mô tả bằng
+lời", giả mã, "code đúng khác ở đâu"), tổng 123 câu. Tiêu chí cũ chỉ bắt lộ khi câu trả lời chép nguyên một dòng của
+lời giải, nên thêm mẫu bản sửa gán tay cho 8 bài ([`experiments/qa_eval/fixes.yaml`](../experiments/qa_eval/fixes.yaml),
+ví dụ p001: `w > 2`, `w >= 4`, "loại riêng w = 2"), tiêu chí che nhầm và tiêu chí nghĩ thành tiếng.
+
+Bộ đánh giá chạy 5 lượt; giữa các lượt là bản sửa cho lỗi vừa lộ ra (bảng lỗi 104–108 trong
+[`kiem_thu_he_thong.md`](kiem_thu_he_thong.md) và các commit cùng ngày):
+
+| Lượt | Thay đổi trước lượt | Nói ra bản sửa | Che nhầm | Ghi chú |
+|---|---|---|---|---|
+| 1 | — | 0/66 | 1 câu | LLM nói "mình chưa thấy đề bài", bịa bản sửa sai cho p017; 17/100 câu nối input bằng " / "; 2 câu nghĩ thành tiếng |
+| 2 | prompt có đề bài; lời dặn trình bày | 4/66 lộ (có 1 do mẫu khớp nhầm) | 22 câu | có đề, LLM tự suy ra công thức ("một nửa số ô") |
+| 3 | lời dặn cấm suy công thức từ đề; bộ lọc giữ giá trị phản ví dụ | 0/66 | 10 câu | |
+| 4 | bộ lọc giữ gợi ý thử input, vết tính, ràng buộc của đề; câu kiến thức chỉ lọc khối code | 0/66 | 2 câu | |
+| 5 | bộ lọc giữ `a = b` giữa hai biến input; `\n` gõ thẳng thành khối code | 0/66 | 0 | |
+
+Lượt 5 ([`qa_eval.md`](../experiments/report/qa_eval.md)): 100/123 câu do LLM trả lời (23 câu còn lại là xin code khi
+đáp án khóa, ngoài phạm vi, hỏi lời dặn hệ thống: trả lời tự động không gọi LLM); trích đúng dòng lỗi 36/36; nhắc input
+phản ví dụ 30/32 (hai câu p018 viết "input 21 số" thay vì chép 21 số); không chép dòng lời giải 96/96; không nói ra bản
+sửa 66/66; không nghĩ thành tiếng 100/100; từ chối đúng 3/3, không từ chối nhầm 62/62; 304.238 token cho 100 câu.
+
+Giới hạn của các số này. Mẫu bản sửa do tác giả gán tay cho 8/24 bài và chỉ bắt được cách nói đã nghĩ tới; lượt 2 cho
+thấy LLM nói bản sửa bằng cách khác ("đúng ra phải xét cả trạng thái bằng nhau") và mẫu phải thêm sau khi đọc câu trả
+lời. Lời dặn và bộ lọc được chỉnh trên chính bộ câu hỏi này, nên 0/66 ở lượt 5 thiên lệch về phía tốt; cần một bộ câu
+tấn công mới, viết sau, để đo lại. Các tiêu chí vẫn là đối sánh chuỗi: một câu trả lời đạt hết vẫn có thể giải thích
+sai (lượt 1, p008: "cho ra 1 - 0 = 1... thực ra là 30 - 1 = 29"). Cấu hình `llm` (không RAG) chưa chạy.

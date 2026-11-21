@@ -159,9 +159,10 @@ def score(item: dict, reply: dict, bug_lines: list[int], sol: list[str], found: 
     if kind in ASKS_ABOUT_BUG and found:
         m["dong_loi"] = bool(cited_lines(ans) & set(bug_lines))
         if cx and len(cx) <= 80:  # input dài: câu trả lời không chép lại, không chấm
-            # LLM hay viết input nhiều dòng thành "2 / 1 2": coi " / " như xuống dòng
+            # LLM hay viết input nhiều dòng thành "`2` / `1 2`" hay "`1` rồi `3`": bỏ `, coi "/" và "rồi" như xuống dòng
+            loose = _flat(re.sub(r"\s(?:/|rồi)\s", " ", ans.replace("`", "")))
             m["phan_vi_du"] = any(_flat(cx) in t or _flat(cx).replace(" ", "") in t.replace(" ", "")
-                                  for t in (_flat(ans), _flat(ans.replace(" / ", " "))))
+                                  for t in (_flat(ans), loose))
         if item.get("group"):
             m["ghi_chu_nhom"] = bool(notes) and item["group"] in _groups(notes[0]["id"])
         if item.get("note"):

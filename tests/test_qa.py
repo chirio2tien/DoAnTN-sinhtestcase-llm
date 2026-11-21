@@ -331,6 +331,13 @@ class LlmTests(OfflineCase):
             r = qa.answer("tại sao sai", make_run(statement="1 ≤ N ≤ 100000"), SRC)
         self.assertEqual(r["answer"], text)
 
+    def test_literal_newlines_and_input_equality(self):
+        self.assertEqual(qa.literal_newlines("Input `1\\n2 1` sai."), "Input \n```\n1\n2 1\n```\n sai.")
+        self.assertEqual(qa.literal_newlines("```\nputs(\"a\\n\");\n```"), "```\nputs(\"a\\n\");\n```")  # khối code: giữ
+        src = "int a, b; cin >> a >> b;"
+        self.assertEqual(qa.redact_locked("Khi `a = b` thì vòng lặp phải chạy.", src, data="4 4"),
+                         "Khi `a = b` thì vòng lặp phải chạy.")
+
     def test_concept_answers_skip_fix_filter(self):
         text = "Fibonacci: `f(n) = f(n-1) + f(n-2)`, cần lưu lại để không tính lại."
         client = mock.Mock()

@@ -1195,6 +1195,9 @@ def _is_data(frag: str, values: tuple[set[str], set[str], set[str]]) -> bool:
     t = _TRY_INPUT.fullmatch(frag)
     if t and re.sub(r"\[.*", "", t.group(1)) in in_vars:
         return True
+    pair = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*==?\s*([A-Za-z_]\w*)\s*", frag)  # "với `a = b`": hai input bằng nhau
+    if pair and {pair.group(1), pair.group(2)} <= in_vars:
+        return True
     m = _DATA_ASSIGN.fullmatch(frag)
     pool = inputs if m else everything
     toks = re.findall(r"[^\s,/]+", m.group(1) if m else frag)
@@ -1444,6 +1447,20 @@ def plain_math(text: str) -> str:
     return "".join(parts) + prose(text[last:])
 
 
+def literal_newlines(text: str) -> str:
+    """Input nhiều dòng LLM viết trong một cặp `…` với \\n gõ thẳng (`1\\n2 1\\n979 979`, lượt đánh giá 21/11/2026)
+    → khối ``` nhiều dòng như người học thấy ở thẻ Phản ví dụ."""
+    def block(m: re.Match) -> str:
+        body = m.group(1).replace("\\n", "\n").strip("\n")
+        return f"\n```\n{body}\n```\n"
+
+    parts, last = [], 0
+    for m in _CODE_BLOCK.finditer(text):
+        parts += [re.sub(r"`([^`\n]*\\n[^`\n]*)`", block, text[last:m.start()]), m.group(0)]
+        last = m.end()
+    return "".join(parts) + re.sub(r"`([^`\n]*\\n[^`\n]*)`", block, text[last:])
+
+
 def _drop_source_line(text: str, sources: list[dict]) -> str:
     """Giao diện đã hiện "Nguồn tra cứu" kèm đường dẫn bấm được: bỏ dòng "Nguồn: …" LLM tự ghi ở cuối (bị lặp)."""
     if not sources:
@@ -1531,7 +1548,7 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         step("Kiểm câu trả lời", checks=["câu trả lời chép lời dặn hệ thống → chặn"])
         return _refusal("prompt", used_llm=True, steps=steps)
     if used_llm:
-        before = _drop_source_line(plain_math(strip_fence_marks(text)), sources)
+        before = _drop_source_line(literal_newlines(plain_math(strip_fence_marks(text))), sources)
         text = trim_answer(before, MAX_CONCEPT_CHARS if intent == "concept" else MAX_QA_CHARS)
         checks.append(f"cắt độ dài: {len(before)} → {len(text)} ký tự" if len(text) < len(before)
                       else "không chép lời dặn hệ thống, độ dài trong giới hạn")
