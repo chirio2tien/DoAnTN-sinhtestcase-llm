@@ -321,6 +321,25 @@ class LlmTests(OfflineCase):
         self.assertIn("code in `10`, cần in `-6`", reply["answer"])
         self.assertNotIn("best = a[0]", reply["answer"])
 
+    def test_manual_runs_and_constraints_are_not_hidden(self):
+        """Lượt đánh giá DeepSeek 21/11/2026: che nhầm gợi ý thử input khác (`n = 7`), vết tính (`s = 5 + 9 = 14`) và
+        ràng buộc trích đề viết khác hoa thường (đề "N ≤ 10^5", câu trả lời "n ≤ 10^5")."""
+        text = ("Bạn thử chạy tay với `n = 7`: `s = 5 + 9 = 14`. Đề cho n ≤ 100000 nên phải xét cả mảng toàn số âm.")
+        client = mock.Mock()
+        client.chat.return_value = {"text": text, "tokens": 1, "cached": False, "model": "m", "missing": False}
+        with mock.patch.object(qa, "_llm", return_value=client):
+            r = qa.answer("tại sao sai", make_run(statement="1 ≤ N ≤ 100000"), SRC)
+        self.assertEqual(r["answer"], text)
+
+    def test_concept_answers_skip_fix_filter(self):
+        text = "Fibonacci: `f(n) = f(n-1) + f(n-2)`, cần lưu lại để không tính lại."
+        client = mock.Mock()
+        client.chat.return_value = {"text": text, "tokens": 1, "cached": False, "model": "m", "missing": False}
+        with mock.patch.object(qa, "_llm", return_value=client), mock.patch.object(qa.web_lookup, "lookup",
+                                                                                return_value=[]):
+            r = qa.answer("Quy hoạch động là gì? Thuật toán này dùng khi nào?", make_run(), SRC)
+        self.assertEqual((r["intent"], r["answer"]), ("concept", text))
+
     def test_student_own_proposal_is_not_hidden(self):
         client = mock.Mock()
         client.chat.return_value = {"text": "Đổi thành `s >= best` thì vẫn sai vì best = 0 ban đầu.", "tokens": 1,

@@ -79,7 +79,8 @@ def execute(run: dict, out: Path, args) -> dict:
     path = out / "runs" / f"{rid}.json"
     cfg = {"config": run["config"], "seed": run["seed"], "kmax": run["kmax"],
            "llm_mode": args.llm_mode, "use_docker": "1" if args.docker else "0", "oracle": args.oracle,
-           "llm_cache": args.llm_cache}
+           # tuyệt đối: worker chạy trong thư mục tạm của lượt, đường dẫn tương đối sẽ ghi cache vào đó rồi mất theo
+           "llm_cache": str(Path(args.llm_cache).resolve()) if args.llm_cache else None}
     log = out / "logs" / f"{rid}.log"
     path.unlink(missing_ok=True)  # chạy lại (--retry-*): không để JSON cũ che lỗi của lần này
     t0 = time.time()
