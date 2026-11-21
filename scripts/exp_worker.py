@@ -110,8 +110,9 @@ def worker_env(cfg: dict) -> dict:
     """Biến môi trường của pipeline cho một lượt chạy — đặt hết, không thừa hưởng từ shell."""
     base, objectives = split_config(cfg["config"])
     gen_mode, llm = CONFIGS[base]
-    return {
-        "DOANTN_ORACLE": "reference",
+    oracle = cfg.get("oracle") or "reference"
+    env = {
+        "DOANTN_ORACLE": oracle,
         "DOANTN_GEN_MODE": gen_mode,
         "DOANTN_SEED": str(int(cfg.get("seed") or 0)),
         "DOANTN_LLM_BRANCH": "1" if llm else "0",
@@ -120,10 +121,14 @@ def worker_env(cfg: dict) -> dict:
         "DOANTN_COV": "1",
         "DOANTN_COMPLEXITY": "1",
         "DOANTN_USE_DOCKER": str(cfg.get("use_docker", "0")),
-        "DOANTN_LLM_MODE": cfg.get("llm_mode", "replay") if llm else "off",
+        # oracle auto (không đọc reference.cpp): cả R/T cần LLM viết lời giải brute force
+        "DOANTN_LLM_MODE": cfg.get("llm_mode", "replay") if llm or oracle == "auto" else "off",
         "DOANTN_LLM_OBJECTIVES": ",".join(objectives) or "all",
         "DOANTN_SPEC_K": "1",
     }
+    if cfg.get("llm_cache"):
+        env["DOANTN_LLM_CACHE"] = str(cfg["llm_cache"])
+    return env
 
 
 def compact(result: dict, ranking: list | None) -> dict:
@@ -188,8 +193,10 @@ def run_one(bench: Path, cfg: dict) -> dict:
             orchestrator.PROJECT_ROOT = Path(tmp)  # báo cáo *_last.json/.md → thư mục tạm
             chat = llm_client.chat
 
+            allowed = {"llm_branch"} | ({"brute"} if env["DOANTN_ORACLE"] == "auto" else set())
+
             def branch_only_chat(prompt, *, purpose="", **kwargs):
-                if purpose != "llm_branch":
+                if purpose not in allowed:
                     return {"text": "", "tokens": 0, "cached": False, "model": "", "missing": True}
                 return chat(prompt, purpose=purpose, **kwargs)
 

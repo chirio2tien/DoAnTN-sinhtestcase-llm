@@ -146,3 +146,14 @@ class ConsensusPipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OfflineRegistryTests(unittest.TestCase):
+    def test_registry_matches_title_only(self):
+        """Đề khác có biến w và chữ YES/NO không được chấm bằng đáp án Watermelon (luật đoán cũ, bỏ 21/11/2026)."""
+        from src.problem_ingest.ingest import Problem
+        from src.solver import brute
+
+        other = Problem(title="Even weight", statement="Cho số w. In YES nếu w chẵn, ngược lại in NO.")
+        self.assertIsNone(brute._offline_pair(other))
+        self.assertIsNotNone(brute._offline_pair(Problem(title="4A. Watermelon", statement="")))

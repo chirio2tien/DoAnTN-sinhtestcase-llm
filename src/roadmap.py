@@ -155,7 +155,7 @@ def _suggest(rows: list[dict], topics: list[dict]) -> list[dict]:
     """Nhóm lỗi gặp ở ≥ MIN_PROBLEMS bài khác nhau trong các lần nộp gần nhất → chủ đề luyện và bài nên làm tiếp."""
     seen: dict[str, set] = {}
     for r in rows:
-        if r.get("verdict") in ("AC", "CE", "JE", ""):
+        if r.get("verdict") in ("AC", "AC?", "CE", "JE", ""):
             continue
         try:
             summary = json.loads(r.get("summary") or "{}")

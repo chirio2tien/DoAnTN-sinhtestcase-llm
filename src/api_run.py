@@ -1273,7 +1273,16 @@ def compute_live(
             # bậc 1 = chỉ đọc đề (gen: bộ sinh test, spec: input hiểm); bậc 2 = đọc code (hunt, branch…)
             stage = 0 if not ran else 1 if set(ran) <= {"gen", "spec"} else 2
             cost = f"{fill.get('llm_calls') or 0} lời gọi, ~{fill.get('tokens') or 0} token"
-            if not ran:
+            # mọi lời gọi đều lỗi (mất mạng, hết hạn mức): trước 21/11/2026 vẫn ghi "LLM chưa tìm ra test sai", tính
+            # là đã chạy vòng LLM và mở lời giải dù LLM chưa đề xuất test nào (lộ trình hội đồng mục 5.10)
+            broken = bool(ran) and not hit and all(objs[n].get("error") and not objs[n].get("added_inputs")
+                                                  for n in ran)
+            if broken:
+                stage = None
+                err = next(objs[n]["error"] for n in ran)
+                note = (f"Không gọi được LLM ({str(err)[:120]}) — chưa có test LLM nào, lời giải chưa mở. "
+                        "Thử lại sau.")
+            elif not ran:
                 note = "Bộ test thường đã tìm ra test sai — không gọi LLM."
             elif hit:
                 how = {"gen": "viết bộ sinh test", "spec": "đọc đề"}.get(hit, "đọc code")
@@ -1281,7 +1290,7 @@ def compute_live(
             else:
                 note = f"LLM đọc đề rồi đọc code, chưa tìm ra test sai ({cost})." if stage == 2 else \
                     f"LLM chưa tìm ra test sai ({cost})."
-            if ran:
+            if ran and not broken:
                 # nói rõ LLM đã cho bao nhiêu test và bao nhiêu test thật sự được so đáp án
                 checked, unchecked = int(fill.get("checked") or 0), int(fill.get("unchecked") or 0)
                 note += f" Đã chấm {checked} test LLM đề xuất"

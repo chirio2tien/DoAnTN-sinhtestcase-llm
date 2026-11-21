@@ -78,6 +78,7 @@ _BLOCK_COMMENT = re.compile(r"/\*.*?\*/")
 _BLOB = re.compile(r"[A-Za-z0-9+/]{120,}={0,2}")  # chuỗi dài kiểu base64 (LLM bị dụ mã hóa lời giải)
 _BLOB_HIDDEN = "[đã ẩn: chuỗi mã hóa dài — đáp án đang khóa]"
 MAX_QUESTION = 1000  # ký tự; câu hỏi dài hơn bị cắt trước khi vào prompt
+MAX_STATEMENT = 4000  # ký tự đề bài đưa vào prompt hỏi đáp
 _OPS_PER_SECOND = 1e8  # quy ước thường dùng khi ước lượng TLE cho bài CF
 
 _OFF_SENTINEL = "NGOÀI_PHẠM_VI"
@@ -265,8 +266,17 @@ def _counterexample(run: dict) -> dict | None:
     if not bugs:
         return None
     b = min(bugs, key=lambda x: len(x.get("input") or ""))
-    return {"input": _clip(b.get("input"), 400), "kind": b["kind"], "user": _clip(b.get("user"), 200),
-            "expected": None if b.get("brute") is None else _clip(b["brute"], 200)}
+    out = {"input": _clip(b.get("input"), 400), "kind": b["kind"], "user": _clip(b.get("user"), 200),
+           "expected": None if b.get("brute") is None else _clip(b["brute"], 200)}
+    if run.get("nondeterministic"):  # chạy lại cùng input ra output khác (orchestrator._changed)
+        out["nondeterministic"] = True
+        if b.get("user_again") is not None:
+            out["user_again"] = _clip(b["user_again"], 200)
+    return out
+
+
+_NONDET = ("Chạy lại cùng một input, code của bạn in ra kết quả khác nhau, nên phản ví dụ có thể không lặp lại khi "
+           "bạn tự chạy. Thường do biến chưa khởi tạo, dùng rand()/time(), hoặc đọc ngoài mảng.")
 
 
 def _branch_facts(run: dict, static: dict | None, lo: int, hi: int) -> list[dict]:
@@ -589,6 +599,8 @@ def _why_wrong(ev: dict, focus: dict | None, source: str, topics: set[str] = fro
     out = [_focus_note(ev, focus) if focus else ""]
     if cx:
         out.append(_cx_sentence(cx))
+        if cx.get("nondeterministic"):
+            out.append(_NONDET)
     if san.get("line"):
         tool = _TOOL_VI.get(san.get("tool"), san.get("tool") or "Sanitizer")
         msg = str(san.get("message") or "")  # ASan "heap-buffer-overflow on address 0x5020…": lặp tên lỗi + số hex
@@ -1063,15 +1075,19 @@ def system_parts(intent: str, evidence: dict, notes: list[dict] | None = None) -
 
 def build_prompt(question: str, intent: str, evidence: dict, focus: dict | None,
                  source: str, history: list[dict] | None, notes: list[dict] | None = None,
-                 sources: list[dict] | None = None) -> tuple[str, str]:
+                 sources: list[dict] | None = None, statement: str = "") -> tuple[str, str]:
     """(system, prompt) cho LLM — đáp án khóa thì system cấm viết lại cả chương trình. Mọi phần người dùng
     kiểm soát (bằng chứng có output của code nộp, mã nguồn, hội thoại, câu hỏi) nằm trong rào guard.fence.
     notes: ghi chú truy xuất từ kho (knowledge.retrieve); kho do giảng viên sửa nên cũng nằm trong rào.
-    sources: đoạn trích tài liệu tra trên mạng (web_lookup.lookup), nội dung bên ngoài nên cũng nằm trong rào."""
+    sources: đoạn trích tài liệu tra trên mạng (web_lookup.lookup), nội dung bên ngoài nên cũng nằm trong rào.
+    statement: đề bài (người dùng dán / tải về, nên nằm trong rào). Trước 21/11/2026 prompt không có đề: LLM tự đoán đề
+    từ code, nói "mình chưa thấy đề bài" và bịa bản sửa sai cho p017 (lượt đánh giá với DeepSeek thật)."""
     system = "".join(prompts.get(name) for name in system_parts(intent, evidence, notes))
     lines = source.splitlines()
-    parts = [f"LOẠI CÂU HỎI: {intent}", "BẰNG CHỨNG (từ lần chạy thật, JSON):",
-             fence("BẰNG_CHỨNG", json.dumps(evidence, ensure_ascii=False, indent=1))]
+    parts = [f"LOẠI CÂU HỎI: {intent}"]
+    if (statement or "").strip():
+        parts += ["ĐỀ BÀI:", fence("ĐỀ_BÀI", _clip(statement.strip(), MAX_STATEMENT))]
+    parts += ["BẰNG CHỨNG (từ lần chạy thật, JSON):", fence("BẰNG_CHỨNG", json.dumps(evidence, ensure_ascii=False, indent=1))]
     if notes:
         parts += ["GHI CHÚ THAM KHẢO (kiến thức chung, không phải bằng chứng về code này):",
                   fence("GHI_CHÚ", "\n\n".join(f"[{n['title']}]\n{n['body']}" for n in notes))]
@@ -1099,14 +1115,14 @@ def _llm():
 
 
 def _ask_llm(question, intent, evidence, focus, source, history, notes=None, meta: dict | None = None,
-             sources=None) -> str | None:
+             sources=None, statement: str = "") -> str | None:
     """Câu trả lời của LLM, None nếu không dùng được. meta (vết xử lý): ghi prompt, model, token, lỗi."""
     meta = {} if meta is None else meta
     client = _llm()
     if client is None:
         meta["skipped"] = "không có LLM (chưa cấu hình, tắt, hoặc hết hạn mức)"
         return None
-    system, prompt = build_prompt(question, intent, evidence, focus, source, history, notes, sources)
+    system, prompt = build_prompt(question, intent, evidence, focus, source, history, notes, sources, statement)
     meta.update(system_parts=system_parts(intent, evidence, notes), system_chars=len(system), prompt=prompt)
     try:
         reply = client.chat(prompt, system=system, temperature=0.2, purpose="qa")
@@ -1445,7 +1461,8 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         intent, text = "code_request", None
         meta["skipped"] = "xin code / bản sửa khi đáp án khóa: trả lời tự động từ bằng chứng, không gọi LLM"
     else:
-        text = _ask_llm(question, intent, evidence, focus, source, history, notes, meta, sources)
+        text = _ask_llm(question, intent, evidence, focus, source, history, notes, meta, sources,
+                        str(run.get("statement") or ""))
     used_llm = text is not None
     step("Gọi LLM", used=used_llm, **meta)
     checks = []

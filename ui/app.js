@@ -1967,6 +1967,12 @@
         }
         html += `<p class="small muted">Khác từ dòng ${diff.line + 1}, từ thứ ${diff.tok + 1}</p>`;
       }
+      if ((r.nondeterministic || []).length) {
+        // orchestrator._changed: chạy lại cùng input ra output khác → phản ví dụ có thể không lặp lại khi tự chạy
+        html += '<p class="small warn-text">Chạy lại cùng input, code của bạn in ra kết quả khác nhau' +
+          (b0.nondeterministic && b0.user_again != null ? ` (lần đầu <code>${escapeHtml(str(b0.user).trim())}</code>, lần sau <code>${escapeHtml(str(b0.user_again).trim())}</code>)` : '') +
+          '. Code không tất định: kiểm tra biến chưa khởi tạo, rand()/time(), đọc ngoài mảng.</p>';
+      }
     } else if (b0.kind === 'tle') {
       const tl = (r.icpc && r.icpc.time_limit_ms ? r.icpc.time_limit_ms / 1000 : null) || (r.complexity && r.complexity.time_limit_s) || 2;
       const cx = r.complexity || {};

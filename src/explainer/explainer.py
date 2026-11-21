@@ -22,13 +22,16 @@ def explain_bug(
     bug_kind: str,
     ask: str | None = None,
     facts: dict | None = None,
+    statement: str = "",
 ) -> str:
     """Giải thích lỗi đầu tiên. Lời giải thích luôn sinh khi đáp án còn khóa → bỏ code đã sửa (qa.redact_*).
 
     facts (chỉ TLE): {"complexity", "tle_profile"} đo được → vì sao chậm + hướng nhanh hơn theo tên kỹ thuật."""
     if bug_kind == "tle" and facts is not None:
         return _explain_tle(source, failing_input, facts, ask)
-    evidence = (
+    # đề bài: trước 21/11/2026 không có trong prompt, LLM tự đoán đề từ code (lộ trình hội đồng mục 3.4)
+    head = f"Problem statement:\n{fence('ĐỀ_BÀI', statement.strip()[:3000])}\n" if (statement or "").strip() else ""
+    evidence = head + (
         f"Kind: {bug_kind}\n"
         f"Failing stdin:\n{fence('INPUT', str(failing_input))}\n"
         f"User output:\n{fence('OUTPUT_BÀI_NỘP', repr(user_out))}\n"

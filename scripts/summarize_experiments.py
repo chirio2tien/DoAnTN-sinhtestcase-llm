@@ -607,6 +607,38 @@ def section_mutation(path: Path, charts: Path) -> list[str]:
     return out
 
 
+def mcnemar_p(b: int, c: int) -> float:
+    """Kiểm định McNemar chính xác hai phía (phân phối nhị thức, p = 1/2) cho b, c cặp lệch nhau."""
+    from math import comb
+
+    n = b + c
+    return 1.0 if n == 0 else min(1.0, 2 * sum(comb(n, k) for k in range(min(b, c) + 1)) / 2 ** n)
+
+
+def section_mcnemar(usable, cfgs) -> list[str]:
+    """So từng cấu hình với T trên cùng bài, seed 0 (T và TL chỉ có seed 0). Lộ trình hội đồng mục 2.2: TL hơn T 5 lỗi
+    trên 24 bài vẫn chưa đủ để nói khác biệt có ý nghĩa ở mức 0,05."""
+    base = {r["benchmark"]: int(num(r["detected"])) for r in usable
+            if r["config"] == "T" and r["detected"] != "" and int(num(r["seed"]) or 0) == 0}
+    if not base:
+        return []
+    out = ["## Kiểm định McNemar so với T", "",
+           "Cặp theo bài, seed 0. b = cấu hình phát hiện mà T không, c = ngược lại. p: McNemar chính xác hai phía.", ""]
+    body = []
+    for c in cfgs:
+        if c == "T":
+            continue
+        other = {r["benchmark"]: int(num(r["detected"])) for r in usable
+                 if r["config"] == c and r["detected"] != "" and int(num(r["seed"]) or 0) == 0}
+        common = sorted(set(base) & set(other))
+        if not common:
+            continue
+        b = sum(other[k] and not base[k] for k in common)
+        cc = sum(base[k] and not other[k] for k in common)
+        body.append([config_name(c), str(len(common)), str(b), str(cc), f"{mcnemar_p(b, cc):.4f}"])
+    return out + table(["Cấu hình", "số bài", "b", "c", "p"], body) if body else []
+
+
 def summarize(results: Path) -> Path:
     rows = load_rows(results / "runs.csv")
     usable, dropped = split_rows(rows)
@@ -619,6 +651,7 @@ def summarize(results: Path) -> Path:
     lines += section_overview(rows, usable, dropped, cfgs)
     if usable:
         lines += section_detection(usable, cfgs, charts)
+        lines += section_mcnemar(usable, cfgs)
         lines += section_coverage(usable, cfgs, charts)
         lines += section_boundary(usable, cfgs, charts)
         lines += section_latency(usable, cfgs, charts)

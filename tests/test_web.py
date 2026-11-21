@@ -949,6 +949,24 @@ class RunP001Tests(unittest.TestCase):
         self.assertEqual(ok["llm_branch"]["prefetched"], 3)
         self.assertIn("chưa tìm ra test sai", ok["llm_tests"]["note"])
 
+    def test_llm_down_does_not_count_as_llm_tests(self):
+        """Mất mạng / hết hạn mức: mọi lời gọi LLM lỗi. Trước 21/11/2026 vẫn ghi "LLM chưa tìm ra test sai", coi như đã
+        chạy vòng LLM và mở lời giải của code AC (lộ trình hội đồng mục 5.10)."""
+        bench = ROOT / "benchmarks" / "p001_example"
+        with mock.patch("src.generator.llm_branch.have_llm", return_value=True), \
+                mock.patch("src.generator.llm_branch.call_llm", side_effect=RuntimeError("mất mạng")):
+            ok = api_run.run_pipeline_live(
+                title="4A", statement=(bench / "problem.md").read_text(encoding="utf-8"),
+                samples=[{"input": "8", "output": "YES"}],
+                constraints_yaml=(bench / "constraints.yaml").read_text(encoding="utf-8"),
+                code=(bench / "reference.cpp").read_text(encoding="utf-8"),
+                reference=(bench / "reference.cpp").read_text(encoding="utf-8"), llm_tests=True)
+        self.assertEqual(ok["icpc"]["verdict"], "AC")
+        self.assertIsNone(ok["llm_tests"]["stage"])
+        self.assertIn("Không gọi được LLM (RuntimeError: mất mạng)", ok["llm_tests"]["note"])
+        self.assertTrue(ok["answer_gate"]["needs_llm"])
+        self.assertFalse(ok["answer_gate"]["unlocked"])
+
     def test_web_runs_leave_no_report_files(self):
         """Báo cáo <tên>_last.json/.md chứa code người nộp: lượt chấm web không ghi ra thư mục báo cáo (trước 21/11/2026
         mỗi lượt để lại một cặp file không ai dọn, trái hạn 7 ngày ghi trên trang chính sách dữ liệu)."""
@@ -979,6 +997,29 @@ class RunP001Tests(unittest.TestCase):
         self.assertEqual(status, 200, data)
         self.assertEqual((data["verdict"], data["expected"], data["user"]["stdout"]), ("WA", "NO", "YES"))
 
+
+
+class SavedVerdictTests(unittest.TestCase):
+    """Verdict lưu vào lịch sử khớp chữ trang kết quả (ui/features/history.js): lượt chỉ chấm được ví dụ của đề lưu
+    "AC?", oracle chưa xác minh lưu "JE". Trước 21/11/2026 cả hai lưu "AC": code sai (p001 buggy, ràng buộc rỗng) được
+    sổ lỗi, tiến độ và thống kê lớp tính là đã giải."""
+
+    def saved(self, result):
+        h = object.__new__(web.Handler)
+        got = {}
+        with mock.patch.object(web.Handler, "_user", return_value={"email": "sv@student.tdmu.edu.vn"}), \
+                mock.patch.object(web.auth, "save_submission", side_effect=lambda *a, **k: got.update(k) or 1):
+            h._save_submission(result, "4A", None, "cpp", "code", 0, 0)
+        return got["verdict"]
+
+    def test_verdicts(self):
+        ok = {"icpc": {"verdict": "AC"}, "bugs": [], "oracle": {"status": "verified"},
+              "confidence": {"checked_tests": 12, "enough": True}}
+        self.assertEqual(self.saved(ok), "AC")
+        self.assertEqual(self.saved({**ok, "confidence": {"checked_tests": 0, "enough": False}}), "AC?")
+        self.assertEqual(self.saved({**ok, "oracle": {"status": "unverified"}}), "JE")
+        wa = {**ok, "icpc": {"verdict": "PARTIAL"}, "bugs": [{"kind": "logic_mismatch"}]}
+        self.assertEqual(self.saved(wa), "WA")
 
 
 class MalformedTypeTests(unittest.TestCase):

@@ -1273,6 +1273,13 @@ class Handler(SimpleHTTPRequestHandler):
         bugs = result.get("bugs") or []
         verdict = ((result.get("dmoj") or {}).get("verdict") or ("CE" if icpc.get("verdict") == "CE" else "")
                    or (kind_to_verdict(bugs[0].get("kind")) if bugs else "") or icpc.get("verdict") or "")
+        if verdict == "AC" and not bugs and not result.get("dmoj"):  # như ui/features/history.js
+            oracle = result.get("oracle") or {}
+            if (oracle.get("status") or ("verified" if oracle.get("verified") else "unverified")) != "verified":
+                verdict = "JE"
+            elif (result.get("confidence") or {}).get("enough") is False:
+                # chỉ chấm được ví dụ của đề: trước 21/11/2026 lưu "AC", sổ lỗi / tiến độ / lớp coi là đã giải
+                verdict = "AC?"
         summary = {"verdict_name": icpc.get("verdict_name"), "error": roadmap.error_group(result),
                    "run_id": result.get("run_id"), "subtasks": [
             {k: r.get(k) for k in ("group", "points", "earned", "status", "verdict")} for r in sub.get("subtasks") or []]}

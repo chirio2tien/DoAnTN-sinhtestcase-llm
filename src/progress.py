@@ -21,7 +21,7 @@ STUCK_SUBMITS = 5  # nộp cùng một bài từng ấy lần mà chưa AC → c
 IDLE_DAYS = 7  # không nộp gì từng ấy ngày → cần hỗ trợ
 MAX_ROWS = 20000  # số bài nộp đọc tối đa cho một bảng
 MAX_EXTRA = 20  # số bài ngoài lộ trình hiện thêm (nhiều lượt nộp nhất)
-_NO_ERROR = ("AC", "CE", "JE", "")
+_NO_ERROR = ("AC", "AC?", "CE", "JE", "")
 HELP_VI = {0: "", 1: "gợi ý 1", 2: "gợi ý 2", 3: "gợi ý 3", 4: "gợi ý 4", 5: "xem lời giải"}
 
 

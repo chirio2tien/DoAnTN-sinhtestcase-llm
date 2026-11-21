@@ -78,7 +78,8 @@ def execute(run: dict, out: Path, args) -> dict:
     rid = run_id(run)
     path = out / "runs" / f"{rid}.json"
     cfg = {"config": run["config"], "seed": run["seed"], "kmax": run["kmax"],
-           "llm_mode": args.llm_mode, "use_docker": "1" if args.docker else "0"}
+           "llm_mode": args.llm_mode, "use_docker": "1" if args.docker else "0", "oracle": args.oracle,
+           "llm_cache": args.llm_cache}
     log = out / "logs" / f"{rid}.log"
     path.unlink(missing_ok=True)  # chạy lại (--retry-*): không để JSON cũ che lỗi của lần này
     t0 = time.time()
@@ -147,6 +148,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--llm-mode", default="replay", choices=["live", "replay", "off"],
                     help="DOANTN_LLM_MODE cho TL/RL (R/T luôn off)")
     ap.add_argument("--docker", action="store_true", help="DOANTN_USE_DOCKER=1 (mặc định chạy local)")
+    ap.add_argument("--oracle", default="reference", choices=["reference", "auto"],
+                    help="reference: so với reference.cpp (bảng chính); auto: LLM viết lời giải brute force, không đọc "
+                         "reference.cpp (cần --llm-mode live hoặc replay, kể cả cho R/T)")
+    ap.add_argument("--llm-cache", default=None, help="DOANTN_LLM_CACHE riêng cho đợt chạy (vd đợt live)")
     ap.add_argument("--out", default=str(ROOT / "experiments" / "results" / "full"))
     ap.add_argument("--retry-errors", action="store_true", help="chạy lại các lượt có JSON lỗi")
     ap.add_argument("--retry-llm-missing", action="store_true",

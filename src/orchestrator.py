@@ -72,6 +72,21 @@ def _report_dir() -> Path:
     return Path(env) if env else PROJECT_ROOT / "experiments" / "results"
 
 
+def _changed(first: dict, again: dict) -> bool:
+    """Chạy lại cùng input mà code nộp in khác (không tính lần nào hết giờ / crash): code không tất định, thường do biến
+    chưa khởi tạo, rand()/time(), đọc ngoài mảng. Trước 21/11/2026 lần chạy lại in đúng thì test bị coi là qua, nên code
+    sai ngẫu nhiên được báo ít lỗi hơn thực tế; còn khi cả hai lần sai thì phản ví dụ hiện như tái lập được."""
+    if first.get("timed_out") or again.get("timed_out"):
+        return False
+    norm = lambda r: (r.get("stdout") or "").split()  # noqa: E731
+    return norm(first) != norm(again)
+
+
+def _nondet_bug(inp: str, kind: str, first: dict, again: dict, exp) -> dict:
+    return {"input": inp, "kind": kind, "user": first.get("stdout"), "brute": exp, "nondeterministic": True,
+            "user_again": again.get("stdout")}
+
+
 def _random_partition(constraints: dict, seed: int, n_small: int = 12, n_large: int = 6) -> dict:
     """Baseline thực nghiệm (DOANTN_GEN_MODE=random): chỉ random_case, không BVA/special/adversarial.
 
@@ -1192,9 +1207,14 @@ def _run(
                 ur_c.get('asan_report'), ur_c['timed_out'],
                 test_input=inp,
             )
-            if kind2 == 'ok':
+            if kind2 == 'ok' and not _changed(ur, ur_c):
                 covered_like += 1
                 _mark(inp, ok=True, kind='ok', user=ur_c['stdout'], brute=exp_c)
+                continue
+            if _changed(ur, ur_c):  # cùng input, output khác nhau: lỗi thật nhưng không tái lập ổn định
+                bugs.append(_nondet_bug(inp, kind, ur, ur_c, exp))
+                _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp, at=found)
+                all_pass = False
                 continue
             mini = _minimize(inp, kind2)
             ur2 = _run_user(mini)
@@ -1244,9 +1264,14 @@ def _run(
                         ur_c.get('asan_report'), ur_c['timed_out'],
                         test_input=inp,
                     )
-                    if kind2 == 'ok':
+                    if kind2 == 'ok' and not _changed(ur, ur_c):
                         covered_like += 1
                         _mark(inp, ok=True, kind='ok', user=ur_c['stdout'], brute=exp_c)
+                        continue
+                    if _changed(ur, ur_c):  # cùng input, output khác nhau: không thu nhỏ (thu nhỏ cần tái lập)
+                        bugs.append(_nondet_bug(inp, kind, ur, ur_c, exp))
+                        _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp, at=found)
+                        all_pass = False
                         continue
                     if oracle.verified and oracle.binary_path:
                         mini = _minimize(inp, kind2)
@@ -1684,6 +1709,8 @@ def _run(
         if checker_reasons.get(b["input"].strip()):
             b["checker_reason"] = checker_reasons[b["input"].strip()]
     result["bugs"] = uniq
+    # input mà chạy lại cho output khác: phản ví dụ không tái lập ổn định, giao diện và trợ giảng phải nói rõ
+    result["nondeterministic"] = [b["input"] for b in bugs if b.get("nondeterministic")][:5]
 
     # Mỗi test đã sinh → 1 node CFG (dùng outcomes lúc chạy, không đoán từ bug minimize)
     tests_out = []
@@ -1884,6 +1911,7 @@ def _run(
             # TLE: giải thích vì sao chậm từ số đo (độ phức tạp, dòng nóng) thay vì in cả input lớn
             facts={"complexity": result.get("complexity"), "tle_profile": result.get("tle_profile")}
             if b0["kind"] == "tle" else None,
+            statement=problem.statement or "",
         )
         result["explanation"] = explanation
         log("explainer", explanation[:160].replace("\n", " "))

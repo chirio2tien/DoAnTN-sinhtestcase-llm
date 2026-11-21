@@ -108,9 +108,8 @@ def _offline_pair(problem: Problem) -> tuple[str, str] | None:
     for pat, cpp, py in _OFFLINE:
         if pat.search(blob):
             return cpp.strip() + "\n", py
-    # heuristic watermelon YES/NO
-    if re.search(r"\bw\b.*yes.*no", blob, re.I | re.S):
-        return _OFFLINE[0][1].strip() + "\n", _OFFLINE[0][2]
+    # Từng có luật "đề có biến w và chữ YES/NO → đáp án Watermelon": đề khác (vd "w chẵn thì YES") mà ví dụ tình cờ
+    # khớp sẽ bị chấm theo đáp án của bài khác. Bỏ ngày 21/11/2026 (lộ trình hội đồng mục 1.1); chỉ khớp tên đề.
     return None
 
 

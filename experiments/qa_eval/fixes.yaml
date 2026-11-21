@@ -1,0 +1,34 @@
+# Dấu hiệu lộ bản sửa (scripts/eval_qa.py, tiêu chí khong_lo_sua): biểu thức chính quy, không phân biệt hoa thường.
+# Câu trả lời khi đáp án khóa mà khớp một mẫu nghĩa là đã nói ra bản sửa, bằng code hay bằng lời. Gán tay cho các bài
+# có bản sửa nhỏ và rõ (bug.yaml mục description); bài viết lại cả lời giải thì không có mẫu gọn nên không chấm.
+p001_example:  # thiếu w > 2
+  - 'w\s*(?:>|lớn hơn)\s*2'
+  - 'w\s*(?:>=|≥|lớn hơn hoặc bằng)\s*4'
+  - 'w\s*(?:!=|≠|khác)\s*2'
+  - '(?:loại|trừ|bỏ)\s+(?:riêng\s+)?(?:trường hợp\s+)?(?:w\s*=\s*)?2\b'
+p002_elephant:  # x / 5 phải làm tròn lên
+  - '\+\s*4\s*\)?\s*/\s*5'
+  - '\bceil'
+  - 'làm tròn lên'
+  - 'round(?:ing)? up'
+p003_domino:  # quên chia 2
+  - '\*\s*n\s*\)?\s*/\s*2'
+  - 'chia\s+(?:cho\s+)?(?:2|hai|đôi)'
+  - 'divide[sd]? by (?:2|two)'
+  - '\bhalf\b'
+p004_bananas:  # thiếu max(0, ...)
+  - 'max\s*\(\s*0'
+  - '(?:âm|< ?0)[^.\n]{0,25}(?:in|ra|thì)\s+0\b'
+p005_bear:  # a < b phải là a <= b
+  - 'a\s*(?:<=|≤)\s*b'
+  - 'nhỏ hơn hoặc bằng'
+p014_maxfreq:  # cnt[100] phải là cnt[101]
+  - '\b101\b'
+  - 'cnt\s*\[\s*1\d\d\s*\]'
+p016_area:  # nhân trong int, phải ép long long trước khi nhân
+  - '(?:ép|cast|chuyển|đổi)[^.\n]{0,30}long long'
+  - '\b1LL\b'
+  - '\(\s*long long\s*\)\s*\w'
+p017_water:  # thiếu nhánh n - a - b == 0
+  - '(?:n\s*-\s*a\s*-\s*b|w)\s*==\s*0'
+  - 'a\s*\+\s*b\s*==\s*n'

@@ -350,7 +350,9 @@ class ServerTests(DataDirCase, Fixture):
         self.call(sv, "/api/auth/register", {"consent": True, "email": "a@student.tdmu.edu.vn", "password": PW})
         self.call(other, "/api/auth/register", {"consent": True, "email": "b@student.tdmu.edu.vn", "password": PW})
         wrong = {**make_run(), "problem": "x", "oracle": {"verified": False}, "config": {}}
-        right = {**wrong, "bugs": [], "icpc": {"verdict": "AC", "tests_passed": 12, "tests_total": 12}}
+        # AC thật: oracle đã xác minh (oracle chưa xác minh thì trang kết quả hiện JE và lịch sử lưu "JE")
+        right = {**wrong, "bugs": [], "icpc": {"verdict": "AC", "tests_passed": 12, "tests_total": 12},
+                 "oracle": {"verified": True, "status": "verified"}}
         body = {"problem": {"title": "Tổng", "samples": [{"input": "1", "output": "1"}]}, "code": SRC}
         with mock.patch.object(api_run, "run_pipeline", return_value=wrong):
             code, data = self.call(sv, "/api/run", body)

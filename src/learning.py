@@ -35,7 +35,7 @@ MAX_STORED_ANSWER = 4000  # ký tự; câu trả lời có khối code (đáp á
 UNHELPFUL_SHOWN = 20  # số câu trả lời bị đánh dấu "Không" hiện cho giảng viên (mới nhất)
 REFLECTIONS_SHOWN = 20  # số câu tự giải thích hiện cho giảng viên (mới nhất)
 REFLECT_MIN, REFLECT_MAX = 5, 300  # ký tự
-_NO_FAIL = ("AC", "CE", "JE", "")
+_NO_FAIL = ("AC", "AC?", "CE", "JE", "")
 
 
 def save_answer(email: str | None, sid: int | None, question: str, reply: dict) -> int | None:

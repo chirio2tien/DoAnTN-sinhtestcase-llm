@@ -66,6 +66,20 @@ Nguồn: `experiments/results/full/runs.csv` · TL dùng K_max = 3 trong bảng 
 | p023_increasing | logic | 1 | 1 | 5/5 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | 5/5 |
 | p024_xxxxx | logic | 1 | 1 | 3/5 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | 5/5 |
 
+## Kiểm định McNemar so với T
+
+Cặp theo bài, seed 0. b = cấu hình phát hiện mà T không, c = ngược lại. p: McNemar chính xác hai phía.
+
+| Cấu hình | số bài | b | c | p |
+|---|---|---|---|---|
+| R (ngẫu nhiên) | 24 | 0 | 4 | 0.1250 |
+| TL (truyền thống + LLM) [all] | 24 | 5 | 0 | 0.0625 |
+| TL (truyền thống + LLM) [branch] | 24 | 0 | 0 | 1.0000 |
+| TL (truyền thống + LLM) [boundary] | 24 | 1 | 0 | 1.0000 |
+| TL (truyền thống + LLM) [perf] | 24 | 2 | 0 | 0.5000 |
+| TL (truyền thống + LLM) [spec] | 24 | 4 | 0 | 0.1250 |
+| RL (ngẫu nhiên + LLM) [all] | 24 | 5 | 0 | 0.0625 |
+
 ## Độ phủ nhánh (llvm-cov)
 
 `branch_cov_final` = % phía nhánh đã chạy của chương trình lỗi sau suite nhỏ + vòng sau suite (LLM bù khoảng trống với TL/RL, vòng guided ngẫu nhiên với R/T). TL/RL kèm độ phủ trước vòng LLM.
