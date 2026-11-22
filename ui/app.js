@@ -3373,10 +3373,50 @@
     if (fetchNow) reveal();
     showReflect(data.reflect);
 
+    if (opts.quiet) return;  // dựng lại sau khi quay lại trang: giữ chỗ cuộn, không báo "đã chấm xong"
     const title = $('verdict-title');
     $('verdict').scrollIntoView({ behavior: scrollBehavior, block: 'start' });
     title.focus({ preventScroll: true });
     announce(`Đã chấm xong: ${title.textContent}.`);
+  }
+
+  /* ================================================================ giữ lượt chấm khi rời trang
+   * Sang trang khác (Quản lý, đề gốc Codeforces…) rồi bấm Back, hay tải lại trang: trình duyệt thường giữ nguyên trang
+   * (bfcache, máy chủ gửi no-cache cho trang). Khi không giữ được, dựng lại từ sessionStorage của tab: lượt chấm lấy lại
+   * từ máy chủ (GET /api/run, không chấm lại), đề, code đang sửa và khung hỏi đáp như lúc rời đi. Đóng tab là hết. */
+  const SESSION_KEY = 'doantn.session';
+
+  function saveSession() {
+    const lr = Tram.state.lastRun;
+    const p = Tram.state.problem;
+    try {
+      if (!lr || !p || !lr.run_id) { window.sessionStorage.removeItem(SESSION_KEY); return; }
+      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+        run_id: lr.run_id, problem: p, code: lr.source, language: lr.language, editor: $('code-buggy').value,
+        chat: $('chat-box').innerHTML, scroll: window.scrollY
+      }));
+    } catch (e) { /* storage bị chặn hoặc đầy: lần sau mở trang trống như cũ */ }
+  }
+
+  async function restoreSession() {
+    let s = null;
+    try { s = JSON.parse(window.sessionStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { s = null; }
+    if (!s || !s.run_id || !s.problem || Tram.state.lastRun) return;
+    let d;
+    try {
+      d = await api(`/api/run?run_id=${encodeURIComponent(s.run_id)}`);
+    } catch (e) {  // lượt chấm hết hạn / của tài khoản khác: bỏ phiên, trang trống như mở mới
+      try { window.sessionStorage.removeItem(SESSION_KEY); } catch (err) { /* bỏ qua */ }
+      return;
+    }
+    if (Tram.state.lastRun) return;  // người dùng đã kịp làm việc khác trong lúc chờ
+    setProblem(s.problem, 'lượt chấm trước khi rời trang');
+    setLanguage(['cpp', 'python', 'pypy'].includes(s.language) ? s.language : 'cpp');
+    $('code-buggy').value = s.editor ?? s.code ?? '';
+    onEditorInput();
+    onRunDone(d, { code: s.code, language: s.language }, { revealed: !d.result.withheld, quiet: true });
+    if (s.chat) $('chat-box').innerHTML = s.chat;
+    if (s.scroll) window.scrollTo(0, s.scroll);
   }
 
   /* ================================================================ tự giải thích sau khi sửa (src/learning.py) */
@@ -3562,4 +3602,6 @@
     window.DoanAuth.state.ready.then(refreshCommentBadge, () => {});
   }
   setInterval(() => { if (!document.hidden && !running) refreshHealth(); }, 60000);
+  window.addEventListener('pagehide', saveSession);
+  restoreSession();
 })();

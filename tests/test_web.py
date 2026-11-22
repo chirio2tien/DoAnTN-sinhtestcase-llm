@@ -160,10 +160,13 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertLess(time.time() - t0, 1.0)
 
-    def test_static_files_not_cached(self):
-        status, headers, _ = request("/")
-        self.assertEqual(status, 200)
-        self.assertEqual(headers.get("Cache-Control"), "no-store")
+    def test_static_files_revalidated_but_back_button_keeps_page(self):
+        """Trang, JS: no-cache (luôn hỏi lại máy chủ nên lấy bản mới, nhưng trình duyệt được giữ trang khi bấm Back).
+        no-store như trước 22/11/2026 làm Chrome bỏ trang khỏi bfcache: Back là tải lại, mất kết quả và hỏi đáp."""
+        for path in ("/", "/app.js", "/quan-ly"):
+            status, headers, _ = request(path)
+            self.assertEqual((status, headers.get("Cache-Control")), (200, "no-cache"), path)
+        self.assertEqual(request("/api/health?x=1")[1].get("Cache-Control"), "no-store")  # dữ liệu: không lưu
 
     def test_no_directory_listing(self):
         status, _, body = request("/features/")

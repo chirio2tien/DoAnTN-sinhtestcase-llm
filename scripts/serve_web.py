@@ -230,8 +230,12 @@ class Handler(SimpleHTTPRequestHandler):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
 
     def end_headers(self) -> None:
-        # Mọi phản hồi (API + file tĩnh ui/): trình duyệt luôn lấy bản mới, không cần ?v=
-        self.send_header("Cache-Control", "no-store")
+        # API (kết quả chấm, code, tài khoản): no-store, không lưu ở đâu. Trang và file tĩnh ui/: no-cache, vẫn hỏi lại
+        # máy chủ mỗi lần nên luôn lấy bản mới (không cần ?v=), nhưng được trình duyệt giữ khi bấm Back. Trước 22/11/2026
+        # trang cũng no-store: Chrome không đưa trang đó vào bộ nhớ quay lại (bfcache), sang trang khác rồi bấm Back là
+        # trang chấm tải lại từ đầu, mất kết quả và hỏi đáp.
+        api = self.path.split("?", 1)[0].startswith("/api/")
+        self.send_header("Cache-Control", "no-store" if api else "no-cache")
         super().end_headers()
 
     def list_directory(self, path):  # thư mục trong ui/ (/features/, /vendor/…): không liệt kê tệp

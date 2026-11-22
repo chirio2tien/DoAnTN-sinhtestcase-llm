@@ -919,7 +919,10 @@ hiện, chi phí LLM.
 ## 12. Web API
 
 `scripts/serve_web.py` (ThreadingHTTPServer, lắng nghe `127.0.0.1`, cổng mặc định 8765 hoặc tham số dòng lệnh) phục
-vụ tĩnh thư mục `ui/` và các endpoint JSON. Mọi phản hồi, kể cả file tĩnh, có `Cache-Control: no-store`.
+vụ tĩnh thư mục `ui/` và các endpoint JSON. Phản hồi `/api/…` có `Cache-Control: no-store`; trang và file tĩnh có
+`no-cache` (luôn hỏi lại máy chủ, nhưng trình duyệt được giữ trang khi bấm Back). Trang chấm còn lưu lượt chấm đang xem
+vào `sessionStorage` khi rời trang (`saveSession`): trình duyệt không giữ được trang thì `restoreSession` lấy lại lượt
+chấm qua `GET /api/run`, không chấm lại, cùng đề, code đang sửa và khung hỏi đáp.
 
 | Phương thức, đường dẫn | Body / tham số | Trả về |
 |---|---|---|
