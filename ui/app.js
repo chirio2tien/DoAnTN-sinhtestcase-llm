@@ -897,14 +897,28 @@
       `${c.seen ? '' : ' · <span class="badge badge-warning">mới</span>'}</p><p class="sc-text">${escapeHtml(c.text)}</p></div>`).join('');
   }
 
+  // Hội thoại với trợ giảng của một bài nộp (GET /api/submission → chat, bảng qa_answers): mở lại từ Lịch sử
+  function chatTranscript(chat, { live }) {
+    return chat.map((m) => {
+      const a = answerHtml({ answer: m.answer, intent: m.intent, llm: m.llm });
+      const asked = new Date(m.ts * 1000).toLocaleString('vi-VN');
+      return `<div class="msg user"><div class="msg-who">Bạn hỏi · <span class="hint">${escapeHtml(asked)}</span></div>` +
+        `<div class="msg-text">${escapeHtml(m.question)}</div></div>` +
+        `<div class="msg"><div class="msg-who">${a.who}</div><div class="msg-text">${a.html}</div>` +
+        `${live && m.helpful == null ? voteHtml(m.id) : ''}</div>`;
+    }).join('');
+  }
+
   async function openSubmission(id) {
     $('dlg-history').close();
     let s;
     let notes = [];
+    let chat = [];
     try {
       const d = await api(`/api/submission?id=${encodeURIComponent(id)}`);
       s = d.submission;
       notes = d.comments || [];
+      chat = d.chat || [];
     } catch (e) {
       showIngestError('Không mở được bài nộp.', e.message);
       return;
@@ -922,16 +936,42 @@
     if (notes.length) refreshCommentBadge();
     onEditorInput();
     $('code-buggy').focus();
-    // lượt chấm còn lưu trên máy chủ (7 ngày, src/runstore.py): mở lại cả kết quả để hỏi đáp, xin gợi ý tiếp, không
-    // phải nộp lại. Chỉ với đề trong kho đề, vì chỉ đề đó được nạp lại ở trên.
-    const runId = s.package && s.summary && s.summary.run_id;
+    // lượt chấm còn lưu trên máy chủ (7 ngày, src/runstore.py): mở lại cả kết quả và hội thoại để xem, hỏi tiếp, xin
+    // gợi ý tiếp, không phải chấm lại. Đề Codeforces / dán tay (không có trong kho đề) lấy lại từ đề lưu cùng lượt chấm;
+    // trước 22/11/2026 chỉ đề trong kho đề mở lại được, còn lại phải chấm lại.
+    const runId = s.summary && s.summary.run_id;
+    let d = null;
     try {
       if (!runId) throw new Error('không có lượt chấm lưu');
-      const d = await api(`/api/run?run_id=${encodeURIComponent(runId)}`);
-      onRunDone(d, { code: s.code, language: s.language }, { revealed: !d.result.withheld });
-    } catch (e) {
-      clearResults(); // hết hạn lưu: chỉ có code; không để kết quả của một bài nộp khác nằm dưới code vừa mở
+      d = await api(`/api/run?run_id=${encodeURIComponent(runId)}`);
+    } catch (e) { d = null; }
+    if (d && !s.package) {
+      if (d.problem) setProblem(normalizeProblem(d.problem, { source: 'history', set_label: 'mở lại từ Lịch sử' }), 'Lịch sử');
+      else d = null;  // lượt chấm cũ không lưu đề: không đoán đề
     }
+    if (d) {
+      onRunDone(d, { code: s.code, language: s.language }, { revealed: !d.result.withheld });
+      if (chat.length) {
+        $('chat-box').innerHTML = chatTranscript(chat, { live: true });
+        $('chat-box').scrollTop = $('chat-box').scrollHeight;
+      }
+      return;
+    }
+    clearResults(); // hết hạn lưu: không để kết quả của một bài nộp khác nằm dưới code vừa mở
+    showExpired(s, chat);
+  }
+
+  // Lượt chấm đã quá hạn lưu (7 ngày): vẫn còn code (submissions) và hội thoại (qa_answers, 365 ngày) để xem lại
+  function showExpired(s, chat) {
+    const box = $('sub-history');
+    box.hidden = false;
+    // đề trong kho đề đã nạp lại ở trên; đề Codeforces / dán tay chỉ lưu cùng lượt chấm nên phải tải lại
+    const again = s.package ? 'bấm Kiểm tra để chấm lại.'
+      : `đề “${escapeHtml(s.problem)}” không thuộc kho đề nên cũng hết hạn: tải lại đề (link Codeforces hoặc dán đề) rồi bấm Kiểm tra.`;
+    box.innerHTML = '<p><strong>Kết quả chấm của bài nộp này không còn lưu</strong> (máy chủ giữ lượt chấm 7 ngày). ' +
+      `Code đã mở lại ở trên; ${again}</p>` +
+      (chat.length ? `<details open><summary>Hội thoại với trợ giảng (${chat.length} câu hỏi)</summary>` +
+        `<div class="chat-log">${chatTranscript(chat, { live: false })}</div></details>` : '');
   }
 
   async function fetchFromUrl() {
@@ -3276,6 +3316,8 @@
 
   function clearResults() {
     Tram.state.lastRun = null;
+    const hist = $('sub-history');
+    if (hist) { hist.hidden = true; hist.innerHTML = ''; }
     Tram.state.revealed = true;
     $('panel-results').hidden = true;
     $('panel-graph').hidden = true;

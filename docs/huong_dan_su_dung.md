@@ -869,9 +869,10 @@ Mỗi lần bấm Kiểm tra khi đã đăng nhập được lưu vào bảng `s
 kết quả), số test qua, điểm subtask (chỉ khi mọi nhóm test đã kiểm được) và bảng subtask.
 
 - Nút **Lịch sử** trên header mở 50 bài nộp gần nhất của chính mình. Cột kết quả có ▲/▼ khi số test qua tăng/giảm so với
-  lần nộp trước cùng đề; **Mở code** nạp lại code (và đề, nếu đề trong Bộ đề CLB) vào trình soạn để sửa tiếp. Bài nộp
-  trên đề Bộ đề CLB trong 7 ngày gần nhất mở lại được cả kết quả chấm: hỏi đáp, xin gợi ý, thử input tiếp mà không phải
-  nộp lại. Quá 7 ngày thì chỉ còn code. Bài có nhận xét của giảng viên mang nhãn "N nhận xét" (chưa đọc thì "N nhận xét
+  lần nộp trước cùng đề; **Mở code** nạp lại code vào trình soạn để sửa tiếp. Bài nộp trong 7 ngày gần nhất mở lại
+  được cả đề (Bộ đề CLB, Codeforces hay dán tay), kết quả chấm và hội thoại với trợ giảng: xem lại, hỏi tiếp, xin gợi ý,
+  thử input mà không phải chấm lại. Quá 7 ngày thì còn code và hội thoại (hội thoại giữ 365 ngày, hiện dưới ô code,
+  chỉ đọc); đề Codeforces / dán tay phải tải lại rồi chấm lại. Bài có nhận xét của giảng viên mang nhãn "N nhận xét" (chưa đọc thì "N nhận xét
   mới"), và nút Lịch sử ghi số nhận xét chưa đọc. Mở bài đó thì nhận xét hiện ngay trên ô code, nhận xét chưa đọc có
   nhãn "mới" rồi được tính là đã đọc.
 - Tab **Bài nộp** của trang Quản lý (Giảng viên trở lên): theo từng đề trong 30 ngày có số lượt nộp và số người đã AC

@@ -1154,7 +1154,10 @@ giây, tối đa 29 lần (`RUN_RETRY_S`, `RUN_RETRY_MAX` trong `ui/app.js`).
 chấm dùng được sau khi rơi khỏi RAM hoặc sau khi server khởi động lại; giữ 7 ngày (`RUN_TTL_S`), lượt lớn hơn 4 MB chỉ
 nằm trong RAM. Thư mục build, binary và trình chấm dựng lại khi cần. Lượt có chủ chỉ chủ của nó dùng được
 (`run_owner_ok`, `Handler._not_my_run`): người khác nhận 404 như lượt không tồn tại. `GET /api/run?run_id=` trả lại
-`web_view` của lượt còn lưu (Lịch sử → Mở code); `summary.run_id` của bài nộp nối bài nộp với lượt chấm. Không có lượt
+`web_view` của lượt còn lưu kèm đề đã lưu (`problem`: tiêu đề, đề, ví dụ, ràng buộc) để Lịch sử → Mở code dựng lại được
+cả đề Codeforces / dán tay; `summary.run_id` của bài nộp nối bài nộp với lượt chấm. `GET /api/submission?id=` trả kèm
+`chat`: mọi câu hỏi và câu trả lời của trợ giảng trên bài nộp đó (`learning.answers_of`, bảng `qa_answers`, 365 ngày),
+nên hội thoại vẫn xem lại được khi lượt chấm đã hết hạn. Không có lượt
 → 404 "Hết phiên — hãy nộp lại bài" (`/api/ask` giữ thông báo "Không tìm thấy run_id"). Lượt chấm khi tắt đăng nhập
 không ghi database, khởi động lại server là mất.
 

@@ -41,6 +41,8 @@ DEFAULTS = {
         "1 → 2, ∞). Input, output và mẩu code đặt trong `…`; input nhiều dòng đặt trong khối ```, không nối bằng "
         "dấu /.\nTính xong rồi mới viết: câu trả lời là bản cuối, không nghĩ thành tiếng (\"khoan\", \"thực ra là\", "
         "sửa phép tính giữa câu). Có ĐỀ BÀI thì dựa vào đề, không đoán đề từ code.\n"
+        "Người học nói \"input này\", \"test này\" là input phản ví dụ trong BẰNG CHỨNG (trang đang hiện nó): dùng luôn, "
+        "không nói là họ chưa đưa input.\n"
     ),
     "qa.locked": (
         "ĐÁP ÁN ĐANG KHÓA: người học đang tự tìm lỗi. KHÔNG viết code đã sửa (kể cả một dòng hay một biểu thức) và "

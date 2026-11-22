@@ -54,6 +54,19 @@ def save_answer(email: str | None, sid: int | None, question: str, reply: dict) 
         return None
 
 
+def answers_of(sid: int, email: str) -> list[dict]:
+    """Hội thoại với trợ giảng của một bài nộp, theo thứ tự hỏi: [{id, ts, question, answer, intent, llm, helpful}].
+    Lịch sử → Mở code hiện lại hội thoại này (bảng giữ 365 ngày, lâu hơn lượt chấm 7 ngày của src/runstore.py)."""
+    try:
+        with auth._db() as con:
+            rows = con.execute("SELECT id, ts, question, answer, intent, llm, helpful FROM qa_answers"
+                               " WHERE sid = ? AND email = ? ORDER BY id", (int(sid), email)).fetchall()
+    except db.Error:
+        return []
+    return [{"id": r["id"], "ts": r["ts"], "question": r["question"], "answer": r["answer"], "intent": r["intent"],
+             "llm": bool(r["llm"]), "helpful": None if r["helpful"] is None else bool(r["helpful"])} for r in rows]
+
+
 def vote(email: str | None, answer_id, helpful, reason="") -> bool:
     """Người hỏi đánh giá câu trả lời của chính mình; bấm lại thì ghi đè. Lý do chỉ đi với "Không". → False khi không
     có câu trả lời này của email đó. Dữ liệu sai dạng → ValueError."""

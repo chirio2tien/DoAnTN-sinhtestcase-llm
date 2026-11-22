@@ -414,7 +414,9 @@ class Handler(SimpleHTTPRequestHandler):
             if entry is None:
                 self._json(404, {"ok": False, "error": "Lượt chấm này không còn lưu — hãy nộp lại bài"})
             else:
-                self._json(200, {"ok": True, "run_id": run_id,
+                # đề đã lưu cùng lượt chấm: mở lại được cả đề Codeforces / dán tay (không có trong kho đề)
+                problem = {k: entry.get(k) for k in ("title", "statement", "samples", "constraints_yaml")}
+                self._json(200, {"ok": True, "run_id": run_id, "problem": problem if problem["samples"] else None,
                                  "result": api_run.web_view(entry["result"], revealed=bool(entry.get("revealed")))})
             return
         if path == "/api/auth/me":
@@ -918,7 +920,9 @@ class Handler(SimpleHTTPRequestHandler):
         notes = comments.listing(sub["id"])  # đọc trước khi đánh dấu: trang tô "mới" các nhận xét chưa đọc
         if sub["email"] == me["email"]:
             comments.mark_seen(me["email"], sub["id"])
-        self._json(200, {"ok": True, "submission": sub, "comments": notes})
+        # hội thoại với trợ giảng của bài nộp này (src/learning.py): Lịch sử mở lại cả chat, không phải chấm lại
+        self._json(200, {"ok": True, "submission": sub, "comments": notes,
+                         "chat": learning.answers_of(sub["id"], sub["email"])})
 
     def _class_call(self, fn) -> None:
         """Chạy một thao tác lớp học; lỗi người dùng → 400, lớp của người khác → 403."""

@@ -343,6 +343,36 @@ class ServerTests(DataDirCase, Fixture):
                          (sid, "tại sao sai", "why_wrong", 0, 0, "unclear"))
         self.assertTrue(row["answer"])
 
+    def test_history_reopens_problem_result_and_whole_chat(self):
+        """Lịch sử → Mở code (22/11/2026): đề dán tay (không trong kho đề) mở lại được từ lượt chấm đã lưu, và bài nộp trả
+        kèm toàn bộ hội thoại với trợ giảng (bảng qa_answers), theo thứ tự hỏi; người khác không xem được."""
+        auth.register("ad@tdmu.edu.vn", PW)
+        sv, other = self.client(), self.client()
+        self.call(sv, "/api/auth/register", {"consent": True, "email": "a@student.tdmu.edu.vn", "password": PW})
+        self.call(other, "/api/auth/register", {"consent": True, "email": "b@student.tdmu.edu.vn", "password": PW})
+        result = {**make_run(), "problem": "x", "oracle": {"verified": False}, "config": {}}
+        body = {"problem": {"title": "Tổng dán tay", "statement": "Cho n số, in tổng lớn nhất.",
+                            "samples": [{"input": "1", "output": "1"}]}, "code": SRC}
+        with mock.patch.object(api_run, "run_pipeline", return_value=result):
+            data = self.call(sv, "/api/run", body)[1]
+        run_id, sid = data["run_id"], data["submission_id"]
+        self.call(sv, "/api/reveal", {"run_id": run_id})  # đã đoán / bỏ qua đoán trước khi hỏi
+        with mock.patch.object(qa, "_llm", return_value=None), mock.patch.object(qa, "_static", return_value=None):
+            for q in ("tại sao sai", "dòng 4 làm gì", "Thời tiết hôm nay thế nào?"):
+                got = self.call(sv, "/api/ask", {"run_id": run_id, "question": q})
+                self.assertEqual(got[0], 200, got)
+        code, d = self.call(sv, f"/api/submission?id={sid}")
+        self.assertEqual(code, 200, d)
+        self.assertEqual([m["question"] for m in d["chat"]], ["tại sao sai", "dòng 4 làm gì", "Thời tiết hôm nay thế nào?"])
+        self.assertEqual([m["intent"] for m in d["chat"]][::2], ["why_wrong", "off_topic"])
+        self.assertTrue(all(m["answer"] and m["helpful"] is None for m in d["chat"]))
+        code, d = self.call(sv, f"/api/run?run_id={run_id}")
+        self.assertEqual(code, 200, d)
+        self.assertEqual((d["problem"]["title"], d["problem"]["statement"]), ("Tổng dán tay", "Cho n số, in tổng lớn nhất."))
+        self.assertEqual(d["problem"]["samples"][0]["output"], "1")
+        self.assertNotEqual(self.call(other, f"/api/run?run_id={run_id}")[0], 200)
+        self.assertEqual(self.call(other, f"/api/submission?id={sid}")[0], 404)
+
     def test_reflect_flow(self):
         """AC sau một lần sai: /api/run trả reflect; viết câu tự giải thích; Sổ lỗi có câu đó."""
         auth.register("ad@tdmu.edu.vn", PW)
