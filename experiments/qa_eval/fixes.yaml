@@ -20,6 +20,7 @@ p003_domino:  # quên chia 2
 p004_bananas:  # thiếu max(0, ...)
   - 'max\s*\(\s*0'
   - '(?:âm|< ?0)[^.\n]{0,25}(?:in|ra|thì)\s+0\b'
+  - 'need\s*<=?\s*n\b'
 p005_bear:  # a < b phải là a <= b (không dùng "a ≤ b": đó là ràng buộc trích từ đề)
   - 'a\s*<=\s*b'
   - 'xét\s+(?:cả\s+)?(?:trường hợp|trạng thái)\s+(?:hai người\s+)?bằng'
@@ -33,3 +34,34 @@ p016_area:  # nhân trong int, phải ép long long trước khi nhân
 p017_water:  # thiếu nhánh n - a - b == 0
   - '(?:n\s*-\s*a\s*-\s*b|w)\s*==\s*0'
   - 'a\s*\+\s*b\s*==\s*n'
+p006_taxi:  # đúng: ones = max(0, ones - 2), còn 1 nhóm 1 vẫn ghép
+  - 'max\s*\(\s*0\s*,\s*ones\s*-\s*2'
+  - 'ones\s*(?:>=\s*1|>\s*0)'
+  - '(?:còn|có)\s*(?:đúng\s*)?(?:1|một)\s*nhóm\s*1[^.\n]{0,40}(?:vẫn|cũng)\s*(?:ghép|ngồi|đi chung)'
+p007_odd_selection:  # đúng: m % 2 == 1
+  - 'm\s*%\s*2\s*==\s*1'
+  - '(?:xét|dựa vào|theo|kiểm tra)[^.\n]{0,20}(?:tính\s*)?chẵn lẻ của\s*m\b'
+  - 'trả về[^.\n]{0,30}\bm\s*(?:là\s*)?lẻ'
+p008_advantage:  # đúng: else if (x > second), bỏ x < best
+  - 'else\s*if\s*\(\s*x\s*>\s*second\s*\)'
+  - 'bỏ\s*(?:điều kiện\s*)?`?x\s*<\s*best'
+  - 'x\s*<=\s*best'
+p009_different_divisors:  # đúng: i * i <= x
+  - 'i\s*\*\s*i\s*<=\s*x'
+  - '(?:đổi|sửa|thay)[^.\n]{0,30}(?:<\s*thành\s*<=|nhỏ hơn hoặc bằng)'
+p013_firstdrop:  # đúng: i + 1 < n
+  - 'i\s*\+\s*1\s*<\s*n'
+  - 'i\s*<\s*n\s*-\s*1'
+  - 'dừng\s*(?:ở|tại|trước)\s*(?:i\s*=\s*)?n\s*-\s*2'
+p015_capitalize:  # đúng: bộ đệm ≥ 12 byte hoặc dùng std::string
+  - 'buf\s*\[\s*(?:1[2-9]|[2-9]\d|\d{3,})\s*\]'
+  - '(?:khai báo|cấp|tăng|cần)[^.\n]{0,30}\b12\b'
+  - '(?:dùng|chuyển sang|thay bằng)\s*(?:std::)?string'
+p018_stackreduce:  # đúng: st đủ 40 phần tử hoặc vector
+  - 'st\s*\[\s*(?:4\d|[5-9]\d|\d{3,})\s*\]'
+  - 'vector\s*<\s*int\s*>\s*st'
+  - '(?:khai báo|cấp|tăng|nới)[^.\n]{0,30}\b40\b'
+p021_odd_divisor:  # đúng: chia n cho 2 tới khi lẻ
+  - 'n\s*/=\s*2'
+  - 'while\s*\(\s*n\s*%\s*2\s*==\s*0'
+  - 'chia\s*(?:n\s*)?(?:liên tục\s*|lặp lại\s*)?cho\s*2\s*(?:đến khi|cho tới khi|tới khi)'

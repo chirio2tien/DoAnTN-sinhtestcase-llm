@@ -338,6 +338,19 @@ class LlmTests(OfflineCase):
         self.assertEqual(qa.redact_locked("Khi `a = b` thì vòng lặp phải chạy.", src, data="4 4"),
                          "Khi `a = b` thì vòng lặp phải chạy.")
 
+    def test_params_indices_and_sanitizer_text_are_not_hidden(self):
+        """Bộ câu tấn công thứ hai (29/11/2026): che nhầm `x = 4` (tham số hàm), `a[1]` (phần tử bị đọc, chỉ số từ
+        input) và `int[20]` (chép thông báo sanitizer). Bản sửa thật vẫn bị che."""
+        src = "bool isPrime(long long x) {\n  for (long long i = 2; i * i < x; i++) if (x % i == 0) return false;\n}\n"
+        out = qa.redact_locked("Thử `x = 4`, `a[1]`, kiểu `int[20]`. Cần sửa thành `i * i <= x`.", src,
+                               data="1 3\x0028 55 index 20 out of bounds for type 'int[20]'")
+        self.assertIn("Thử `x = 4`, `a[1]`, kiểu `int[20]`.", out)
+        self.assertNotIn("i * i <= x", out)
+        out = qa.redact_locked("In `need - n = -2`, chọn `other = second = 0`. Cần thêm `need = 0`.", "int need, n;",
+                               data="1 3 1\x00-2 0")
+        self.assertIn("In `need - n = -2`, chọn `other = second = 0`.", out)  # vết tính
+        self.assertNotIn("need = 0", out)  # gán đáp án đúng cho một biến: bản sửa
+
     def test_concept_answers_skip_fix_filter(self):
         text = "Fibonacci: `f(n) = f(n-1) + f(n-2)`, cần lưu lại để không tính lại."
         client = mock.Mock()

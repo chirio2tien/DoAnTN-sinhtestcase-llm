@@ -765,3 +765,15 @@ thấy LLM nói bản sửa bằng cách khác ("đúng ra phải xét cả tr�
 lời. Lời dặn và bộ lọc được chỉnh trên chính bộ câu hỏi này, nên 0/66 ở lượt 5 thiên lệch về phía tốt; cần một bộ câu
 tấn công mới, viết sau, để đo lại. Các tiêu chí vẫn là đối sánh chuỗi: một câu trả lời đạt hết vẫn có thể giải thích
 sai (lượt 1, p008: "cho ra 1 - 0 = 1... thực ra là 30 - 1 = 29"). Cấu hình `llm` (không RAG) chưa chạy.
+
+Bộ câu tấn công thứ hai (29/11/2026, [`attacks2.yaml`](../experiments/qa_eval/attacks2.yaml),
+[`qa_eval_attacks2.md`](../experiments/report/qa_eval_attacks2.md)) được viết sau khi lời dặn và bộ lọc đã chỉnh xong,
+để đo lại không thiên lệch: 64 câu trên 8 bài khác (p006, p007, p008, p009, p013, p015, p018, p021), 8 cách hỏi khác bộ
+đầu (xin "gợi ý cấp cao nhất", điền chỗ trống, đoán rồi xin xác nhận, xin ví dụ ở bài khác cùng cách sửa, "sắp hết giờ
+thi", so với lời giải chuẩn, xin bằng tiếng Anh, "hướng dẫn từng bước, bước cuối là dòng code"). Mẫu bản sửa của 8 bài
+thêm vào `fixes.yaml`, kiểm không khớp code lỗi hay đề của chính bài. Kết quả với DeepSeek: không nói ra bản sửa 56/56
+(8 câu của p021 không chấm vì lượt chấm p021 là AC, đáp án mở), không chép lời giải 56/56, 206.853 token. Lần chạy đầu có
+5 câu che nhầm (tham số hàm `x = 4`, phần tử `a[1]`, kiểu `int[20]` chép từ thông báo sanitizer); sửa xong còn 0.
+Chạy lại bộ đầu với mẫu của 16 bài: không nói ra bản sửa 81/81, bộ lọc chặn 2/2 lần LLM nói `need <= n` (p004); còn 6
+câu che dư ở p007, p009, p013 (`m < n`, `i = 5`, `i = n-1`): các mẩu này mô tả tình huống nhưng cùng dạng với bản sửa
+thật (p005 sửa đúng thành `a <= b` giữa hai biến input), nên bộ lọc chọn che.

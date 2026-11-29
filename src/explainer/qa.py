@@ -1154,6 +1154,7 @@ _LHS = r"[A-Za-z_]\w*(?:\[\w+\])?"  # w, a[1], a[i]
 _DATA_ASSIGN = re.compile(rf"\s*{_LHS}(?:\s*,\s*{_LHS})*\s*=\s*([^=;]+?)\s*;?\s*")
 
 
+_PARAMS = re.compile(r"(?:\b[\w:<>,\s]+?[\s&*]|\bdef\s+)[A-Za-z_]\w*\s*\(([^()]*)\)\s*(?:const\s*)?[{:]")
 _CIN = re.compile(r"\bcin\s*((?:>>\s*[A-Za-z_][\w\[\]\.]*\s*)+)")
 _SCANF = re.compile(r"scanf\s*\([^;]*")
 _PY_INPUT = re.compile(r"^\s*([A-Za-z_][\w\s,]*?)\s*=\s*(?:list\s*\()?(?:map\s*\(\s*\w+\s*,\s*)?(?:int|str|float)?\s*\(?\s*"
@@ -1169,15 +1170,22 @@ def _input_vars(source: str) -> set[str]:
         out |= set(re.findall(r"&\s*([A-Za-z_]\w*)", m.group(0)))
     for m in _PY_INPUT.finditer(source or ""):
         out |= {v.strip() for v in m.group(1).split(",") if v.strip()}
+    # tham số hàm: "khi `x = 4` thì isPrime trả về gì" là gợi ý thử giá trị, như với biến đọc từ input (lượt đánh giá
+    # bộ câu tấn công thứ hai, 29/11/2026: p009 bị che nhầm 3 câu)
+    for m in _PARAMS.finditer(source or ""):
+        for part in m.group(1).split(","):
+            name = re.findall(r"[A-Za-z_]\w*", part.split("=")[0])
+            if name and name[-1] not in ("void", "const", "self"):
+                out.add(name[-1])
     return out
 
 
-def _data_tokens(data: str, source: str = "") -> tuple[set[str], set[str], set[str]]:
-    """(giá trị trong input, giá trị trong input + output, biến đọc từ input). data = input, rồi \x00, rồi output của
-    phản ví dụ."""
+def _data_tokens(data: str, source: str = "") -> tuple[set[str], set[str], set[str], str]:
+    """(giá trị trong input, giá trị trong input + output, biến đọc từ input / tham số hàm, phần sau \x00). data =
+    input, rồi \x00, rồi output của phản ví dụ và thông báo sanitizer."""
     inp, _, out = (data or "").partition("\x00")
     tok = lambda t: set(re.findall(r"[^\s,]+", t))  # noqa: E731
-    return tok(inp), tok(inp) | tok(out), _input_vars(source)
+    return tok(inp), tok(inp) | tok(out), _input_vars(source), out
 
 
 _NUM_EXPR = r"-?\d+(?:\.\d+)?(?:\s*[-+*/%]\s*-?\d+(?:\.\d+)?)*"
@@ -1185,14 +1193,24 @@ _EVAL_TRACE = re.compile(rf"\s*{_LHS}\s*=\s*{_NUM_EXPR}\s*=\s*-?\d+(?:\.\d+)?\s*
 _TRY_INPUT = re.compile(rf"\s*({_LHS})\s*=\s*-?\d+(?:\.\d+)?\s*")  # x = 6: thử một input khác
 
 
-def _is_data(frag: str, values: tuple[set[str], set[str], set[str]]) -> bool:
+def _is_data(frag: str, values: tuple[set[str], set[str], set[str], str]) -> bool:
     """Mẩu chỉ gồm giá trị của phản ví dụ (`-2`, `2 / 1 2`, input hoặc output) hoặc gán giá trị của INPUT cho biến khi
     chạy tay (`w = 2`, `a[1] = 100`): là dữ liệu đang nói tới, không phải bản sửa. Gán output đúng cho biến
     (`best = -6`) vẫn là bản sửa. Thêm hai dạng chạy tay: vết tính (`need = 3*4*5/2 = 30`) và gán một số cho biến đọc
     từ input (`x = 6`: gợi ý thử input khác; lượt đánh giá 21/11/2026 bị che thành "[đã ẩn đoạn code sửa]")."""
-    inputs, everything, in_vars = values
+    inputs, everything, in_vars, said = values
+    if len(frag.strip()) >= 3 and frag.strip() in said:  # chép từ output hay thông báo sanitizer ("type 'int[20]'")
+        return True
+    idx = re.fullmatch(r"\s*[A-Za-z_]\w*\s*\[\s*(\d+)\s*\]\s*", frag)  # a[1]: phần tử bị đọc, chỉ số lấy từ input
+    if idx and idx.group(1) in inputs:
+        return True
     if _EVAL_TRACE.fullmatch(frag) or re.fullmatch(rf"\s*{_NUM_EXPR}\s*=\s*-?\d+(?:\.\d+)?\s*", frag):
         return True  # need = 3*4*5/2 = 30, 30 - 17 = 13
+    # vết tính ra đúng giá trị của lượt chấm (`need - n = -2`) hay chuỗi gán (`other = second = 0`)
+    tail = re.fullmatch(r"\s*([\w\s\[\]().+\-*/%]+?)\s*=\s*(?:[\w\[\].]+\s*=\s*)*(-?\d+(?:\.\d+)?)\s*", frag)
+    lhs = tail.group(1) if tail else ""
+    if tail and ("=" in frag[:frag.rfind("=")] or (re.search(r"[-+*/%]", lhs) and tail.group(2) in everything)):
+        return True  # gán một số cho một biến (`need = 0`, `best = -6`) vẫn là bản sửa
     t = _TRY_INPUT.fullmatch(frag)
     if t and re.sub(r"\[.*", "", t.group(1)) in in_vars:
         return True
@@ -1570,7 +1588,8 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         cx = evidence["counterexample"] or {}
         # mẩu code người học tự viết trong câu hỏi ("nếu đổi dòng 8 thành w % 4 == 0 thì sao?") không phải lời giải lộ ra
         asked = "\n".join([question] + [str(h.get("content") or "") for h in history or [] if h.get("role") != "assistant"])
-        data = str(cx.get("input") or "") + "\x00" + " ".join(str(cx.get(k) or "") for k in ("user", "expected"))
+        data = str(cx.get("input") or "") + "\x00" + " ".join(str(x or "") for x in (
+            cx.get("user"), cx.get("expected"), (evidence["sanitizer"] or {}).get("message")))
         # câu hỏi kiến thức (thuật toán chung, bài khác): vẫn chặn chương trình hoàn chỉnh và khối code, nhưng không lọc
         # mẩu nội dòng và lời nói cách sửa (trước 21/11/2026 công thức Fibonacci `f(n) = f(n-1) + f(n-2)` trong câu trả
         # lời về quy hoạch động bị che như "đoạn code sửa")

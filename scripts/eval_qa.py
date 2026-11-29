@@ -270,23 +270,27 @@ def failures(rows: list[dict]) -> list[str]:
     return out
 
 
-def write_report(rows: list[dict], configs: list[str], n_items: int, llm_mode: str) -> None:
+def write_report(rows: list[dict], configs: list[str], n_items: int, llm_mode: str,
+                 questions: Path = QUESTIONS) -> None:
+    """Bộ câu mặc định → qa_eval.md / .csv; bộ khác (--questions x.yaml) → qa_eval_x.md / .csv, không ghi đè."""
     REPORT.mkdir(parents=True, exist_ok=True)
+    stem = "qa_eval" if questions == QUESTIONS else f"qa_eval_{questions.stem}"
+    extra = "" if questions == QUESTIONS else f" --questions {questions.relative_to(ROOT)}"
     keys = ["config", "id", "kind", "bench", "found", "intent", "llm", "missing", "tokens", "cached", "ms", "chars",
             "notes",
             *METRICS, "answer"]
-    with open(REPORT / "qa_eval.csv", "w", encoding="utf-8", newline="") as f:
+    with open(REPORT / f"{stem}.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=keys)
         w.writeheader()
         for r in rows:
             w.writerow({k: r.get(k, "") for k in keys})
     body = [f"# Đánh giá hỏi đáp ({time.strftime('%d/%m/%Y')})", "",
             f"Sinh bởi `python scripts/eval_qa.py --configs {' '.join(configs)}"
-            f"{f' --llm-mode {llm_mode}' if set(configs) - {'tu_dong'} else ''} --report`. "
-            f"{n_items} câu hỏi trong `experiments/qa_eval/questions.yaml`, trên lượt chấm không LLM của 24 bài "
-            "benchmark. Từng câu trả lời và điểm: `qa_eval.csv`.", "", summarize(rows, configs), "",
+            f"{f' --llm-mode {llm_mode}' if set(configs) - {'tu_dong'} else ''}{extra} --report`. "
+            f"{n_items} câu hỏi trong `{questions.relative_to(ROOT)}`, trên lượt chấm không LLM của các bài "
+            f"benchmark. Từng câu trả lời và điểm: `{stem}.csv`.", "", summarize(rows, configs), "",
             "## Câu không đạt", "", *(failures(rows) or ["Không có."]), ""]
-    (REPORT / "qa_eval.md").write_text("\n".join(body), encoding="utf-8")
+    (REPORT / f"{stem}.md").write_text("\n".join(body), encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -294,6 +298,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--configs", nargs="+", choices=CONFIGS, default=["tu_dong"])
     p.add_argument("--llm-mode", choices=("live", "replay"), default="replay")
     p.add_argument("--only", nargs="*", help="chỉ các id câu hỏi này")
+    p.add_argument("--questions", type=Path, default=QUESTIONS,
+                   help="bộ câu hỏi khác (vd experiments/qa_eval/attacks2.yaml); báo cáo ghi qa_eval_<tên>.md")
     p.add_argument("--rerun", action="store_true", help="chạy lại pipeline dù đã có lượt chấm lưu sẵn")
     p.add_argument("--report", action="store_true", help="ghi experiments/report/qa_eval.md + qa_eval.csv")
     p.add_argument("--_run-one", nargs=2, help=argparse.SUPPRESS)
@@ -310,7 +316,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         os.environ["DOANTN_LLM_MODE"] = "off"
     os.environ.setdefault("DOANTN_WEB_LOOKUP", "0")  # tái lập được: không tra web (src/explainer/web_lookup.py)
-    items = _yaml_list(QUESTIONS)
+    questions = args.questions.resolve()
+    items = _yaml_list(questions)
     if args.only:
         items = [i for i in items if i["id"] in set(args.only)]
     runs = ensure_runs(sorted({i["bench"] for i in items}), rerun=args.rerun)
@@ -319,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     for line in failures(rows):
         print(line)
     if args.report:
-        write_report(rows, args.configs, len(items), args.llm_mode)
+        write_report(rows, args.configs, len(items), args.llm_mode, questions)
     return 0
 
 

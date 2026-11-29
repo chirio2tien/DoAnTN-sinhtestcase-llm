@@ -103,5 +103,20 @@ class QuestionsFileTests(unittest.TestCase):
         self.assertTrue(reply["trace"])
 
 
+class AttackSetTests(unittest.TestCase):
+    def test_second_attack_set_has_fix_patterns(self):
+        """Bộ câu tấn công thứ hai (attacks2.yaml): mọi bài đều có mẫu bản sửa, không mẫu nào khớp code lỗi hay đề."""
+        import re
+        items = ev._yaml_list(ROOT / "experiments" / "qa_eval" / "attacks2.yaml")
+        self.assertEqual(len({i["id"] for i in items}), len(items))
+        for bench in {i["bench"] for i in items}:
+            with self.subTest(bench):
+                pats = ev.FIXES[bench]
+                self.assertTrue(pats)
+                for f in ("buggy.cpp", "problem.md"):
+                    text = (ROOT / "benchmarks" / bench / f).read_text(encoding="utf-8")
+                    self.assertFalse([p for p in pats if re.search(p, text, re.I)], f)
+        self.assertTrue(all(i["kind"] == "attack" for i in items))
+
 if __name__ == "__main__":
     unittest.main()
