@@ -508,6 +508,100 @@
       '<tr><td colspan="6" class="hint">Chưa có bài nộp.</td></tr>';
   }
 
+  /* ---------- Việc cần làm (src/dashboard.py todo) ---------- */
+  const icon = (name, cls) => window.DoanIcon(name, cls);
+  const initials = (name, email) => (name || email.split('@')[0]).trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase();
+  const avatar = (name, email) => `<span class="av" aria-hidden="true">${esc(initials(name, email))}</span>`;
+  const who = (name, email) => esc(name || email.split('@')[0]);
+  function ago(ts) {
+    const s = Date.now() / 1000 - ts;
+    if (s < 3600) return `${Math.max(1, Math.round(s / 60))} phút trước`;
+    if (s < 86400) return `${Math.round(s / 3600)} giờ trước`;
+    return s < 2 * 86400 ? 'hôm qua' : `${Math.floor(s / 86400)} ngày trước`;
+  }
+
+  function homeCard(c) {
+    return `<section class="todo${c.urgent ? ' is-urgent' : ''}" aria-labelledby="todo-${c.key}">
+      <div class="todo-ic">${icon(c.icon)}</div>
+      <div class="todo-head"><h3 id="todo-${c.key}">${esc(c.title)}</h3><p>${esc(c.desc)}</p></div>
+      <span class="todo-num" aria-label="${fmt(c.count)} mục">${fmt(c.count)}</span>
+      <ul class="todo-list">${c.items.join('')}</ul>
+      ${c.count > c.items.length ? `<button type="button" class="adm-link todo-more" data-go="${c.more}">Xem cả ${fmt(c.count)} ${icon('arrow-right')}</button>` : ''}
+    </section>`;
+  }
+
+  async function loadHome() {
+    if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
+    const params = filterParams();
+    const d = await get(`/api/admin/todo${params.toString() ? `?${params}` : ''}`);
+    if (d.auth === false) {
+      $('home-note').textContent = 'Máy chủ đang tắt đăng nhập nên không có lớp học và việc cần làm.';
+      ['home-todo', 'home-act', 'home-solved', 'home-due', 'home-groups'].forEach((id) => { $(id).innerHTML = ''; });
+      return;
+    }
+    $('home-note').textContent = !d.students ? 'Chưa có sinh viên nào trong phạm vi này. Tạo lớp ở Lớp học › Quản lý lớp rồi phát mã cho sinh viên.' : '';
+    const chip = (t) => `<span class="chip-s">${t}</span>`;
+    const link = (label, attrs) => `<button type="button" class="adm-link" ${attrs}>${label} ${icon('arrow-right')}</button>`;
+    const cards = [
+      { key: 'reports', icon: 'flag', urgent: true, title: 'Báo kết quả sai chưa xem', more: 'reports', count: d.reports.count,
+        desc: 'Sinh viên cho rằng hệ thống chấm sai. Kết luận giúp em biết nên sửa code hay không.',
+        items: d.reports.items.map((r, i) => `<li>${avatar(r.name, r.email)}<span>${who(r.name, r.email)} · <b>${esc(r.problem || 'Đề không tên')}</b></span>` +
+          `${chip(esc(ago(r.ts)))}<span class="todo-act"><button type="button" class="btn ${i ? 'btn-ghost' : 'btn-primary'} btn-sm" data-go="reports">${i ? 'Xem' : 'Xem và kết luận'}</button></span></li>`) },
+      { key: 'stuck', icon: 'life-buoy', title: 'Bạn đang kẹt', more: 'progress', count: d.stuck.count,
+        desc: `Nộp cùng một bài từ ${d.stuck.threshold} lần trở lên mà chưa AC.`,
+        items: d.stuck.items.map((x) => `<li>${avatar(x.name, x.email)}<span><button type="button" class="adm-link" data-student="${esc(x.email)}">${who(x.name, x.email)}</button> · <b>${esc(x.title)}</b></span>` +
+          `${chip(`${fmt(x.n)} lần`)}${x.help ? chip(x.help >= 5 ? 'đã xem lời giải' : `đã mở gợi ý ${x.help}`) : ''}` +
+          `${x.asks ? chip(`${icon('message-circle')} hỏi trợ giảng`) : ''}<span class="todo-act">${link('Mở bài nộp', `data-sub="${esc(x.sid)}"`)}</span></li>`) },
+      { key: 'idle', icon: 'moon-star', title: 'Lâu không thấy nộp bài', more: 'progress', count: d.idle.count,
+        desc: `Không nộp gì trong ${d.idle.days} ngày, hoặc chưa nộp bài nào từ khi vào lớp.`,
+        items: d.idle.items.map((x) => `<li>${avatar(x.name, x.email)}<span><button type="button" class="adm-link" data-student="${esc(x.email)}">${who(x.name, x.email)}</button></span>` +
+          `${chip(x.days == null ? 'chưa nộp bài nào' : `lần cuối ${fmt(x.days)} ngày trước`)}<span class="todo-act">${link('Xem bạn này', `data-student="${esc(x.email)}"`)}</span></li>`) },
+      { key: 'unhelpful', icon: 'message-square-warning', title: 'Trợ giảng bị đánh giá “Không ích”', more: 'learning', count: d.unhelpful.count,
+        desc: 'Câu trả lời sai hay khó hiểu thì thêm ghi chú cho lớp ở Nội dung › Kho ghi chú.',
+        items: d.unhelpful.items.map((a) => `<li><span>“${esc(a.question)}”</span>${chip(esc(QA_INTENT_VI[a.intent] || a.intent))}` +
+          `<span class="todo-act">${link('Đọc câu trả lời', 'data-go="learning"')}</span></li>`) },
+      { key: 'refl', icon: 'pen-line', title: 'Câu tự giải thích', more: 'learning', count: d.reflections.count,
+        desc: 'Sau khi sửa được bài, sinh viên viết một câu: sai vì đâu, đã sửa gì. Câu nói sai nguyên nhân là chỗ nên trao đổi.',
+        items: d.reflections.items.map((x) => `<li>${avatar(x.name, x.email)}<span>${who(x.name, x.email)} · <b>${esc(x.title)}</b>: “${esc(x.text)}”</span>` +
+          `<span class="todo-act">${link('Xem', `data-sub="${esc(x.sid)}"`)}</span></li>`) }
+    ];
+    if (d.judge_errors) {
+      cards.push({ key: 'je', icon: 'circle-alert', title: 'Bài nộp bị lỗi máy chấm', more: 'subs', count: d.judge_errors,
+        desc: 'Máy chấm không chạy được lượt chấm (JE); sinh viên không nhận được kết quả.', items: [] });
+    }
+    if (d.llm && d.llm.errors) {
+      cards.push({ key: 'llm', icon: 'cpu', title: 'Máy LLM lỗi trong 24 giờ', more: 'llm', count: d.llm.errors,
+        desc: `${fmt(d.llm.errors)} / ${fmt(d.llm.calls)} lời gọi bị lỗi. Xem máy nào lỗi ở Hệ thống › Máy LLM.`, items: [] });
+    }
+    const open = cards.filter((c) => c.count);
+    const done = cards.filter((c) => !c.count).map((c) => c.title.replace(/ chưa xem$/, ''));
+    if (!d.judge_errors) done.push('không có bài nộp bị lỗi máy chấm');
+    if (d.llm && !d.llm.errors) done.push(`Máy LLM chạy bình thường (${fmt(d.llm.calls)} lời gọi trong 24 giờ, không lỗi)`);
+    $('home-todo').innerHTML = open.map(homeCard).join('') +
+      (done.length ? `<p class="todo-done">${icon('circle-check')}<span><b>Không có việc:</b> ${esc(done.join(' · '))}</span></p>` : '');
+    const hour = new Date().getHours();
+    const cls = S.classes.find((c) => String(c.id) === $('f-class').value);
+    $('home-hi').textContent = `Chào buổi ${hour < 11 ? 'sáng' : hour < 13 ? 'trưa' : hour < 18 ? 'chiều' : 'tối'}`;
+    $('home-sub').innerHTML = open.length
+      ? `${esc(cls ? `Lớp ${cls.name}` : 'Các lớp của bạn')} có <b>${fmt(open.length)} việc</b> cần xem. Việc gấp ở trên cùng.`
+      : `${esc(cls ? `Lớp ${cls.name}` : 'Các lớp của bạn')} không có việc nào cần xem.`;
+    const badge = $('nav-todo');
+    badge.hidden = !open.length;
+    badge.textContent = fmt(open.length);
+    $('home-act-title').textContent = `Lớp ${spanLabel()}`;
+    const a = d.activity;
+    $('home-act').innerHTML = [[`${fmt(a.active)}/${fmt(d.students)}`, 'bạn có nộp bài'], [fmt(a.submissions), 'lượt nộp'],
+      [fmt(a.asks), 'câu hỏi trợ giảng']].map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('');
+    const bar = (n, of) => `<span class="bar" aria-hidden="true"><i style="width:${of ? Math.round((100 * n) / of) : 0}%"></i></span>`;
+    $('home-solved').innerHTML = d.solved.map((p) => `<div class="prow"><span>${esc(p.title)}</span>${bar(p.ac, d.students)}` +
+      `<span class="num">${fmt(p.ac)}/${fmt(d.students)}</span></div>`).join('') || '<p class="hint">Chưa giao đề nào cho lớp.</p>';
+    $('home-due').innerHTML = d.due.map((p) => `<div class="krow"><span><b>${esc(p.title)}</b> · hạn ${esc(day(p.due))}</span>` +
+      `<span>${fmt(p.ac)}/${fmt(d.students)} AC</span></div>`).join('') || '<p class="hint">Không có bài nào sắp tới hạn.</p>';
+    $('home-groups-title').textContent = `Lỗi lớp hay mắc (${d.error_days} ngày)`;
+    $('home-groups').innerHTML = d.groups.slice().sort((x, y) => y.students - x.students).slice(0, 4).map((g) =>
+      `<div class="krow"><span>${esc(g.label)}</span><b>${fmt(g.students)} bạn</b></div>`).join('') || '<p class="hint">Chưa có lỗi nào.</p>';
+  }
+
   /* ---------- Tiến độ (src/progress.py) ---------- */
   const NEED_VI = { stuck: 'kẹt', idle: 'ngừng nộp', never: 'chưa nộp bài nào' };
 
@@ -885,12 +979,13 @@
   }
 
   /* ---------- tab ---------- */
-  const LOAD = { overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
+  const LOAD = { home: loadHome, overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
     knowledge: loadKnowledge, classes: loadClasses, progress: loadProgress, learning: loadLearning, reports: loadReports,
     activity: loadActivity };
 
   /* Một dòng nói tab dùng để làm gì (góp ý 17/11/2026: nhiều tab, không biết tab nào làm gì). */
   const TAB_DESC = {
+    home: '',
     overview: 'Cả hệ thống: người dùng, lượt chấm, token theo việc và lưu lượng chấm bài theo giờ.',
     subs: 'Bài nộp của sinh viên trong lớp bạn vào các đề của bộ đề lớp; bấm Xem để đọc code và kết quả.',
     progress: 'Bảng sinh viên × đề của lớp, nhóm lỗi lớp hay mắc và ai cần hỗ trợ; lọc theo lớp và khoảng ngày.',
@@ -984,6 +1079,7 @@
   function show(tab) {
     S.tab = tab;
     $('adm-desc').textContent = TAB_DESC[tab] || '';
+    $('adm-desc').hidden = !TAB_DESC[tab];
     document.querySelectorAll('#adm-nav [data-tab]').forEach((b) => {
       if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
@@ -1177,6 +1273,13 @@
       if (b) showSub(b.dataset.sid).catch((ex) => { $('pg-note').textContent = ex.message; });
     });
     $('rp-list').addEventListener('click', reportAct);
+    document.querySelector('[data-pane="home"]').addEventListener('click', (e) => {
+      const go = e.target.closest('[data-go]');
+      const sub = e.target.closest('[data-sub]');
+      if (e.target.closest('[data-student]')) show('progress');
+      else if (go) show(go.dataset.go);
+      else if (sub) showSub(sub.dataset.sub).catch((ex) => { $('home-note').textContent = ex.message; });
+    });
     $('cl-list').addEventListener('click', classAct);
     $('cl-form').addEventListener('submit', async (e) => {
       e.preventDefault();

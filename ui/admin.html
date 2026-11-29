@@ -42,6 +42,10 @@
          Esc hoặc bấm ra ngoài để đóng. Mục không có quyền bị ẩn; nhóm không còn mục nào cũng ẩn. -->
     <nav class="adm-nav" id="adm-nav" aria-label="Mục quản lý">
       <ul class="adm-nav-list">
+        <li class="adm-group" data-group="home">
+          <button type="button" class="adm-top" data-tab="home" data-perm="stats"><i data-icon="house"></i>Việc cần làm
+            <span class="adm-count" id="nav-todo" hidden></span></button>
+        </li>
         <li class="adm-group" data-group="class">
           <button type="button" class="adm-top" aria-expanded="false" aria-controls="menu-class">
             <i data-icon="school"></i>Lớp học<i data-icon="chevron-down" data-cls="ic-caret"></i></button>
@@ -100,7 +104,27 @@
     </form>
     <p id="adm-desc" class="adm-desc"></p>
 
-    <section class="panel adm-pane" data-pane="overview" aria-label="Tổng quan">
+    <!-- Việc cần làm (GET /api/admin/todo): mỗi thẻ một việc kèm nút đi thẳng tới chỗ xử lý; việc bằng 0 gom một dòng -->
+    <section class="adm-pane home" data-pane="home" data-filter="full" aria-labelledby="home-hi" hidden>
+      <div><h2 id="home-hi" class="home-hi">Việc cần làm</h2><p id="home-sub" class="home-sub"></p></div>
+      <p id="home-note" class="hint" aria-live="polite"></p>
+      <div class="home-cols">
+        <div id="home-todo" class="home-todo"></div>
+        <aside class="home-side" aria-label="Tình hình lớp">
+          <section class="home-card"><h3 class="home-h"><i data-icon="chart-column"></i><span id="home-act-title">Lớp</span></h3>
+            <div id="home-act" class="home-act"></div>
+            <h4 class="home-h4">Số bạn đã AC theo bài</h4><div id="home-solved"></div>
+            <button type="button" class="adm-link" data-go="progress">Xem lưới tiến độ <i data-icon="arrow-right"></i></button></section>
+          <section class="home-card"><h3 class="home-h"><i data-icon="calendar-clock"></i>Hạn sắp tới</h3>
+            <div id="home-due"></div></section>
+          <section class="home-card"><h3 class="home-h"><i data-icon="bug"></i><span id="home-groups-title">Lỗi lớp hay mắc</span></h3>
+            <div id="home-groups"></div>
+            <p class="hint">Nhóm lỗi đông nhất nên được nói lại trên lớp.</p></section>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel adm-pane" data-pane="overview" aria-label="Tổng quan" hidden>
       <div class="adm-bar" id="ov-bar"><label for="ov-span">Khoảng</label>
         <select id="ov-span"><option value="0">Hôm nay</option><option value="7">7 ngày</option>
           <option value="30">30 ngày</option><option value="custom">Tùy chọn</option></select>

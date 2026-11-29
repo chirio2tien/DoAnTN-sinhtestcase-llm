@@ -116,3 +116,70 @@
 .cm-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .cm-item { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); }
 .cm-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-1) 0; }
+
+/* Việc cần làm (mockup m_e1, 29/11/2026): mỗi thẻ một việc; nền trắng, biểu tượng xám, chỉ báo sai có vạch đậm */
+.home { gap: var(--space-4); }
+.home-hi { margin: 0; font-size: var(--fs-2xl); }
+.home-sub { margin: 2px 0 0; color: var(--muted); }
+.home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-5); align-items: start; }
+.home-todo, .home-side { display: flex; flex-direction: column; gap: var(--space-3); }
+.todo, .home-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: var(--space-4) var(--space-5);
+  box-shadow: var(--shadow-1);
+}
+.todo { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: var(--space-2) var(--space-4); }
+.todo.is-urgent { border-left: 3px solid var(--text); }
+.todo-ic { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; background: var(--surface-2); color: var(--muted); }
+.todo-ic .ic { width: 24px; height: 24px; }
+.todo-head h3 { margin: 2px 0; font-size: var(--fs-lg); }
+.todo-head p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.todo-num { font-size: var(--fs-2xl); font-weight: 800; line-height: 1; }
+.todo-list, .todo-more { grid-column: 2 / 4; }
+.todo-list { list-style: none; margin: 0; padding: 0; }
+.todo-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) 0;
+  border-top: 1px dashed var(--border); font-size: var(--fs-sm);
+}
+.todo-act { margin-left: auto; }
+.todo-more { justify-self: start; }
+.todo-done {
+  display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--muted); font-size: var(--fs-sm);
+}
+.av {
+  width: 30px; height: 30px; flex: none; display: inline-grid; place-items: center; border-radius: 50%;
+  background: var(--surface-3); color: var(--text); font-size: 11px; font-weight: 700;
+}
+.chip-s {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px var(--space-2); border-radius: var(--radius-pill);
+  background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs);
+}
+.chip-s .ic { width: 13px; height: 13px; }
+.adm-link {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--link);
+  font: 600 var(--fs-sm) var(--font-sans); cursor: pointer; text-align: left;
+}
+.adm-link .ic { width: 15px; height: 15px; }
+.adm-link:hover { text-decoration: underline; }
+.home-h { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--fs-md); }
+.home-h .ic { color: var(--muted); }
+.home-h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs-sm); }
+.home-act { display: flex; gap: var(--space-5); }
+.home-act b { display: block; font-size: var(--fs-xl); }
+.home-act span { color: var(--muted); font-size: var(--fs-xs); }
+.prow { display: grid; grid-template-columns: minmax(0, 120px) 1fr 44px; gap: var(--space-2); align-items: center; padding: 4px 0; font-size: var(--fs-sm); }
+.prow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .num { text-align: right; color: var(--muted); }
+.bar { display: flex; height: 8px; border-radius: var(--radius-pill); background: var(--surface-3); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--muted); }
+.krow { display: flex; justify-content: space-between; gap: var(--space-3); padding: 6px 0; border-top: 1px dashed var(--border); font-size: var(--fs-sm); }
+.krow:first-child { border-top: 0; }
+.home-card .adm-link { margin-top: var(--space-2); }
+@media (max-width: 900px) {
+  .home-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .todo { grid-template-columns: 40px minmax(0, 1fr) auto; padding: var(--space-3); }
+  .todo-ic { width: 40px; height: 40px; }
+  .todo-list, .todo-more { grid-column: 1 / 4; }
+}

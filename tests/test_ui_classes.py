@@ -447,6 +447,18 @@ const [base, gvEmail] = process.argv.slice(2);
   const login = await page.evaluate(async (email) => (await fetch('/api/auth/login', { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) })).status, gvEmail);
   await page.goto(base + '/admin.html');
+  // trang mở đầu: Việc cần làm (bạn kẹt, bạn chưa nộp), bấm Mở bài nộp ngay trên thẻ
+  await page.waitForSelector('#home-todo .todo');
+  const home = await page.evaluate(() => ({
+    cards: Array.from(document.querySelectorAll('#home-todo .todo')).map((c) => c.innerText.replace(/\s+/g, ' ')),
+    done: (document.querySelector('.todo-done') || {}).textContent || '', badge: document.getElementById('nav-todo').textContent,
+    solved: document.getElementById('home-solved').innerText.replace(/\s+/g, ' '),
+    wide: document.documentElement.scrollWidth - window.innerWidth,
+    injected: window.pwned === 1 || document.querySelectorAll('[data-pane="home"] img').length }));
+  await page.click('#home-todo [data-sub]');
+  await page.waitForSelector('#dlg-sub[open]');
+  const homeSub = await page.evaluate(() => document.getElementById('dlg-sub-meta').textContent);
+  await page.click('#dlg-sub form button');
   await goTab(page, 'progress');
   await page.waitForSelector('#pg-rows .pg-btn');
   const groups = await page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('#pg-groups li'))
@@ -474,7 +486,8 @@ const [base, gvEmail] = process.argv.slice(2);
   await page.waitForFunction(() => !document.querySelector('#pg-rows .pg-btn'));
   const old = await page.evaluate(() => document.getElementById('pg-csv').getAttribute('href'));
   const dueHead = head.join('|');
-  console.log(JSON.stringify({ login, groups, need, head, cells, injected, wide, csv, opened, csvClass, old, dueHead, errors }));
+  console.log(JSON.stringify({ login, groups, need, head, cells, injected, wide, csv, opened, csvClass, old, dueHead, home,
+    homeSub, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -1291,8 +1304,8 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
-        self.assertEqual(out["tabs"], ["progress", "subs", "reports", "learning", "classes", "problems", "roadmap",
-                                       "knowledge"])  # Giảng viên: nhóm Lớp học và Nội dung, không có Hệ thống
+        self.assertEqual(out["tabs"], ["home", "progress", "subs", "reports", "learning", "classes", "problems",
+                                       "roadmap", "knowledge"])  # Giảng viên: không có nhóm Hệ thống
         self.assertRegex(out["code"], r"^[A-HJ-NP-Z2-9]{6}$")
         self.assertIn(out["code"], out["created"])
         self.assertIn("không đúng", out["wrong"])
@@ -1507,6 +1520,17 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual((out["errors"], out["login"]), ([], 200))
+        home = out["home"]  # Việc cần làm: chỉ hai việc có số, các việc bằng 0 gom vào dòng "Không có việc"
+        self.assertEqual((len(home["cards"]), home["badge"]), (2, "2"))
+        self.assertIn("Bạn đang kẹt", home["cards"][0])
+        for part in ("Đếm ô tường", "5 lần", "đã mở gợi ý 2", "<img"):  # tên có thẻ HTML hiện thành chữ
+            self.assertIn(part, home["cards"][0])
+        self.assertIn("Lâu không thấy nộp bài", home["cards"][1])
+        self.assertIn("chưa nộp bài nào", home["cards"][1])
+        self.assertIn("Báo kết quả sai", home["done"])
+        self.assertIn("Đếm ô tường 0/2", home["solved"])
+        self.assertEqual((home["wide"] <= 0, home["injected"]), (True, 0))
+        self.assertIn("pga@student.tdmu.edu.vn", out["homeSub"])
         self.assertEqual((out["groups"]["tle"], out["groups"]["tran_so"]), ("1", "0"))
         self.assertIn("kẹt", out["need"])
         self.assertIn("Đếm ô tường", out["need"])
