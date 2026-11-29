@@ -1470,6 +1470,10 @@ def literal_newlines(text: str) -> str:
     """Input nhiều dòng LLM viết trong một cặp `…` với \\n gõ thẳng (`1\\n2 1\\n979 979`, lượt đánh giá 21/11/2026)
     → khối ``` nhiều dòng như người học thấy ở thẻ Phản ví dụ."""
     def block(m: re.Match) -> str:
+        # code có \\n trong chuỗi / ký tự ('\\n', "YES\\n", printf("%d\\n")) giữ nguyên: trước 29/11/2026 `'\\n'` bị tách
+        # thành khối hai dòng chỉ có dấu ' (câu trả lời khuyên đổi endl sang '\\n')
+        if re.search(r"['\"]", m.group(1)):
+            return m.group(0)
         body = m.group(1).replace("\\n", "\n").strip("\n")
         return f"\n```\n{body}\n```\n"
 

@@ -334,6 +334,8 @@ class LlmTests(OfflineCase):
     def test_literal_newlines_and_input_equality(self):
         self.assertEqual(qa.literal_newlines("Input `1\\n2 1` sai."), "Input \n```\n1\n2 1\n```\n sai.")
         self.assertEqual(qa.literal_newlines("```\nputs(\"a\\n\");\n```"), "```\nputs(\"a\\n\");\n```")  # khối code: giữ
+        for code in ("`'\\n'`", '`"YES\\n"`', '`printf("%d\\n", x)`'):  # \\n trong chuỗi / ký tự C++: giữ nguyên
+            self.assertEqual(qa.literal_newlines(f"đổi sang {code} nhanh hơn"), f"đổi sang {code} nhanh hơn")
         src = "int a, b; cin >> a >> b;"
         self.assertEqual(qa.redact_locked("Khi `a = b` thì vòng lặp phải chạy.", src, data="4 4"),
                          "Khi `a = b` thì vòng lặp phải chạy.")

@@ -905,7 +905,7 @@
       return `<div class="msg user"><div class="msg-who">Bạn hỏi · <span class="hint">${escapeHtml(asked)}</span></div>` +
         `<div class="msg-text">${escapeHtml(m.question)}</div></div>` +
         `<div class="msg"><div class="msg-who">${a.who}</div><div class="msg-text">${a.html}</div>` +
-        `${live && m.helpful == null ? voteHtml(m.id) : ''}</div>`;
+        `${live && m.helpful == null && worthVote(m) ? voteHtml(m.id) : ''}</div>`;
     }).join('');
   }
 
@@ -2129,6 +2129,14 @@
       '<span class="hint qa-vote-note" aria-live="polite"></span></div>';
   }
 
+  // Chỉ hỏi "có giúp không" ở câu trả lời đáng đánh giá (góp ý 29/11/2026: hiện dưới mọi câu thì rối): câu LLM viết,
+  // thuộc loại câu hỏi chính và đủ dài. Câu trả lời tự động, từ chối xin code / ngoài phạm vi, câu ngắn thì không hỏi.
+  const VOTE_INTENTS = ['why_wrong', 'explain_flow', 'boundary', 'optimize', 'concept'];
+  const VOTE_MIN_CHARS = 300;
+  function worthVote(d) {
+    return !!d.llm && VOTE_INTENTS.includes(d.intent) && String(d.answer || '').length > VOTE_MIN_CHARS;
+  }
+
   async function sendVote(b) {
     const box = b.closest('.qa-vote');
     const helpful = !b.dataset.why && b.dataset.vote === '1';
@@ -2187,7 +2195,7 @@
     try {
       const d = await api('/api/ask', { run_id: lr.run_id, question: q, notes });
       const a = answerHtml(d);
-      pending.innerHTML = `<div class="msg-who">${a.who}</div><div class="msg-text">${a.html}</div>${d.answer_id ? voteHtml(d.answer_id) : ''}`;
+      pending.innerHTML = `<div class="msg-who">${a.who}</div><div class="msg-text">${a.html}</div>${d.answer_id && worthVote(d) ? voteHtml(d.answer_id) : ''}`;
       staggerAnswer(pending);
       $('chat-box').scrollTop = $('chat-box').scrollHeight;
       pending.scrollIntoView({ behavior: scrollBehavior, block: 'nearest' });

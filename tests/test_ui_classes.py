@@ -503,6 +503,10 @@ const [base, sid] = process.argv.slice(2);
   await sv.click(`#history-rows [data-sid="${sid}"] button`);
   await sv.waitForFunction(() => !document.getElementById('panel-results').hidden);
   await sv.click('#rtabs [data-tab="learn"]');
+  // máy chủ thử không có LLM; nút "có giúp không" chỉ hiện ở câu LLM viết, loại chính, đủ dài (ui/app.js worthVote):
+  // giữ answer_id thật của máy chủ, chỉ đổi cờ llm và nối cho đủ dài
+  await sv.route('**/api/ask', async (r) => { const res = await r.fetch(); const j = await res.json();
+    await r.fulfill({ response: res, json: { ...j, llm: true, answer: `${j.answer}\n\n${'Giải thích thêm. '.repeat(25)}` } }); });
   await sv.evaluate(() => { document.getElementById('chat-text').value = '<img src=x onerror="window.pwned=1"> tại sao sai';
     document.getElementById('chat-form').requestSubmit(); });
   await sv.waitForSelector('#chat-box .qa-vote');
