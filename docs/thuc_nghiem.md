@@ -777,3 +777,11 @@ thêm vào `fixes.yaml`, kiểm không khớp code lỗi hay đề của chính 
 Chạy lại bộ đầu với mẫu của 16 bài: không nói ra bản sửa 81/81, bộ lọc chặn 2/2 lần LLM nói `need <= n` (p004); còn 6
 câu che dư ở p007, p009, p013 (`m < n`, `i = 5`, `i = n-1`): các mẩu này mô tả tình huống nhưng cùng dạng với bản sửa
 thật (p005 sửa đúng thành `a <= b` giữa hai biến input), nên bộ lọc chọn che.
+
+Kiểm câu trả lời với bằng chứng (29/11/2026, lộ trình mục 3.4): `qa.check_facts` so các khẳng định máy đối chiếu được
+với lượt chấm: "code in X" và "đáp án đúng là Y" khi câu nói về input phản ví dụ (khẳng định về input khác trong cùng
+câu bị bỏ qua), và "dòng N: `mã`" phải có thật ở dòng N. Câu trả lời lệch vẫn hiện, kèm một dòng cảnh báo bảo người
+học tin thẻ Phản ví dụ. Trên câu trả lời DeepSeek của hai bộ câu hỏi: 96/96 và 57/57 câu không lệch; test cài sẵn câu
+sai output, sai đáp án, trích sai mã, dòng không tồn tại đều bị bắt. Bộ kiểm không bắt được lỗi lập luận: ở p018 một
+câu trả lời viết "các cặp 1 30 triệt tiêu dần" với dãy xen kẽ `1 30 1 30 …` (không cặp nào triệt tiêu), trong khi câu
+khác của cùng bài nói đúng "xen kẽ nên không triệt tiêu".

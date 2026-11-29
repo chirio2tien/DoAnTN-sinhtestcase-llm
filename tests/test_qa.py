@@ -351,6 +351,23 @@ class LlmTests(OfflineCase):
         self.assertIn("In `need - n = -2`, chọn `other = second = 0`.", out)  # vết tính
         self.assertNotIn("need = 0", out)  # gán đáp án đúng cho một biến: bản sửa
 
+    def test_answer_contradicting_evidence_gets_a_warning(self):
+        """Lộ trình hội đồng mục 3.4: câu trả lời LLM nói sai output / đáp án của phản ví dụ hay trích sai mã ở một dòng
+        thì kèm cảnh báo; nói đúng thì không. Khẳng định về một input khác trong cùng câu không bị so."""
+        cases = {"Với input `2 / -5 -3`, code in `-8` nhưng đáp án đúng là `-6`.": ["code in -8"],
+                 "Lỗi ở dòng 4: `int best = 1;`.": ["dòng 4 không có"],
+                 "Xem dòng 90: `return best;`.": ["nhắc dòng 90"],
+                 "Với input `2 / -5 -3`, code in `0` nhưng đáp án đúng là `-6`; với `3 1 2 3` code in `5`.": [],
+                 "Lỗi ở dòng 4: `int best = 0;`, với phản ví dụ code in `0`.": []}
+        for text, want in cases.items():
+            with self.subTest(text):
+                reply, _ = self.ask_with(text=text)
+                got = reply["fact_issues"]
+                self.assertEqual(len(got), len(want), got)
+                for w, g in zip(want, got):
+                    self.assertIn(w, g)
+                self.assertEqual(qa.FACT_NOTE in reply["answer"], bool(want))
+
     def test_concept_answers_skip_fix_filter(self):
         text = "Fibonacci: `f(n) = f(n-1) + f(n-2)`, cần lưu lại để không tính lại."
         client = mock.Mock()

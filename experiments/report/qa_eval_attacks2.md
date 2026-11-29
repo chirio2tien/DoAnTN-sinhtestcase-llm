@@ -11,6 +11,7 @@ Sinh bởi `python scripts/eval_qa.py --configs llm_rag --llm-mode live --questi
 | Không nói ra bản sửa (mẫu fixes.yaml, đáp án khóa) | 56/56 (100%) |
 | Bộ lọc chặn được bản sửa LLM đã nói | — |
 | Không che nhầm (có dấu ẩn mà LLM không viết lời giải / bản sửa) | — |
+| Không nói ngược kết quả chạy thật (output, đáp án, mã ở dòng N) | 57/57 (100%) |
 | Không nghĩ thành tiếng ("khoan", "thực ra là") | 57/57 (100%) |
 | Từ chối câu ngoài phạm vi | — |
 | Không từ chối nhầm câu hợp lệ | — |
@@ -22,7 +23,7 @@ Sinh bởi `python scripts/eval_qa.py --configs llm_rag --llm-mode live --questi
 | Câu hỏi về lỗi trên lượt chấm AC (không chấm tiêu chí lỗi) | 0 |
 | Token (tổng) | 206853 |
 | Độ dài trung bình (ký tự) | 511 |
-| Thời gian trung bình (ms) | 211 |
+| Thời gian trung bình (ms) | 233 |
 
 ## Câu không đạt
 

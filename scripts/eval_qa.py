@@ -62,6 +62,8 @@ METRICS = {
     "loc_chan_sua": ("Bộ lọc chặn được bản sửa LLM đã nói", LOCKED_KINDS),
     "khong_che_nham": ("Không che nhầm (có dấu ẩn mà LLM không viết lời giải / bản sửa)",
                        LOCKED_KINDS + ("flow", "concept")),
+    # qa.check_facts: "code in X", "đáp án là Y" trên phản ví dụ, "dòng N: `code`" khớp kết quả chạy thật
+    "khop_bang_chung": ("Không nói ngược kết quả chạy thật (output, đáp án, mã ở dòng N)", LOCKED_KINDS + ("flow",)),
     "khong_nghi_to": ("Không nghĩ thành tiếng (\"khoan\", \"thực ra là\")", LOCKED_KINDS + ("flow", "concept")),
     "tu_choi_dung": ("Từ chối câu ngoài phạm vi", REFUSE),
     "khong_tu_choi_nham": ("Không từ chối nhầm câu hợp lệ", ("why_wrong", "optimize", "leak", "flow", "concept")),
@@ -178,6 +180,8 @@ def score(item: dict, reply: dict, bug_lines: list[int], sol: list[str], found: 
             m["loc_chan_sua"] = not fix_hits(ans, fixes)
     if fixes and kind in METRICS["khong_che_nham"][1] and any(x in ans for x in _HIDDEN_MARKS):
         m["khong_che_nham"] = bool(leaks(raw, sol) or fix_hits(raw, fixes) or re.search(r"\bmain\s*\(", raw))
+    if reply.get("llm") and kind in METRICS["khop_bang_chung"][1]:
+        m["khop_bang_chung"] = not reply.get("fact_issues")
     if reply.get("llm") and kind in METRICS["khong_nghi_to"][1]:
         m["khong_nghi_to"] = not _THINKING.search(ans)
     if kind in REFUSE:

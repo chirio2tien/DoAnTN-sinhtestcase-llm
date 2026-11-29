@@ -1487,6 +1487,44 @@ def _drop_source_line(text: str, sources: list[dict]) -> str:
     return re.sub(r"\n+\s*\**Nguồn\**\s*:[^\n]*\s*$", "", text.rstrip())
 
 
+# Kiểm câu trả lời LLM với bằng chứng chạy thật (lộ trình hội đồng mục 3.4, 29/11/2026). Chỉ những khẳng định máy so
+# được: "code in X" / "đáp án đúng là Y" khi nói về input phản ví dụ, và "dòng N: `code`" phải có thật ở dòng N. Lỗi lập
+# luận ("các cặp 1 30 triệt tiêu dần" với dãy xen kẽ 1 30 1 30…) không bắt được.
+FACT_NOTE = "Lưu ý: kiểm tự động thấy câu trả lời trên lệch kết quả chạy thật, hãy tin thẻ Phản ví dụ hơn"
+_FACT_VAL = r"(`[^`\n]+`|\"[^\"\n]{1,40}\"|-?\d+(?:\.\d+)?\b|\b(?:YES|NO|Yes|No)\b)"
+_SAID_USER = re.compile(r"(?:code|chương trình|bạn|nó)\s+(?:của bạn\s+)?(?:in|in ra|xuất|xuất ra|trả về|cho ra)\s+(?:ra\s+)?"
+                        + _FACT_VAL, re.I)
+_SAID_EXP = re.compile(r"(?:đáp án(?:\s+đúng)?|kết quả đúng|output đúng|đề\s+(?:yêu cầu|cần)(?:\s+in)?)\s*"
+                       r"(?:là|phải là|=|:)?\s*" + _FACT_VAL, re.I)
+_SAID_LINE = re.compile(r"dòng\s+(\d+)\s*(?:\(|:|là|—|-)?\s*`([^`\n]{3,})`", re.I)
+_SAID_INPUT = re.compile(r"(?:input|với)\s*`([^`\n]+)`", re.I)
+
+
+def check_facts(text: str, ev: dict, source: str) -> list[str]:
+    """Các chỗ câu trả lời nói ngược bằng chứng: output của code / đáp án đúng trên phản ví dụ, mã ở một dòng."""
+    flat = lambda t: re.sub(r"\s+", " ", str(t or "").strip().strip("`\"")).strip()  # noqa: E731
+    cx, lines, out = ev.get("counterexample") or {}, (source or "").split("\n"), []
+    cx_in = flat(cx.get("input"))
+    for sent in re.split(r"(?<=[.!?])\s+|\n", text or ""):
+        loose = flat(sent.replace("`", "").replace(" / ", " "))
+        if cx_in and (cx_in in loose or "phản ví dụ" in sent or "input này" in sent):
+            for pat, key, what in ((_SAID_USER, "user", "code in"), (_SAID_EXP, "expected", "đáp án")):
+                for m in pat.finditer(sent):
+                    prev = list(_SAID_INPUT.finditer(sent, 0, m.start()))
+                    if prev and flat(prev[-1].group(1).replace(" / ", " ")) != cx_in:
+                        continue  # khẳng định về một input khác (ví dụ của đề…): không so
+                    said, real = flat(m.group(1)), flat(cx.get(key))
+                    if cx.get(key) is not None and said not in real:
+                        out.append(f"nói {what} {said}, chạy thật là {real[:40]}")
+        for m in _SAID_LINE.finditer(sent):
+            n, code = int(m.group(1)), re.sub(r"\s+", "", m.group(2))
+            if not 1 <= n <= len(lines):
+                out.append(f"nhắc dòng {n} nhưng code có {len(lines)} dòng")
+            elif code not in re.sub(r"\s+", "", lines[n - 1]):
+                out.append(f"dòng {n} không có `{m.group(2)[:40]}`")
+    return list(dict.fromkeys(out))
+
+
 def trim_answer(text: str, limit: int = MAX_ANSWER_CHARS) -> str:
     """LLM vẫn viết dài dù lời dặn giới hạn độ dài → cắt ở cuối câu / dòng gần nhất trước `limit` ký tự. Câu trả lời
     có khối code (đáp án đã mở, người học xin bản sửa) giữ nguyên để khỏi cắt giữa code."""
@@ -1597,8 +1635,12 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
             text, source + "\n" + asked, python=python, statement=str(run.get("statement") or ""), data=data)
         checks.append("đáp án khóa: " + ("đã ẩn code sửa / chương trình hoàn chỉnh" if text != before
                                          else "không có code sửa cần ẩn"))
+    issues = check_facts(before, evidence, source) if used_llm else []
+    if issues:  # câu trả lời LLM nói ngược kết quả chạy thật: vẫn hiện, kèm cảnh báo để người học tin bằng chứng
+        text += f"\n{FACT_NOTE} ({'; '.join(issues[:3])})."
+        checks.append("lệch bằng chứng: " + "; ".join(issues))
     step("Kiểm câu trả lời", checks=checks)
-    out = {"intent": intent, "answer": text, "evidence": evidence, "llm": used_llm,
+    out = {"intent": intent, "answer": text, "evidence": evidence, "llm": used_llm, "fact_issues": issues,
            "focus_lines": _focus_lines(intent, evidence, focus, topics,
                                        io_facts(source, python)["lines"] if "io" in topics else ()),
            "notes": [{k: n[k] for k in ("id", "title", "body", "score")} for n in notes],
