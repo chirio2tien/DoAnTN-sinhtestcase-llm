@@ -2,8 +2,8 @@
 name: nhac-lai-y
 description: Nhắc lại ý người dùng trước khi làm. Dùng MỖI KHI nhận một yêu cầu mới của người dùng trong repo này (sửa
   code, thêm tính năng, chạy thử, viết tài liệu, quay video…), trước lời gọi công cụ đầu tiên làm thay đổi gì đó. Viết
-  lại bằng lời của mình người dùng muốn gì, phạm vi tới đâu, xong thì trông thế nào; hỏi lại khi có nhiều cách hiểu
-  dẫn tới kết quả khác nhau hoặc việc khó quay lại.
+  lại bằng lời của mình người dùng muốn gì, phạm vi tới đâu, xong thì trông thế nào, rồi DỪNG chờ người dùng xác nhận;
+  chỉ bắt tay làm sau khi người dùng đồng ý.
 ---
 
 # Nhắc lại ý người dùng trước khi làm
@@ -30,15 +30,20 @@ Một đoạn ngắn, mở đầu bằng "Tôi hiểu yêu cầu như sau:" (ho�
 
 Giữ ngắn: 2–6 câu cho việc thường, một danh sách ngắn cho việc nhiều phần. Không lặp lại cả kế hoạch chi tiết.
 
-## Làm tiếp hay dừng hỏi
+## Luôn dừng chờ xác nhận
 
-- **Làm tiếp ngay** sau đoạn nhắc lại khi chỉ có một cách hiểu hợp lý và việc quay lại được (sửa code trên nhánh, chạy
-  test, viết tài liệu). Người dùng vẫn chen vào sửa được giữa chừng.
-- **Dừng hỏi** (một câu hỏi cụ thể, kèm các phương án) khi:
-  - có hai cách hiểu trở lên dẫn tới kết quả khác hẳn nhau;
-  - việc khó quay lại hoặc ra ngoài máy: xóa dữ liệu, đẩy lên nhánh khác, đổi môi trường, gọi dịch vụ tính tiền nhiều,
-    chạm dữ liệu thật (Turso, dữ liệu sinh viên);
-  - yêu cầu mâu thuẫn với quy định đã có (CLAUDE.md, lời dặn trước đó của người dùng).
+Người dùng chốt ngày 29/11/2026: sau đoạn nhắc lại thì **dừng lượt, chờ người dùng xác nhận**, với mọi yêu cầu, kể cả
+khi chỉ có một cách hiểu và việc quay lại được. Bản đầu của skill cho phép "làm tiếp ngay" trong trường hợp đó; một yêu
+cầu về animation đã bị làm luôn khi người dùng chưa đồng ý, và người dùng phải ngắt giữa chừng.
+
+- Trước khi người dùng xác nhận: chỉ được đọc để hiểu (xem code, tài liệu, chạy lệnh chỉ đọc). Không tạo, sửa, xóa file,
+  không commit, không gọi dịch vụ tính tiền.
+- Kết thúc đoạn nhắc lại bằng câu hỏi rõ: đúng ý chưa, và các điểm cần người dùng chọn (mỗi điểm kèm phương án).
+- Người dùng xác nhận ("đúng", "làm đi", "làm 1 trước rồi 2"…) thì làm đúng phạm vi đã nhắc lại; muốn làm rộng hơn thì
+  nhắc lại phần thêm và chờ xác nhận lần nữa.
+- Người dùng sửa ý thì nhắc lại bản đã sửa, chờ xác nhận lại.
+- Hook (vd yêu cầu commit file chưa theo dõi) không phải là xác nhận của người dùng. Bản nháp chưa được đồng ý thì không
+  commit; cất ra ngoài repo nếu cần giữ cây làm việc sạch.
 
 ## Ví dụ
 
@@ -49,6 +54,7 @@ Yêu cầu: "ấn vào lịch sử coi lại toàn bộ luôn kể cả chat llm
 > Codeforces, dán tay); không đổi dòng thời gian các lần nộp trong tab Lịch sử của kết quả. Xong khi: khởi động lại
 > máy chủ, mở lại từ Lịch sử, trang không gửi lần chấm nào mà vẫn đủ đề, kết quả và các câu hỏi đáp. Giả định: lượt chấm
 > quá 7 ngày thì không dựng lại được, chỉ hiện code và hội thoại kèm lời nhắc.
+> Đúng ý bạn chưa? Nếu đúng thì tôi bắt đầu.
 
 Yêu cầu: "xóa dữ liệu cũ trên máy chủ đi"
 

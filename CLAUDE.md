@@ -8,7 +8,8 @@ lập trình thi đấu — hệ thống không giải hộ mà chỉ ra input c
 để người học tự sửa. Mọi quyết định thiết kế, thực nghiệm và cách viết báo cáo bám theo mục tiêu này.
 
 **Trước mỗi yêu cầu mới của người dùng**: dùng skill `.claude/skills/nhac-lai-y`, nhắc lại ý họ theo cách mình hiểu
-(muốn gì, phạm vi, xong khi nào, giả định) rồi mới làm; hỏi lại khi có nhiều cách hiểu hoặc việc khó quay lại.
+(muốn gì, phạm vi, xong khi nào, giả định), rồi dừng chờ người dùng xác nhận; chưa xác nhận thì không sửa, tạo hay
+commit gì.
 
 **Viết tài liệu Markdown** (`docs/`, README, chương báo cáo): dùng skill `.claude/skills/viet-tai-lieu` — câu cụ thể,
 số liệu truy được nguồn, tránh dấu hiệu văn bản máy sinh, rà bằng lệnh grep trong skill trước khi commit.
