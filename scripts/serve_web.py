@@ -30,8 +30,8 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
 
-from src import (api_run, auth, classroom, comments, db, jobs, learning, problemset, progress, reports,  # noqa: E402
-                 roadmap, traffic)
+from src import (api_run, auth, classroom, comments, dashboard, db, jobs, learning, problemset,  # noqa: E402
+                 progress, reports, roadmap, traffic)
 from src.answer_gate import evaluate_gate  # noqa: E402
 from src.answer_gate.hints import MAX_LEVEL, evidence_hints  # noqa: E402
 from src.explainer import knowledge  # noqa: E402
@@ -832,6 +832,29 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+        elif path in ("/api/admin/todo", "/api/admin/student") and self._admin("stats"):
+            me = self._user()
+            if me is None:  # tắt đăng nhập: không có lớp
+                self._json(200, {"ok": True, "auth": False})
+                return
+            cid = (query.get("class") or [""])[0] or None
+            try:
+                since, until = _day_range((query.get("from") or [""])[0], (query.get("to") or [""])[0])
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+                return
+            try:
+                if path == "/api/admin/todo":
+                    data = dashboard.todo(me, cid, since=since, until=until, llm=self._may("llm"))
+                else:
+                    data = dashboard.student(me, (query.get("email") or [""])[0], cid)
+            except classroom.Forbidden as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+                return
+            except auth.AuthError as exc:
+                self._json(404, {"ok": False, "error": str(exc)})
+                return
+            self._json(200, {"ok": True, "auth": True, **data})
         elif path == "/api/admin/reports" and self._admin("stats"):
             me = self._user()
             if me is None:
@@ -897,7 +920,8 @@ class Handler(SimpleHTTPRequestHandler):
                                                               "/api/admin/learning", "/api/admin/learning.csv",
                                                               "/api/admin/reports", "/api/admin/traffic",
                                                               "/api/admin/traffic.csv",
-                                                              "/api/admin/classes/members"):
+                                                              "/api/admin/classes/members", "/api/admin/todo",
+                                                              "/api/admin/student"):
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
     def _handle_submissions(self, path: str, query: dict) -> None:
