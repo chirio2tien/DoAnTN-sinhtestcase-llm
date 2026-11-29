@@ -574,11 +574,12 @@ const [base, sid] = process.argv.slice(2);
   await goTab(gv, 'learning');
   await gv.waitForSelector('#lr-tiles li');
   await gv.waitForSelector('#lr-bad fieldset');
-  const desc = await gv.evaluate(() => document.getElementById('adm-desc').textContent);
+  const desc = await gv.evaluate(() => document.getElementById('lr-title').textContent);
   const tiles = await gv.evaluate(() => Array.from(document.querySelectorAll('#lr-tiles li'))
     .map((li) => li.innerText.replace(/\s+/g, ' ').trim()));
-  const groups = await gv.evaluate(() => document.getElementById('lr-groups').innerText.replace(/\s+/g, ' ').trim());
+  const groups = await gv.evaluate(() => document.getElementById('lr-groups').textContent.replace(/\s+/g, ' ').trim());  // trong mục gập
   const help = await gv.evaluate(() => document.getElementById('lr-help').innerText.replace(/\s+/g, ' ').trim());
+  const bars = await gv.evaluate(() => Array.from(document.querySelectorAll('#lr-bars .lr-bar')).map((b) => b.getAttribute('aria-label')).join(' | '));
   const qa = await gv.evaluate(() => document.getElementById('lr-qa').textContent);
   const bad = await gv.evaluate(() => document.getElementById('lr-bad').textContent.replace(/\s+/g, ' ').trim());
   const pwned = await gv.evaluate(() => window.pwned === 1 || document.querySelectorAll('#lr-bad img').length > 0);
@@ -594,7 +595,7 @@ const [base, sid] = process.argv.slice(2);
   await gv.waitForFunction(() => /Chưa có bài nộp/.test(document.getElementById('lr-note').textContent));
   const empty = await gv.evaluate(() => [document.getElementById('lr-groups').textContent,
     document.getElementById('lr-bad').textContent]);
-  console.log(JSON.stringify({ why0, helpful, askWhy, voted, kept, svWide, desc, tiles, groups, help, qa, bad, pwned, gvWide,
+  console.log(JSON.stringify({ why0, helpful, askWhy, voted, kept, svWide, desc, tiles, groups, help, bars, qa, bad, pwned, gvWide,
     csv, empty, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
@@ -714,7 +715,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   const gv = await open('rfgv@tdmu.edu.vn', 1200);
   await gv.goto(base + '/quan-ly');
   await goTab(gv, 'learning');
-  await gv.waitForSelector('#lr-refl fieldset');
+  await gv.waitForSelector('#lr-refl blockquote');
   const refl = await gv.evaluate(() => document.getElementById('lr-refl').innerText.replace(/\s+/g, ' '));
   const tiles = await gv.evaluate(() => Array.from(document.querySelectorAll('#lr-tiles li')).map((li) => li.innerText.replace(/\s+/g, ' ')));
   await gv.click('#lr-refl [data-lr-sub]');
@@ -1689,11 +1690,13 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("Chọn lý do", out["askWhy"])
         self.assertEqual((out["voted"]["no"], out["voted"]["yes"], out["voted"]["why"]), ("true", "false", ["unclear"]))
         self.assertEqual(out["kept"], ["unclear"])
-        self.assertIn("buổi chạy thử", out["desc"])
-        self.assertIn("1 cặp từng sai 100% số cặp", out["tiles"])
-        self.assertIn("100% sửa được tới AC 1 / 1 cặp từng sai", out["tiles"])
-        self.assertIn("2 lần nộp tới AC (trung vị) từ lần sai đầu tới AC: 0 phút", out["tiles"])
-        self.assertIn("100% câu trả lời bị đánh dấu Không 1 / 1 câu được đánh giá", out["tiles"])
+        self.assertEqual(out["desc"], "Hiệu quả học tập")
+        # bốn số chính viết thành câu, kèm mẫu số (thiết kế lại 29/11/2026)
+        tiles = " | ".join(out["tiles"])
+        self.assertIn("100% cặp từng sai đã tự sửa được, không xem lời giải (1/1)", tiles)
+        self.assertIn("2 lần nộp tới AC (trung vị) từ lần sai đầu tới AC: 0 phút", tiles)
+        self.assertIn("0% câu trả lời trợ giảng được đánh giá Có ích (0/1) 1 câu bị đánh dấu Không", tiles)
+        self.assertIn("Sai kết quả: 1 tự sửa, 0 sửa sau khi xem lời giải, 0 chưa sửa, trên 1 cặp", out["bars"])
         self.assertIn("Sai kết quả", out["groups"])
         self.assertIn("Mở gợi ý bậc 1–4 1 1 (100%)", out["help"])
         self.assertIn("1 câu trả lời, 1 câu được đánh giá", out["qa"])
@@ -1789,7 +1792,7 @@ class ClassUiTests(unittest.TestCase):
         self.assertLessEqual(out["svWide"], 0)
         self.assertIn(sv, out["refl"])
         self.assertIn("long long", out["refl"])
-        self.assertIn("100% tự giải thích sau khi sửa 1 / 1 cặp đã sửa được", out["tiles"])
+        self.assertIn("1 câu tự giải thích sau khi sửa được bài 100% số cặp đã sửa được (1/1)", out["tiles"])
         self.assertIn("long long", out["dialog"])
 
     @unittest.skipUnless(shutil.which("g++"), "cần g++")

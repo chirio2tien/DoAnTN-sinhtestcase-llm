@@ -805,7 +805,7 @@
     const d = await get(`/api/admin/learning${q}`);
     if (d.auth === false) {
       $('lr-note').textContent = 'Máy chủ đang tắt đăng nhập nên không có dữ liệu theo sinh viên.';
-      ['lr-tiles', 'lr-groups', 'lr-help', 'lr-qa-rows', 'lr-bad', 'lr-refl'].forEach((id) => { $(id).innerHTML = ''; });
+      ['lr-tiles', 'lr-groups', 'lr-help', 'lr-qa-rows', 'lr-bad', 'lr-refl', 'lr-bars'].forEach((id) => { $(id).innerHTML = ''; });
       $('lr-qa').textContent = '';
       return;
     }
@@ -813,18 +813,26 @@
     const qa = d.qa;
     $('lr-note').textContent = !d.pairs ? 'Chưa có bài nộp nào của sinh viên trong phạm vi này.'
       : d.truncated ? 'Số bài nộp vượt mức đọc; chọn một lớp hoặc khoảng ngày hẹp hơn.' : '';
+    $('lr-sum').textContent = `${fmt(d.students)} sinh viên · ${fmt(d.pairs)} cặp sinh viên × bài · ${fmt(o.trouble)} cặp từng sai`;
+    // bốn số chính viết thành câu, kèm mẫu số (mockup m_e6)
     const tiles = [
-      [fmt(d.students), 'sinh viên đã nộp bài', `${fmt(d.pairs)} cặp sinh viên × bài`],
-      [fmt(o.trouble), 'cặp từng sai', `${pct(o.trouble, d.pairs)} số cặp`],
-      [pct(o.fixed, o.trouble), 'sửa được tới AC', `${fmt(o.fixed)} / ${fmt(o.trouble)} cặp từng sai`],
-      [pct(o.fixed_no_solution, o.trouble), 'AC mà không xem lời giải', `${fmt(o.fixed_no_solution)} / ${fmt(o.trouble)} cặp từng sai; không dùng trợ giúp nào: ${fmt(o.fixed_alone)}`],
+      [pct(o.fixed_no_solution, o.trouble), `cặp từng sai đã tự sửa được, không xem lời giải (${fmt(o.fixed_no_solution)}/${fmt(o.trouble)})`,
+        `không dùng trợ giúp nào: ${fmt(o.fixed_alone)}; sửa được tính cả sau khi xem lời giải: ${fmt(o.fixed)}`],
       [num(o.median_tries), 'lần nộp tới AC (trung vị)', `từ lần sai đầu tới AC: ${num(o.median_minutes)} phút`],
-      [pct(o.reflected, o.fixed), 'tự giải thích sau khi sửa', `${fmt(o.reflected)} / ${fmt(o.fixed)} cặp đã sửa được`],
-      [pct(qa.unhelpful, qa.voted), 'câu trả lời bị đánh dấu Không', `${fmt(qa.unhelpful)} / ${fmt(qa.voted)} câu được đánh giá`],
-      [fmt(d.reports.wrong), 'báo chấm sai được xác nhận', `${fmt(d.reports.right)} máy chấm đúng, ${fmt(d.reports.open)} chờ xem`]
+      [pct(qa.helpful, qa.voted), `câu trả lời trợ giảng được đánh giá Có ích (${fmt(qa.helpful)}/${fmt(qa.voted)})`,
+        `${fmt(qa.unhelpful)} câu bị đánh dấu Không`],
+      [fmt(o.reflected), 'câu tự giải thích sau khi sửa được bài', `${pct(o.reflected, o.fixed)} số cặp đã sửa được (${fmt(o.reflected)}/${fmt(o.fixed)})`]
     ];
     $('lr-tiles').innerHTML = tiles.map(([n, lab, sub]) =>
-      `<li><span class="stat-num">${esc(n)}</span><span class="stat-lab">${esc(lab)}</span><span class="hint">${esc(sub)}</span></li>`).join('');
+      `<li><b>${esc(n)}</b><span>${esc(lab)}</span><small>${esc(sub)}</small></li>`).join('');
+    // thanh ba mức: tự sửa (không xem lời giải) / sửa sau khi xem lời giải / chưa sửa
+    const seg = (n, of, k) => (of && n ? `<i class="lr-${k}" style="width:${(100 * n) / of}%"></i>` : '');
+    const barRow = (label, g, strong) => `<div class="lr-row${strong ? ' is-all' : ''}"><span>${strong ? `<b>${esc(label)}</b>` : esc(label)}</span>` +
+      `<span class="bar lr-bar" role="img" aria-label="${esc(`${label}: ${g.fixed_no_solution} tự sửa, ${g.fixed - g.fixed_no_solution} sửa sau khi xem lời giải, ${g.trouble - g.fixed} chưa sửa, trên ${g.trouble} cặp`)}">` +
+      `${seg(g.fixed_no_solution, g.trouble, 'k1')}${seg(g.fixed - g.fixed_no_solution, g.trouble, 'k2')}${seg(g.trouble - g.fixed, g.trouble, 'k3')}</span>` +
+      `<span class="num">${fmt(g.fixed_no_solution)}/${fmt(g.trouble)} tự sửa được</span></div>`;
+    $('lr-bars').innerHTML = o.trouble ? barRow('Mọi nhóm lỗi', o, true) + d.groups.map((g) => barRow(g.label, g)).join('')
+      : '<p class="hint">Chưa có cặp nào từng sai.</p>';
     const empty = (cols) => `<tr><td colspan="${cols}" class="hint">Chưa có dữ liệu.</td></tr>`;
     $('lr-groups').innerHTML = d.groups.map((g) => `<tr><th scope="row">${esc(g.label)}</th><td class="num">${fmt(g.trouble)}</td>` +
       `<td class="num">${fmt(g.fixed)} (${pct(g.fixed, g.trouble)})</td><td class="num">${fmt(g.fixed_no_solution)}</td>` +
@@ -839,10 +847,8 @@
       `<td class="num">${fmt(x.helpful)}</td><td class="num">${fmt(x.unhelpful)}</td></tr>`;
     $('lr-qa-rows').innerHTML = !qa.answers ? empty(5) : [...qa.by_intent.map((x) => qaRow(QA_INTENT_VI[x.intent] || x.intent, x)),
       ...qa.by_source.map((x) => qaRow(`Nguồn: ${x.label}`, x))].join('');
-    $('lr-refl').innerHTML = (d.reflections || []).map((x) => `<fieldset class="rm-edit"><legend>${esc(x.title)}` +
-      `${x.label ? ` <span class="badge">${esc(x.label)}</span>` : ''}</legend>` +
-      `<p><span class="hint">${esc(x.email)} · ${when(x.ts)} ·</span> <q>${esc(x.text)}</q></p>` +
-      `<button type="button" class="btn btn-ghost btn-sm" data-lr-sub="${esc(x.sid)}">Xem bài nộp</button></fieldset>`).join('')
+    $('lr-refl').innerHTML = (d.reflections || []).map((x) => `<blockquote class="stu-quote"><b>${esc(x.title)}:</b> “${esc(x.text)}”` +
+      `<small>${x.label ? `${esc(x.label)} · ` : ''}${esc(x.email)} · ${when(x.ts)} · <button type="button" class="adm-link" data-lr-sub="${esc(x.sid)}">Xem bài nộp</button></small></blockquote>`).join('')
       || '<p class="hint">Chưa có câu nào.</p>';
     $('lr-bad').innerHTML = d.unhelpful.map((a) => `<fieldset class="rm-edit"><legend>${esc(a.problem || 'Đề không tên')} · ` +
       `${esc(QA_INTENT_VI[a.intent] || a.intent)} <span class="badge ${a.llm ? 'badge-info' : ''}">${a.llm ? 'LLM' : 'Tự động'}</span>` +
@@ -1135,7 +1141,7 @@
     overview: 'Cả hệ thống: người dùng, lượt chấm, token theo việc và lưu lượng chấm bài theo giờ.',
     subs: 'Bài nộp của sinh viên trong lớp bạn vào các đề của bộ đề lớp; bấm Xem để đọc code và kết quả.',
     progress: '',
-    learning: 'Số liệu cho buổi chạy thử: bài từng sai có sửa được tới AC không, mấy lần nộp, có xem lời giải không, sinh viên đánh giá trợ giảng ra sao.',
+    learning: '',
     reports: 'Sinh viên báo kết quả chấm sai: đọc input, output rồi kết luận máy chấm sai hay đúng.',
     classes: 'Tạo lớp, phát mã vào lớp, giao bộ đề lớp từ Kho đề, xem và xóa sinh viên, xóa lớp.',
     llm: 'Bật tắt từng máy LLM, đổi model, xem số lời gọi, lỗi và token của mỗi máy.',

@@ -233,36 +233,47 @@
       </div>
     </section>
 
-    <section class="panel adm-pane" data-pane="learning" data-filter="full" aria-label="Hiệu quả học tập" hidden>
-      <div class="adm-bar"><a id="lr-csv" class="btn btn-secondary btn-sm" href="/api/admin/learning.csv" download>Tải CSV</a></div>
-      <p class="hint">Mỗi số đếm cặp sinh viên × bài. Một cặp <strong>từng sai</strong> khi có lần nộp WA, TLE, RE hoặc MLE
-        trước lần AC đầu tiên (lỗi biên dịch không tính); trợ giúp tính trên các lần nộp trước lần AC đó. Không có nhóm đối
-        chứng nên đây là quan sát, không chứng minh trợ giúp làm sinh viên sửa được bài. CSV có từng cặp để phân tích lại.</p>
+    <section class="panel adm-pane" data-pane="learning" data-filter="full" aria-labelledby="lr-title" hidden>
+      <div class="pg-top"><h2 id="lr-title" class="pg-title">Hiệu quả học tập</h2><span id="lr-sum" class="hint"></span>
+        <span class="pg-tools"><a id="lr-csv" class="btn btn-secondary btn-sm" href="/api/admin/learning.csv" download><i data-icon="download"></i>Tải CSV</a></span></div>
+      <p class="hint">Sinh viên sai rồi có tự sửa được không, và trợ giúp nào đi kèm. Mỗi số đếm cặp sinh viên × bài. Một
+        cặp <strong>từng sai</strong> khi có lần nộp WA, TLE, RE hoặc MLE trước lần AC đầu tiên (lỗi biên dịch không tính);
+        trợ giúp tính trên các lần nộp trước lần AC đó. Không có nhóm đối chứng nên đây là quan sát, không chứng minh trợ
+        giúp làm sinh viên sửa được bài. CSV có từng cặp để phân tích lại.</p>
       <p id="lr-note" class="hint" aria-live="polite"></p>
-      <ul id="lr-tiles" class="adm-tiles"></ul>
-      <h2 class="sub-title">Theo nhóm lỗi của lần sai đầu</h2>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Theo nhóm lỗi"><table class="table adm-table">
-        <thead><tr><th scope="col">Nhóm lỗi</th><th scope="col" class="num">Cặp từng sai</th><th scope="col" class="num">Đã AC</th>
-          <th scope="col" class="num">AC, không xem lời giải</th><th scope="col" class="num">Lần nộp tới AC (trung vị)</th>
-          <th scope="col" class="num">Phút tới AC (trung vị)</th></tr></thead>
-        <tbody id="lr-groups"></tbody></table></div>
-      <h2 class="sub-title">Theo trợ giúp đã dùng trước khi AC</h2>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Theo trợ giúp"><table class="table adm-table">
-        <thead><tr><th scope="col">Trợ giúp cao nhất</th><th scope="col" class="num">Cặp từng sai</th><th scope="col" class="num">Đã AC</th></tr></thead>
-        <tbody id="lr-help"></tbody></table></div>
-      <h2 class="sub-title">Sinh viên đánh giá câu trả lời của trợ giảng</h2>
-      <p id="lr-qa" class="hint"></p>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Đánh giá câu trả lời"><table class="table adm-table">
-        <thead><tr><th scope="col">Loại câu hỏi / nguồn</th><th scope="col" class="num">Câu trả lời</th><th scope="col" class="num">Được đánh giá</th>
-          <th scope="col" class="num">Có ích</th><th scope="col" class="num">Không</th></tr></thead>
-        <tbody id="lr-qa-rows"></tbody></table></div>
-      <h2 class="sub-title">Câu tự giải thích sau khi sửa được bài</h2>
-      <p class="hint">Sinh viên AC sau một chuỗi lần sai được mời viết một câu: lần trước sai vì đâu, đã sửa gì. Câu viết sai
-        về nguyên nhân là chỗ nên trao đổi lại với sinh viên; bấm Xem để mở bài nộp.</p>
-      <div id="lr-refl" class="rm-edit-list"></div>
-      <h2 class="sub-title">Câu trả lời bị đánh dấu "Không" gần nhất</h2>
-      <p class="hint">Không kèm tên người hỏi. Câu nào trợ giảng trả lời sai hay khó hiểu thì thêm ghi chú cho lớp ở Nội dung › Kho ghi chú.</p>
-      <div id="lr-bad" class="rm-edit-list"></div>
+      <ul id="lr-tiles" class="lr-kpis"></ul>
+      <div class="home-cols">
+        <section class="home-card"><h3 class="home-h"><i data-icon="bug"></i>Sai ở nhóm lỗi nào thì sửa được tới đâu</h3>
+          <p class="lr-key"><span><i class="lr-k1"></i>tự sửa được, không xem lời giải</span>
+            <span><i class="lr-k2"></i>sửa được sau khi xem lời giải</span><span><i class="lr-k3"></i>chưa sửa được</span></p>
+          <div id="lr-bars"></div>
+          <p class="hint">Mỗi dòng đếm cặp sinh viên × bài theo nhóm lỗi của lần sai đầu.</p>
+          <details class="disclosure"><summary>Xem bảng số</summary>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Theo nhóm lỗi"><table class="table adm-table">
+              <thead><tr><th scope="col">Nhóm lỗi</th><th scope="col" class="num">Cặp từng sai</th><th scope="col" class="num">Đã AC</th>
+                <th scope="col" class="num">AC, không xem lời giải</th><th scope="col" class="num">Lần nộp tới AC (trung vị)</th>
+                <th scope="col" class="num">Phút tới AC (trung vị)</th></tr></thead>
+              <tbody id="lr-groups"></tbody></table></div></details>
+        </section>
+        <div class="home-side">
+          <section class="home-card"><h3 class="home-h"><i data-icon="lightbulb"></i>Trợ giúp đã dùng trước khi AC</h3>
+            <table class="table adm-table lr-help"><thead><tr><th scope="col">Trợ giúp cao nhất</th><th scope="col" class="num">Cặp từng sai</th>
+              <th scope="col" class="num">Đã AC</th></tr></thead><tbody id="lr-help"></tbody></table></section>
+          <section class="home-card"><h3 class="home-h"><i data-icon="pen-line"></i>Câu tự giải thích</h3>
+            <p class="hint">Sinh viên AC sau một chuỗi lần sai viết một câu: lần trước sai vì đâu, đã sửa gì. Câu nói sai
+              nguyên nhân là chỗ nên trao đổi lại; bấm Xem để mở bài nộp.</p>
+            <div id="lr-refl"></div></section>
+        </div>
+      </div>
+      <section class="home-card"><h3 class="home-h"><i data-icon="message-circle"></i>Sinh viên đánh giá câu trả lời của trợ giảng</h3>
+        <p id="lr-qa" class="hint"></p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Đánh giá câu trả lời"><table class="table adm-table">
+          <thead><tr><th scope="col">Loại câu hỏi / nguồn</th><th scope="col" class="num">Câu trả lời</th><th scope="col" class="num">Được đánh giá</th>
+            <th scope="col" class="num">Có ích</th><th scope="col" class="num">Không</th></tr></thead>
+          <tbody id="lr-qa-rows"></tbody></table></div></section>
+      <section class="home-card"><h3 class="home-h"><i data-icon="message-square-warning"></i>Câu trả lời bị đánh dấu “Không” gần nhất</h3>
+        <p class="hint">Không kèm tên người hỏi. Câu nào trợ giảng trả lời sai hay khó hiểu thì thêm ghi chú cho lớp ở Nội dung › Kho ghi chú.</p>
+        <div id="lr-bad" class="rm-edit-list"></div></section>
     </section>
 
     <section class="panel adm-pane" data-pane="reports" data-filter="class" aria-label="Báo kết quả sai" hidden>
