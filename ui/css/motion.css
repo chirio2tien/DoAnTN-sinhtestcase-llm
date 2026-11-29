@@ -1,0 +1,75 @@
+/* Chuyển động dùng chung (trang chấm, Quản lý, chính sách). Mục tiêu (góp ý 29/11/2026): bấm là thấy phản hồi ngay,
+   chờ thì thấy hệ thống đang làm gì, nội dung mới hiện ra mượt thay vì bật ra. Mọi chuyển động ngắn (≤ 400 ms) và chỉ
+   dùng opacity / transform để không làm xô bố cục. Hệ điều hành bật "giảm chuyển động" thì app.css tắt hết
+   (@media (prefers-reduced-motion: reduce)): nội dung vẫn hiện đủ vì mọi keyframe kết thúc ở trạng thái bình thường. */
+
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --dur-1: 140ms;
+  --dur-2: 240ms;
+  --dur-3: 380ms;
+}
+
+@keyframes m-fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes m-in-left { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+@keyframes m-in-right { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+@keyframes m-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@keyframes m-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* ---------- mở trang: các khối hiện lần lượt ---------- */
+.panel:not([hidden]) { animation: m-fade-up var(--dur-3) var(--ease-out) both; }
+.panel:nth-of-type(2) { animation-delay: 60ms; }
+.panel:nth-of-type(3) { animation-delay: 120ms; }
+.panel:nth-of-type(4) { animation-delay: 180ms; }
+
+/* ---------- nút, chip, tab: phản hồi ngay khi bấm ---------- */
+.btn, .chip, .rtabs [role="tab"], .segmented label, .rm-prob, .pkg-item {
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, color var(--dur-1) ease,
+    box-shadow var(--dur-1) ease, transform var(--dur-1) var(--ease-out);
+}
+.btn:not(:disabled):active, .chip:active, .rtabs [role="tab"]:active, .rm-prob:active, .pkg-item:active {
+  transform: scale(0.97);
+}
+.btn-primary:not(:disabled):hover { box-shadow: 0 4px 14px rgba(23, 67, 108, 0.25); }
+
+/* ---------- kết quả chấm ---------- */
+#panel-results:not([hidden]) { animation: m-fade-up var(--dur-3) var(--ease-out) both; }
+#panel-results .verdict { animation: m-pop var(--dur-3) var(--ease-spring) both; animation-delay: 80ms; }
+/* đổi tab: phần mới hiện mờ dần (phần tắt là display: none, bật lại thì keyframe chạy lại) */
+.results > [data-pane]:not(.is-off):not([hidden]) { animation: m-fade var(--dur-2) var(--ease-out) both; }
+.run-busy:not([hidden]) { animation: m-fade-up var(--dur-2) var(--ease-out) both; }
+/* "Bước đang làm" đổi chữ: JS gắn lại class m-swap để chạy keyframe mỗi lần đổi */
+.m-swap { animation: m-fade-up var(--dur-2) var(--ease-out) both; }
+
+/* ---------- hộp thoại ---------- */
+dialog[open] { animation: m-pop var(--dur-2) var(--ease-out) both; }
+dialog[open]::backdrop { animation: m-fade var(--dur-2) ease both; }
+
+/* ---------- khung hỏi đáp ---------- */
+.chat-log { scroll-behavior: smooth; }
+.chat-log > .msg { animation: m-in-left var(--dur-2) var(--ease-out) both; }
+.chat-log > .msg.user, .chat-log > .msg.hyp { animation-name: m-in-right; }
+/* câu trả lời: từng khối (đoạn, danh sách, khối code…) hiện so le, JS đặt --i; tổng dưới 0,6 s */
+.msg-text .rich > * { animation: m-fade-up var(--dur-2) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.msg .focus-lines, .msg .qa-vote, .msg .chat-refs { animation: m-fade var(--dur-2) ease both; animation-delay: 280ms; }
+
+/* đang trả lời: ba chấm + bước đang làm (chữ chạy ánh sáng) */
+.typing { display: inline-flex; gap: 4px; align-items: center; margin-right: var(--space-2); vertical-align: middle; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: m-dot 1.1s infinite ease-in-out; }
+.typing i:nth-child(2) { animation-delay: 0.15s; }
+.typing i:nth-child(3) { animation-delay: 0.3s; }
+.thinking-step {
+  background: linear-gradient(90deg, var(--muted) 30%, var(--text) 50%, var(--muted) 70%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: m-shimmer 1.8s linear infinite;
+}
+.thinking-step.m-swap { animation: m-fade-up var(--dur-2) var(--ease-out) both, m-shimmer 1.8s linear infinite; }
+
+/* chip câu hỏi gợi ý hiện so le khi có kết quả */
+#chat-chips .chip { animation: m-fade-up var(--dur-2) var(--ease-out) both; }
+#chat-chips .chip:nth-child(2) { animation-delay: 50ms; }
+#chat-chips .chip:nth-child(3) { animation-delay: 100ms; }
+#chat-chips .chip:nth-child(4) { animation-delay: 150ms; }

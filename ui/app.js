@@ -1244,7 +1244,11 @@
           fetch(`/api/run/progress?id=${progressId}`, { credentials: 'same-origin' })
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
-              if (d && d.ok && !$('run-busy').hidden && !runRetryNote) step.textContent = `Bước đang làm: ${progressDoing(d.progress, llmTests, d.queue)}`;
+              const text = d && d.ok ? `Bước đang làm: ${progressDoing(d.progress, llmTests, d.queue)}` : '';
+              if (text && !$('run-busy').hidden && !runRetryNote && step.textContent !== text) {
+                step.textContent = text;
+                swapAnim(step);  // bước mới trượt vào, thay vì chữ đổi bất ngờ
+              }
             })
             .catch(() => { /* máy chủ cũ / mất mạng: chỉ hiện thời gian */ })
             .finally(() => { asking = false; });
@@ -2143,9 +2147,40 @@
     note.textContent = helpful ? 'Cảm ơn bạn.' : reason ? 'Đã ghi lý do, cảm ơn bạn.' : 'Đã ghi. Chọn lý do nếu được.';
   }
 
+  // Bước máy chủ làm khi trả lời (src/explainer/qa.py answer: bằng chứng → ghi chú → LLM → kiểm lộ đáp án và bằng chứng).
+  // Trang không biết máy chủ đang ở bước nào: đổi chữ theo thời gian ước lượng, để người hỏi thấy việc đang chạy thay vì
+  // một dòng "Đang trả lời…" đứng yên. Câu trả lời tự động (không LLM) về ngay, chỉ kịp thấy bước đầu.
+  const THINKING = [[0, 'Đọc bằng chứng của lượt chấm'], [700, 'Tra ghi chú kiến thức'], [1400, 'Hỏi trợ giảng LLM'],
+    [5000, 'Kiểm câu trả lời không lộ lời giải'], [9000, 'Câu hỏi dài, sắp xong']];
+
+  function thinking(el) {
+    const label = el.querySelector('.thinking-step');
+    const timers = THINKING.slice(1).map(([ms, text]) => setTimeout(() => {
+      label.textContent = text;
+      swapAnim(label);
+    }, ms));
+    return () => timers.forEach(clearTimeout);
+  }
+
+  /** Chạy lại keyframe m-swap (ui/css/motion.css) khi nội dung một phần tử đổi. */
+  function swapAnim(el) {
+    el.classList.remove('m-swap');
+    void el.offsetWidth;  // buộc trình duyệt tính lại để animation chạy lại từ đầu
+    el.classList.add('m-swap');
+  }
+
+  /** Các khối của câu trả lời (đoạn, danh sách, khối code…) hiện so le: đặt --i cho animation-delay, tối đa 8 bậc. */
+  function staggerAnswer(el) {
+    el.querySelectorAll('.rich > *').forEach((b, i) => b.style.setProperty('--i', String(Math.min(i, 8))));
+  }
+
   async function doAsk(q) {
     const lr = Tram.state.lastRun;
-    const pending = appendMsg('', 'Trợ giảng', '<span>Đang trả lời…</span>');
+    const pending = appendMsg('', 'Trợ giảng', '<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>' +
+      `<span class="thinking-step">${THINKING[0][1]}</span>`);
+    pending.setAttribute('aria-busy', 'true');
+    pending.scrollIntoView({ behavior: scrollBehavior, block: 'nearest' });  // thấy ngay trợ giảng đang trả lời
+    const stopThinking = thinking(pending);
     chatBusy = true;
     $('chat-send').disabled = true;
     const notes = CHAT_NOTES.splice(0);
@@ -2153,12 +2188,17 @@
       const d = await api('/api/ask', { run_id: lr.run_id, question: q, notes });
       const a = answerHtml(d);
       pending.innerHTML = `<div class="msg-who">${a.who}</div><div class="msg-text">${a.html}</div>${d.answer_id ? voteHtml(d.answer_id) : ''}`;
+      staggerAnswer(pending);
+      $('chat-box').scrollTop = $('chat-box').scrollHeight;
+      pending.scrollIntoView({ behavior: scrollBehavior, block: 'nearest' });
     } catch (e) {
       pending.classList.add('err');
       CHAT_NOTES.unshift(...notes); // gửi lại ở câu hỏi sau
       const msg = e.status === 404 ? 'Hết phiên — hãy nộp lại bài.' : e.message;
       pending.innerHTML = `<div class="msg-who">Trợ giảng</div><div class="msg-text">${escapeHtml(msg)}</div>`;
     } finally {
+      stopThinking();
+      pending.removeAttribute('aria-busy');
       chatBusy = false;
       $('chat-send').disabled = false;
     }
