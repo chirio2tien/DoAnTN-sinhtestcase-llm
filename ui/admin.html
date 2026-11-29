@@ -172,19 +172,34 @@
       </section>
     </section>
 
-    <section class="panel adm-pane" data-pane="progress" data-filter="full" aria-label="Tiến độ" hidden>
-      <div class="adm-bar"><a id="pg-csv" class="btn btn-secondary btn-sm" href="/api/admin/progress.csv" download>Tải CSV</a></div>
+    <section class="panel adm-pane" data-pane="progress" data-filter="full" aria-labelledby="pg-title" hidden>
+      <div class="pg-top"><h2 id="pg-title" class="pg-title">Tiến độ của lớp</h2><span id="pg-sum" class="hint"></span>
+        <span class="pg-tools"><label class="visually-hidden" for="pg-q">Tìm sinh viên</label>
+          <input id="pg-q" type="search" placeholder="Tìm sinh viên">
+          <label class="visually-hidden" for="pg-show">Chỉ hiện</label>
+          <select id="pg-show"><option value="">Mọi bạn</option><option value="stuck">Bạn đang kẹt</option>
+            <option value="idle">Lâu không nộp, chưa nộp</option></select>
+          <a id="pg-csv" class="btn btn-secondary btn-sm" href="/api/admin/progress.csv" download><i data-icon="download"></i>Tải CSV</a></span></div>
       <p class="hint">Dữ liệu theo dõi việc học, không phải bảng điểm: hệ thống tự sinh test nên kết quả có thể sai với một
-        số bài. Bấm một ô để mở bài nộp gần nhất của sinh viên trên bài đó.</p>
+        số bài. Bấm một ô để xem chi tiết và mở bài nộp gần nhất của sinh viên trên bài đó.</p>
       <p id="pg-note" class="hint" aria-live="polite"></p>
-      <h2 class="sub-title" id="pg-groups-title">Nhóm lỗi của lớp</h2>
-      <ul id="pg-groups" class="adm-tiles"></ul>
-      <h2 class="sub-title">Cần hỗ trợ</h2>
-      <ul id="pg-need" class="pg-need"></ul>
-      <h2 class="sub-title">Sinh viên × bài</h2>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng sinh viên theo bài"><table class="table adm-table pg-table">
-        <thead id="pg-head"></thead><tbody id="pg-rows"></tbody></table></div>
-      <p class="hint">✓ đã AC · ● đã nộp, chưa AC · số là số lần nộp · G1–G4 bậc gợi ý cao nhất đã mở, LG đã xem lời giải.</p>
+      <details class="pg-legend" open><summary>Chú thích</summary>
+        <span><span class="pg-cell is-ac"><i data-icon="check"></i>2</span> đã AC, sau 2 lần nộp</span>
+        <span><span class="pg-cell is-tried"><i data-icon="x"></i>3</span> đang sai, 3 lần</span>
+        <span><span class="pg-cell is-stuck"><i data-icon="circle-alert"></i><span id="pg-legend-n">5</span></span> kẹt: từ
+          <span id="pg-legend-n2">5</span> lần chưa AC</span>
+        <span><span class="pg-cell is-none"><i data-icon="minus"></i></span> chưa nộp</span>
+        <span><b>G1–G4</b> bậc gợi ý cao nhất đã mở · <b>LG</b> đã xem lời giải ·
+          <i data-icon="message-circle"></i> có hỏi trợ giảng</span></details>
+      <div class="pg-wrap">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Lưới sinh viên theo bài"><table class="pg-grid">
+          <thead id="pg-head"></thead><tbody id="pg-rows"></tbody></table></div>
+        <div id="pg-pop" class="pg-pop" role="dialog" aria-labelledby="pg-pop-h" hidden></div>
+      </div>
+      <details class="disclosure"><summary id="pg-groups-title">Nhóm lỗi của lớp và ai cần hỗ trợ</summary>
+        <ul id="pg-groups" class="adm-tiles"></ul>
+        <h3 class="sub-title">Cần hỗ trợ</h3>
+        <ul id="pg-need" class="pg-need"></ul></details>
     </section>
 
     <section class="panel adm-pane" data-pane="learning" data-filter="full" aria-label="Hiệu quả học tập" hidden>

@@ -466,11 +466,18 @@ const [base, gvEmail] = process.argv.slice(2);
   const need = await page.evaluate(() => document.getElementById('pg-need').textContent);
   const head = await page.evaluate(() => Array.from(document.querySelectorAll('#pg-head th')).map((th) => th.textContent));
   const cells = await page.evaluate(() => Array.from(document.querySelectorAll('#pg-rows tr')).map((tr) =>
-    [tr.querySelector('th').textContent, ...Array.from(tr.querySelectorAll('.pg-btn')).map((b) => b.dataset.status + ':' + b.textContent.trim())]));
+    [tr.querySelector('.pg-name').textContent, ...Array.from(tr.querySelectorAll('td')).map((td) => {
+      const b = td.querySelector('.pg-btn');
+      return b ? `${b.dataset.status}:${b.textContent.trim()}|${b.getAttribute('aria-label')}` : `none:${td.textContent.trim()}`;
+    })]));
   const injected = await page.evaluate(() => window.pwned === 1 || document.querySelectorAll('#pg-rows img, #pg-need img, #pg-head img').length);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   const csv = await page.evaluate(() => document.getElementById('pg-csv').getAttribute('href'));
-  await page.click('#pg-rows .pg-btn[data-status="tried"]');
+  await page.click('#pg-rows .pg-btn[data-status="stuck"]');  // ô mở thẻ chi tiết, nút trong thẻ mở bài nộp
+  await page.waitForSelector('#pg-pop:not([hidden])');
+  const pop = await page.evaluate(() => document.getElementById('pg-pop').innerText.replace(/\s+/g, ' '));
+  const popWide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.click('#pg-pop [data-sub]');
   await page.waitForSelector('#dlg-sub[open]');
   const opened = await page.evaluate(() => document.getElementById('dlg-sub-meta').textContent);
   await page.click('#dlg-sub form button');
@@ -487,7 +494,7 @@ const [base, gvEmail] = process.argv.slice(2);
   const old = await page.evaluate(() => document.getElementById('pg-csv').getAttribute('href'));
   const dueHead = head.join('|');
   console.log(JSON.stringify({ login, groups, need, head, cells, injected, wide, csv, opened, csvClass, old, dueHead, home,
-    homeSub, errors }));
+    homeSub, pop, popWide, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -1535,11 +1542,19 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("kẹt", out["need"])
         self.assertIn("Đếm ô tường", out["need"])
         self.assertIn("chưa nộp bài nào", out["need"])  # pgb
-        self.assertEqual(out["head"][:2], ["Sinh viên", "AC"])
-        self.assertTrue(out["head"][2].startswith("Đếm ô tường"))
-        self.assertIn("hạn", out["head"][2])  # hạn theo dõi hiện dưới tên đề
-        self.assertEqual(len(out["head"]), 3)
-        self.assertEqual(out["cells"][0][1:], ["tried:● 5 G2"])
+        self.assertEqual(out["head"][0], "Sinh viên")
+        self.assertTrue(out["head"][1].startswith("Đếm ô tường"))
+        self.assertIn("hạn", out["head"][1])  # hạn theo dõi hiện dưới tên đề
+        self.assertIn("0/2 AC", out["head"][1])  # số bạn đã AC bài này
+        self.assertEqual(len(out["head"]), 2)
+        # lưới (cách A): ô 5 lần chưa AC là "kẹt", hiện số lần và bậc gợi ý; nhãn đọc được bằng trình đọc màn hình
+        status, label = out["cells"][0][1].split("|")
+        self.assertEqual(status, "stuck:5G2")
+        self.assertIn("Chưa AC, 5 lần nộp, lỗi gần nhất: Quá thời gian, gợi ý bậc 2", label)
+        self.assertEqual(out["cells"][1][1:], ["none:Chưa nộp"])  # pgb chưa nộp
+        self.assertIn("Chưa AC sau 5 lần nộp (đang kẹt)", out["pop"])
+        self.assertIn("Đã mở gợi ý tới bậc 2", out["pop"])
+        self.assertLessEqual(out["popWide"], 0)
         self.assertIn("from=2000-01-01", out["old"])
         self.assertIn("<img", out["cells"][0][0])  # tên có thẻ HTML hiện thành chữ
         self.assertFalse(out["injected"])

@@ -615,34 +615,117 @@
       : !d.students.length ? 'Chưa có sinh viên nào trong phạm vi này. Tạo lớp ở Lớp học › Quản lý lớp rồi phát mã cho sinh viên.'
         : !(d.problems || []).length ? 'Chưa có đề nào trong bộ đề lớp: bạn chỉ thấy bài nộp vào các đề đã giao. Giao đề ở Lớp học › Quản lý lớp, nút Bộ đề lớp.'
         : d.truncated ? 'Số bài nộp vượt mức đọc của bảng; chọn một lớp để xem đủ.' : '';
-    $('pg-groups-title').textContent = `Nhóm lỗi của lớp (${d.error_days || 14} ngày gần nhất)`;
+    $('pg-groups-title').textContent = `Nhóm lỗi của lớp (${d.error_days || 14} ngày gần nhất) và ai cần hỗ trợ`;
     const total = d.students.length;
     $('pg-groups').innerHTML = (d.groups || []).map((g) =>
       `<li class="${g.students ? '' : 'is-zero'}" data-group="${esc(g.group)}" title="${esc(g.emails.join(', '))}"><span class="stat-num">${fmt(g.students)}</span><span class="stat-lab">${esc(g.label)}</span>` +
       `<span class="hint">${total ? `trên ${fmt(total)} sinh viên` : ''}</span></li>`).join('');
     $('pg-need').innerHTML = (d.need_help || []).map((n) => {
-      const who = esc(n.name ? `${n.name} (${n.email})` : n.email);
+      const name = esc(n.name ? `${n.name} (${n.email})` : n.email);
       const why = n.why === 'stuck' ? `nộp từ ${d.stuck_submits} lần chưa AC: ${esc(n.problems.join(', '))}`
         : n.why === 'idle' ? `${fmt(n.days)} ngày chưa nộp bài` : NEED_VI.never;
-      return `<li><span class="badge badge-warning">${esc(NEED_VI[n.why] || n.why)}</span> ${who} · ${why}</li>`;
+      return `<li><span class="badge badge-warning">${esc(NEED_VI[n.why] || n.why)}</span> ${name} · ${why}</li>`;
     }).join('') || '<li class="hint">Không có ai.</li>';
+    ['pg-legend-n', 'pg-legend-n2'].forEach((id) => { $(id).textContent = fmt(d.stuck_submits); });
+    S.pg = d;
+    renderGrid();
+  }
+
+  /* Lưới sinh viên × bài (cách A, mockup m_e3): ô có nền nhạt + biểu tượng + số lần nộp, để in đen trắng hay người khó
+     phân biệt màu vẫn đọc được (WCAG 1.4.1). Bấm ô mở thẻ chi tiết; tìm và lọc "chỉ hiện" chạy ngay trên trình duyệt. */
+  function cellState(c, d) {
+    if (!c) return 'none';
+    if (c.status === 'ac') return 'ac';
+    return c.n >= d.stuck_submits ? 'stuck' : 'tried';
+  }
+  const CELL_ICON = { ac: 'check', tried: 'x', stuck: 'circle-alert', none: 'minus' };
+  const helpTag = (c) => (c.help >= 5 ? 'LG' : c.help ? `G${c.help}` : '');
+
+  function cellLabel(c, d) {
+    return `${c.status === 'ac' ? 'Đã AC' : 'Chưa AC'}, ${c.n} lần nộp${c.group ? `, lỗi gần nhất: ${d.skills[c.group] || c.group}` : ''}` +
+      `${c.help ? `, ${c.help >= 5 ? 'đã xem lời giải' : `gợi ý bậc ${c.help}`}` : ''}${c.asks ? `, ${c.asks} câu hỏi trợ giảng` : ''}`;
+  }
+
+  function renderGrid() {
+    const d = S.pg;
+    if (!d || d.auth === false) return;
+    closePop();
     const probs = d.problems || [];
-    $('pg-head').innerHTML = `<tr><th scope="col">Sinh viên</th><th scope="col" class="num">AC</th>${probs.map((p) =>
-      `<th scope="col" class="pg-prob${p.assigned ? '' : ' is-extra'}" title="${esc(p.title)}${p.assigned ? '' : ' (ngoài bộ đề lớp)'}${p.due ? `, hạn ${day(p.due)}` : ''}">${esc(p.title)}` +
-      `${p.due ? `<span class="hint pg-due">hạn ${esc(day(p.due))}</span>` : ''}</th>`).join('')}</tr>`;
-    $('pg-rows').innerHTML = d.students.map((st) => {
+    const total = d.students.length;
+    const ac = (key) => d.students.filter((st) => ((d.cells[st.email] || {})[key] || {}).status === 'ac').length;
+    $('pg-sum').textContent = `${fmt(total)} sinh viên · ${fmt(probs.filter((p) => p.assigned).length)} bài trong bộ đề`;
+    $('pg-head').innerHTML = `<tr><th scope="col" class="pg-who">Sinh viên</th>${probs.map((p) => {
+      const n = ac(p.key);
+      return `<th scope="col" class="pg-prob${p.assigned ? '' : ' is-extra'}" title="${esc(p.title)}${p.assigned ? '' : ' (ngoài bộ đề lớp)'}">` +
+        `<span class="pg-pt">${esc(p.title)}</span>${p.due ? `<small>hạn ${esc(day(p.due))}</small>` : '<small>&nbsp;</small>'}` +
+        `<span class="bar" aria-hidden="true"><i style="width:${total ? Math.round((100 * n) / total) : 0}%"></i></span>` +
+        `<small>${fmt(n)}/${fmt(total)} AC</small></th>`;
+    }).join('')}</tr>`;
+    const q = $('pg-q').value.trim().toLowerCase();
+    const show = $('pg-show').value;
+    const idle = new Set((d.need_help || []).filter((n) => n.why !== 'stuck').map((n) => n.email));
+    const rows = d.students.filter((st) => {
+      if (q && !`${st.name} ${st.email}`.toLowerCase().includes(q)) return false;
+      const row = d.cells[st.email] || {};
+      if (show === 'stuck') return Object.values(row).some((c) => cellState(c, d) === 'stuck');
+      if (show === 'idle') return idle.has(st.email);
+      return true;
+    });
+    $('pg-rows').innerHTML = rows.map((st) => {
       const row = d.cells[st.email] || {};
       const tds = probs.map((p) => {
         const c = row[p.key];
-        if (!c) return '<td class="pg-cell"></td>';
-        const help = c.help >= 5 ? 'LG' : c.help ? `G${c.help}` : '';
-        const label = `${c.status === 'ac' ? 'Đã AC' : 'Chưa AC'}, ${c.n} lần nộp${c.group ? `, lỗi gần nhất: ${d.skills[c.group] || c.group}` : ''}` +
-          `${c.help ? `, ${c.help >= 5 ? 'đã xem lời giải' : `gợi ý bậc ${c.help}`}` : ''}${c.asks ? `, ${c.asks} câu hỏi` : ''}`;
-        return `<td class="pg-cell"><button type="button" class="pg-btn" data-status="${esc(c.status)}" data-sid="${esc(c.sid)}" title="${esc(label)}" aria-label="${esc(`${st.email}, ${p.title}: ${label}`)}">` +
-          `${c.status === 'ac' ? '✓' : '●'} ${fmt(c.n)}${help ? ` <small>${help}</small>` : ''}</button></td>`;
+        const k = cellState(c, d);
+        if (!c) return `<td><span class="pg-cell is-none" title="Chưa nộp">${icon('minus')}<span class="visually-hidden">Chưa nộp</span></span></td>`;
+        const tag = helpTag(c);
+        const label = cellLabel(c, d);
+        return `<td><button type="button" class="pg-cell pg-btn is-${k}" data-status="${k}" data-sid="${esc(c.sid)}" data-email="${esc(st.email)}" data-key="${esc(p.key)}"` +
+          ` title="${esc(label)}" aria-label="${esc(`${st.name || st.email}, ${p.title}: ${label}`)}">${icon(CELL_ICON[k])}<span class="pg-n">${fmt(c.n)}</span>` +
+          `${tag ? `<sup>${tag}</sup>` : ''}${c.asks ? `<span class="pg-q">${icon('message-circle')}</span>` : ''}</button></td>`;
       }).join('');
-      return `<tr><th scope="row" class="pg-who" title="${esc(st.email)}">${esc(st.name || st.email.split('@')[0])}</th><td class="num">${fmt(st.solved)}</td>${tds}</tr>`;
-    }).join('') || `<tr><td colspan="${probs.length + 2}" class="hint">Chưa có dữ liệu.</td></tr>`;
+      return `<tr><th scope="row" class="pg-who" title="${esc(st.email)}">${avatar(st.name, st.email)}` +
+        `<span class="pg-name">${who(st.name, st.email)}</span><small>${st.last ? esc(ago(st.last)) : 'chưa nộp'}</small></th>${tds}</tr>`;
+    }).join('') || `<tr><td colspan="${probs.length + 1}" class="hint">${d.students.length ? 'Không có bạn nào khớp.' : 'Chưa có dữ liệu.'}</td></tr>`;
+  }
+
+  function closePop() {
+    const pop = $('pg-pop');
+    if (pop.hidden) return;
+    pop.hidden = true;
+    const from = document.querySelector('.pg-btn.is-open');
+    if (from) from.classList.remove('is-open');
+  }
+
+  function openPop(btn) {
+    const d = S.pg;
+    const st = d.students.find((x) => x.email === btn.dataset.email);
+    const p = d.problems.find((x) => x.key === btn.dataset.key);
+    const c = d.cells[st.email][p.key];
+    const k = cellState(c, d);
+    closePop();
+    btn.classList.add('is-open');
+    const pop = $('pg-pop');
+    const facts = [
+      c.status === 'ac' ? `Đã AC sau ${c.n} lần nộp` : `Chưa AC sau ${c.n} lần nộp${k === 'stuck' ? ' (đang kẹt)' : ''}`,
+      c.group ? `Lỗi ở lần sai gần nhất: ${d.skills[c.group] || c.group}` : '',
+      c.help ? (c.help >= 5 ? 'Đã xem lời giải' : `Đã mở gợi ý tới bậc ${c.help}`) : 'Chưa mở gợi ý nào',
+      c.asks ? `Đã hỏi trợ giảng ${c.asks} câu` : ''
+    ].filter(Boolean);
+    pop.innerHTML = `<h3 id="pg-pop-h">${who(st.name, st.email)} · ${esc(p.title)}</h3>` +
+      `<p><span class="pg-cell is-${k} pg-inline">${icon(CELL_ICON[k])}${fmt(c.n)} lần</span></p>` +
+      `<ul>${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` +
+      `<div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-sub="${esc(c.sid)}">Mở bài nộp gần nhất</button>` +
+      `<button type="button" class="btn btn-ghost btn-sm" data-pop-close>Đóng</button></div>`;
+    pop.hidden = false;
+    const wrap = pop.parentElement.getBoundingClientRect();
+    const r = btn.getBoundingClientRect();
+    const w = pop.offsetWidth;
+    let left = r.right - wrap.left + 8;
+    if (left + w > wrap.width) left = Math.max(0, r.left - wrap.left - w - 8);
+    if (wrap.width < 600) left = Math.max(0, Math.min(r.left - wrap.left, wrap.width - w));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${r.top - wrap.top + (wrap.width < 600 ? r.height + 6 : 0)}px`;
+    pop.querySelector('[data-sub]').focus();
   }
 
   /* ---------- Hiệu quả học tập (src/learning.py): số liệu cho buổi chạy thử với sinh viên ---------- */
@@ -988,7 +1071,7 @@
     home: '',
     overview: 'Cả hệ thống: người dùng, lượt chấm, token theo việc và lưu lượng chấm bài theo giờ.',
     subs: 'Bài nộp của sinh viên trong lớp bạn vào các đề của bộ đề lớp; bấm Xem để đọc code và kết quả.',
-    progress: 'Bảng sinh viên × đề của lớp, nhóm lỗi lớp hay mắc và ai cần hỗ trợ; lọc theo lớp và khoảng ngày.',
+    progress: '',
     learning: 'Số liệu cho buổi chạy thử: bài từng sai có sửa được tới AC không, mấy lần nộp, có xem lời giải không, sinh viên đánh giá trợ giảng ra sao.',
     reports: 'Sinh viên báo kết quả chấm sai: đọc input, output rồi kết luận máy chấm sai hay đúng.',
     classes: 'Tạo lớp, phát mã vào lớp, giao bộ đề lớp từ Kho đề, xem và xóa sinh viên, xóa lớp.',
@@ -1270,8 +1353,26 @@
     $('tf-days').addEventListener('change', () => loadTraffic().catch((ex) => { $('tf-warn').textContent = ex.message; }));
     $('pg-rows').addEventListener('click', (e) => {
       const b = e.target.closest('.pg-btn');
-      if (b) showSub(b.dataset.sid).catch((ex) => { $('pg-note').textContent = ex.message; });
+      if (b) { e.stopPropagation(); if (b.classList.contains('is-open')) closePop(); else openPop(b); }
     });
+    $('pg-pop').addEventListener('click', (e) => {
+      const sub = e.target.closest('[data-sub]');
+      if (sub) showSub(sub.dataset.sub).catch((ex) => { $('pg-note').textContent = ex.message; });
+      if (e.target.closest('[data-pop-close]')) {
+        const from = document.querySelector('.pg-btn.is-open');
+        closePop();
+        if (from) from.focus();
+      }
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('#pg-pop')) closePop(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || $('pg-pop').hidden || $('dlg-sub').open) return;
+      const from = document.querySelector('.pg-btn.is-open');
+      closePop();
+      if (from) from.focus();
+    });
+    $('pg-q').addEventListener('input', renderGrid);
+    $('pg-show').addEventListener('change', renderGrid);
     $('rp-list').addEventListener('click', reportAct);
     document.querySelector('[data-pane="home"]').addEventListener('click', (e) => {
       const go = e.target.closest('[data-go]');
