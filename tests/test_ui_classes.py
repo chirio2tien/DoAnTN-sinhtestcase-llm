@@ -36,10 +36,10 @@ const NAME = '<img src=x onerror="window.pwned=1">KTLT K23';
   };
   await (await open('ad@tdmu.edu.vn', '/')).close();  // người đầu tiên là Quản trị
   const gv = await open('gv1@tdmu.edu.vn', '/quan-ly', 375);
-  await gv.waitForSelector('#adm-tabs [data-tab="classes"]:not([hidden])');
-  const tabs = await gv.evaluate(() => Array.from(document.querySelectorAll('#adm-tabs [data-tab]'))
-    .filter((b) => !b.hidden).map((b) => b.dataset.tab));
-  await gv.click('[data-tab="classes"]');
+  await gv.waitForSelector('#adm-nav svg.ic');  // menu đã dựng xong theo quyền
+  const tabs = await gv.evaluate(() => Array.from(document.querySelectorAll('#adm-nav [data-tab]'))
+    .filter((b) => !b.closest('li').hidden && !b.closest('.adm-group').hidden).map((b) => b.dataset.tab));
+  await goTab(gv, 'classes');
   const desc = await gv.evaluate(() => document.getElementById('adm-desc').textContent);
   await gv.fill('#cl-name', NAME);
   await gv.click('#cl-form button[type="submit"]');
@@ -97,16 +97,16 @@ const NAME = '<img src=x onerror="window.pwned=1">KTLT K23';
   await sv.waitForSelector('#dlg-classes[open]');
 
   await gv.reload();
-  await gv.click('[data-tab="classes"]');
+  await goTab(gv, 'classes');
   await gv.waitForSelector('[data-cl="members"]');
   await gv.click('[data-cl="members"]');
   await gv.waitForSelector('.cl-members li');
   const members = await gv.evaluate(() => document.querySelector('.cl-members').textContent);
   const pwned = await gv.evaluate(() => window.pwned === 1 || document.querySelectorAll('#cl-list img').length > 0);
-  await gv.click('[data-tab="subs"]');
-  await gv.waitForFunction(() => document.getElementById('sub-class').options.length > 1);
-  const options = await gv.evaluate(() => Array.from(document.getElementById('sub-class').options).map((o) => o.textContent));
-  await gv.click('[data-tab="classes"]');
+  await goTab(gv, 'subs');
+  await gv.waitForFunction(() => document.getElementById('f-class').options.length > 1);
+  const options = await gv.evaluate(() => Array.from(document.getElementById('f-class').options).map((o) => o.textContent));
+  await goTab(gv, 'classes');
   await gv.click('[data-cl="new_code"]');
   await gv.waitForFunction((old) => document.querySelector('.cl-code').textContent !== old, code);
   const code2 = await gv.evaluate(() => document.querySelector('.cl-code').textContent);
@@ -114,7 +114,7 @@ const NAME = '<img src=x onerror="window.pwned=1">KTLT K23';
   await gv.waitForFunction(() => /Chưa có sinh viên/.test(document.querySelector('.cl-members').textContent));
 
   const gv2 = await open('gv2@tdmu.edu.vn', '/admin.html');
-  await gv2.click('[data-tab="classes"]');
+  await goTab(gv2, 'classes');
   await gv2.waitForFunction(() => document.getElementById('cl-list').textContent.length > 0);
   const other = await gv2.evaluate(() => document.getElementById('cl-list').textContent);
 
@@ -143,7 +143,7 @@ const [base, email] = process.argv.slice(2);
   await page.evaluate(async (email) => { await fetch('/api/auth/login', { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }); }, email);
   await page.goto(base + '/admin.html');
-  await page.click('[data-tab="knowledge"]');
+  await goTab(page, 'knowledge');
   await page.waitForSelector('#kb-notes .rm-edit');
   const global = await page.evaluate(() => ({ state: document.getElementById('kb-state').textContent,
     save: !document.getElementById('kb-save').hidden, disabled: document.querySelector('#kb-notes fieldset').disabled }));
@@ -175,7 +175,7 @@ const [base, email] = process.argv.slice(2);
   await page.evaluate(async (email) => { await fetch('/api/auth/login', { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }); }, email);
   await page.goto(base + '/quan-ly');
-  await page.click('[data-tab="overview"]');
+  await goTab(page, 'overview');
   await page.waitForFunction(() => /Số liệu dưới đây/.test(document.getElementById('ov-note').textContent));
   await page.selectOption('#ov-span', '7');
   await page.selectOption('#ov-role', 'student');
@@ -186,7 +186,7 @@ const [base, email] = process.argv.slice(2);
   await page.selectOption('#ov-span', 'custom');
   const customShown = await page.evaluate(() => !document.getElementById('ov-custom').hidden);
   const ovWide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  await page.click('[data-tab="activity"]');
+  await goTab(page, 'activity');
   await page.waitForFunction(() => /việc khớp/.test(document.getElementById('act-sum').textContent));
   await page.fill('#act-email', 'flsv@');
   await page.waitForFunction(() => /^1 việc khớp/.test(document.getElementById('act-sum').textContent));
@@ -447,7 +447,7 @@ const [base, gvEmail] = process.argv.slice(2);
   const login = await page.evaluate(async (email) => (await fetch('/api/auth/login', { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) })).status, gvEmail);
   await page.goto(base + '/admin.html');
-  await page.click('[data-tab="progress"]');
+  await goTab(page, 'progress');
   await page.waitForSelector('#pg-rows .pg-btn');
   const groups = await page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('#pg-groups li'))
     .map((li) => [li.dataset.group, li.querySelector('.stat-num').textContent])));
@@ -462,13 +462,14 @@ const [base, gvEmail] = process.argv.slice(2);
   await page.waitForSelector('#dlg-sub[open]');
   const opened = await page.evaluate(() => document.getElementById('dlg-sub-meta').textContent);
   await page.click('#dlg-sub form button');
-  await page.selectOption('#pg-class', { index: 1 });
+  await page.selectOption('#f-class', { index: 1 });
   await page.waitForFunction(() => /class=/.test(document.getElementById('pg-csv').getAttribute('href')));
   const csvClass = await page.evaluate(async () => { const r = await fetch(document.getElementById('pg-csv').getAttribute('href'));
     return [r.status, r.headers.get('content-type'), (await r.text()).split('\n')[0]]; });
-  await page.fill('#pg-from', '2000-01-01');
-  await page.fill('#pg-to', '2000-01-31');
-  await page.dispatchEvent('#pg-to', 'change');
+  await page.selectOption('#f-span', 'custom');
+  await page.fill('#f-from', '2000-01-01');
+  await page.fill('#f-to', '2000-01-31');
+  await page.dispatchEvent('#f-to', 'change');
   await page.waitForFunction(() => /to=2000-01-31/.test(document.getElementById('pg-csv').getAttribute('href')));
   await page.waitForFunction(() => !document.querySelector('#pg-rows .pg-btn'));
   const old = await page.evaluate(() => document.getElementById('pg-csv').getAttribute('href'));
@@ -532,7 +533,7 @@ const [base, sid] = process.argv.slice(2);
 
   const gv = await open('lrgv@tdmu.edu.vn', 375);
   await gv.goto(base + '/quan-ly');
-  await gv.click('[data-tab="learning"]');
+  await goTab(gv, 'learning');
   await gv.waitForSelector('#lr-tiles li');
   await gv.waitForSelector('#lr-bad fieldset');
   const desc = await gv.evaluate(() => document.getElementById('adm-desc').textContent);
@@ -544,13 +545,14 @@ const [base, sid] = process.argv.slice(2);
   const bad = await gv.evaluate(() => document.getElementById('lr-bad').textContent.replace(/\s+/g, ' ').trim());
   const pwned = await gv.evaluate(() => window.pwned === 1 || document.querySelectorAll('#lr-bad img').length > 0);
   const gvWide = await gv.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  await gv.selectOption('#lr-class', { index: 1 });
+  await gv.selectOption('#f-class', { index: 1 });
   await gv.waitForFunction(() => /class=/.test(document.getElementById('lr-csv').getAttribute('href')));
   const csv = await gv.evaluate(async () => { const r = await fetch(document.getElementById('lr-csv').getAttribute('href'));
     return [r.status, (await r.text()).split('\n').slice(0, 2)]; });
-  await gv.fill('#lr-from', '2000-01-01');
-  await gv.fill('#lr-to', '2000-01-31');
-  await gv.dispatchEvent('#lr-to', 'change');
+  await gv.selectOption('#f-span', 'custom');
+  await gv.fill('#f-from', '2000-01-01');
+  await gv.fill('#f-to', '2000-01-31');
+  await gv.dispatchEvent('#f-to', 'change');
   await gv.waitForFunction(() => /Chưa có bài nộp/.test(document.getElementById('lr-note').textContent));
   const empty = await gv.evaluate(() => [document.getElementById('lr-groups').textContent,
     document.getElementById('lr-bad').textContent]);
@@ -673,7 +675,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 
   const gv = await open('rfgv@tdmu.edu.vn', 1200);
   await gv.goto(base + '/quan-ly');
-  await gv.click('[data-tab="learning"]');
+  await goTab(gv, 'learning');
   await gv.waitForSelector('#lr-refl fieldset');
   const refl = await gv.evaluate(() => document.getElementById('lr-refl').innerText.replace(/\s+/g, ' '));
   const tiles = await gv.evaluate(() => Array.from(document.querySelectorAll('#lr-tiles li')).map((li) => li.innerText.replace(/\s+/g, ' ')));
@@ -706,7 +708,7 @@ const [base, sid] = process.argv.slice(2);
     return page;
   };
   const gv = await open('cmgv@tdmu.edu.vn', 1200, '/quan-ly');
-  await gv.click('[data-tab="subs"]');
+  await goTab(gv, 'subs');
   await gv.waitForSelector(`#sub-rows tr[data-sid="${sid}"] .sub-open`);
   await gv.click(`#sub-rows tr[data-sid="${sid}"] .sub-open`);
   await gv.waitForSelector('#dlg-sub[open]');
@@ -786,7 +788,7 @@ const [base] = process.argv.slice(2);
 
   const gv = await open('rpgv@tdmu.edu.vn', 375);
   await gv.goto(base + '/admin.html');
-  await gv.click('[data-tab="reports"]');
+  await goTab(gv, 'reports');
   await gv.waitForSelector('#rp-list [data-rid]');
   const card = await gv.evaluate(() => document.querySelector('#rp-list [data-rid]').textContent);
   const counts = await gv.evaluate(() => document.getElementById('rp-counts').textContent);
@@ -992,6 +994,7 @@ const [base, email] = process.argv.slice(2);
     await page.evaluate(async (email) => fetch('/api/auth/login', { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }), email);
     await page.goto(base + '/admin.html');
+    await goTab(page, 'overview');
     await page.waitForSelector('#tf-chart svg');
     const r = { errors };
     r.tiles = await page.$eval('#tf-tiles', (e) => e.innerText);
@@ -1036,7 +1039,7 @@ const [base, admin] = process.argv.slice(2);
   await page.evaluate(async (email) => fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password: '12345678' }) }), admin);
   await page.goto(base + '/admin.html');
-  await page.click('[data-tab="users"]');
+  await goTab(page, 'users');
   await page.waitForSelector('tr[data-email="cho.duyet@tdmu.edu.vn"] .usr-approve');
   const count = await page.$eval('#usr-count', (e) => e.textContent);
   const first = await page.$eval('#usr-rows tr', (tr) => tr.dataset.email);
@@ -1062,7 +1065,7 @@ async function open(browser, email) {
   await page.evaluate(async (email) => fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password: '12345678' }) }), email);
   await page.goto(base + '/admin.html');
-  await page.click('[data-tab="problems"]');
+  await goTab(page, 'problems');
   await page.waitForSelector('#pb-rows tr[data-id="dem_o_tuong"]');
   return page;
 }
@@ -1288,8 +1291,8 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
-        self.assertEqual(out["tabs"], ["subs", "progress", "learning", "reports", "classes", "problems", "roadmap",
-                                       "knowledge"])  # Giảng viên
+        self.assertEqual(out["tabs"], ["progress", "subs", "reports", "learning", "classes", "problems", "roadmap",
+                                       "knowledge"])  # Giảng viên: nhóm Lớp học và Nội dung, không có Hệ thống
         self.assertRegex(out["code"], r"^[A-HJ-NP-Z2-9]{6}$")
         self.assertIn(out["code"], out["created"])
         self.assertIn("không đúng", out["wrong"])

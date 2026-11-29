@@ -38,20 +38,66 @@
 
   <main id="main" class="page admin-page" tabindex="-1">
     <p id="adm-denied" class="callout callout-warning" hidden></p>
-    <div class="rtabs adm-tabs" id="adm-tabs" role="tablist" aria-label="Mục quản lý">
-      <button type="button" role="tab" data-tab="overview" data-perm="system">Tổng quan</button>
-      <button type="button" role="tab" data-tab="subs" data-perm="stats">Bài nộp</button>
-      <button type="button" role="tab" data-tab="progress" data-perm="stats">Tiến độ</button>
-      <button type="button" role="tab" data-tab="learning" data-perm="stats">Hiệu quả</button>
-      <button type="button" role="tab" data-tab="reports" data-perm="stats">Báo sai</button>
-      <button type="button" role="tab" data-tab="classes" data-perm="problems">Lớp học</button>
-      <button type="button" role="tab" data-tab="llm" data-perm="llm">Máy LLM</button>
-      <button type="button" role="tab" data-tab="users" data-perm="users">Người dùng</button>
-      <button type="button" role="tab" data-tab="problems" data-perm="problems">Kho đề</button>
-      <button type="button" role="tab" data-tab="roadmap" data-perm="problems">Lộ trình học</button>
-      <button type="button" role="tab" data-tab="knowledge" data-perm="problems">Kho ghi chú</button>
-      <button type="button" role="tab" data-tab="activity" data-perm="system">Nhật ký</button>
-    </div>
+    <!-- 12 mục gom thành 4 nhóm (thiết kế lại 29/11/2026): bấm tên nhóm mới mở menu (mẫu disclosure của W3C APG),
+         Esc hoặc bấm ra ngoài để đóng. Mục không có quyền bị ẩn; nhóm không còn mục nào cũng ẩn. -->
+    <nav class="adm-nav" id="adm-nav" aria-label="Mục quản lý">
+      <ul class="adm-nav-list">
+        <li class="adm-group" data-group="class">
+          <button type="button" class="adm-top" aria-expanded="false" aria-controls="menu-class">
+            <i data-icon="school"></i>Lớp học<i data-icon="chevron-down" data-cls="ic-caret"></i></button>
+          <ul class="adm-menu" id="menu-class" hidden>
+            <li><button type="button" data-tab="progress" data-perm="stats"><i data-icon="layout-grid"></i>
+              <span><b>Tiến độ</b><small>Sinh viên × bài, ai đang kẹt</small></span></button></li>
+            <li><button type="button" data-tab="subs" data-perm="stats"><i data-icon="file-text"></i>
+              <span><b>Bài nộp</b><small>Từng lần nộp, mở xem code và nhận xét</small></span></button></li>
+            <li><button type="button" data-tab="reports" data-perm="stats"><i data-icon="flag"></i>
+              <span><b>Báo kết quả sai</b><small>Sinh viên báo hệ thống chấm sai</small></span></button></li>
+            <li><button type="button" data-tab="learning" data-perm="stats"><i data-icon="sprout"></i>
+              <span><b>Hiệu quả học tập</b><small>Sai rồi tự sửa được bao nhiêu, trợ giảng có ích không</small></span></button></li>
+            <li class="adm-sep"><button type="button" data-tab="classes" data-perm="problems"><i data-icon="users"></i>
+              <span><b>Quản lý lớp</b><small>Tạo lớp, mã vào lớp, bộ đề và hạn nộp</small></span></button></li>
+          </ul>
+        </li>
+        <li class="adm-group" data-group="content">
+          <button type="button" class="adm-top" aria-expanded="false" aria-controls="menu-content">
+            <i data-icon="book-open"></i>Nội dung<i data-icon="chevron-down" data-cls="ic-caret"></i></button>
+          <ul class="adm-menu" id="menu-content" hidden>
+            <li><button type="button" data-tab="problems" data-perm="problems"><i data-icon="library"></i>
+              <span><b>Kho đề</b><small>Thêm đề, test, sửa thông tin đề</small></span></button></li>
+            <li><button type="button" data-tab="roadmap" data-perm="problems"><i data-icon="route"></i>
+              <span><b>Lộ trình học</b><small>Chủ đề theo thứ tự nên học</small></span></button></li>
+            <li><button type="button" data-tab="knowledge" data-perm="problems"><i data-icon="sticky-note"></i>
+              <span><b>Kho ghi chú</b><small>Kiến thức trợ giảng tra trước khi trả lời</small></span></button></li>
+          </ul>
+        </li>
+        <li class="adm-group" data-group="system">
+          <button type="button" class="adm-top" aria-expanded="false" aria-controls="menu-system">
+            <i data-icon="settings"></i>Hệ thống<i data-icon="chevron-down" data-cls="ic-caret"></i></button>
+          <ul class="adm-menu" id="menu-system" hidden>
+            <li><button type="button" data-tab="overview" data-perm="system"><i data-icon="gauge"></i>
+              <span><b>Tổng quan</b><small>Người dùng, lượt chấm, token, lưu lượng</small></span></button></li>
+            <li><button type="button" data-tab="llm" data-perm="llm"><i data-icon="cpu"></i>
+              <span><b>Máy LLM</b><small>Bật tắt máy, lời gọi, lỗi, token</small></span></button></li>
+            <li><button type="button" data-tab="users" data-perm="users"><i data-icon="user-cog"></i>
+              <span><b>Người dùng</b><small>Vai trò, khóa, duyệt giảng viên</small></span></button></li>
+            <li><button type="button" data-tab="activity" data-perm="system"><i data-icon="scroll-text"></i>
+              <span><b>Nhật ký</b><small>Việc gần nhất trên hệ thống</small></span></button></li>
+          </ul>
+        </li>
+      </ul>
+    </nav>
+
+    <!-- Thanh lọc dùng chung cho các mục có data-filter: chọn lớp và khoảng thời gian một lần, giữ khi đổi mục. -->
+    <form class="adm-filter" id="adm-filter" autocomplete="off" hidden>
+      <label class="adm-pill adm-pill-main"><span>Lớp</span>
+        <select id="f-class"><option value="">Mọi lớp của tôi</option></select></label>
+      <label class="adm-pill" data-filter-dates><i data-icon="calendar"></i><span class="visually-hidden">Khoảng</span>
+        <select id="f-span"><option value="all">Mọi lúc</option><option value="7">7 ngày qua</option>
+          <option value="30">30 ngày qua</option><option value="custom">Tự chọn ngày</option></select></label>
+      <span id="f-custom" class="adm-bar" hidden><label for="f-from">Từ</label><input id="f-from" type="date">
+        <label for="f-to">đến</label><input id="f-to" type="date"></span>
+      <span class="hint adm-filter-note">Chọn một lần, giữ nguyên khi chuyển mục</span>
+    </form>
     <p id="adm-desc" class="adm-desc"></p>
 
     <section class="panel adm-pane" data-pane="overview" aria-label="Tổng quan">
@@ -102,12 +148,8 @@
       </section>
     </section>
 
-    <section class="panel adm-pane" data-pane="progress" aria-label="Tiến độ" hidden>
-      <div class="adm-bar"><label for="pg-class">Lớp</label>
-        <select id="pg-class"><option value="">Mọi lớp của tôi</option></select>
-        <label for="pg-from">Từ ngày</label><input id="pg-from" type="date">
-        <label for="pg-to">đến ngày</label><input id="pg-to" type="date">
-        <a id="pg-csv" class="btn btn-secondary btn-sm" href="/api/admin/progress.csv" download>Tải CSV</a></div>
+    <section class="panel adm-pane" data-pane="progress" data-filter="full" aria-label="Tiến độ" hidden>
+      <div class="adm-bar"><a id="pg-csv" class="btn btn-secondary btn-sm" href="/api/admin/progress.csv" download>Tải CSV</a></div>
       <p class="hint">Dữ liệu theo dõi việc học, không phải bảng điểm: hệ thống tự sinh test nên kết quả có thể sai với một
         số bài. Bấm một ô để mở bài nộp gần nhất của sinh viên trên bài đó.</p>
       <p id="pg-note" class="hint" aria-live="polite"></p>
@@ -121,12 +163,8 @@
       <p class="hint">✓ đã AC · ● đã nộp, chưa AC · số là số lần nộp · G1–G4 bậc gợi ý cao nhất đã mở, LG đã xem lời giải.</p>
     </section>
 
-    <section class="panel adm-pane" data-pane="learning" aria-label="Hiệu quả học tập" hidden>
-      <div class="adm-bar"><label for="lr-class">Lớp</label>
-        <select id="lr-class"><option value="">Mọi lớp của tôi</option></select>
-        <label for="lr-from">Từ ngày</label><input id="lr-from" type="date">
-        <label for="lr-to">đến ngày</label><input id="lr-to" type="date">
-        <a id="lr-csv" class="btn btn-secondary btn-sm" href="/api/admin/learning.csv" download>Tải CSV</a></div>
+    <section class="panel adm-pane" data-pane="learning" data-filter="full" aria-label="Hiệu quả học tập" hidden>
+      <div class="adm-bar"><a id="lr-csv" class="btn btn-secondary btn-sm" href="/api/admin/learning.csv" download>Tải CSV</a></div>
       <p class="hint">Mỗi số đếm cặp sinh viên × bài. Một cặp <strong>từng sai</strong> khi có lần nộp WA, TLE, RE hoặc MLE
         trước lần AC đầu tiên (lỗi biên dịch không tính); trợ giúp tính trên các lần nộp trước lần AC đó. Không có nhóm đối
         chứng nên đây là quan sát, không chứng minh trợ giúp làm sinh viên sửa được bài. CSV có từng cặp để phân tích lại.</p>
@@ -153,11 +191,11 @@
         về nguyên nhân là chỗ nên trao đổi lại với sinh viên; bấm Xem để mở bài nộp.</p>
       <div id="lr-refl" class="rm-edit-list"></div>
       <h2 class="sub-title">Câu trả lời bị đánh dấu "Không" gần nhất</h2>
-      <p class="hint">Không kèm tên người hỏi. Câu nào trợ giảng trả lời sai hay khó hiểu thì thêm ghi chú cho lớp ở tab Kho ghi chú.</p>
+      <p class="hint">Không kèm tên người hỏi. Câu nào trợ giảng trả lời sai hay khó hiểu thì thêm ghi chú cho lớp ở Nội dung › Kho ghi chú.</p>
       <div id="lr-bad" class="rm-edit-list"></div>
     </section>
 
-    <section class="panel adm-pane" data-pane="reports" aria-label="Báo kết quả sai" hidden>
+    <section class="panel adm-pane" data-pane="reports" data-filter="class" aria-label="Báo kết quả sai" hidden>
       <p class="hint">Sinh viên báo test mà họ cho là máy chấm sai. Đọc input, output của sinh viên và output máy cho là
         đúng rồi kết luận. <strong>Máy chấm sai</strong>: test bị loại khỏi kho test của đề, các lượt nộp sau không gặp lại.
         <strong>Máy chấm đúng</strong>: sinh viên thấy kết luận và ghi chú của bạn.</p>
@@ -180,9 +218,7 @@
       <div id="cl-list" class="rm-edit-list"></div>
     </section>
 
-    <section class="panel adm-pane" data-pane="subs" aria-label="Bài nộp" hidden>
-      <div class="adm-bar"><label for="sub-class">Lớp</label>
-        <select id="sub-class"><option value="">Mọi lớp của tôi</option></select></div>
+    <section class="panel adm-pane" data-pane="subs" data-filter="class" aria-label="Bài nộp" hidden>
       <div class="adm-cols">
         <div><h2 class="sub-title">Theo đề (30 ngày)</h2><div id="sub-problems"></div></div>
         <div><h2 class="sub-title">Bài nộp gần đây</h2>
@@ -384,6 +420,7 @@
     </section>
   </main>
 
+  <script src="vendor/lucide/icons.js"></script>
   <script src="auth.js"></script>
   <script src="admin.js"></script>
 </body>

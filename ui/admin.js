@@ -1,6 +1,6 @@
-/* Trang quản lý: tổng quan, máy LLM, người dùng, lớp học, Bộ đề CLB, lộ trình học, kho ghi chú, nhật ký. Tab hiện theo
-   quyền của tài khoản (src/auth.py PERMS): Giảng viên thấy Bài nộp, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú;
-   Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người dùng. */
+/* Trang quản lý. Thiết kế lại 29/11/2026 (mockup đã duyệt): 12 mục gom thành các nhóm Lớp học, Nội dung, Hệ thống, bấm
+   tên nhóm mới mở menu; một thanh lọc lớp + khoảng thời gian dùng chung cho các mục có data-filter. Mục hiện theo quyền
+   của tài khoản (src/auth.py PERMS): Giảng viên thấy Lớp học và Nội dung; Quản trị thấy thêm Hệ thống. */
 (function () {
   'use strict';
 
@@ -513,14 +513,13 @@
 
   async function loadProgress() {
     if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
-    const params = new URLSearchParams();
-    [['class', 'pg-class'], ['from', 'pg-from'], ['to', 'pg-to']].forEach(([k, id]) => { if ($(id).value) params.set(k, $(id).value); });
+    const params = filterParams();
     const q = params.toString() ? `?${params}` : '';
     $('pg-csv').setAttribute('href', `/api/admin/progress.csv${q}`);
     const d = await get(`/api/admin/progress${q}`);
     $('pg-note').textContent = d.auth === false ? 'Máy chủ đang tắt đăng nhập nên không có dữ liệu theo sinh viên.'
-      : !d.students.length ? 'Chưa có sinh viên nào trong phạm vi này. Tạo lớp ở tab Lớp học rồi phát mã cho sinh viên.'
-        : !(d.problems || []).length ? 'Chưa có đề nào trong bộ đề lớp: bạn chỉ thấy bài nộp vào các đề đã giao. Giao đề ở tab Lớp học, nút Bộ đề lớp.'
+      : !d.students.length ? 'Chưa có sinh viên nào trong phạm vi này. Tạo lớp ở Lớp học › Quản lý lớp rồi phát mã cho sinh viên.'
+        : !(d.problems || []).length ? 'Chưa có đề nào trong bộ đề lớp: bạn chỉ thấy bài nộp vào các đề đã giao. Giao đề ở Lớp học › Quản lý lớp, nút Bộ đề lớp.'
         : d.truncated ? 'Số bài nộp vượt mức đọc của bảng; chọn một lớp để xem đủ.' : '';
     $('pg-groups-title').textContent = `Nhóm lỗi của lớp (${d.error_days || 14} ngày gần nhất)`;
     const total = d.students.length;
@@ -561,8 +560,7 @@
 
   async function loadLearning() {
     if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
-    const params = new URLSearchParams();
-    [['class', 'lr-class'], ['from', 'lr-from'], ['to', 'lr-to']].forEach(([k, id]) => { if ($(id).value) params.set(k, $(id).value); });
+    const params = filterParams();
     const q = params.toString() ? `?${params}` : '';
     $('lr-csv').setAttribute('href', `/api/admin/learning.csv${q}`);
     const d = await get(`/api/admin/learning${q}`);
@@ -620,7 +618,9 @@
   const RP_BADGE = { open: 'badge-warning', wrong: 'badge-danger', right: 'badge-success' };
 
   async function loadReports() {
-    const d = await get('/api/admin/reports');
+    if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
+    const params = filterParams(false);
+    const d = await get(`/api/admin/reports${params.toString() ? `?${params}` : ''}`);
     S.reports = d.reports || [];
     const c = d.counts || {};
     $('rp-counts').textContent = d.auth === false ? 'Máy chủ đang tắt đăng nhập nên không có báo cáo.'
@@ -689,13 +689,12 @@
           <button type="button" class="btn btn-ghost btn-sm text-danger" data-cl="delete" data-id="${c.id}">Xóa lớp</button>
         </div>${list}${ed ? classSetHtml(c, ed) : ''}</fieldset>`;
     }).join('') || '<p class="hint">Chưa có lớp nào.</p>';
-    ['sub-class', 'pg-class', 'lr-class'].forEach((id) => {
-      const sel = $(id);
-      const cur = sel.value;
-      sel.innerHTML = '<option value="">Mọi lớp của tôi</option>' + S.classes.map((c) =>
-        `<option value="${c.id}">${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</option>`).join('');
-      sel.value = S.classes.some((c) => String(c.id) === cur) ? cur : '';
-    });
+    const sel = $('f-class');
+    const cur = sel.value || S.wantClass || '';
+    sel.innerHTML = '<option value="">Mọi lớp của tôi</option>' + S.classes.map((c) =>
+      `<option value="${c.id}">${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</option>`).join('');
+    sel.value = S.classes.some((c) => String(c.id) === cur) ? cur : '';
+    S.wantClass = null;
   }
 
   /* Bộ đề lớp: giảng viên chọn đề từ kho (kho chung + kho riêng của mình), xếp thứ tự, đặt hạn theo dõi (không khóa nộp). */
@@ -816,7 +815,7 @@
 
   async function loadSubs() {
     if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
-    const cid = $('sub-class').value;
+    const cid = $('f-class').value;
     const d = await get('/api/admin/submissions' + (cid ? `?class=${encodeURIComponent(cid)}` : ''));
     S.subs = d.submissions || [];
     $('sub-problems').innerHTML = table(d.problems || [], [
@@ -906,16 +905,96 @@
     activity: 'Các việc gần nhất trên hệ thống: đăng nhập, chấm bài, hỏi đáp, sửa đề, đổi quyền.'
   };
 
+  /* ---------- Thanh lọc dùng chung: lớp + khoảng thời gian, nhớ trong trình duyệt này ---------- */
+  const F_KEY = 'doantn.adminFilter';
+  const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  /** Tham số class, from, to cho API theo thanh lọc; dates=false: chỉ lớp (Bài nộp, Báo sai không lọc theo ngày). */
+  function filterParams(dates = true) {
+    const p = new URLSearchParams();
+    if ($('f-class').value) p.set('class', $('f-class').value);
+    if (!dates) return p;
+    const span = $('f-span').value;
+    if (span === 'custom') {
+      if ($('f-from').value) p.set('from', $('f-from').value);
+      if ($('f-to').value) p.set('to', $('f-to').value);
+    } else if (span !== 'all') {
+      const d = new Date();
+      d.setDate(d.getDate() - Number(span) + 1);  // 7 ngày qua = hôm nay và 6 ngày trước
+      p.set('from', isoLocal(d));
+    }
+    return p;
+  }
+
+  /** Nhãn khoảng đang lọc, cho tiêu đề ("trong 7 ngày qua"). */
+  function spanLabel() {
+    const span = $('f-span').value;
+    if (span === 'all') return 'từ trước tới nay';
+    if (span !== 'custom') return `trong ${span} ngày qua`;
+    const [a, b] = [$('f-from').value, $('f-to').value].map((v) => (v ? v.split('-').reverse().join('/') : ''));
+    return a && b ? `từ ${a} đến ${b}` : a ? `từ ${a}` : b ? `tới ${b}` : 'từ trước tới nay';
+  }
+
+  function saveFilter() {
+    try {
+      localStorage.setItem(F_KEY, JSON.stringify({ cls: $('f-class').value, span: $('f-span').value,
+        from: $('f-from').value, to: $('f-to').value }));
+    } catch (e) { /* storage bị chặn */ }
+  }
+
+  function restoreFilter() {
+    let f = null;
+    try { f = JSON.parse(localStorage.getItem(F_KEY) || 'null'); } catch (e) { /* storage bị chặn hoặc hỏng */ }
+    if (!f) return;
+    if (['all', '7', '30', 'custom'].includes(f.span)) $('f-span').value = f.span;
+    $('f-from').value = f.from || '';
+    $('f-to').value = f.to || '';
+    S.wantClass = f.cls || null;  // lớp chỉ đặt được khi danh sách lớp đã tải (renderClasses)
+  }
+
+  function syncFilter() {
+    const pane = document.querySelector(`.adm-pane[data-pane="${S.tab}"]`);
+    const mode = pane ? pane.dataset.filter : '';
+    $('adm-filter').hidden = !mode;
+    document.querySelector('[data-filter-dates]').hidden = mode !== 'full';
+    $('f-custom').hidden = mode !== 'full' || $('f-span').value !== 'custom';
+  }
+
+  /* ---------- Menu nhóm: bấm để mở, Esc / bấm ra ngoài / rời tiêu điểm để đóng ---------- */
+  const paintIcons = (root) => root.querySelectorAll('i[data-icon]').forEach((i) => {
+    i.outerHTML = window.DoanIcon(i.dataset.icon, i.dataset.cls);
+  });
+
+  function closeMenus() {
+    document.querySelectorAll('#adm-nav .adm-top[aria-controls]').forEach((t) => {
+      t.setAttribute('aria-expanded', 'false');
+      $(t.getAttribute('aria-controls')).hidden = true;
+    });
+  }
+
+  function toggleMenu(top) {
+    const open = top.getAttribute('aria-expanded') !== 'true';
+    closeMenus();
+    if (!open) return;
+    top.setAttribute('aria-expanded', 'true');
+    const menu = $(top.getAttribute('aria-controls'));
+    menu.hidden = false;
+  }
+
   function show(tab) {
     S.tab = tab;
     $('adm-desc').textContent = TAB_DESC[tab] || '';
-    document.querySelectorAll('#adm-tabs [data-tab]').forEach((b) => {
-      const on = b.dataset.tab === tab;
-      b.setAttribute('aria-selected', String(on));
-      b.tabIndex = on ? 0 : -1;
+    document.querySelectorAll('#adm-nav [data-tab]').forEach((b) => {
+      if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    document.querySelectorAll('#adm-nav .adm-group').forEach((g) => {
+      g.classList.toggle('is-current', !!g.querySelector(`[data-tab="${tab}"]`));
+    });
+    closeMenus();
     document.querySelectorAll('.adm-pane').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
+    syncFilter();
     try { localStorage.setItem('doantn.adminTab', tab); } catch (e) { /* storage bị chặn */ }
+    $('adm-denied').hidden = true;
     LOAD[tab]().catch((e) => { $('adm-denied').textContent = e.message; $('adm-denied').hidden = false; });
   }
 
@@ -924,26 +1003,60 @@
     const perms = st.auth ? (st.user ? st.user.perms : []) : ['stats', 'problems', 'system', 'users', 'llm']; // không bật đăng nhập: máy chủ tự kiểm
     S.me = st.user && st.user.email;
     S.role = st.user && st.user.role;
-    const tabs = Array.from(document.querySelectorAll('#adm-tabs [data-tab]'));
-    tabs.forEach((b) => { b.hidden = !perms.includes(b.dataset.perm); });
-    const usable = tabs.filter((b) => !b.hidden).map((b) => b.dataset.tab);
+    paintIcons(document);
+    const tabs = Array.from(document.querySelectorAll('#adm-nav [data-tab]'));
+    tabs.forEach((b) => { b.closest('li').hidden = !perms.includes(b.dataset.perm); });
+    document.querySelectorAll('#adm-nav .adm-group').forEach((g) => {
+      g.hidden = !g.querySelector('[data-tab]') || !Array.from(g.querySelectorAll('[data-tab]')).some((b) => !b.closest('li').hidden);
+    });
+    const usable = tabs.filter((b) => !b.closest('li').hidden).map((b) => b.dataset.tab);
     if (!usable.length) {
       $('adm-denied').textContent = st.user ? 'Tài khoản sinh viên không có quyền quản lý. Quay lại trang chấm.' : 'Hãy đăng nhập.';
       $('adm-denied').hidden = false;
-      $('adm-tabs').hidden = true;
+      $('adm-nav').hidden = true;
       document.querySelectorAll('.adm-pane').forEach((p) => { p.hidden = true; });
       return;
     }
     let saved = null;
     try { saved = localStorage.getItem('doantn.adminTab'); } catch (e) { /* storage bị chặn */ }
-    $('adm-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
-    $('adm-tabs').addEventListener('keydown', (e) => {
-      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-      const i = usable.indexOf(S.tab);
-      const next = usable[(i + (e.key === 'ArrowRight' ? 1 : usable.length - 1)) % usable.length];
-      show(next);
-      document.querySelector(`#adm-tabs [data-tab="${next}"]`).focus();
+    restoreFilter();
+    $('adm-nav').addEventListener('click', (e) => {
+      const top = e.target.closest('.adm-top[aria-controls]');
+      if (top) { toggleMenu(top); return; }
+      const b = e.target.closest('[data-tab]');
+      if (b) show(b.dataset.tab);
     });
+    $('adm-nav').addEventListener('keydown', (e) => {
+      const menu = e.target.closest('.adm-menu');
+      if (e.key === 'Escape') {
+        const open = document.querySelector('#adm-nav .adm-top[aria-expanded="true"]');
+        if (open) { closeMenus(); open.focus(); }
+        return;
+      }
+      const top = e.target.closest('.adm-top[aria-controls]');
+      if (e.key === 'ArrowDown' && top) {  // mở menu và vào mục đầu
+        e.preventDefault();
+        if (top.getAttribute('aria-expanded') !== 'true') toggleMenu(top);
+        const first = $(top.getAttribute('aria-controls')).querySelector('li:not([hidden]) [data-tab]');
+        if (first) first.focus();
+        return;
+      }
+      if (!menu || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+      e.preventDefault();
+      const items = Array.from(menu.querySelectorAll('li:not([hidden]) [data-tab]'));
+      const i = items.indexOf(e.target.closest('[data-tab]'));
+      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    });
+    $('adm-nav').addEventListener('focusout', (e) => { if (!e.relatedTarget || !$('adm-nav').contains(e.relatedTarget)) closeMenus(); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('#adm-nav')) closeMenus(); });
+    $('f-span').addEventListener('change', () => { if ($('f-span').value !== 'custom') { $('f-from').value = ''; $('f-to').value = ''; } });
+    $('adm-filter').addEventListener('change', () => {
+      saveFilter();
+      syncFilter();
+      if ($('f-span').value === 'custom' && !$('f-from').value && !$('f-to').value) return;  // chờ chọn ngày
+      LOAD[S.tab]().catch((ex) => { $('adm-denied').textContent = ex.message; $('adm-denied').hidden = false; });
+    });
+    $('adm-filter').addEventListener('submit', (e) => e.preventDefault());
     $('llm-save').addEventListener('click', saveLlm);
     $('sub-q').addEventListener('input', renderSubs);
     $('sub-rows').addEventListener('click', (e) => {
@@ -1034,8 +1147,6 @@
       const inputs = document.querySelectorAll('#kb-notes .kb-t');
       inputs[inputs.length - 1].focus();
     });
-    ['pg-class', 'pg-from', 'pg-to'].forEach((id) => $(id).addEventListener('change', () => loadProgress().catch((ex) => { $('pg-note').textContent = ex.message; })));
-    ['lr-class', 'lr-from', 'lr-to'].forEach((id) => $(id).addEventListener('change', () => loadLearning().catch((ex) => { $('lr-note').textContent = ex.message; })));
     $('dlg-sub-cm-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const text = $('dlg-sub-cm-text').value.trim();
@@ -1076,7 +1187,6 @@
         $('cl-note').textContent = `Đã tạo lớp “${out.class.name}”. Mã vào lớp: ${out.class.code}`;
       } catch (ex) { $('cl-note').textContent = ex.message; }
     });
-    $('sub-class').addEventListener('change', () => loadSubs().catch((ex) => { $('sub-db').textContent = ex.message; }));
     $('kb-save').addEventListener('click', () => saveKnowledge(false));
     $('kb-reset').addEventListener('click', () => saveKnowledge(true));
     let actTimer = null;

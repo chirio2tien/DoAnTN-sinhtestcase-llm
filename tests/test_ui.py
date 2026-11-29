@@ -19,8 +19,8 @@ NODE = shutil.which("node")
 
 
 # Đầu chung cho các script kiểm chức năng khác: thông báo hướng dẫn người mới (ui/welcome.js) là hộp modal hiện ngay khi
-# vào trang chấm lần đầu, nên trang nào mở ra cũng đóng nó như người dùng bấm "Tự khám phá". Test của chính thông báo
-# (WELCOME) không dùng đầu này.
+# vào trang chấm lần đầu, nên trang nào mở ra cũng đóng nó như người dùng bấm "Tự khám phá"; goTab mở một mục của trang
+# Quản lý. Test của chính thông báo (WELCOME) không dùng đầu này.
 SKIP_WELCOME = r"""
 const __pw = require('playwright');
 const __skip = () => document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
@@ -35,6 +35,12 @@ __pw.chromium.launch = async (...a) => {
   const np = b.newPage.bind(b);
   b.newPage = async (...o) => { const p = await np(...o); await p.addInitScript(__skip); return p; };
   return b;
+};
+// Trang Quản lý (thiết kế lại 29/11/2026): các mục nằm trong menu nhóm đóng sẵn; mở nhóm rồi bấm mục như người dùng.
+const goTab = async (p, t) => {
+  const item = p.locator(`#adm-nav [data-tab="${t}"]`);
+  if (!(await item.isVisible())) await p.click(`#adm-nav .adm-group:has([data-tab="${t}"]) > .adm-top`);
+  await item.click();
 };
 """
 
@@ -424,7 +430,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
     body: document.querySelector('.chat-refs').textContent, imgs: document.querySelectorAll('.chat-refs img, .chat-refs b').length }));
 
   await page.goto(base + '/admin.html');
-  await page.click('[data-tab="knowledge"]');
+  await goTab(page, 'knowledge');
   await page.waitForSelector('#kb-notes .rm-edit');
   const count = await page.evaluate(() => document.querySelectorAll('#kb-notes .rm-edit').length);
   await page.fill('#kb-t-1', 'Tràn số (bản CLB)');
