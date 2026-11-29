@@ -65,6 +65,16 @@ class TodoTests(DataDirCase, Fixture):
         d = dashboard.todo(self.gv1, self.k1["id"])
         self.assertEqual((d["stuck"]["count"], d["idle"]["count"]), (0, 1))
 
+    def test_admin_all_classes_counts_problems_outside_the_roadmap(self):
+        """Quản trị không chọn lớp: cột bài theo lộ trình chung. Lộ trình không có bài nào của bộ đề lớp thì thẻ "số bạn
+        đã AC" vẫn phải đếm các bài đang được nộp, không báo "chưa giao đề" (thấy khi chụp trang 29/11/2026)."""
+        from src import roadmap
+
+        roadmap.save({"topics": [{"title": "Khác", "problems": ["chua_co"], "skills": []}]})
+        d = dashboard.todo(self.ad)
+        # Quản trị thấy mọi bài nộp, kể cả bài a tự luyện ngoài bộ đề lớp
+        self.assertEqual({p["key"]: p["ac"] for p in d["solved"]}, {"p1": 1, "p2": 0, "231A — Team": 0})
+
     def test_scope(self):
         self.assertEqual(dashboard.todo(self.gv2, self.k2["id"])["students"], 1)
         with self.assertRaises(classroom.Forbidden):

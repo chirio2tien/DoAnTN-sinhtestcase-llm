@@ -53,9 +53,11 @@ def todo(user: dict, class_id=None, since: float | None = None, until: float | N
         je = con.execute(f"SELECT COUNT(*) FROM submissions WHERE {where} AND verdict = 'JE'{t_sql}",
                          (*args, *t_args)).fetchone()[0]
 
+    # bài của bộ đề; Quản trị xem mọi lớp thì cột theo lộ trình chung, không trùng bài nào thì lấy các bài đang được nộp
+    shown = [p for p in prog["problems"] if p["assigned"]] or prog["problems"]
     solved = [{"key": p["key"], "title": p["title"], "due": p["due"],
                "ac": sum(row.get(p["key"], {}).get("status") == "ac" for row in prog["cells"].values())}
-              for p in prog["problems"] if p["assigned"]]
+              for p in shown]
     due = sorted((p for p in solved if p["due"] and p["due"] >= now), key=lambda p: p["due"])[:UPCOMING]
     active = [s for s in win["students"] if s["submissions"]]
     out = {
