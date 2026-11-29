@@ -139,6 +139,8 @@ def student(user: dict, email: str, class_id=None) -> dict:
         "max_help": max((c["help"] for c in cells.values()), default=0),
         "stuck": [p["title"] for p in problems if p["cell"] and p["cell"]["status"] != "ac"
                   and p["cell"]["n"] >= progress.STUCK_SUBMITS],
+        "threshold": progress.STUCK_SUBMITS,
+        "skills": {k: v[0] for k, v in roadmap.SKILLS.items()},
         "problems": problems,
         "timeline": timeline,
         "groups": sorted(({"group": g, "label": roadmap.SKILLS[g][0], "n": n} for g, n in groups.items()),

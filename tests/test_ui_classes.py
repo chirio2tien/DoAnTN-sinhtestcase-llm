@@ -481,6 +481,24 @@ const [base, gvEmail] = process.argv.slice(2);
   await page.waitForSelector('#dlg-sub[open]');
   const opened = await page.evaluate(() => document.getElementById('dlg-sub-meta').textContent);
   await page.click('#dlg-sub form button');
+  // trang một sinh viên: bấm tên trong lưới, gửi nhận xét (gắn vào bài đang kẹt), quay lại Tiến độ
+  await page.click('#pg-rows [data-student="pga@student.tdmu.edu.vn"]');
+  await page.waitForSelector('#stu-timeline li');
+  const stu = await page.evaluate(() => ({ name: document.getElementById('stu-name').textContent,
+    flag: document.getElementById('stu-flag').textContent, kpis: document.getElementById('stu-kpis').innerText.replace(/\s+/g, ' '),
+    steps: document.querySelectorAll('#stu-timeline li').length, cells: document.querySelectorAll('#stu-cells .pg-cell').length,
+    target: document.getElementById('stu-cm-for').textContent, nav: document.querySelector('#adm-nav [aria-current="page"]').dataset.tab,
+    wide: document.documentElement.scrollWidth - window.innerWidth,
+    injected: window.pwned === 1 || document.querySelectorAll('[data-pane="student"] img').length }));
+  await page.fill('#stu-cm-text', 'Thử tay n = 1 trước khi nộp');
+  await page.click('#stu-cm-form button[type="submit"]');
+  await page.waitForFunction(() => /Đã gửi/.test(document.getElementById('stu-cm-note').textContent));
+  stu.comments = await page.evaluate(async () => {
+    const sid = document.querySelector('#stu-cells .pg-cell[data-sub]').dataset.sub;
+    return (await (await fetch(`/api/submission?id=${sid}`)).json()).comments.map((c) => c.text);
+  });
+  await page.click('[data-pane="student"] [data-go="progress"]');
+  await page.waitForSelector('#pg-rows .pg-btn');
   await page.selectOption('#f-class', { index: 1 });
   await page.waitForFunction(() => /class=/.test(document.getElementById('pg-csv').getAttribute('href')));
   const csvClass = await page.evaluate(async () => { const r = await fetch(document.getElementById('pg-csv').getAttribute('href'));
@@ -494,7 +512,7 @@ const [base, gvEmail] = process.argv.slice(2);
   const old = await page.evaluate(() => document.getElementById('pg-csv').getAttribute('href'));
   const dueHead = head.join('|');
   console.log(JSON.stringify({ login, groups, need, head, cells, injected, wide, csv, opened, csvClass, old, dueHead, home,
-    homeSub, pop, popWide, errors }));
+    homeSub, pop, popWide, stu, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -1555,6 +1573,15 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("Chưa AC sau 5 lần nộp (đang kẹt)", out["pop"])
         self.assertIn("Đã mở gợi ý tới bậc 2", out["pop"])
         self.assertLessEqual(out["popWide"], 0)
+        stu = out["stu"]  # trang một sinh viên
+        self.assertIn("<img", stu["name"])  # tên có thẻ HTML hiện thành chữ
+        self.assertEqual((stu["injected"], stu["nav"], stu["steps"], stu["cells"]), (0, "progress", 5, 1))
+        self.assertIn("Đang kẹt ở Đếm ô tường", stu["flag"])
+        self.assertIn("0/1 bài đã AC 5 lần nộp", stu["kpis"])
+        self.assertIn("G2 gợi ý cao nhất đã mở", stu["kpis"])
+        self.assertIn("Gắn vào bài đang kẹt: Đếm ô tường", stu["target"])
+        self.assertEqual(stu["comments"], ["Thử tay n = 1 trước khi nộp"])
+        self.assertLessEqual(stu["wide"], 0)
         self.assertIn("from=2000-01-01", out["old"])
         self.assertIn("<img", out["cells"][0][0])  # tên có thẻ HTML hiện thành chữ
         self.assertFalse(out["injected"])

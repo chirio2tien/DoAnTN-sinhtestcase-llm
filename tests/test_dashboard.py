@@ -83,7 +83,7 @@ class StudentTests(DataDirCase, Fixture):
         learning.save_reflection(A, self.a_p1, "quên dùng long long cho tổng")
         d = dashboard.student(self.gv1, A.upper(), self.k1["id"])
         self.assertEqual((d["email"], d["solved"], d["assigned"], d["submissions"]), (A, 1, 2, 8))
-        self.assertEqual((d["asks"], d["max_help"], d["stuck"]), (3, 2, ["Đếm ước"]))
+        self.assertEqual((d["asks"], d["max_help"], d["stuck"], d["threshold"]), (3, 2, ["Đếm ước"], 5))
         self.assertEqual([c["name"] for c in d["classes"]], ["K1"])
         self.assertEqual([(p["key"], p["cell"]["status"]) for p in d["problems"]], [("p1", "ac"), ("p2", "tried")])
         # mới nhất lên trước; bài 231A ngoài bộ đề lớp không hiện

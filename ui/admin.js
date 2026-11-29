@@ -684,7 +684,8 @@
           `${tag ? `<sup>${tag}</sup>` : ''}${c.asks ? `<span class="pg-q">${icon('message-circle')}</span>` : ''}</button></td>`;
       }).join('');
       return `<tr><th scope="row" class="pg-who" title="${esc(st.email)}">${avatar(st.name, st.email)}` +
-        `<span class="pg-name">${who(st.name, st.email)}</span><small>${st.last ? esc(ago(st.last)) : 'chưa nộp'}</small></th>${tds}</tr>`;
+        `<button type="button" class="adm-link pg-name" data-student="${esc(st.email)}">${who(st.name, st.email)}</button>` +
+        `<small>${st.last ? esc(ago(st.last)) : 'chưa nộp'}</small></th>${tds}</tr>`;
     }).join('') || `<tr><td colspan="${probs.length + 1}" class="hint">${d.students.length ? 'Không có bạn nào khớp.' : 'Chưa có dữ liệu.'}</td></tr>`;
   }
 
@@ -715,6 +716,7 @@
       `<p><span class="pg-cell is-${k} pg-inline">${icon(CELL_ICON[k])}${fmt(c.n)} lần</span></p>` +
       `<ul>${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` +
       `<div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-sub="${esc(c.sid)}">Mở bài nộp gần nhất</button>` +
+      `<button type="button" class="btn btn-secondary btn-sm" data-student="${esc(st.email)}">Trang của bạn này</button>` +
       `<button type="button" class="btn btn-ghost btn-sm" data-pop-close>Đóng</button></div>`;
     pop.hidden = false;
     const wrap = pop.parentElement.getBoundingClientRect();
@@ -726,6 +728,66 @@
     pop.style.left = `${left}px`;
     pop.style.top = `${r.top - wrap.top + (wrap.width < 600 ? r.height + 6 : 0)}px`;
     pop.querySelector('[data-sub]').focus();
+  }
+
+  /* ---------- Trang một sinh viên (src/dashboard.py student; mockup m_e5) ---------- */
+  function openStudent(email) {
+    S.student = email;
+    show('student');
+  }
+
+  async function loadStudent() {
+    if (!S.student) { show('progress'); return; }
+    if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
+    const params = filterParams(false);
+    params.set('email', S.student);
+    const d = await get(`/api/admin/student?${params}`);
+    if (d.auth === false) { $('stu-note').textContent = 'Máy chủ đang tắt đăng nhập nên không có dữ liệu theo sinh viên.'; return; }
+    S.stu = d;
+    const name = d.name || d.email.split('@')[0];
+    $('stu-crumb').textContent = name;
+    $('stu-av').textContent = initials(d.name, d.email);
+    $('stu-name').textContent = name;
+    $('stu-meta').textContent = `${d.email}${d.classes.length ? ` · ${d.classes.map((c) => c.name).join(', ')}` : ''}` +
+      ` · ${d.last ? `lần nộp cuối ${ago(d.last)}` : 'chưa nộp bài nào'}`;
+    $('stu-flag').hidden = !d.stuck.length;
+    $('stu-flag').innerHTML = d.stuck.length ? `${icon('circle-alert')}<b>Đang kẹt ở ${esc(d.stuck.join(', '))}</b>` : '';
+    $('stu-kpis').innerHTML = [[`${fmt(d.solved)}/${fmt(d.assigned)}`, 'bài đã AC'], [fmt(d.submissions), 'lần nộp'],
+      [fmt(d.asks), 'câu hỏi trợ giảng'], [d.max_help >= 5 ? 'LG' : d.max_help ? `G${d.max_help}` : '—', 'gợi ý cao nhất đã mở']]
+      .map(([n, l]) => `<li><b>${n}</b><span>${l}</span></li>`).join('');
+    const th = { stuck_submits: d.threshold };
+    $('stu-cells').innerHTML = d.problems.map((p) => {
+      const c = p.cell;
+      const k = cellState(c, th);
+      const tag = c ? helpTag(c) : '';
+      const inner = `${icon(CELL_ICON[k])}${c ? `<span class="pg-n">${fmt(c.n)}</span>` : ''}${tag ? `<sup>${tag}</sup>` : ''}` +
+        `${c && c.asks ? `<span class="pg-q">${icon('message-circle')}</span>` : ''}`;
+      const cell = c ? `<button type="button" class="pg-cell is-${k}" data-sub="${esc(c.sid)}" title="${esc(cellLabel(c, d))}"` +
+        ` aria-label="${esc(`${p.title}: ${cellLabel(c, d)}. Mở bài nộp gần nhất`)}">${inner}</button>`
+        : `<span class="pg-cell is-none" title="Chưa nộp">${inner}<span class="visually-hidden">Chưa nộp</span></span>`;
+      return `<div class="stu-cell">${cell}<span>${esc(p.title)}</span></div>`;
+    }).join('') || '<p class="hint">Lớp chưa có bài nào trong bộ đề.</p>';
+    $('stu-timeline').innerHTML = d.timeline.map((t) => {
+      const ok = t.verdict === 'AC';
+      const extra = [t.hint ? (t.hint >= 5 ? 'đã xem lời giải' : `sau khi mở gợi ý ${t.hint}`) : '', t.asks ? `hỏi trợ giảng ${t.asks} câu` : '']
+        .filter(Boolean).join(' · ');
+      return `<li><time>${esc(when(t.ts))}</time><span class="stu-dot">${icon(ok ? 'check' : 'x')}</span>` +
+        `<span><b>${esc(t.problem)}</b> · ${esc(t.verdict || '?')}${t.group ? ` · ${esc(t.group)}` : ''}` +
+        `${extra ? `<small>${esc(extra)}</small>` : ''}</span><button type="button" class="adm-link" data-sub="${esc(t.id)}">Xem</button></li>`;
+    }).join('') || '<li class="hint">Chưa có bài nộp nào vào đề của lớp.</li>';
+    $('stu-groups').innerHTML = d.groups.map((g) => `<div class="krow"><span>${esc(g.label)}</span><b>${fmt(g.n)} lần</b></div>`).join('')
+      || '<p class="hint">Chưa có lần nộp sai nào.</p>';
+    $('stu-refl').innerHTML = d.reflections.map((r) => `<blockquote class="stu-quote"><b>${esc(r.title)}:</b> “${esc(r.text)}”` +
+      ` <button type="button" class="adm-link" data-sub="${esc(r.sid)}">Xem</button></blockquote>`).join('') || '<p class="hint">Chưa có câu nào.</p>';
+    // nhận xét gắn vào bài đang kẹt (bài nộp gần nhất của bài đó) nếu có, không thì vào bài nộp mới nhất
+    const stuck = d.problems.find((p) => cellState(p.cell, th) === 'stuck');
+    const last = d.timeline[0];
+    S.stuTarget = stuck ? stuck.cell.sid : d.latest_sid;
+    $('stu-cm-form').hidden = !S.stuTarget;
+    $('stu-cm-for').textContent = stuck ? `Gắn vào bài đang kẹt: ${stuck.title} (lần nộp gần nhất). Sinh viên đọc khi mở bài này ở Lịch sử.`
+      : last ? `Gắn vào bài nộp gần nhất: ${last.problem} (${when(last.ts)}). Sinh viên đọc khi mở bài này ở Lịch sử.` : '';
+    $('stu-cm-note').textContent = '';
+    $('stu-note').textContent = !d.latest_sid ? 'Bạn này chưa nộp bài nào vào đề của lớp nên chưa gửi được nhận xét.' : '';
   }
 
   /* ---------- Hiệu quả học tập (src/learning.py): số liệu cho buổi chạy thử với sinh viên ---------- */
@@ -1062,13 +1124,14 @@
   }
 
   /* ---------- tab ---------- */
-  const LOAD = { home: loadHome, overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
+  const LOAD = { home: loadHome, student: loadStudent, overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
     knowledge: loadKnowledge, classes: loadClasses, progress: loadProgress, learning: loadLearning, reports: loadReports,
     activity: loadActivity };
 
   /* Một dòng nói tab dùng để làm gì (góp ý 17/11/2026: nhiều tab, không biết tab nào làm gì). */
   const TAB_DESC = {
     home: '',
+    student: '',
     overview: 'Cả hệ thống: người dùng, lượt chấm, token theo việc và lưu lượng chấm bài theo giờ.',
     subs: 'Bài nộp của sinh viên trong lớp bạn vào các đề của bộ đề lớp; bấm Xem để đọc code và kết quả.',
     progress: '',
@@ -1163,16 +1226,17 @@
     S.tab = tab;
     $('adm-desc').textContent = TAB_DESC[tab] || '';
     $('adm-desc').hidden = !TAB_DESC[tab];
+    const navTab = tab === 'student' ? 'progress' : tab;  // trang sinh viên mở từ Tiến độ
     document.querySelectorAll('#adm-nav [data-tab]').forEach((b) => {
-      if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      if (b.dataset.tab === navTab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     document.querySelectorAll('#adm-nav .adm-group').forEach((g) => {
-      g.classList.toggle('is-current', !!g.querySelector(`[data-tab="${tab}"]`));
+      g.classList.toggle('is-current', !!g.querySelector(`[data-tab="${navTab}"]`));
     });
     closeMenus();
     document.querySelectorAll('.adm-pane').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
     syncFilter();
-    try { localStorage.setItem('doantn.adminTab', tab); } catch (e) { /* storage bị chặn */ }
+    try { localStorage.setItem('doantn.adminTab', navTab); } catch (e) { /* storage bị chặn */ }
     $('adm-denied').hidden = true;
     LOAD[tab]().catch((e) => { $('adm-denied').textContent = e.message; $('adm-denied').hidden = false; });
   }
@@ -1352,12 +1416,16 @@
     });
     $('tf-days').addEventListener('change', () => loadTraffic().catch((ex) => { $('tf-warn').textContent = ex.message; }));
     $('pg-rows').addEventListener('click', (e) => {
+      const stu = e.target.closest('[data-student]');
+      if (stu) { openStudent(stu.dataset.student); return; }
       const b = e.target.closest('.pg-btn');
       if (b) { e.stopPropagation(); if (b.classList.contains('is-open')) closePop(); else openPop(b); }
     });
     $('pg-pop').addEventListener('click', (e) => {
       const sub = e.target.closest('[data-sub]');
       if (sub) showSub(sub.dataset.sub).catch((ex) => { $('pg-note').textContent = ex.message; });
+      const stu = e.target.closest('[data-student]');
+      if (stu) { closePop(); openStudent(stu.dataset.student); }
       if (e.target.closest('[data-pop-close]')) {
         const from = document.querySelector('.pg-btn.is-open');
         closePop();
@@ -1371,13 +1439,30 @@
       closePop();
       if (from) from.focus();
     });
+    document.querySelector('[data-pane="student"]').addEventListener('click', (e) => {
+      const go = e.target.closest('[data-go]');
+      const sub = e.target.closest('[data-sub]');
+      if (go) show(go.dataset.go);
+      else if (sub) showSub(sub.dataset.sub).catch((ex) => { $('stu-note').textContent = ex.message; });
+    });
+    $('stu-cm-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = $('stu-cm-text').value.trim();
+      if (!text) { $('stu-cm-note').textContent = 'Viết nhận xét trước.'; $('stu-cm-text').focus(); return; }
+      try {
+        await post('/api/admin/comments', { sid: S.stuTarget, text });
+        $('stu-cm-text').value = '';
+        $('stu-cm-note').textContent = 'Đã gửi. Sinh viên thấy khi mở bài này ở Lịch sử.';
+      } catch (ex) { $('stu-cm-note').textContent = ex.message; }
+    });
     $('pg-q').addEventListener('input', renderGrid);
     $('pg-show').addEventListener('change', renderGrid);
     $('rp-list').addEventListener('click', reportAct);
     document.querySelector('[data-pane="home"]').addEventListener('click', (e) => {
       const go = e.target.closest('[data-go]');
       const sub = e.target.closest('[data-sub]');
-      if (e.target.closest('[data-student]')) show('progress');
+      const stu = e.target.closest('[data-student]');
+      if (stu) openStudent(stu.dataset.student);
       else if (go) show(go.dataset.go);
       else if (sub) showSub(sub.dataset.sub).catch((ex) => { $('home-note').textContent = ex.message; });
     });

@@ -202,6 +202,37 @@
         <ul id="pg-need" class="pg-need"></ul></details>
     </section>
 
+    <!-- Trang một sinh viên (GET /api/admin/student), mở từ lưới tiến độ hoặc Việc cần làm; không có trong menu -->
+    <section class="adm-pane stu" data-pane="student" data-filter="class" aria-labelledby="stu-name" hidden>
+      <nav class="stu-crumb" aria-label="Vị trí"><button type="button" class="adm-link" data-go="progress"><i data-icon="arrow-left"></i>Tiến độ</button>
+        <span aria-hidden="true">›</span> <span id="stu-crumb"></span></nav>
+      <p id="stu-note" class="hint" aria-live="polite"></p>
+      <section class="home-card stu-head">
+        <div class="stu-id"><span id="stu-av" class="av av-lg" aria-hidden="true"></span>
+          <div><h2 id="stu-name" class="stu-name"></h2><p id="stu-meta" class="hint"></p></div>
+          <span id="stu-flag" class="adm-pill stu-flag" hidden></span></div>
+        <ul id="stu-kpis" class="stu-kpis"></ul>
+        <div id="stu-cells" class="stu-cells"></div>
+      </section>
+      <div class="home-cols">
+        <section class="home-card"><h3 class="home-h"><i data-icon="history"></i>Các lần nộp gần đây</h3>
+          <ol id="stu-timeline" class="stu-tl"></ol></section>
+        <div class="home-side">
+          <section class="home-card"><h3 class="home-h"><i data-icon="notebook-pen"></i>Sổ lỗi của bạn này</h3>
+            <div id="stu-groups"></div>
+            <h4 class="home-h4">Câu tự giải thích</h4><div id="stu-refl"></div></section>
+          <section class="home-card"><h3 class="home-h"><i data-icon="send"></i>Nhận xét cho bạn này</h3>
+            <form id="stu-cm-form" class="adm-form" novalidate>
+              <p id="stu-cm-for" class="hint"></p>
+              <label for="stu-cm-text" class="visually-hidden">Nhận xét</label>
+              <textarea id="stu-cm-text" rows="3" maxlength="1000" placeholder="Ví dụ: Em thử tự liệt kê n = 1, 2, 3 và đoán đáp án trước khi chạy."></textarea>
+              <div class="action-row"><button type="submit" class="btn btn-primary btn-sm">Gửi nhận xét</button>
+                <span id="stu-cm-note" class="hint" aria-live="polite"></span></div>
+            </form></section>
+        </div>
+      </div>
+    </section>
+
     <section class="panel adm-pane" data-pane="learning" data-filter="full" aria-label="Hiệu quả học tập" hidden>
       <div class="adm-bar"><a id="lr-csv" class="btn btn-secondary btn-sm" href="/api/admin/learning.csv" download>Tải CSV</a></div>
       <p class="hint">Mỗi số đếm cặp sinh viên × bài. Một cặp <strong>từng sai</strong> khi có lần nộp WA, TLE, RE hoặc MLE
