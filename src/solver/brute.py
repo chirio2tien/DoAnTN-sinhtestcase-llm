@@ -40,6 +40,9 @@ class BruteForceResult:
     # binary của mọi lời giải đã qua ví dụ (≥ 2 mới có): bỏ phiếu cho input không nằm trong bộ test lúc dựng oracle,
     # kể cả input lớn hơn ngưỡng "nhỏ" (vote_answer). Rỗng khi chỉ có một lời giải hoặc đề có vẻ nhiều đáp án.
     voters: list = field(default_factory=list)
+    # mã nguồn để lưu vào kho test theo đề (testbank.Bank.put_oracle) và dựng lại lượt sau không cần LLM (reuse_oracle)
+    voter_codes: list = field(default_factory=list)
+    checker_code: str = ""
 
 
 def _why_llm(exc: Exception | None) -> tuple[str, str]:
@@ -512,11 +515,12 @@ def _attach_checker(result: BruteForceResult, problem: Problem, work_dir: str | 
     if not _have_api("checker") or getattr(problem, "user_checker", False):  # đã có trình chấm do người dùng chọn
         return
     try:
-        _code, checker_bin, ok = generate_checker(problem, work_dir=work_dir)
+        code, checker_bin, ok = generate_checker(problem, work_dir=work_dir)
     except Exception:
         return
     result.checker_binary_path = checker_bin
     result.checker_verified = ok
+    result.checker_code = code if ok and checker_bin and not checker_bin.endswith(".py") else ""
     if ok:
         result.note = (result.note or "") + " | checker (special judge) verified"
 
@@ -739,7 +743,16 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
         if r.why == "unverified":  # đếm cả các lần thử của vòng đồng thuận
             r.why_detail = re.sub(r"^\d+ lần thử", f"{r.attempts} lần thử", r.why_detail or "")
         return r
+    result = _consensus_result(good, tests, match, f"{calls} lần gọi, {fixed} bản phải sửa")
+    result.attempts = result.consensus["calls"] = calls
+    result.consensus["fixed"] = fixed
+    _attach_checker(result, problem, work_dir)
+    return result
 
+
+def _consensus_result(good: list[tuple[str, str, str]], tests: list[str], match, how: str) -> BruteForceResult:
+    """good = (code, binary, kiểu prompt) của các lời giải đã qua ví dụ → bỏ phiếu trên tests, chọn bản khớp đa số
+    nhiều nhất làm oracle chính."""
     tests = list(dict.fromkeys(t if t.endswith("\n") else t + "\n" for t in tests))[:CONSENSUS_MAX_TESTS]
     outputs = []
     for _, binary, _ in good:
@@ -748,7 +761,7 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
                         for r in runs])
     answers, disputed, agree = _vote(outputs, tests, match) if len(good) > 1 else ({}, set(), [0])
     multi_answer = False  # đề có vẻ nhiều đáp án đúng: không bỏ phiếu theo chuỗi, kể cả cho input mới (voters rỗng)
-    note = f"oracle đồng thuận: {len(good)} lời giải LLM qua ví dụ ({calls} lần gọi, {fixed} bản phải sửa)"
+    note = f"oracle đồng thuận: {len(good)} lời giải LLM qua ví dụ ({how})"
     if len(good) > 1 and tests and len(disputed) * 2 > len(tests):
         # các bản khác nhau ở quá nửa số test: thường là đề nhiều đáp án đúng → không bỏ phiếu theo chuỗi
         note += f"; khác nhau ở {len(disputed)}/{len(tests)} test (có thể đề nhiều đáp án) → dùng một bản"
@@ -758,12 +771,48 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
         note += f"; {len(answers)}/{len(tests)} test có đáp án đa số, {len(disputed)} test không đủ đa số (bỏ)"
     best = max(range(len(good)), key=lambda i: agree[i])
     code, binary, _ = good[best]
-    result = BruteForceResult(
-        code=code, language="cpp", verified=True, attempts=calls, binary_path=binary, note=note, runtime="cpp",
+    return BruteForceResult(
+        code=code, language="cpp", verified=True, attempts=0, binary_path=binary, note=note, runtime="cpp",
         source="llm", answers=answers, disputed=frozenset(disputed),
-        consensus={"candidates": len(good), "calls": calls, "fixed": fixed, "tests": len(tests),
+        consensus={"candidates": len(good), "calls": 0, "fixed": 0, "tests": len(tests),
                    "agreed": len(answers), "disputed": len(disputed), "kinds": [g[2] for g in good]},
         voters=[g[1] for g in good] if len(good) > 1 and not multi_answer else [],
+        voter_codes=[code] + [g[0] for i, g in enumerate(good) if i != best],
     )
-    _attach_checker(result, problem, work_dir)
+
+
+def reuse_oracle(problem: Problem, tests: list[str], saved: dict | None,
+                 work_dir: str | None = None) -> BruteForceResult | None:
+    """Lời giải LLM đã lưu trong kho test của đề (testbank.Bank.oracle): biên dịch lại, kiểm lại trên ví dụ, bỏ phiếu
+    lại trên bộ test như lúc dựng, không gọi LLM. Bản không qua ví dụ thì bỏ; không còn bản nào → None (dựng lại)."""
+    codes = [c for c in (saved or {}).get("codes") or [] if isinstance(c, str) and c.strip()]
+    if not codes or (saved or {}).get("runtime") != "cpp":
+        return None
+    work = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="brute_"))
+    work.mkdir(parents=True, exist_ok=True)
+    match = getattr(problem, "output_match", None)
+    good = []
+    for i, code in enumerate(codes):
+        src = work / f"saved_{i + 1}.cpp"
+        src.write_text(code, encoding="utf-8")
+        try:
+            binary = sandbox.compile_program(str(src), work_dir=str(work))
+        except Exception:
+            continue
+        if _verify_samples(binary, problem.samples, match=match):
+            good.append((code, binary, "đã lưu"))
+    if not good:
+        return None
+    result = _consensus_result(good, tests, match, "đã lưu từ lượt trước, không gọi LLM")
+    checker = saved.get("checker") or ""
+    if checker and not getattr(problem, "user_checker", False):
+        src = work / "saved_checker.cpp"
+        src.write_text(checker, encoding="utf-8")
+        try:
+            binary = sandbox.compile_program(str(src), work_dir=str(work))
+        except Exception:
+            binary = None
+        if binary and _verify_checker(binary, problem.samples, language="cpp"):
+            result.checker_binary_path, result.checker_verified, result.checker_code = binary, True, checker
+            result.note += " | checker (special judge) verified"
     return result

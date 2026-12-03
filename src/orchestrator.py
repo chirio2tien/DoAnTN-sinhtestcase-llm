@@ -40,6 +40,7 @@ from src.solver.brute import (
     _verify_samples,
     generate_brute_pair,
     generate_consensus_oracle,
+    reuse_oracle,
     vote_answer,
 )
 from src.static_analysis import boundary, complexity, py_boundary, py_cfg
@@ -809,14 +810,22 @@ def _run(
         problem.user_checker = True  # không sinh thêm checker bằng LLM
         result["checker"] = {"mode": checker.get("mode"), "eps": checker.get("eps"), "label": checkers.describe(checker)}
     ref_failed: dict = {}
+    reused = False
     oracle = (_reference_oracle(reference_source, problem, work, log, match=match, failed=ref_failed,
                                 private=reference_private)
               if reference_source else None)
     if oracle is None:
         oracle_mode = result["config"]["oracle_mode"] = "auto"
         oracle_tests = [t for t in partition["small"] if is_small_input(t, constraints)]
-        oracle = (generate_consensus_oracle if consensus else generate_brute_pair)(problem, oracle_tests,
-                                                                                  work_dir=str(work))
+        # lời giải LLM đã lưu ở lượt chấm trước của cùng đề: biên dịch + kiểm lại ví dụ, không gọi LLM lại
+        oracle = reuse_oracle(problem, oracle_tests, bank.oracle(), work_dir=str(work)) if bank else None
+        reused = oracle is not None
+        if oracle is None:
+            oracle = (generate_consensus_oracle if consensus else generate_brute_pair)(problem, oracle_tests,
+                                                                                      work_dir=str(work))
+            if bank and oracle.verified and oracle.source == "llm" and oracle.runtime == "cpp":
+                bank.put_oracle({"runtime": "cpp", "codes": oracle.voter_codes or [oracle.code],
+                                 "checker": oracle.checker_code})
     result["oracle"] = {
         "verified": oracle.verified,
         # verified | unverified (có ứng viên nhưng chưa khớp sample) | none (không có oracle nào)
@@ -835,6 +844,7 @@ def _run(
         # vì sao chưa có kết quả đúng (UI nói cách khắc phục); lời giải tham chiếu hỏng được báo trước lý do của brute
         "why": "" if oracle.verified else (ref_failed.get("why") or getattr(oracle, "why", "")),
         "why_detail": "" if oracle.verified else (ref_failed.get("detail") or getattr(oracle, "why_detail", "")),
+        "reused": reused,  # lời giải lấy từ kho test của đề, lượt này không gọi LLM để viết
     }
     log("solver", oracle.note or ("verified" if oracle.verified else "degraded"))
     if not oracle.verified:

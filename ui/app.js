@@ -1244,7 +1244,7 @@
       const eta = queue.eta_s ? `, ước tính ${fmtElapsed(queue.eta_s)}` : '';
       return `Đang chờ máy chấm rảnh: thứ ${queue.position} trong hàng${eta}`;
     }
-    if (!p) return 'Đang chờ máy chấm rảnh (có lượt khác đang chấm)';
+    if (!p) return 'Đang gửi bài lên máy chấm';
     const done = p.done || [];
     const last = done[done.length - 1];
     if (!last) return PROGRESS_DOING.ingest;

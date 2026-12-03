@@ -11,6 +11,8 @@ Khóa = sha256(đề + ví dụ + ràng buộc), không phụ thuộc code nộp
   gen      {sha1(chương trình): stdout} — output bộ sinh do LLM viết (loại gen), không chạy lại trong sandbox;
   rejected sha1 của input mà giảng viên xác nhận là chấm sai (báo cáo của sinh viên, src/reports.py): không lưu làm
            test bắt lỗi, không dùng đáp án đã nhớ, và pipeline bỏ input đó khỏi bộ test (trừ ví dụ của đề).
+  oracle   mã nguồn các lời giải LLM đã qua ví dụ (+ checker) của lượt chấm đầu: lượt sau biên dịch lại thay vì gọi LLM
+           (mỗi lần dựng 4–15 nghìn token, 60–80 giây). Giảng viên loại một input (reject) thì xóa, lượt sau dựng lại.
 
 Nhiều worker cùng ghi: khóa fcntl trên file .lock, đọc lại rồi gộp trước khi ghi (ghi file tạm + os.replace).
 Thư mục: DOANTN_TESTBANK_DIR (mặc định <repo>/.cache/testbank).
@@ -71,7 +73,7 @@ class Bank:
             data = {}
         return {"killers": list(data.get("killers") or []), "killer_keys": list(data.get("killer_keys") or []),
                 "answers": dict(data.get("answers") or {}), "gen": dict(data.get("gen") or {}),
-                "rejected": list(data.get("rejected") or [])}
+                "rejected": list(data.get("rejected") or []), "oracle": data.get("oracle") or None}
 
     def is_rejected(self, text: str) -> bool:
         return _sha(text.strip()) in self.data["rejected"]
@@ -93,10 +95,25 @@ class Bank:
                 items.pop(raw, None)
                 items.pop(key, None)
             data["rejected"] = list(dict.fromkeys([key] + data["rejected"]))[:MAX_REJECTED]
-            tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.path)
+            data["oracle"] = None  # lời giải đã lưu cho đáp án sai: không tin nữa
+            self._write(data)
         self.data = data
+
+    def oracle(self) -> dict | None:
+        return self.data["oracle"]
+
+    def put_oracle(self, entry: dict | None) -> None:
+        """Lưu (hoặc xóa khi None) lời giải tham chiếu của đề. Ghi ngay: lượt nộp song song của cùng đề dùng được."""
+        with self._locked():
+            data = self._read()
+            data["oracle"] = entry
+            self._write(data)
+        self.data = data
+
+    def _write(self, data: dict) -> None:
+        tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.path)
 
     def killers(self) -> list[str]:
         out = self.without_rejected(list(self.data["killers"]))
@@ -169,8 +186,6 @@ class Bank:
                 merged = {**data["answers"].get(oid, {}), **items}
                 data["answers"][oid] = dict(list(merged.items())[-MAX_ANSWERS:])
             data["gen"] = dict(list({**data["gen"], **self.new_gen}.items())[-MAX_GEN:])
-            tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.path)
+            self._write(data)
         self.data = data
         self.new_killers, self.new_answers, self.new_gen = [], {}, {}

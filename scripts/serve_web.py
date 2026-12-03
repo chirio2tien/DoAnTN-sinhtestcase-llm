@@ -82,10 +82,32 @@ def queue_info(progress_id: str) -> dict | None:
         recent = sorted(_RECENT_S)
     if progress_id not in ids or api_run.read_progress(progress_id) is not None:  # không chờ / đã vào worker
         return None
+    pool = POOL.status()
+    if not pool["waiting"]:  # còn worker rảnh: lượt này đang được gửi vào worker, không phải xếp hàng
+        return None
     ahead = sum(1 for x in ids[:ids.index(progress_id)] if api_run.read_progress(x) is None)
     per = recent[len(recent) // 2] if recent else None
-    workers = max(1, POOL.status()["workers"])
+    workers = max(1, pool["workers"])
     return {"position": ahead + 1, "eta_s": round(per * (ahead // workers + 1)) if per else None}
+
+
+STAGE_LOG = {"ingest": "đọc đề", "static": "phân tích tĩnh", "generation": "sinh test", "oracle": "dựng lời giải",
+             "compile": "biên dịch", "small": "test nhỏ", "large": "test lớn", "boundary": "test biên",
+             "coverage": "độ phủ", "llm_branch": "test LLM", "guided": "vòng LLM", "localization": "định vị lỗi",
+             "complexity": "độ phức tạp", "judge": "chấm"}
+
+
+def run_log_detail(title: str, verdict: str, result: dict) -> str:
+    """Dòng Nhật ký của một lượt chấm: tên đề · kết quả · hai bước lâu nhất (≥ 1 giây) theo result["timing"] (báo cáo
+    03/12, L09: lượt chấm 60–85 giây mà Nhật ký chỉ có tổng thời gian, không biết chậm ở bước nào)."""
+    timing = {k: float(v or 0) for k, v in (result.get("timing") or {}).items() if k in STAGE_LOG}
+    slow = sorted((k for k in timing if timing[k] >= 1), key=lambda k: -timing[k])[:2]
+    parts = [title[:80], verdict]
+    if slow:
+        parts.append("lâu nhất: " + ", ".join(f"{STAGE_LOG[k]} {timing[k]:.1f} s".replace(".", ",") for k in slow))
+    if (result.get("oracle") or {}).get("reused"):
+        parts.append("lời giải đã lưu")
+    return " · ".join(parts)
 
 
 FULL_MSG = "Máy chủ đang đầy ({running} bài đang chấm, {waiting} bài chờ) — thử lại sau ít phút."
@@ -1291,7 +1313,7 @@ class Handler(SimpleHTTPRequestHandler):
         ms = round(float((result.get("timing") or {}).get("total") or 0) * 1000)
         title = prob.get("title") or ((api_run.load_package(package) or {}).get("title") if package else "") \
             or package or "Live"
-        self._log("run", f"{title[:80]} · {verdict}", tokens, ms)
+        self._log("run", run_log_detail(title, verdict, result), tokens, ms)
         sid = self._save_submission(result, title, package, language, code, tokens, ms)
         api_run.attach_submission(result["run_id"], sid)
         # vừa AC sau một chuỗi lần sai: trang mời viết một câu tự giải thích (POST /api/reflect)

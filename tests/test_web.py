@@ -563,7 +563,8 @@ class RunParamTests(unittest.TestCase):
         a, b, c = "a" * 32, "b" * 32, "c" * 32
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"DOANTN_DATA_DIR": d}), \
                 mock.patch.dict(web._PENDING, {a: 1.0, b: 2.0, c: 3.0}, clear=True), \
-                mock.patch.object(web, "_RECENT_S", [10.0, 30.0, 20.0]):
+                mock.patch.object(web, "_RECENT_S", [10.0, 30.0, 20.0]), \
+                mock.patch.object(web.POOL, "status", return_value={"workers": 1, "running": 1, "waiting": 2}):
             api_run._progress_writer(a)  # a đã vào worker
             self.assertEqual(call(f"/api/run/progress?id={c}")[1]["queue"], {"position": 2, "eta_s": 40})
             self.assertEqual(web.queue_info(b), {"position": 1, "eta_s": 20})
@@ -571,6 +572,25 @@ class RunParamTests(unittest.TestCase):
             self.assertIsNone(web.queue_info("d" * 32))
             with mock.patch.object(web, "_RECENT_S", []):
                 self.assertEqual(web.queue_info(c), {"position": 2, "eta_s": None})
+
+    def test_run_log_names_the_slowest_steps(self):
+        """Báo cáo 03/12 (L09): Nhật ký chỉ ghi tổng thời gian lượt chấm, không biết chậm ở bước nào."""
+        result = {"timing": {"ingest": 0.1, "oracle": 41.25, "small": 3.0, "llm_branch": 12.0, "total": 57.0},
+                  "oracle": {"reused": False}}
+        self.assertEqual(web.run_log_detail("Watermelon", "WA", result),
+                         "Watermelon · WA · lâu nhất: dựng lời giải 41,2 s, test LLM 12,0 s")
+        result = {"timing": {"oracle": 0.4, "small": 0.2, "total": 1.0}, "oracle": {"reused": True}}
+        self.assertEqual(web.run_log_detail("Watermelon", "AC", result), "Watermelon · AC · lời giải đã lưu")
+
+    def test_no_queue_while_a_worker_is_free(self):
+        """Báo cáo 03/12 (L09): trang báo "Đang chờ máy chấm rảnh" trong khi Tổng quan ghi 0/4 máy bận. Lượt chưa có
+        tệp tiến độ nhưng còn worker rảnh là đang được gửi vào worker, không xếp hàng."""
+        a = "a" * 32
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"DOANTN_DATA_DIR": d}), \
+                mock.patch.dict(web._PENDING, {a: 1.0}, clear=True), \
+                mock.patch.object(web.POOL, "status", return_value={"workers": 4, "running": 1, "waiting": 0}):
+            self.assertIsNone(web.queue_info(a))
+            self.assertIsNone(call(f"/api/run/progress?id={a}")[1]["queue"])
 
     def test_progress_order_matches_the_page(self):
         """Trang chấm suy ra bước đang làm từ thứ tự giai đoạn (PROGRESS_ORDER trong ui/app.js): thứ tự run_pipeline
