@@ -173,9 +173,25 @@ def _suggest(rows: list[dict], topics: list[dict]) -> list[dict]:
         nxt = next(({k: p[k] for k in ("id", "title", "status")} for t in train for p in t["problems"]
                     if p["available"] and p["status"] != "ac"), None)
         label, tip = SKILLS[group]
+        # available: số bài của các chủ đề luyện có trong kho; 0 thì trang không được nói "đã AC mọi bài"
         out.append({"skill": group, "label": label, "tip": tip, "problems": n,
-                    "topics": [t["title"] for t in train], "next": nxt})
+                    "topics": [t["title"] for t in train], "next": nxt,
+                    "available": sum(p["available"] for t in train for p in t["problems"])})
     return out
+
+
+def _benchmark_title(pid: str) -> str | None:
+    """Tên đề của bộ đề mẫu benchmarks/<pid>/problem.md (dòng "# ..."), cho bài lộ trình chưa nạp vào kho đề."""
+    from pathlib import Path
+
+    if not pid.replace("_", "").isalnum():
+        return None
+    path = Path(__file__).resolve().parents[1] / "benchmarks" / pid / "problem.md"
+    try:
+        first = path.read_text(encoding="utf-8").lstrip().splitlines()[0]
+    except (OSError, IndexError):
+        return None
+    return first.lstrip("#").strip() or None
 
 
 def view(email: str | None) -> dict:
@@ -190,14 +206,16 @@ def view(email: str | None) -> dict:
         probs = []
         for pid in t["problems"]:
             st = progress.get(pid) or {}
-            probs.append({"id": pid, "title": titles.get(pid) or pid, "available": pid in titles,
+            # bài chưa có trong kho: tên trong bộ đề mẫu nếu có (báo cáo kiểm thử 03/12/2026, L05: hiện mã thô)
+            probs.append({"id": pid, "title": titles.get(pid) or _benchmark_title(pid) or pid, "available": pid in titles,
                           "status": "ac" if st.get("ac") else "tried" if st.get("n") else "new"})
         avail = [p for p in probs if p["available"]]
         solved = sum(p["status"] == "ac" for p in avail)
         done = bool(avail) and solved == len(avail)
         if current is None and avail and not done:
             current = i
-        topics.append({**t, "problems": probs, "solved": solved, "total": len(avail), "done": done})
+        topics.append({**t, "problems": probs, "solved": solved, "total": len(avail), "done": done,
+                       "missing": len(probs) - len(avail)})
     suggestions = _suggest(auth.recent_submissions(email, RECENT), topics) if email else []
     return {"topics": topics, "current": current, "custom": custom, "progress": bool(email),
             "suggestions": suggestions, "recent": RECENT, "skills": {k: v[0] for k, v in SKILLS.items()}}

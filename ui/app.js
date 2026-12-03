@@ -835,7 +835,10 @@
 
   function pkgBtn(p) {
     const [icon, label] = RM_STATUS[p.status] || RM_STATUS.new;
-    if (!p.available) return `<span class="rm-prob is-missing" title="Chưa có trong kho đề">${escapeHtml(p.title)}</span>`;
+    if (!p.available) {
+      return `<span class="rm-prob is-missing" title="Chưa có trong kho đề">${escapeHtml(p.title)}` +
+        '<span class="small"> · chưa có trong kho</span></span>';
+    }
     return `<button type="button" class="rm-prob" data-rm-pkg="${escapeAttr(p.id)}" data-status="${escapeAttr(p.status)}">` +
       `${icon ? `<span aria-hidden="true">${icon}</span> ` : ''}${escapeHtml(p.title)}<span class="visually-hidden"> (${label})</span></button>`;
   }
@@ -850,20 +853,27 @@
         `<li><p>Lỗi <strong>${escapeHtml(s.label)}</strong> gặp ở ${s.problems} bài trong ${d.recent} lần nộp gần nhất. ${escapeHtml(s.tip)}</p>` +
         (s.next ? `<button type="button" class="btn btn-secondary btn-sm rm-next" data-rm-pkg="${escapeAttr(s.next.id)}">` +
           `Làm tiếp: ${escapeHtml(s.next.title)}${s.next.status === 'tried' ? ' (đã nộp, chưa AC)' : ''}</button>`
-          : `<p class="small muted">${s.topics.length ? `Bạn đã AC mọi bài của chủ đề ${escapeHtml(s.topics.join(', '))}.`
-            : 'Lộ trình chưa có chủ đề luyện lỗi này.'}</p>`) + '</li>').join('') + '</ul></div>';
+          : `<p class="small muted">${!s.topics.length ? 'Lộ trình chưa có chủ đề luyện lỗi này.'
+            : !s.available ? `Chủ đề ${escapeHtml(s.topics.join(', '))} chưa có bài nào trong kho đề.`
+              : `Bạn đã AC mọi bài của chủ đề ${escapeHtml(s.topics.join(', '))}.`}</p>`) + '</li>').join('') + '</ul></div>';
     }
     const topics = d.topics || [];
     if (!topics.length) return html + '<p class="hint">Giảng viên chưa soạn lộ trình.</p>';
     if (d.progress && d.current == null && topics.some((t) => t.total)) {
       html += '<p class="callout callout-info">Bạn đã AC mọi bài đang có trong lộ trình.</p>';
     }
+    const missing = topics.reduce((n, t) => n + (t.missing || 0), 0);
     if (topics.every((t) => !t.total)) {
       html += '<p class="hint">Kho đề chưa có bài nào của lộ trình này. Giảng viên bấm "Tạo bộ đề mẫu" hoặc soạn lại lộ trình ở trang Quản lý.</p>';
+    } else if (missing) {  // báo cáo kiểm thử 03/12/2026, L05: bài thiếu hiện mã thô, bấm không phản hồi, không nói vì sao
+      html += `<p class="hint">${missing} bài của lộ trình chưa có trong kho đề (hiện mờ, chưa mở được). Giảng viên bấm ` +
+        '"Tạo bộ đề mẫu" ở Bộ đề CLB hoặc Quản lý › Kho đề để thêm, hoặc soạn lại lộ trình.</p>';
     }
     html += '<ol class="rm-list">' + topics.map((t, i) => {
       const state = t.done ? 'is-done' : i === d.current ? 'is-current' : d.current != null && i > d.current ? 'is-later' : '';
-      const count = !t.total ? 'chưa có bài' : t.done ? '✓ xong' : `${t.solved}/${t.total} bài AC`;
+      const lack = t.missing ? `${t.missing} bài chưa có trong kho` : '';
+      const count = [!t.total ? '' : t.done ? '✓ xong' : `${t.solved}/${t.total} bài AC`, lack].filter(Boolean).join(' · ')
+        || 'chưa có bài';
       const skills = (t.skills || []).map((k) => d.skills[k] || k);
       return `<li class="rm-topic ${state}"><div class="rm-head"><span class="rm-title">${escapeHtml(t.title)}</span>` +
         `<span class="rm-count">${escapeHtml(count)}${i === d.current ? ' · đang học' : ''}</span></div>` +

@@ -1070,6 +1070,35 @@ async function register(browser, email, name, viewport) {
 
 # Lưu lượng chấm bài (tab Tổng quan của trang Quản lý): ô số, cột theo giờ, rê chuột ra số của giờ đó, bảng số liệu,
 # đổi sang 7 ngày, cảnh báo, màn hẹp. Số liệu do test ghi sẵn vào bảng traffic. In JSON.
+# Xóa đề đang nằm trong lộ trình học: hộp xác nhận nói rõ (báo cáo kiểm thử 03/12/2026, L05). Bấm Hủy: không xóa.
+DELETE_RM = r"""
+const { chromium } = require('playwright');
+const [base, email] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  let asked = '';
+  page.on('dialog', (d) => { asked = d.message(); d.dismiss(); });
+  await page.goto(base + '/');
+  await page.evaluate(async (email) => fetch('/api/auth/login', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }), email);
+  const saved = await page.evaluate(async () => (await fetch('/api/admin/roadmap', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topics: [
+      { title: 'Lưới ô vuông', note: '', problems: ['dem_o_tuong'], skills: [] }] }) })).status);
+  await page.goto(base + '/admin.html');
+  await goTab(page, 'problems');
+  await page.waitForSelector('#pb-rows tr[data-id="dem_o_tuong"] .pb-del');
+  await page.click('#pb-rows tr[data-id="dem_o_tuong"] .pb-del');
+  await page.waitForFunction(() => true);
+  await page.waitForTimeout(500);
+  const still = await page.evaluate(async () => (await (await fetch('/api/problems')).json()).problems.some((p) => p.id === 'dem_o_tuong'));
+  console.log(JSON.stringify({ saved, asked, still, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 TRAFFIC = r"""
 const { chromium } = require('playwright');
 const [base, email] = process.argv.slice(2);
@@ -1201,6 +1230,8 @@ class ClassUiTests(unittest.TestCase):
         cls.approve.write_text(SKIP_WELCOME + APPROVE, encoding="utf-8")
         cls.traffic = cls.tmp / "traffic.js"
         cls.traffic.write_text(SKIP_WELCOME + TRAFFIC, encoding="utf-8")
+        cls.delete_rm = cls.tmp / "delete_rm.js"
+        cls.delete_rm.write_text(SKIP_WELCOME + DELETE_RM, encoding="utf-8")
         cls.welcome = cls.tmp / "welcome.js"
         cls.welcome.write_text(WELCOME, encoding="utf-8")
         cls.graph = cls.tmp / "graph.js"
@@ -1306,6 +1337,28 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("1 chờ duyệt Giảng viên", out["count"])
         self.assertEqual(out["first"], "cho.duyet@tdmu.edu.vn")  # người chờ duyệt lên đầu danh sách
         self.assertEqual(out["role"], "staff")
+
+    def test_deleting_a_roadmap_problem_warns(self):
+        from unittest import mock
+
+        from src import auth
+
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+               "DOANTN_TRUST_TDMU_EMAIL": "1"}
+        with mock.patch.dict(os.environ, env):
+            try:
+                auth.register("rmad@tdmu.edu.vn", "12345678")
+            except auth.AuthError:
+                pass
+            with auth._db() as con:
+                con.execute("UPDATE users SET role = 'admin' WHERE email = 'rmad@tdmu.edu.vn'")
+        r = subprocess.run([NODE, str(self.delete_rm), self.base, "rmad@tdmu.edu.vn"], cwd=ROOT, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual((out["errors"], out["saved"], out["still"]), ([], 200, True))  # bấm Hủy: đề còn nguyên
+        self.assertIn("lộ trình học", out["asked"])
+        self.assertIn("Lưới ô vuông", out["asked"])
 
     def test_traffic_section_on_the_admin_overview(self):
         """Quản trị xem lưu lượng: 3 giờ có lượt chấm (2, 5, 1 lượt), một lần máy đầy và chờ p95 > 120 giây → cảnh báo."""

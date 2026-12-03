@@ -1362,7 +1362,15 @@
         return;
       }
       if (!row || !e.target.classList.contains('pb-del')) return;
-      if (!confirm(`Xóa đề ${row.dataset.id} khỏi kho? Lớp đang được giao đề này cũng mất đề.`)) return;
+      // đề đang nằm trong lộ trình học: nói rõ (báo cáo kiểm thử 03/12/2026, L05: lộ trình trỏ tới đề đã xóa)
+      let topics = [];
+      try {
+        topics = ((await get('/api/admin/roadmap')).topics || []).filter((t) => (t.problems || []).includes(row.dataset.id))
+          .map((t) => t.title);
+      } catch (ex) { /* không đọc được lộ trình: vẫn hỏi như cũ */ }
+      const inRoadmap = topics.length ? ` Đề đang nằm trong lộ trình học (chủ đề ${topics.join(', ')}): sinh viên sẽ thấy ` +
+        'bài mờ "chưa có trong kho" tới khi đề được thêm lại hoặc lộ trình được sửa.' : '';
+      if (!confirm(`Xóa đề ${row.dataset.id} khỏi kho? Lớp đang được giao đề này cũng mất đề.${inRoadmap}`)) return;
       try { await post('/api/admin/problems/delete', { id: row.dataset.id }); } catch (ex) { alert(ex.message); }
       loadProblems();
     });

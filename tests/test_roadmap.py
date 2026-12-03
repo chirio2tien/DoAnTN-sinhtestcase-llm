@@ -105,6 +105,16 @@ class ViewTests(DataDirCase):
         self.assertEqual(v["topics"][1]["problems"][0]["status"], "tried")
         self.assertEqual(v["current"], 1)
         self.assertEqual(v["topics"][0]["problems"][0]["title"], "Bài A1")
+        self.assertEqual(first["missing"], 1)
+
+    def test_missing_problem_shows_its_benchmark_title(self):
+        """Báo cáo kiểm thử 03/12/2026, L05: lộ trình mặc định có 24 bài, kho chỉ có 7; bài chưa có hiện mã thô
+        (p002_elephant) và chủ đề ghi "chưa có bài" dù liệt kê 5 bài. Tên lấy từ bộ đề mẫu, chủ đề đếm bài thiếu."""
+        roadmap.save({"topics": [{"title": "Nhập môn", "problems": ["a1", "p002_elephant", "khong_co"], "skills": []}]})
+        t = roadmap.view(SV)["topics"][0]
+        self.assertEqual([(p["id"], p["title"], p["available"]) for p in t["problems"]],
+                         [("a1", "Bài A1", True), ("p002_elephant", "617A — Elephant", False), ("khong_co", "khong_co", False)])
+        self.assertEqual((t["total"], t["missing"]), (1, 2))
 
     def test_suggestion_needs_the_same_error_on_two_problems(self):
         _submit("b1", "RE", "bien_mang")
@@ -116,6 +126,15 @@ class ViewTests(DataDirCase):
         self.assertEqual([(x["skill"], x["problems"], x["topics"]) for x in s], [("bien_mang", 2, ["Mảng"])])
         self.assertEqual(s[0]["next"], {"id": "b1", "title": "Bài B1", "status": "tried"})  # bài của chủ đề luyện lỗi đó, chưa AC
         self.assertIn("kích thước mảng", s[0]["tip"])
+        self.assertEqual(s[0]["available"], 1)
+
+    def test_suggestion_topic_without_problems_in_the_store(self):
+        """Chủ đề luyện lỗi chỉ có bài chưa nạp vào kho: không được nói "Bạn đã AC mọi bài của chủ đề" (thấy khi kiểm L05)."""
+        roadmap.save({"topics": [{"title": "Mảng mẫu", "problems": ["p002_elephant"], "skills": ["bien_mang"]}]})
+        _submit("a1", "RE", "bien_mang")
+        _submit("b1", "RE", "bien_mang")
+        s = roadmap.view(SV)["suggestions"][0]
+        self.assertEqual((s["next"], s["available"], s["topics"]), (None, 0, ["Mảng mẫu"]))
 
     def test_old_submissions_without_error_field_use_the_verdict(self):
         for pkg in ("a1", "a2"):

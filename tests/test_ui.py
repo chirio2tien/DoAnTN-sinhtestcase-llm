@@ -389,7 +389,7 @@ const [base] = process.argv.slice(2);
   await page.goto(base + '/');
   const saved = await page.evaluate(async () => (await fetch('/api/admin/roadmap', { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topics: [
-      { title: 'Lưới', note: 'Đếm theo hàng', problems: ['dem_o_tuong', 'chua_co'], skills: ['bien_mang'] }] }) })).status);
+      { title: 'Lưới', note: 'Đếm theo hàng', problems: ['dem_o_tuong', 'p002_elephant'], skills: ['bien_mang'] }] }) })).status);
   await page.click('label[for="src-club-radio"]');
   await page.click('#btn-roadmap');
   await page.waitForSelector('.rm-list');
@@ -628,6 +628,11 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("Đếm theo hàng", out["text"])
         self.assertIn("tắt đăng nhập", out["text"])  # không đăng nhập: không có tiến độ, trang nói rõ
         self.assertEqual(out["missing"], 1)  # bài chưa có trong Bộ đề CLB: không bấm được
+        # tên đề thay mã thô, nói rõ chưa có trong kho và cách thêm (báo cáo kiểm thử 03/12/2026, L05)
+        self.assertIn("617A — Elephant", out["text"])
+        self.assertNotIn("p002_elephant", out["text"])
+        self.assertIn("1 bài chưa có trong kho", out["text"])
+        self.assertIn("Tạo bộ đề mẫu", out["text"])
         self.assertFalse(out["open"])  # bấm bài: đóng hộp thoại, mở đề đó
 
     def test_chat_shows_retrieved_notes_and_staff_edit_the_library(self):
