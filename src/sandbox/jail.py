@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("jail.sh")
@@ -98,7 +99,10 @@ def wrap(cmd: list[str], work: str | Path, env: dict | None = None) -> tuple[lis
     exe = inside(os.path.realpath(exe)) if os.path.isabs(exe) else exe
     if not exe.startswith("/work/") and not exe.startswith(_VISIBLE):
         return cmd, env  # vd trình thông dịch trong venv ở /home: trong lồng không có
-    new_env = {k: inside(v) for k, v in env.items()} if env is not None else None
+    # %p (LLVM_PROFILE_FILE "local_%p.profraw"): trong namespace PID riêng chương trình luôn là tiến trình số 2, mọi lần
+    # chạy ghi đè cùng một tệp và độ phủ cộng dồn mất dữ liệu → thay bằng mã riêng của lần chạy này
+    run_id = uuid.uuid4().hex[:12]
+    new_env = {k: inside(v).replace("%p", run_id) for k, v in env.items()} if env is not None else None
     return _prefix(Path(w)) + [exe, *(inside(a) for a in cmd[1:])], new_env
 
 

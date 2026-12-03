@@ -93,6 +93,12 @@ class JailWrapTests(unittest.TestCase):
             cmd, env = jail.wrap(["/tmp/w/user.bin", "/tmp/w/in.txt", "-x"], "/tmp/w", {"LLVM_PROFILE_FILE": "/tmp/w/a"})
         self.assertEqual(cmd[-3:], ["/work/user.bin", "/work/in.txt", "-x"])
         self.assertEqual(env, {"LLVM_PROFILE_FILE": "/work/a"})
+        # %p: chương trình luôn là tiến trình số 2 trong lồng → mỗi lần chạy một tên tệp riêng, không ghi đè nhau
+        with mock.patch.object(jail, "available", return_value=True):
+            names = {jail.wrap(["/tmp/w/u"], "/tmp/w", {"LLVM_PROFILE_FILE": "/tmp/w/l_%p.profraw"})[1]["LLVM_PROFILE_FILE"]
+                     for _ in range(3)}
+        self.assertEqual(len(names), 3)
+        self.assertTrue(all(n.startswith("/work/l_") and "%p" not in n for n in names))
 
     def test_unavailable_returns_command_unchanged(self):
         with mock.patch.object(jail, "available", return_value=False):
