@@ -16,12 +16,12 @@
     { n: '03', title: 'Đọc phản ví dụ', target: 'panel-results', tab: 'cx',
       text: 'Input làm code sai và dòng nghi lỗi. Đoán output đúng trước rồi mới xem, để tự tìm ra chỗ sai.' },
     { n: '04', title: 'Hỏi trợ giảng', target: 'panel-results', tab: 'learn',
-      text: 'Tab "Hỏi & gợi ý": hỏi vì sao sai, mở gợi ý từng bậc. Trợ giảng không đưa lời giải.' }
+      text: 'Tab "Hỏi & gợi ý": hỏi vì sao sai, mở gợi ý từng bậc. Trợ giảng không viết hộ code; lời giải chỉ mở ở bậc cuối (LG), sau 4 gợi ý.' }
   ];
 
   const STAFF = [
     ['Lớp học', 'tạo lớp, gửi mã lớp cho sinh viên nhập ở nút Lớp'],
-    ['Bộ đề CLB', 'thêm đề kèm test và lời giải chuẩn (sinh viên không xem được lời giải)'],
+    ['Bộ đề CLB', 'thêm đề kèm test và lời giải chuẩn (sinh viên chỉ xem được lời giải sau khi bài đạt AC)'],
     ['Lộ trình học', 'xếp bài theo chủ đề cho sinh viên đi lần lượt'],
     ['Tiến độ', 'nhóm lỗi hay mắc của lớp, ai cần hỗ trợ, tải CSV'],
     ['Kho ghi chú', 'duyệt ghi chú mà trợ giảng dùng khi trả lời']

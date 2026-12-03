@@ -393,6 +393,7 @@ const [base] = process.argv.slice(2);
   await page.goto(base + '/');
   await page.waitForSelector('#dlg-welcome[open]');
   const staff = await page.$eval('#dlg-welcome', (d) => d.innerText.includes('Dành cho giảng viên'));
+  const text = await page.$eval('#dlg-welcome', (d) => d.innerText.replace(/\s+/g, ' '));
   await page.keyboard.press('Escape');  // Esc cũng tính là đã xem
   await page.waitForFunction(() => !document.getElementById('dlg-welcome').open);
   await page.waitForFunction(() => localStorage.getItem('doantn.welcome') !== null, null, { timeout: 3000 }).catch(() => {});
@@ -401,7 +402,7 @@ const [base] = process.argv.slice(2);
   await page.waitForSelector('#btn-welcome:not([hidden])');
   await page.waitForTimeout(500);
   const again = await page.evaluate(() => !!document.querySelector('#dlg-welcome[open]'));
-  console.log(JSON.stringify({ staff, stored, again, errors }));
+  console.log(JSON.stringify({ staff, stored, again, text, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -649,6 +650,11 @@ class ProblemSwitchTests(unittest.TestCase):
     def test_welcome_without_login_is_remembered_by_the_browser(self):
         out = self.switch("welcome", self.welcome)
         self.assertEqual((out["staff"], out["stored"], out["again"]), (False, "1", False))
+        # Báo cáo 03/12 (L13): hướng dẫn ghi "Trợ giảng không đưa lời giải" trong khi Gợi ý có bậc LG xem lời giải
+        self.assertNotIn("không đưa lời giải", out["text"])
+        self.assertIn("lời giải chỉ mở ở bậc cuối (LG), sau 4 gợi ý", out["text"])
+        staff = (ROOT / "ui" / "welcome.js").read_text(encoding="utf-8")
+        self.assertNotIn("sinh viên không xem được lời giải", staff)  # lời giải của Bộ đề CLB mở khi bài đã AC
 
     def test_full_server_resends_by_itself(self):
         """Thử tải 40 sinh viên: 27 người gặp 503, mỗi lần phải tự bấm "Nộp lại". Trang giờ tự gửi lại sau 10 giây, ghi
