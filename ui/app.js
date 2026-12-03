@@ -2061,9 +2061,6 @@
         html += `<p class="small muted">Chấm bằng: ${escapeHtml(r.checker.label)}${revealed && b0.checker_reason ? ` — lý do sai: ${escapeHtml(b0.checker_reason)}` : ''}.</p>`;
       }
       if (diff) {
-        if (r.oracle && r.oracle.checker) {
-          html += '<p class="small muted">Nhiều đáp án đúng: bộ kiểm tra đã xác nhận output sai.</p>';
-        }
         html += `<p class="small muted">Khác từ dòng ${diff.line + 1}, từ thứ ${diff.tok + 1}</p>`;
       }
       if ((r.nondeterministic || []).length) {

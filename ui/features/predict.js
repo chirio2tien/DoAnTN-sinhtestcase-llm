@@ -98,8 +98,9 @@
 
   function slot() { return Tram.slot('predict'); }
 
+  // chỉ đề có trình chấm riêng (result.checker); oracle.checker bật cả với đề một đáp án khi LLM viết được checker (L14)
   function multiNote(r) {
-    return r.oracle && r.oracle.checker
+    return r.checker && r.checker.mode && r.checker.mode !== 'exact'
       ? '<p class="small f-predict-note">Nhiều đáp án đúng: khác chữ chưa chắc sai.</p>'
       : '';
   }

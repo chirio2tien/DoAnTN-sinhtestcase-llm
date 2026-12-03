@@ -407,6 +407,21 @@ const [base] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Báo cáo 03/12 (L14): Watermelon (một đáp án) vẫn hiện "Nhiều đáp án đúng: bộ kiểm tra đã xác nhận output sai" và dòng
+# "Nhiều đáp án đúng: khác chữ chưa chắc sai" hai lần: oracle.checker bật mỗi khi LLM viết được checker, kể cả đề một đáp
+# án. Tham số thứ hai = "judge": đề có trình chấm riêng (result.checker). In JSON: số lần mỗi câu xuất hiện sau khi đoán.
+MULTI = GUESS.replace("const [base] = process.argv.slice(2);", "const [base, mode] = process.argv.slice(2);").replace(
+    "  explanation: open ? `Đáp án là ${SECRET}` : null\n});",
+    "  explanation: open ? `Đáp án là ${SECRET}` : null, oracle: { verified: true, checker: true },\n"
+    "  checker: mode === 'judge' ? { mode: 'unordered', label: 'các dòng theo thứ tự tùy ý' } : null\n});",
+).replace(
+    "  console.log(JSON.stringify({ before, reveals_before: revealsBefore, reveals, verdict, shown, judged, errors }));",
+    "  const text = await page.evaluate(() => document.body.innerText);\n"
+    "  const count = (s) => text.split(s).length - 1;\n"
+    "  console.log(JSON.stringify({ confirmed: count('bộ kiểm tra đã xác nhận output sai'),\n"
+    "    differ: count('khác chữ chưa chắc sai'), errors }));",
+)
+
 # Lộ trình học: giảng viên lưu lộ trình (POST /api/admin/roadmap; tắt đăng nhập thì máy chính được quyền), sinh viên mở
 # "Lộ trình học" ở tab Bộ đề CLB rồi bấm một bài. In JSON: chữ trong hộp thoại, đề đang mở sau khi bấm.
 ROADMAP = r"""
@@ -528,6 +543,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.race.write_text(SKIP_WELCOME + RACE, encoding="utf-8")
         cls.guess = cls.tmp / "guess.js"
         cls.guess.write_text(SKIP_WELCOME + GUESS, encoding="utf-8")
+        cls.multi = cls.tmp / "multi.js"
+        cls.multi.write_text(SKIP_WELCOME + MULTI, encoding="utf-8")
         cls.typed = cls.tmp / "typed.js"
         cls.typed.write_text(SKIP_WELCOME + TYPED, encoding="utf-8")
         cls.roadmap = cls.tmp / "roadmap.js"
@@ -571,6 +588,12 @@ class ProblemSwitchTests(unittest.TestCase):
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
         return out
+
+    def test_multi_answer_note_only_for_a_problem_judge(self):
+        self.assertNotIn("count('khác chữ", GUESS)
+        self.assertIn("count('khác chữ", MULTI)
+        self.assertEqual(self.switch("llm", self.multi), {"confirmed": 0, "differ": 0, "errors": []})
+        self.assertEqual(self.switch("judge", self.multi), {"confirmed": 0, "differ": 1, "errors": []})
 
     def test_failed_codeforces_load_does_not_judge_the_old_club_problem(self):
         out = self.switch("fail")
