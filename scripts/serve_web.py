@@ -97,6 +97,12 @@ STAGE_LOG = {"ingest": "đọc đề", "static": "phân tích tĩnh", "generatio
              "complexity": "độ phức tạp", "judge": "chấm"}
 
 
+def spent_tokens(stats: dict | None) -> int:
+    """Token gọi API thật trong một yêu cầu (llm_client.stats()["…"]["spent"]): số Nhật ký ghi, khớp bảng llm_calls mà
+    trang Người dùng cộng. Câu trả lời lấy từ cache không tốn token (báo cáo 03/12, L12: hai trang lệch 103.613 / 270.297)."""
+    return sum(int(v.get("spent") or 0) for v in (stats or {}).values())
+
+
 def run_log_detail(title: str, verdict: str, result: dict) -> str:
     """Dòng Nhật ký của một lượt chấm: tên đề · kết quả · hai bước lâu nhất (≥ 1 giây) theo result["timing"] (báo cáo
     03/12, L09: lượt chấm 60–85 giây mà Nhật ký chỉ có tổng thời gian, không biết chậm ở bước nào)."""
@@ -603,7 +609,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if self._limited("llm"):
                     return
                 result = translate_statement_vi(text)
-                self._log("translate", f"{len(text)} ký tự")
+                self._log("translate", f"{len(text)} ký tự", spent_tokens(llm_client.stats()))
                 self._json(200, {"ok": True, "translated": result["text"], "via": result["via"]})
                 return
             if path == "/api/run":
@@ -642,8 +648,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/packages/seed":
                 if self._admin():
-                    self._log("seed", "tạo bộ đề mẫu")
-                    self._json(200, {"ok": True, "seed": api_run.seed_packages()})
+                    seeded = api_run.seed_packages()
+                    self._log("seed", "tạo bộ đề mẫu", spent_tokens(llm_client.stats()))
+                    self._json(200, {"ok": True, "seed": seeded})
                 return
             if path == "/api/packages/add":
                 if self._admin():
@@ -1309,7 +1316,7 @@ class Handler(SimpleHTTPRequestHandler):
                       pipeline_ms=round(float((result.get("timing") or {}).get("total") or 0) * 1000), **traffic_base)
         api_run.remember_run(result["run_id"], result, code, owner=self._email(), **memo)
         verdict = api_run.result_summary(result)["verdict"]  # như Lịch sử, Bài nộp (L02: trước đây PARTIAL / TLE)
-        tokens = sum(int(v.get("tokens") or 0) for v in (result.get("llm_stats") or {}).values())
+        tokens = spent_tokens(result.get("llm_stats"))
         ms = round(float((result.get("timing") or {}).get("total") or 0) * 1000)
         title = prob.get("title") or ((api_run.load_package(package) or {}).get("title") if package else "") \
             or package or "Live"
@@ -1520,8 +1527,7 @@ class Handler(SimpleHTTPRequestHandler):
         if reply is None:
             self._json(404, {"ok": False, "error": "Không tìm thấy run_id — hãy chạy lại pipeline"})
             return
-        self._log("ask", question[:120],
-                          sum(int(v.get("tokens") or 0) for v in llm_client.stats().values()))
+        self._log("ask", question[:120], spent_tokens(llm_client.stats()))
         sid = api_run.submission_of(data.get("run_id"))
         if reply["intent"] not in ("prompt", "off_topic"):
             auth.note_help(sid, asked=True)

@@ -315,13 +315,13 @@ class StatsTests(_EnvCase):
         self.set_env(DEEPSEEK_API_KEY="sk-d")
         _fake_openai("x", 10)
         llm.chat("a", purpose="branch")
-        llm.chat("a", purpose="branch")  # cache: vẫn tính token gốc
+        llm.chat("a", purpose="branch")  # cache: vẫn tính token gốc vào tokens, không vào spent (token gọi API thật)
         llm.chat("b", purpose="explain")
         self.set_env(DOANTN_LLM_MODE="replay")
         llm.chat("c", purpose="explain")  # thiếu
         self.assertEqual(llm.stats(), {
-            "branch": {"calls": 2, "cached": 1, "missing": 0, "tokens": 20},
-            "explain": {"calls": 2, "cached": 0, "missing": 1, "tokens": 10},
+            "branch": {"calls": 2, "cached": 1, "missing": 0, "tokens": 20, "spent": 10},
+            "explain": {"calls": 2, "cached": 0, "missing": 1, "tokens": 10, "spent": 10},
         })
         llm.reset_stats()
         self.assertEqual(llm.stats(), {})
@@ -346,8 +346,8 @@ class StatsTests(_EnvCase):
             t.start()
         for t in threads:
             t.join()
-        self.assertEqual(seen["explain"], {"explain": {"calls": 2, "cached": 0, "missing": 2, "tokens": 0}})
-        self.assertEqual(seen["scorer"], {"scorer": {"calls": 1, "cached": 0, "missing": 1, "tokens": 0}})
+        self.assertEqual(seen["explain"], {"explain": {"calls": 2, "cached": 0, "missing": 2, "tokens": 0, "spent": 0}})
+        self.assertEqual(seen["scorer"], {"scorer": {"calls": 1, "cached": 0, "missing": 1, "tokens": 0, "spent": 0}})
         self.assertEqual(llm.stats(), {})  # thread chính không bị cộng
 
 

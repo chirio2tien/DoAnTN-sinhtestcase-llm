@@ -435,11 +435,12 @@ def _count(purpose: str, out: dict) -> None:
         run = {}
         _STATS.set(run)
     with _LOCK:
-        s = run.setdefault(purpose or "other", {"calls": 0, "cached": 0, "missing": 0, "tokens": 0})
+        s = run.setdefault(purpose or "other", {"calls": 0, "cached": 0, "missing": 0, "tokens": 0, "spent": 0})
         s["calls"] += 1
         s["cached"] += out["cached"]
         s["missing"] += out["missing"]
         s["tokens"] += out["tokens"]
+        s["spent"] += 0 if out["cached"] else out["tokens"]  # token gọi API thật (như bảng llm_calls)
 
 
 def chat(
@@ -495,8 +496,8 @@ def chat(
 
 
 def stats() -> dict:
-    """{purpose: {calls, cached, missing, tokens}} của context hiện tại (thread / lượt chạy) kể từ lần
-    reset_stats() gần nhất trong context đó."""
+    """{purpose: {calls, cached, missing, tokens, spent}} của context hiện tại (thread / lượt chạy) kể từ lần
+    reset_stats() gần nhất trong context đó. tokens gồm cả câu trả lời lấy từ cache; spent chỉ lời gọi API thật."""
     with _LOCK:
         return {k: dict(v) for k, v in (_STATS.get() or {}).items()}
 
