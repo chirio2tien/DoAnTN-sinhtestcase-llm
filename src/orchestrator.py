@@ -230,7 +230,8 @@ def _tier_limits(constraints: dict) -> dict[str, str]:
 
 def _subtasks(groups: list[tuple[str, list[str]]], status_of, limits: dict[str, str]) -> dict:
     """groups: [(nhóm, input)], status_of(input) → (trạng thái, kind, time_ms) với trạng thái ok | fail | unchecked |
-    skipped. Nhóm chỉ được điểm khi mọi test đúng và đã so đáp án (như chấm theo subtask: sai một test mất cả nhóm)."""
+    skipped. Nhóm chỉ được điểm khi mọi test đúng và đã so đáp án (như chấm theo subtask: sai một test mất cả nhóm).
+    Sai ví dụ trong đề thì cả lượt 0 điểm (zero_reason = "sample"), các nhóm vẫn ghi số test đúng."""
     rows = [(g, ins) for g, ins in groups if ins]
     weight = sum(SUBTASK_POINTS[g] for g, _ in rows) or 1
     out, total, known = [], 0, True
@@ -254,7 +255,11 @@ def _subtasks(groups: list[tuple[str, list[str]]], status_of, limits: dict[str, 
                     "status": status, "verdict": kind_to_verdict(fail[1]) if fail else None, "points": points,
                     "earned": earned,
                     "max_time_ms": max(times) if times else None})
-    return {"subtasks": out, "score": total, "score_known": known}
+    if any(r["group"] == "sample" and r["status"] == "fail" for r in out):
+        for r in out:
+            r["earned"] = 0
+        return {"subtasks": out, "score": 0, "score_known": True, "zero_reason": "sample"}
+    return {"subtasks": out, "score": total, "score_known": known, "zero_reason": None}
 
 
 def _test_paths(tests_out: list[dict], known: dict[str, dict], measure, src_of) -> list[dict]:

@@ -33,6 +33,17 @@ class SubtaskSummaryTests(unittest.TestCase):
         self.assertEqual((rows[2]["verdict"], rows[2]["max_time_ms"], rows[2]["skipped"]), ("TLE", 2003, 1))
         self.assertEqual((out["score"], out["score_known"]), (14, False))
 
+    def test_wrong_sample_gives_zero_for_the_run(self):
+        """Báo cáo 03/12 (L10): code sai cả 2 ví dụ trong đề vẫn được 86/100 (ví dụ 14 điểm, hai nhóm còn lại đúng).
+        Sai ví dụ thì cả lượt 0 điểm, các nhóm khác vẫn hiện số test đúng."""
+        states = {"s": ("fail", "logic_mismatch", 3), "a": ("ok", "ok", 4)}
+        out = orchestrator._subtasks([("sample", ["s"]), ("small", ["a"]), ("large", ["a"])], lambda t: states[t], {})
+        self.assertEqual((out["score"], out["score_known"], out["zero_reason"]), (0, True, "sample"))
+        self.assertEqual([(r["status"], r["ok"], r["earned"]) for r in out["subtasks"]],
+                         [("fail", 0, 0), ("ok", 1, 0), ("ok", 1, 0)])
+        ok = orchestrator._subtasks([("sample", ["a"]), ("small", ["a"])], lambda t: states[t], {})
+        self.assertEqual((ok["score"], ok["zero_reason"]), (100, None))
+
 
 @unittest.skipUnless(shutil.which("g++"), "cần g++")
 class SubtaskPipelineTests(unittest.TestCase):

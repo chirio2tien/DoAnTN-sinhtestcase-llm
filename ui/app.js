@@ -1964,7 +1964,8 @@
       const st = r.subtasks;
       if (st && st.subtasks && st.subtasks.length) {
         stats.push([`${st.score_known ? '' : '≥ '}${st.score}/100`, 'điểm subtask',
-          st.score_known ? 'Chấm theo subtask: mỗi nhóm chỉ được điểm khi đúng mọi test (tab Tất cả test)'
+          st.zero_reason === 'sample' ? 'Sai ví dụ trong đề thì cả lượt 0 điểm (tab Tất cả test)'
+            : st.score_known ? 'Chấm theo subtask: mỗi nhóm chỉ được điểm khi đúng mọi test (tab Tất cả test)'
             : 'Có nhóm chưa so được đáp án nên điểm có thể cao hơn (tab Tất cả test)']);
       }
       const fb = r.first_bug;
@@ -2357,7 +2358,8 @@
       '<thead><tr><th scope="col">Subtask</th><th scope="col">Giới hạn</th><th scope="col">Đúng</th><th scope="col">Kết quả</th>' +
       '<th scope="col">Chạy lâu nhất</th><th scope="col" class="num">Điểm</th></tr></thead>' +
       `<tbody>${st.subtasks.map(row).join('')}</tbody>` +
-      `<tfoot><tr><th scope="row" colspan="5">Tổng${st.score_known ? '' : ' (nhóm "?" chưa so được đáp án)'}</th><td class="num"><strong>${st.score}/100</strong></td></tr></tfoot></table></div>` +
+      `<tfoot><tr><th scope="row" colspan="5">Tổng${st.zero_reason === 'sample' ? ' (sai ví dụ trong đề: cả lượt 0 điểm)'
+        : st.score_known ? '' : ' (nhóm "?" chưa so được đáp án)'}</th><td class="num"><strong>${st.score}/100</strong></td></tr></tfoot></table></div>` +
       reducedNote(r.generation);
     box.hidden = false;
   }
