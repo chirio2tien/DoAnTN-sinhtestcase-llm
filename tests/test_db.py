@@ -220,3 +220,17 @@ del ServerAuthTests  # tránh unittest chạy lại lớp gốc trong module nà
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StorageRegionTests(unittest.TestCase):
+    def test_region_from_turso_url(self):
+        """Trang Dữ liệu của tôi nêu vùng đặt cơ sở dữ liệu Turso khi địa chỉ có (báo cáo kiểm thử 03/12/2026, L04);
+        không bao giờ lộ tên database hay tổ chức."""
+        from src import db
+
+        cases = {"libsql://doantn-tdmu.aws-ap-northeast-1.turso.io": "aws-ap-northeast-1",
+                 "https://x-y.gcp-asia-southeast1.turso.io": "gcp-asia-southeast1",
+                 "libsql://doantn-tdmu.turso.io": "", "": ""}
+        for url, want in cases.items():
+            with mock.patch.dict(os.environ, {"TURSO_DATABASE_URL": url}):
+                self.assertEqual(db.region(), want, url)

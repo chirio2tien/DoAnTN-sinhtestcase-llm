@@ -222,6 +222,7 @@ def health() -> dict:
         "llm": _llm_status(),
         "auth": AUTH_ON,
         "db": db.backend(),
+        "db_region": db.region(),  # trang Dữ liệu của tôi: vùng đặt cơ sở dữ liệu Turso, không lộ tên database
     }
 
 

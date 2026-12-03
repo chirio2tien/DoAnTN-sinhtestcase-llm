@@ -960,6 +960,8 @@ const [base] = process.argv.slice(2);
   await page.goto(base + '/privacy.html');
   await page.waitForFunction(() => window.DoanAuth && window.DoanAuth.state.auth !== undefined);
   await page.waitForTimeout(300);
+  // nơi lưu dữ liệu theo máy chủ đang chạy (báo cáo kiểm thử 03/12/2026, L04); máy chủ test dùng SQLite
+  await page.waitForFunction(() => /SQLite|Turso/.test((document.getElementById('pv-store') || {}).textContent || ''));
   const anon = await page.evaluate(() => ({ dialog: !!(document.getElementById('dlg-auth') || {}).open,
     login: !document.getElementById('pv-login').hidden, mine: !document.getElementById('pv-mine').hidden,
     text: document.querySelector('.privacy-text').textContent }));
@@ -1964,7 +1966,8 @@ class ClassUiTests(unittest.TestCase):
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
         self.assertEqual((out["anon"]["dialog"], out["anon"]["login"], out["anon"]["mine"]), (False, True, False))
-        for part in ("365 ngày", "90 ngày", "7 ngày", "Giảng viên của lớp", "Không gửi"):
+        for part in ("365 ngày", "90 ngày", "7 ngày", "Giảng viên của lớp", "Không gửi", "Nơi lưu dữ liệu",
+                     "trên chính máy chủ này (SQLite)", "Phiên bản ngày 03/12/2026"):
             self.assertIn(part, out["anon"]["text"])
         self.assertTrue(out["consentShown"])
         self.assertIn("đánh dấu đồng ý", out["noTick"])

@@ -29,6 +29,14 @@
       const h = await (await fetch('/api/health')).json();
       if (h.llm && h.llm.provider) $('pv-provider').textContent = `máy chủ này đang dùng: ${h.llm.provider}`;
       if (h.llm && !h.llm.available) $('pv-provider').textContent = 'máy chủ này hiện chưa bật LLM';
+      // nơi lưu dữ liệu của máy chủ này (báo cáo kiểm thử 03/12/2026, L04: trước đây trang không nhắc tới Turso)
+      $('pv-store').textContent = h.db === 'turso'
+        ? 'Tài khoản, bài nộp, lượt chấm, hỏi đáp và nhật ký nằm trong cơ sở dữ liệu Turso (turso.tech), một dịch vụ cloud ' +
+          `của bên thứ ba mà Quản trị thuê${h.db_region ? `, đặt ở vùng ${h.db_region}` : ''}. Máy chủ gửi và nhận dữ liệu ` +
+          'với Turso qua HTTPS (mã hóa khi truyền). Turso giữ dữ liệu theo chính sách của họ; các thời hạn ở trên là ' +
+          'lúc hệ thống này xóa dữ liệu khỏi cơ sở dữ liệu.'
+        : 'Tài khoản, bài nộp, lượt chấm, hỏi đáp và nhật ký nằm trong một tệp cơ sở dữ liệu trên chính máy chủ này ' +
+          '(SQLite), không gửi cho dịch vụ lưu trữ nào khác.';
     } catch (e) { /* giữ chữ mặc định */ }
     render();
     $('pv-private').addEventListener('change', async (e) => {

@@ -15,6 +15,7 @@ import base64
 import http.client
 import json
 import os
+import re
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -43,6 +44,13 @@ def turso_url() -> str:
 def backend() -> str:
     """'turso' hoặc 'sqlite' (hiện ở /api/health và trang quản lý)."""
     return "turso" if turso_url() else "sqlite"
+
+
+def region() -> str:
+    """Vùng đặt cơ sở dữ liệu Turso đọc từ địa chỉ (…<db>-<tổ chức>.aws-ap-northeast-1.turso.io → aws-ap-northeast-1),
+    cho trang Dữ liệu của tôi; địa chỉ cũ không ghi vùng → "". Không trả tên database hay tổ chức."""
+    m = re.search(r"\.((?:aws|gcp|azure|fly)-[a-z0-9-]+)\.turso\.io", turso_url())
+    return m.group(1) if m else ""
 
 
 # ---------------------------------------------------------------- Turso (Hrana over HTTP)
