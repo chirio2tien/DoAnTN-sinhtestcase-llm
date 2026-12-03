@@ -530,13 +530,29 @@
     </section>`;
   }
 
+  const HOME_BOXES = ['home-todo', 'home-act', 'home-solved', 'home-due', 'home-groups'];
+
   async function loadHome() {
-    if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
-    const params = filterParams();
-    const d = await get(`/api/admin/todo${params.toString() ? `?${params}` : ''}`);
+    // khung chờ trong lúc tải (báo cáo kiểm thử 03/12/2026, L18: trước đây là các ô trống, không biết đang tải hay
+    // không có gì); lần tải lại theo bộ lọc giữ nội dung cũ tới khi có dữ liệu mới
+    const pane = document.querySelector('[data-pane="home"]');
+    pane.setAttribute('aria-busy', 'true');
+    const skel = '<div class="skel" aria-hidden="true"><i></i><i></i></div>';
+    HOME_BOXES.forEach((id) => { if (!$(id).innerHTML.trim()) $(id).innerHTML = skel; });
+    let d;
+    try {
+      if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
+      const params = filterParams();
+      d = await get(`/api/admin/todo${params.toString() ? `?${params}` : ''}`);
+    } catch (e) {
+      HOME_BOXES.forEach((id) => { if ($(id).querySelector('.skel')) $(id).innerHTML = ''; });
+      throw e;
+    } finally {
+      pane.removeAttribute('aria-busy');
+    }
     if (d.auth === false) {
       $('home-note').textContent = 'Máy chủ đang tắt đăng nhập nên không có lớp học và việc cần làm.';
-      ['home-todo', 'home-act', 'home-solved', 'home-due', 'home-groups'].forEach((id) => { $(id).innerHTML = ''; });
+      HOME_BOXES.forEach((id) => { $(id).innerHTML = ''; });
       return;
     }
     $('home-note').textContent = !d.students ? 'Chưa có sinh viên nào trong phạm vi này. Tạo lớp ở Lớp học › Quản lý lớp rồi phát mã cho sinh viên.' : '';
@@ -596,7 +612,9 @@
     $('home-solved').innerHTML = d.solved.map((p) => `<div class="prow"><span>${esc(p.title)}</span>${bar(p.ac, d.students)}` +
       `<span class="num">${fmt(p.ac)}/${fmt(d.students)}</span></div>`).join('') || '<p class="hint">Chưa giao đề nào cho lớp.</p>';
     $('home-due').innerHTML = d.due.map((p) => `<div class="krow"><span><b>${esc(p.title)}</b> · hạn ${esc(day(p.due))}</span>` +
-      `<span>${fmt(p.ac)}/${fmt(d.students)} AC</span></div>`).join('') || '<p class="hint">Không có bài nào sắp tới hạn.</p>';
+      `<span>${fmt(p.ac)}/${fmt(d.students)} AC</span></div>`).join('') || (d.solved.some((p) => p.due)
+      ? '<p class="hint">Không có bài nào sắp tới hạn.</p>'
+      : '<p class="hint">Chưa có hạn nộp nào. Đặt hạn cho từng đề ở Lớp học › Quản lý lớp, nút Bộ đề lớp.</p>');
     $('home-groups-title').textContent = `Lỗi lớp hay mắc (${d.error_days} ngày)`;
     $('home-groups').innerHTML = d.groups.slice().sort((x, y) => y.students - x.students).slice(0, 4).map((g) =>
       `<div class="krow"><span>${esc(g.label)}</span><b>${fmt(g.students)} bạn</b></div>`).join('') || '<p class="hint">Chưa có lỗi nào.</p>';

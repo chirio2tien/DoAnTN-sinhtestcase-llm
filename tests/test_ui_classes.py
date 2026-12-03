@@ -1262,6 +1262,37 @@ const [base, admin] = process.argv.slice(2);
 """
 
 
+# Báo cáo 03/12 (L18): Quản lý › Việc cần làm lúc mới mở là các ô trống, không biết đang tải hay không có gì. Trả
+# /api/admin/todo chậm 1,5 giây; in JSON trạng thái các ô lúc đang chờ và sau khi tải xong (giảng viên mới, chưa có lớp).
+TODO_LOAD = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async () => fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ consent: true, email: 'todo.cho@tdmu.edu.vn', password: '12345678' }) }));
+  await page.route('**/api/admin/todo*', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  await page.goto(base + '/admin.html');
+  const boxes = ['home-todo', 'home-act', 'home-solved', 'home-due', 'home-groups'];
+  const state = () => page.evaluate((ids) => ({
+    busy: document.querySelector('[data-pane="home"]').getAttribute('aria-busy'),
+    blank: ids.filter((id) => !document.getElementById(id).innerHTML.trim()),
+    due: document.getElementById('home-due').textContent.trim() }), boxes);
+  await page.waitForTimeout(700);
+  const waiting = await state();
+  await page.waitForFunction(() => document.querySelector('[data-pane="home"]').getAttribute('aria-busy') !== 'true'
+    && document.getElementById('home-hi').textContent.startsWith('Chào'), null, { timeout: 10000 });
+  const loaded = await state();
+  console.log(JSON.stringify({ waiting, loaded, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 # Kho đề: Quản trị sửa thông tin đề có sẵn (chủ đề, độ khó, kho); giảng viên khác thấy "chỉ người đăng sửa"; lọc
 # "Kho riêng của tôi". In JSON.
 BANK = r"""
@@ -1352,6 +1383,8 @@ class ClassUiTests(unittest.TestCase):
         cls.history = cls.tmp / "history.js"
         cls.history.write_text(SKIP_WELCOME + HISTORY, encoding="utf-8")
         cls.history_cf = cls.tmp / "history_cf.js"
+        cls.todo_load = cls.tmp / "todo_load.js"
+        cls.todo_load.write_text(SKIP_WELCOME + TODO_LOAD, encoding="utf-8")
         cls.history_cf.write_text(SKIP_WELCOME + HISTORY_CF, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
         pkg.mkdir(parents=True)
@@ -1409,6 +1442,16 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("chỉ người đăng sửa", out["gvRow"])  # đề có sẵn: chỉ Quản trị sửa
         self.assertNotIn("Xóa", out["gvRow"])
         self.assertEqual(out["mine"], "Không có đề nào.")
+
+    def test_todo_page_shows_loading_then_empty_states(self):
+        r = subprocess.run([NODE, str(self.todo_load), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertEqual((out["waiting"]["busy"], out["waiting"]["blank"]), ("true", []))  # khung chờ, không ô trống
+        self.assertEqual(out["loaded"]["blank"], [])
+        self.assertIn("Chưa có hạn nộp nào", out["loaded"]["due"])
 
     def test_admin_approves_a_pending_staff_account(self):
         from unittest import mock
