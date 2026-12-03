@@ -37,7 +37,11 @@
       // nhận xét của giảng viên (src/comments.py): GET /api/submissions của chính mình có comments, unseen
       const notes = s.comments ? ` <span class="badge ${s.unseen ? 'badge-warning' : 'badge-info'}" title="Nhận xét của giảng viên">` +
         `${s.unseen ? `${s.unseen} nhận xét mới` : `${s.comments} nhận xét`}</span>` : '';
-      return `<tr data-sid="${s.id}"><td>${when(s.ts)}</td>${email ? `<td>${esc(s.email)}</td>` : ''}<td>${esc(s.problem)}${notes}</td>
+      // bảng của giảng viên: một ô "người nộp · lúc", người nộp chỉ ghi phần trước @ (email đủ ở title, ô lọc vẫn tìm
+      // theo email đủ). Hai cột riêng với email đủ đẩy cột Kết quả, Điểm ra ngoài khung ở cửa sổ 1150 px (L20)
+      const first = email ? `<td title="${esc(s.email)}"><span class="sub-who">${esc(String(s.email).split('@')[0])}</span>` +
+        `<br><span class="hint">${when(s.ts)}</span></td>` : `<td>${when(s.ts)}</td>`;
+      return `<tr data-sid="${s.id}">${first}<td>${esc(s.problem)}${notes}</td>
         <td><span class="sub-verdict tone-${toneOf(s.verdict)}">${esc(s.verdict || '?')}</span>${s.total ? ` ${s.passed}/${s.total}` : ''} ${trend}</td>
         <td class="num">${s.score ?? '—'}</td><td><button type="button" class="btn btn-ghost btn-sm sub-open">${esc(action)}</button></td></tr>`;
     }).join('');

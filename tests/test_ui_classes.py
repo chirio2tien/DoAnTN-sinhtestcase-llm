@@ -1293,6 +1293,38 @@ const [base] = process.argv.slice(2);
 """
 
 
+# Báo cáo 03/12 (L20): ở cửa sổ rộng khoảng 1150 px, bảng Bài nộp gần đây bị cắt mất cột Kết quả và Điểm (cột email
+# chiếm hơn 200 px). In JSON: mép phải khung bảng, mép phải từng cột, tên người nộp và title của ô.
+SUBS_WIDE = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1150, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async () => fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ consent: true, email: 'subs.rong@tdmu.edu.vn', password: '12345678' }) }));
+  const sub = { id: 3, ts: Date.now() / 1000, email: 'nguyenvanbinh2026@student.tdmu.edu.vn', problem: 'Domino', language: 'cpp',
+    verdict: 'WA', passed: 3, total: 7, score: 40 };
+  await page.route('**/api/admin/submissions*', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, submissions: [sub], problems: [{ problem: 'Domino', n: 1, solved: 0, people: 1 }] }) }));
+  await page.goto(base + '/admin.html');
+  await goTab(page, 'subs');
+  await page.waitForSelector('#sub-rows tr[data-sid="3"]');
+  const m = await page.evaluate(() => {
+    const wrap = document.querySelector('.sub-table').closest('.table-scroll').getBoundingClientRect().right;
+    const cols = [...document.querySelectorAll('.sub-table th')].map((t) => Math.round(t.getBoundingClientRect().right));
+    const who = document.querySelector('#sub-rows .sub-who');
+    return { wrap: Math.round(wrap), cols, who: who.textContent.trim(), title: who.parentElement.getAttribute('title') };
+  });
+  console.log(JSON.stringify({ ...m, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 # Kho đề: Quản trị sửa thông tin đề có sẵn (chủ đề, độ khó, kho); giảng viên khác thấy "chỉ người đăng sửa"; lọc
 # "Kho riêng của tôi". In JSON.
 BANK = r"""
@@ -1384,6 +1416,8 @@ class ClassUiTests(unittest.TestCase):
         cls.history.write_text(SKIP_WELCOME + HISTORY, encoding="utf-8")
         cls.history_cf = cls.tmp / "history_cf.js"
         cls.todo_load = cls.tmp / "todo_load.js"
+        cls.subs_wide = cls.tmp / "subs_wide.js"
+        cls.subs_wide.write_text(SKIP_WELCOME + SUBS_WIDE, encoding="utf-8")
         cls.todo_load.write_text(SKIP_WELCOME + TODO_LOAD, encoding="utf-8")
         cls.history_cf.write_text(SKIP_WELCOME + HISTORY_CF, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
@@ -1452,6 +1486,15 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual((out["waiting"]["busy"], out["waiting"]["blank"]), ("true", []))  # khung chờ, không ô trống
         self.assertEqual(out["loaded"]["blank"], [])
         self.assertIn("Chưa có hạn nộp nào", out["loaded"]["due"])
+
+    def test_recent_submissions_fit_at_1150px(self):
+        r = subprocess.run([NODE, str(self.subs_wide), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertLessEqual(max(out["cols"]), out["wrap"], out)  # đủ 6 cột trong khung, không phải cuộn mới thấy
+        self.assertEqual((out["who"], out["title"]), ("nguyenvanbinh2026", "nguyenvanbinh2026@student.tdmu.edu.vn"))
 
     def test_admin_approves_a_pending_staff_account(self):
         from unittest import mock

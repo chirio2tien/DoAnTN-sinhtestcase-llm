@@ -505,7 +505,7 @@
     const q = $('sub-q').value.trim().toLowerCase();
     const list = S.subs.filter((s) => !q || `${s.email} ${s.problem} ${s.verdict}`.toLowerCase().includes(q));
     $('sub-rows').innerHTML = window.DoanAuth.subRows(list, { email: true, action: 'Xem' }) ||
-      '<tr><td colspan="6" class="hint">Chưa có bài nộp.</td></tr>';
+      '<tr><td colspan="5" class="hint">Chưa có bài nộp.</td></tr>';
   }
 
   /* ---------- Việc cần làm (src/dashboard.py todo) ---------- */
