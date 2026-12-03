@@ -118,13 +118,15 @@
     const b0 = (r.bugs || [])[0] || {};
     const san = (b0.sanitizer && typeof b0.sanitizer === 'object') ? b0.sanitizer : (r.localization && r.localization.sanitizer);
     const icpc = r.icpc || {};
+    // đếm như thẻ kết quả và Lịch sử trên máy chủ (L02): theo bảng subtask khi có, không thì theo icpc
+    const tc = (window.Tram && window.Tram.testCounts) ? window.Tram.testCounts(r) : null;
     const src = String(ctx.source || '');
     const attempt = {
       run_id: ctx.run_id || '',
       at: new Date().toISOString(),
       verdict: verdictOf(r),
-      passed: Number.isFinite(icpc.tests_passed) ? icpc.tests_passed : null,
-      total: Number.isFinite(icpc.tests_total) ? icpc.tests_total : null,
+      passed: tc ? tc.ok : (Number.isFinite(icpc.tests_passed) ? icpc.tests_passed : null),
+      total: tc ? tc.checked : (Number.isFinite(icpc.tests_total) ? icpc.tests_total : null),
       kind: b0.kind || null,
       sanitizer_kind: (san && typeof san === 'object' && san.kind) || null,
       suspect_lines: suspectLines(r),

@@ -174,6 +174,8 @@
   const Tram = {
     version: 1,
     state: { problem: null, language: 'cpp', revealed: true, lastRun: null },
+    /** Số test của lượt chấm, một cách đếm cho mọi chỗ (thẻ kết quả, Lịch sử): xem testCounts. */
+    testCounts: (r) => testCounts(r),
     register(name, impl) {
       features[name] = impl || {};
       return features[name];
@@ -1665,10 +1667,13 @@
     const b0 = bugs[0];
     const icpc = r.icpc || {};
     const rows = protocolRows(r).filter((p) => p.name !== 'compile');
-    const total = icpc.tests_total ?? rows.length;
-    const passed = icpc.tests_passed ?? rows.filter((p) => !rowIsBad(p)).length;
+    // một cách đếm với ô số liệu và bảng subtask (báo cáo kiểm thử 03/12/2026, L02: tiêu đề "test 4/15" mà ô số liệu
+    // "20/21 test đúng"): tổng = mọi test đã chạy, gồm test lớn chạy riêng (stress_tests) mà icpc không đếm
+    const counts = testCounts(r);
+    const total = counts ? counts.run : (icpc.tests_total ?? rows.length);
+    const passed = counts ? counts.ok : (icpc.tests_passed ?? rows.filter((p) => !rowIsBad(p)).length);
     const firstBad = rows.find(rowIsBad);
-    const at = firstBad ? ` ở test ${firstBad.id}/${total}` : '';
+    const at = firstBad ? ` ở test ${firstBad.id} trên ${total} test` : '';
     const out = { total, passed, firstBad };
     const ce = r.compile_error || icpc.verdict === 'CE' || (b0 && b0.kind === 'compile_error') || (r.scorecard && r.scorecard.verdict === 'CE');
     if (ce) {

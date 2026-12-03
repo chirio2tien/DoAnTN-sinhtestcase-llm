@@ -1285,7 +1285,7 @@ class Handler(SimpleHTTPRequestHandler):
                       total_ms=round((t_done - t_recv) * 1000),
                       pipeline_ms=round(float((result.get("timing") or {}).get("total") or 0) * 1000), **traffic_base)
         api_run.remember_run(result["run_id"], result, code, owner=self._email(), **memo)
-        verdict = (result.get("icpc") or {}).get("verdict") or ""
+        verdict = api_run.result_summary(result)["verdict"]  # như Lịch sử, Bài nộp (L02: trước đây PARTIAL / TLE)
         tokens = sum(int(v.get("tokens") or 0) for v in (result.get("llm_stats") or {}).values())
         ms = round(float((result.get("timing") or {}).get("total") or 0) * 1000)
         title = prob.get("title") or ((api_run.load_package(package) or {}).get("title") if package else "") \
@@ -1300,30 +1300,20 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _save_submission(self, result: dict, title: str, package: str | None, language: str, code: str, tokens: int,
                          ms: int) -> int | None:
-        """Lịch sử bài nộp (bật đăng nhập): code + kết quả gọn. Verdict giống chữ trang kết quả hiện (ui/app.js
-        classify): DMOJ nếu có, CE, rồi loại lỗi đầu tiên; điểm subtask chỉ lưu khi mọi nhóm đã kiểm được."""
-        from src.oracle.icpc_verdict import kind_to_verdict
-
+        """Lịch sử bài nộp (bật đăng nhập): code + kết quả gọn. Verdict và số test từ api_run.result_summary, như trang
+        kết quả và Nhật ký; điểm subtask chỉ lưu khi mọi nhóm đã kiểm được."""
         me = self._user()
         if me is None:
             return None
         icpc = result.get("icpc") or {}
         sub = result.get("subtasks") or {}
-        bugs = result.get("bugs") or []
-        verdict = ((result.get("dmoj") or {}).get("verdict") or ("CE" if icpc.get("verdict") == "CE" else "")
-                   or (kind_to_verdict(bugs[0].get("kind")) if bugs else "") or icpc.get("verdict") or "")
-        if verdict == "AC" and not bugs and not result.get("dmoj"):  # như ui/features/history.js
-            oracle = result.get("oracle") or {}
-            if (oracle.get("status") or ("verified" if oracle.get("verified") else "unverified")) != "verified":
-                verdict = "JE"
-            elif (result.get("confidence") or {}).get("enough") is False:
-                # chỉ chấm được ví dụ của đề: trước 21/11/2026 lưu "AC", sổ lỗi / tiến độ / lớp coi là đã giải
-                verdict = "AC?"
+        final = api_run.result_summary(result)
+        verdict = final["verdict"]
         summary = {"verdict_name": icpc.get("verdict_name"), "error": roadmap.error_group(result),
                    "run_id": result.get("run_id"), "subtasks": [
             {k: r.get(k) for k in ("group", "points", "earned", "status", "verdict")} for r in sub.get("subtasks") or []]}
         return auth.save_submission(me["email"], problem=title, package=package, language=language, code=code,
-                                    verdict=verdict, passed=icpc.get("tests_passed"), total=icpc.get("tests_total"),
+                                    verdict=verdict, passed=final["passed"], total=final["total"],
                                     score=sub.get("score") if sub.get("score_known") else None, tokens=tokens, ms=ms,
                                     summary=summary)
 

@@ -1030,6 +1030,26 @@ class SavedVerdictTests(unittest.TestCase):
         wa = {**ok, "icpc": {"verdict": "PARTIAL"}, "bugs": [{"kind": "logic_mismatch"}]}
         self.assertEqual(self.saved(wa), "WA")
 
+    def test_one_summary_for_every_screen(self):
+        """Báo cáo kiểm thử 03/12/2026, L02: cùng lượt chấm mà trang kết quả ghi 18/20, Lịch sử và Bài nộp ghi 12/14
+        (chỉ đếm test của icpc, không đếm test lớn), Nhật ký ghi PARTIAL / TLE (verdict của bộ tính điểm). Một hàm
+        api_run.result_summary cho mọi nơi: đếm như bảng subtask, verdict là lỗi của test sai đầu tiên."""
+        r = {"icpc": {"verdict": "TLE", "tests_passed": 12, "tests_total": 14}, "oracle": {"status": "verified"},
+             "subtasks": {"subtasks": [{"group": "sample", "tests": 2, "ok": 1, "fail": 1, "unchecked": 0},
+                                       {"group": "small", "tests": 12, "ok": 11, "fail": 1, "unchecked": 0},
+                                       {"group": "large", "tests": 6, "ok": 6, "fail": 0, "unchecked": 0}]},
+             "bugs": [{"kind": "logic_mismatch"}, {"kind": "tle"}]}
+        self.assertEqual(web.api_run.result_summary(r), {"verdict": "WA", "passed": 18, "total": 20, "run": 20})
+        h = object.__new__(web.Handler)
+        got = {}
+        with mock.patch.object(web.Handler, "_user", return_value={"email": "sv@student.tdmu.edu.vn"}), \
+                mock.patch.object(web.auth, "save_submission", side_effect=lambda *a, **k: got.update(k) or 1):
+            h._save_submission(r, "4A", None, "cpp", "code", 0, 0)
+        self.assertEqual((got["verdict"], got["passed"], got["total"]), ("WA", 18, 20))
+        # chưa có bảng subtask (lượt cũ): đếm theo icpc như trước
+        self.assertEqual(web.api_run.result_summary({"icpc": {"verdict": "WA", "tests_passed": 3, "tests_total": 4},
+                                                     "bugs": [{"kind": "logic_mismatch"}]})["passed"], 3)
+
 
 class MalformedTypeTests(unittest.TestCase):
     def test_wrong_json_types_get_a_plain_error(self):

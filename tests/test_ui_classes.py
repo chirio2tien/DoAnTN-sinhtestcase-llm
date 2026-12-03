@@ -394,9 +394,16 @@ const json = (body, status) => ({ status: status || 200, contentType: 'applicati
   await page.goto(base + '/');
   await page.evaluate(async () => { await fetch('/api/auth/register', { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: true, email: 'ls@student.tdmu.edu.vn', password: '12345678' }) }); });
+  // icpc chỉ đếm 3 test (ví dụ + test nhỏ), 2 test lớn chạy riêng (stress_tests); bảng subtask đếm cả 5 (báo cáo
+  // kiểm thử 03/12/2026, L02: tiêu đề "test 2/3" mà ô số liệu "4/5 test đúng")
+  const row = (id, v, inp, out, exp) => ({ id, name: 'test-' + id, verdict: v, stdin: inp, stdout: out, stdin_full: inp,
+    stdout_full: out, expected: exp, expected_full: exp });
   const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
-    icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1, protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '5',
-      stdout: '17', stdin_full: '5', stdout_full: '17', expected: '4', expected_full: '4' }] },
+    icpc: { verdict: 'PARTIAL', tests_passed: 2, tests_total: 3, protocol: [row(1, 'AC', '1', '0', '0'),
+      row(2, 'WA', '5', '17', '4'), row(3, 'AC', '2', '1', '1')] },
+    stress_tests: [{ input: '90', user: '9', brute: '9', kind: 'ok', tier: 'large' }, { input: '99', user: '9', brute: '9', kind: 'ok', tier: 'large' }],
+    subtasks: { score: 50, score_known: true, subtasks: [{ group: 'small', tests: 3, ok: 2, fail: 1, unchecked: 0, points: 50, earned: 0, status: 'fail' },
+      { group: 'large', tests: 2, ok: 2, fail: 0, unchecked: 0, points: 50, earned: 50, status: 'ok' }] },
     bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: '4', line: 1 }], tests: [] };
   const sub = (id, run) => ({ id, ts: Date.now() / 1000, email: 'ls@student.tdmu.edu.vn', problem: 'Đếm ô tường',
     package: 'dem_o_tuong', language: 'cpp', verdict: 'WA', passed: 0, total: 1, code: 'int main() { return ' + id + '; }\n',
@@ -421,6 +428,7 @@ const json = (body, status) => ({ status: status || 200, contentType: 'applicati
   await openSub(1);
   await page.waitForFunction(() => !document.getElementById('panel-results').hidden);
   const verdict = await page.evaluate(() => document.getElementById('verdict-title').textContent);
+  const stats = await page.evaluate(() => Array.from(document.querySelectorAll('#verdict .stats li')).map((li) => li.textContent));
   const runId = await page.evaluate(() => window.Tram.state.lastRun.run_id);
   await page.evaluate(() => { document.getElementById('chat-text').value = 'tại sao sai';
     document.getElementById('chat-form').requestSubmit(); });
@@ -429,7 +437,7 @@ const json = (body, status) => ({ status: status || 200, contentType: 'applicati
   await page.waitForTimeout(500);
   const expired = await page.evaluate(() => ({ hidden: document.getElementById('panel-results').hidden,
     code: document.getElementById('code-buggy').value }));
-  console.log(JSON.stringify({ verdict, runId, asked, expired, errors }));
+  console.log(JSON.stringify({ verdict, stats, runId, asked, expired, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -1554,6 +1562,9 @@ class ClassUiTests(unittest.TestCase):
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
         self.assertIn("Sai kết quả", out["verdict"])  # kết quả lượt chấm cũ hiện lại, không phải nộp lại
+        # một cách đếm cho tiêu đề và ô số liệu: 5 test (3 của icpc + 2 test lớn), test sai là test 2 (L02)
+        self.assertEqual(out["verdict"], "Sai kết quả ở test 2 trên 5 test")
+        self.assertEqual(out["stats"][:2], ["4/5test đúng", "5test đã chạy"])
         self.assertEqual((out["runId"], out["asked"]), ("con-luu", "con-luu"))  # hỏi đáp tiếp trên đúng lượt đó
         self.assertTrue(out["expired"]["hidden"])  # lượt hết hạn lưu: chỉ nạp code, không hiện kết quả cũ của bài khác
         self.assertIn("return 2", out["expired"]["code"])

@@ -346,6 +346,36 @@ def _without_expected(view: dict) -> None:
         view["localization"] = {**view["localization"], "output_check": {k: v for k, v in oc.items() if k != "example"}}
 
 
+def result_summary(result: dict) -> dict:
+    """Một kết quả cho mọi màn hình của lượt chấm (báo cáo kiểm thử 03/12/2026, L02: cùng lượt mà trang kết quả ghi
+    18/20, Lịch sử và Bài nộp 12/14, Nhật ký PARTIAL hay TLE). → {verdict, passed, total, run}.
+
+    Số đếm như bảng subtask và ô số liệu của trang (ui/app.js testCounts): run = mọi test đã chạy (ví dụ, test nhỏ của
+    icpc và test lớn chạy riêng), total = test có đáp án để so, passed = test đúng trong số đó. Lượt chưa có bảng
+    subtask: theo icpc như trước. Verdict như chữ trang kết quả (ui/app.js classify): DMOJ nếu có, CE, rồi lỗi của test
+    sai đầu tiên (bugs[0]), rồi verdict của icpc; AC mà lời giải tham chiếu chưa xác minh → JE, chỉ kiểm được ví dụ
+    → "AC?" (trước 21/11/2026 lưu "AC": sổ lỗi, tiến độ coi là đã giải)."""
+    from src.oracle.icpc_verdict import kind_to_verdict
+
+    icpc = result.get("icpc") or {}
+    bugs = result.get("bugs") or []
+    verdict = ((result.get("dmoj") or {}).get("verdict") or ("CE" if icpc.get("verdict") == "CE" else "")
+               or (kind_to_verdict(bugs[0].get("kind")) if bugs else "") or icpc.get("verdict") or "")
+    if verdict == "AC" and not bugs and not result.get("dmoj"):
+        oracle = result.get("oracle") or {}
+        if (oracle.get("status") or ("verified" if oracle.get("verified") else "unverified")) != "verified":
+            verdict = "JE"
+        elif (result.get("confidence") or {}).get("enough") is False:
+            verdict = "AC?"
+    groups = ((result.get("subtasks") or {}).get("subtasks")) or []
+    if groups:
+        total_of = lambda k: sum(int(g.get(k) or 0) for g in groups)  # noqa: E731
+        ok = total_of("ok")
+        return {"verdict": verdict, "passed": ok, "total": ok + total_of("fail"), "run": total_of("tests")}
+    return {"verdict": verdict, "passed": icpc.get("tests_passed"), "total": icpc.get("tests_total"),
+            "run": icpc.get("tests_total")}
+
+
 def web_view(result: dict, revealed: bool = False) -> dict:
     """JSON gửi trình duyệt: bỏ code oracle + answer_gate.solution, cắt chuỗi dài (result.truncated); người học chưa
     đoán xong (revealed False) thì bỏ cả kết quả đúng của test sai (withheld). Không sửa result gốc (bản đầy đủ ở
