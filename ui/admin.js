@@ -753,7 +753,9 @@
     ['stu-name', 'stu-crumb', 'stu-av', 'stu-meta', 'stu-flag', 'stu-cm-for', 'stu-cm-note', 'stu-note']
       .forEach((id) => { $(id).textContent = ''; });
     ['stu-kpis', 'stu-cells', 'stu-timeline', 'stu-groups', 'stu-refl'].forEach((id) => { $(id).innerHTML = ''; });
+    const want = S.student;
     const d = await get(`/api/admin/student?${params}`);
+    if (S.student !== want) return;  // đã bấm sang bạn khác khi chờ: bỏ phản hồi cũ, không vẽ đè lên trang bạn mới
     if (d.auth === false) { $('stu-note').textContent = 'Máy chủ đang tắt đăng nhập nên không có dữ liệu theo sinh viên.'; return; }
     S.stu = d;
     const name = d.name || d.email.split('@')[0];
