@@ -176,6 +176,18 @@ class ClassTests(DataDirCase):
         with self.assertRaisesRegex(auth.AuthError, "Không có lớp"):
             classroom.delete(self.gv1, k["id"])
 
+    def test_duplicate_class_name_is_refused(self):
+        # báo cáo 03/12 (L19): hai lớp cùng tên "testadmin", một đang mở một đã lưu trữ, không biết lớp nào là lớp nào
+        k = classroom.create(self.gv1, "testadmin")
+        classroom.update(self.gv1, k["id"], archived=True)
+        with self.assertRaisesRegex(auth.AuthError, "đã có lớp “testadmin”.*lưu trữ"):
+            classroom.create(self.gv1, " TestAdmin ")
+        k2 = classroom.create(self.gv1, "testadmin 2")
+        with self.assertRaisesRegex(auth.AuthError, "đã có lớp “testadmin”"):
+            classroom.update(self.gv1, k2["id"], name="testadmin")
+        self.assertEqual(classroom.update(self.gv1, k2["id"], name="testadmin 2")["name"], "testadmin 2")  # tên của chính nó
+        self.assertEqual(classroom.create(self.gv2, "testadmin")["name"], "testadmin")  # giảng viên khác: được
+
     def test_limits(self):
         old = classroom.MAX_CLASSES, classroom.MAX_MEMBERS
         classroom.MAX_CLASSES, classroom.MAX_MEMBERS = 1, 1

@@ -962,7 +962,7 @@
       return `<fieldset class="rm-edit cl-card${c.archived ? ' is-archived' : ''}"><legend>${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</legend>
         <div class="cl-head"><span class="hint">Mã vào lớp</span> <code class="cl-code">${esc(c.code)}</code>
           <span class="hint">${fmt(c.members)} sinh viên${c.testers ? ` · ${fmt(c.testers)} tài khoản thử` : ''}
-            · ${fmt(c.problems)} đề${S.me && S.me !== c.owner ? ` · ${esc(c.owner)}` : ''}</span></div>
+            · ${fmt(c.problems)} đề · tạo ${esc(day(c.created))}${S.me && S.me !== c.owner ? ` · ${esc(c.owner)}` : ''}</span></div>
         <div class="action-row">
           <button type="button" class="btn btn-secondary btn-sm" data-cl="members" data-id="${c.id}" aria-expanded="${mem ? 'true' : 'false'}">${mem ? 'Ẩn danh sách' : 'Danh sách'}</button>
           <button type="button" class="btn btn-secondary btn-sm" data-cl="set" data-id="${c.id}" aria-expanded="${ed ? 'true' : 'false'}">${ed ? 'Đóng bộ đề lớp' : 'Bộ đề lớp'}</button>
@@ -974,8 +974,10 @@
     }).join('') || '<p class="hint">Chưa có lớp nào.</p>';
     const sel = $('f-class');
     const cur = sel.value || S.wantClass || '';
+    // lớp trùng tên tạo trước khi chặn trùng (L19): thêm ngày tạo để phân biệt
+    const twin = (c) => S.classes.some((o) => o.id !== c.id && o.name.trim().toLowerCase() === c.name.trim().toLowerCase());
     sel.innerHTML = '<option value="">Mọi lớp của tôi</option>' + S.classes.map((c) =>
-      `<option value="${c.id}">${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</option>`).join('');
+      `<option value="${c.id}">${esc(c.name)}${twin(c) ? ` · tạo ${esc(day(c.created))}` : ''}${c.archived ? ' (đã lưu trữ)' : ''}</option>`).join('');
     sel.value = S.classes.some((c) => String(c.id) === cur) ? cur : '';
     S.wantClass = null;
   }

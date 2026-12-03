@@ -71,9 +71,20 @@ def _public(row, members: int | None = None, mine: bool = True) -> dict:
     return out
 
 
+def _unique(con, owner: str, name: str, skip: int | None = None) -> None:
+    """Một giảng viên không có hai lớp trùng tên, kể cả lớp đã lưu trữ (báo cáo kiểm thử 03/12/2026, L19: hai lớp
+    "testadmin" không phân biệt được trong bộ lọc lớp)."""
+    for r in con.execute("SELECT id, name, created, archived FROM classes WHERE owner = ?", (owner,)).fetchall():
+        if r["id"] != skip and r["name"].strip().casefold() == name.casefold():
+            when = time.strftime("%d/%m/%Y", time.localtime(r["created"]))
+            raise auth.AuthError(f"Bạn đã có lớp “{r['name']}” (tạo ngày {when}{', đã lưu trữ' if r['archived'] else ''}); "
+                                 "hãy đặt tên khác, ví dụ thêm học kỳ")
+
+
 def create(user: dict, name) -> dict:
     name = _name(name)
     with auth._LOCK, auth._db() as con:
+        _unique(con, user["email"], name)
         n = con.execute("SELECT COUNT(*) FROM classes WHERE owner = ? AND archived = 0", (user["email"],)).fetchone()[0]
         if n >= MAX_CLASSES:
             raise auth.AuthError(f"Mỗi giảng viên có tối đa {MAX_CLASSES} lớp đang mở; hãy lưu trữ lớp cũ")
@@ -102,7 +113,9 @@ def update(user: dict, class_id, *, name=None, archived: bool | None = None, new
     with auth._LOCK, auth._db() as con:
         row = _owned(con, class_id, user)
         if name is not None:
-            con.execute("UPDATE classes SET name = ? WHERE id = ?", (_name(name), row["id"]))
+            name = _name(name)
+            _unique(con, row["owner"], name, skip=row["id"])
+            con.execute("UPDATE classes SET name = ? WHERE id = ?", (name, row["id"]))
         if archived is not None:
             con.execute("UPDATE classes SET archived = ? WHERE id = ?", (1 if archived else 0, row["id"]))
         if new_code:  # mã cũ hết hiệu lực; người đã vào lớp không bị ảnh hưởng
