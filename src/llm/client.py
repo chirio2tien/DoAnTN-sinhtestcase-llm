@@ -208,6 +208,43 @@ def all_providers() -> list[dict]:
     return out
 
 
+def _find(name: str) -> dict | None:
+    return next((p for p in all_providers() if p["name"] == name), None)
+
+
+def list_models(name: str, timeout: float = 10.0) -> list[str]:
+    """Tên model một máy phục vụ, theo GET /models của chính máy đó (API kiểu OpenAI); không có key hoặc máy không trả
+    danh sách: [] (trang quản trị vẫn cho gõ tay). Báo cáo kiểm thử 03/12/2026, L21."""
+    prov = _find(name)
+    if prov is None:
+        return []
+    try:
+        from openai import OpenAI
+
+        client = OpenAI(api_key=prov["api_key"], base_url=prov["base_url"], timeout=timeout, max_retries=0)
+        return sorted({str(m.id) for m in client.models.list().data if getattr(m, "id", None)})
+    except Exception:  # noqa: BLE001 — mạng, 404, định dạng lạ: chỉ là không có gợi ý
+        return []
+
+
+def test_provider(name: str, model: str, timeout: float = 20.0) -> dict:
+    """Một lời gọi ngắn (5 token) tới máy `name` với `model`, trước khi lưu (L21: gõ sai tên model làm hỏng mọi lượt
+    chấm). Không đi qua chat(): không cache, không tính vào thống kê lượt chấm hay trần token ngày."""
+    prov = _find(name)
+    if prov is None:
+        return {"ok": False, "model": model, "error": "Máy chủ không có API key cho máy này"}
+    start = time.monotonic()
+    try:
+        from openai import OpenAI
+
+        client = OpenAI(api_key=prov["api_key"], base_url=prov["base_url"], timeout=timeout, max_retries=0)
+        client.chat.completions.create(model=model, messages=[{"role": "user", "content": "Trả lời đúng một chữ: OK"}],
+                                       max_tokens=5)
+    except Exception as exc:  # noqa: BLE001 — báo nguyên văn lỗi của máy (sai model, sai key, hết hạn mức…)
+        return {"ok": False, "model": model, "error": str(exc)[:300]}
+    return {"ok": True, "model": model, "ms": round((time.monotonic() - start) * 1000)}
+
+
 def pool() -> list[dict]:
     """Các bên được dùng: theo llm.json nếu admin đã chọn, ngược lại chỉ provider() như trước."""
     enabled = pool_settings().get("enabled")

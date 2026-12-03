@@ -364,6 +364,19 @@ class ServerAuthTests(DataDirCase):
         self.assertIn("một người", data["error"])
         code, data = self.call(gv, "/api/admin/llm", {"enabled": ["openai"], "models": {}})
         self.assertEqual((code, data["config"]["enabled"]), (200, ["openai"]))
+        # L21: danh sách model của máy và nút Thử kết nối (hàm gọi API được thay bằng hàm giả)
+        from src.llm import client as llm_client
+
+        with mock.patch.object(llm_client, "list_models", return_value=["deepseek-flash"]) as lm, \
+                mock.patch.object(llm_client, "test_provider", return_value={"ok": False, "error": "Model Not Exist"}) as tp:
+            self.assertEqual(self.call(gv, "/api/admin/llm/models?name=deepseek")[1]["models"], ["deepseek-flash"])
+            code, data = self.call(gv, "/api/admin/llm", {"action": "test", "name": "deepseek", "model": "deepseek-chatt"})
+            self.assertEqual((code, data["result"]["ok"]), (200, False))
+            self.assertEqual(self.call(sv, "/api/admin/llm/models?name=deepseek")[0], 403)
+            self.assertEqual(self.call(sv, "/api/admin/llm", {"action": "test", "name": "deepseek", "model": "x"})[0], 403)
+        lm.assert_called_once_with("deepseek")
+        tp.assert_called_once_with("deepseek", "deepseek-chatt")
+        self.assertEqual(llm_client.pool_settings()["enabled"], ["openai"])  # thử không lưu gì
         acts = [a["action"] for a in self.call(gv, "/api/admin/activity")[1]["activity"]]
         self.assertTrue({"register", "user", "llm"} <= set(acts))
 

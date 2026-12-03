@@ -438,6 +438,54 @@ const [base] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Báo cáo 03/12 (L21): ô Model ở Quản lý › Máy LLM là ô nhập tự do, không có nút thử; gõ sai tên model làm hỏng mọi
+# lượt chấm. API máy LLM giả qua page.route. In JSON: số gợi ý model, kết quả bấm Lưu với tên sai, nút Thử, Lưu tên đúng.
+LLM_PICK = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const saved = [];
+  await page.route('**/api/admin/llm', (r) => {
+    if (r.request().method() === 'GET') {
+      return r.fulfill(json({ ok: true, mode: 'live', custom: false, providers: [{ name: 'deepseek', model: 'deepseek-flash',
+        host: 'api.deepseek.com', enabled: true, inflight: 0, cooldown_s: 0, calls: 0, errors: 0, tokens: 0 }] }));
+    }
+    const b = r.request().postDataJSON();
+    if (b.action === 'test') {
+      return r.fulfill(json({ ok: true, result: b.model === 'deepseek-chatt' ? { ok: false, model: b.model, error: 'Model Not Exist' }
+        : { ok: true, model: b.model, ms: 420 } }));
+    }
+    saved.push(b.models.deepseek);
+    return r.fulfill(json({ ok: true, config: { enabled: b.enabled, models: b.models } }));
+  });
+  await page.route('**/api/admin/llm/models*', (r) => r.fulfill(json({ ok: true, models: ['deepseek-flash', 'deepseek-reasoner'] })));
+  await page.goto(base + '/admin.html');
+  await goTab(page, 'llm');
+  const input = 'tr[data-name="deepseek"] .llm-model';
+  await page.waitForSelector(input);
+  await page.focus(input);
+  await page.waitForFunction(() => document.querySelectorAll('#llm-models-deepseek option').length === 2);
+  await page.fill(input, 'deepseek-chatt');
+  await page.click('#llm-save');
+  await page.waitForFunction(() => /Model Not Exist/.test(document.getElementById('llm-note').textContent));
+  const refused = { saved: saved.length, note: await page.$eval('#llm-note', (e) => e.textContent) };
+  await page.fill(input, 'deepseek-reasoner');
+  await page.click('tr[data-name="deepseek"] .llm-test');
+  await page.waitForFunction(() => /được/.test(document.querySelector('tr[data-name="deepseek"] .llm-check').textContent));
+  const check = await page.$eval('tr[data-name="deepseek"] .llm-check', (e) => e.textContent.trim());
+  await page.click('#llm-save');
+  await page.waitForFunction(() => /Đã lưu/.test(document.getElementById('llm-note').textContent));
+  console.log(JSON.stringify({ refused, check, saved, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 MULTI = GUESS.replace("const [base] = process.argv.slice(2);", "const [base, mode] = process.argv.slice(2);").replace(
     "  explanation: open ? `Đáp án là ${SECRET}` : null\n});",
     "  explanation: open ? `Đáp án là ${SECRET}` : null, oracle: { verified: true, checker: true },\n"
@@ -573,6 +621,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.guess.write_text(SKIP_WELCOME + GUESS, encoding="utf-8")
         cls.stmt_lang = cls.tmp / "stmt_lang.js"
         cls.stmt_lang.write_text(SKIP_WELCOME + STMT_LANG, encoding="utf-8")
+        cls.llm_pick = cls.tmp / "llm_pick.js"
+        cls.llm_pick.write_text(SKIP_WELCOME + LLM_PICK, encoding="utf-8")
         cls.multi = cls.tmp / "multi.js"
         cls.multi.write_text(SKIP_WELCOME + MULTI, encoding="utf-8")
         cls.typed = cls.tmp / "typed.js"
@@ -623,6 +673,13 @@ class ProblemSwitchTests(unittest.TestCase):
         out = self.switch("", self.stmt_lang)
         self.assertEqual((out["vi"]["tabs"], out["vi"]["lang"]), (False, "vi"))  # đề tiếng Việt: không có tab dịch
         self.assertEqual((out["en"]["tabs"], out["en"]["lang"], out["en"]["orig"]), (True, "en", "Bản gốc"))
+
+    def test_llm_model_is_picked_and_checked_before_saving(self):
+        out = self.switch("", self.llm_pick)
+        self.assertEqual(out["refused"]["saved"], 0)  # tên model sai: không lưu
+        self.assertIn("deepseek-chatt", out["refused"]["note"])
+        self.assertIn("deepseek-reasoner", out["check"])
+        self.assertEqual(out["saved"], ["deepseek-reasoner"])
 
     def test_multi_answer_note_only_for_a_problem_judge(self):
         self.assertNotIn("count('khác chữ", GUESS)

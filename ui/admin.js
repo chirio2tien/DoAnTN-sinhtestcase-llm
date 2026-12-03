@@ -186,7 +186,9 @@
     $('llm-rows').innerHTML = d.providers.map((p) => `<tr data-name="${esc(p.name)}">
       <td><input type="checkbox" class="llm-on" aria-label="Bật ${esc(p.name)}" ${p.enabled ? 'checked' : ''}></td>
       <th scope="row">${esc(p.name)}<span class="hint"> ${esc(p.host)}</span>${p.cooldown_s ? ` <span class="badge badge-warning">nghỉ ${p.cooldown_s}s</span>` : ''}</th>
-      <td><input type="text" class="llm-model" aria-label="Model của ${esc(p.name)}" value="${esc(p.model || '')}" placeholder="cần tên model" spellcheck="false"></td>
+      <td><input type="text" class="llm-model" aria-label="Model của ${esc(p.name)}" value="${esc(p.model || '')}" data-saved="${esc(p.model || '')}"
+          list="llm-models-${esc(p.name)}" placeholder="cần tên model" spellcheck="false"><datalist id="llm-models-${esc(p.name)}"></datalist>
+        <button type="button" class="btn btn-ghost btn-sm llm-test">Thử kết nối</button> <span class="llm-check hint" aria-live="polite"></span></td>
       <td class="num">${fmt(p.inflight)}</td><td class="num">${fmt(p.calls)}</td>
       <td class="num">${p.errors ? `<strong class="text-danger">${fmt(p.errors)}</strong>` : '0'}</td>
       <td class="num">${fmt(p.tokens)}</td><td class="num">${p.avg_ms ? `${(p.avg_ms / 1000).toFixed(1)} s` : '—'}</td></tr>`).join('') ||
@@ -195,11 +197,44 @@
       : `${d.custom ? 'Theo cấu hình đã lưu' : 'Mặc định: một máy'}${d.daily_tokens ? ` · trần ${fmt(d.daily_tokens)} token/ngày, đã dùng ${fmt(d.used_today)}` : ''}`;
   }
 
+  /* Danh sách model của máy (GET /models của chính máy đó) và Thử kết nối: một lời gọi ngắn trước khi lưu (báo cáo kiểm
+     thử 03/12/2026, L21: gõ sai tên model làm hỏng mọi lượt chấm). */
+  async function fillModels(row) {
+    const list = row.querySelector('datalist');
+    if (list.dataset.loaded) return;
+    list.dataset.loaded = '1';
+    try {
+      const d = await get(`/api/admin/llm/models?name=${encodeURIComponent(row.dataset.name)}`);
+      list.innerHTML = (d.models || []).map((m) => `<option value="${esc(m)}"></option>`).join('');
+    } catch (e) { delete list.dataset.loaded; }
+  }
+
+  async function testLlm(row) {
+    const model = row.querySelector('.llm-model').value.trim();
+    const out = row.querySelector('.llm-check');
+    out.textContent = 'Đang thử…';
+    const r = model ? (await post('/api/admin/llm', { action: 'test', name: row.dataset.name, model })).result
+      : { ok: false, error: 'chưa có tên model' };
+    out.textContent = r.ok ? `${model}: được (${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`})` : `${model || row.dataset.name}: lỗi`;
+    out.className = `llm-check hint${r.ok ? '' : ' text-danger'}`;
+    out.title = r.error || '';
+    return r;
+  }
+
   async function saveLlm() {
     const rows = Array.from(document.querySelectorAll('#llm-rows tr[data-name]'));
     const enabled = rows.filter((r) => r.querySelector('.llm-on').checked).map((r) => r.dataset.name);
     const models = Object.fromEntries(rows.map((r) => [r.dataset.name, r.querySelector('.llm-model').value.trim()]));
     try {
+      // máy đang bật mà đổi model: thử trước, lỗi thì không lưu gì
+      for (const row of rows.filter((r) => enabled.includes(r.dataset.name)
+        && r.querySelector('.llm-model').value.trim() !== r.querySelector('.llm-model').dataset.saved)) {
+        const r = await testLlm(row);
+        if (!r.ok) {
+          $('llm-note').textContent = `Chưa lưu: máy ${row.dataset.name} không gọi được model “${models[row.dataset.name]}” (${r.error}).`;
+          return;
+        }
+      }
       await post('/api/admin/llm', { enabled, models });
       await loadLlm();
       $('llm-note').textContent = `Đã lưu: ${enabled.length ? enabled.join(', ') : 'mặc định một máy'}.`;
@@ -1347,6 +1382,10 @@
     });
     $('adm-filter').addEventListener('submit', (e) => e.preventDefault());
     $('llm-save').addEventListener('click', saveLlm);
+    $('llm-rows').addEventListener('focusin', (e) => { if (e.target.matches('.llm-model')) fillModels(e.target.closest('tr')); });
+    $('llm-rows').addEventListener('click', (e) => {
+      if (e.target.closest('.llm-test')) testLlm(e.target.closest('tr')).catch((ex) => { $('llm-note').textContent = ex.message; });
+    });
     $('sub-q').addEventListener('input', renderSubs);
     $('sub-rows').addEventListener('click', (e) => {
       const row = e.target.closest('tr[data-sid]');

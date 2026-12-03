@@ -921,6 +921,8 @@ class Handler(SimpleHTTPRequestHandler):
                      for p in llm_client.all_providers()]
             self._json(200, {"ok": True, "mode": llm_client.mode(), "providers": provs, "custom": bool(cfg.get("enabled")),
                              "daily_tokens": llm_client.daily_budget() or None, "used_today": llm_client.usage_today()})
+        elif path == "/api/admin/llm/models" and self._admin("llm"):  # danh sách model của một máy (L21)
+            self._json(200, {"ok": True, "models": llm_client.list_models((query.get("name") or [""])[0])})
         elif path == "/api/admin/roadmap" and self._admin("problems"):
             data, custom = roadmap.load()
             self._json(200, {"ok": True, **data, "custom": custom,
@@ -951,7 +953,8 @@ class Handler(SimpleHTTPRequestHandler):
                              "suggestions": knowledge.suggest(groups, notes, knowledge.load()[0]["notes"])})
         elif path.startswith("/api/admin/") and path not in ("/api/admin/overview", "/api/admin/activity",
                                                               "/api/admin/submissions", "/api/admin/users",
-                                                              "/api/admin/llm", "/api/admin/roadmap",
+                                                              "/api/admin/llm", "/api/admin/llm/models",
+                                                              "/api/admin/roadmap",
                                                               "/api/admin/knowledge", "/api/admin/classes",
                                                               "/api/admin/progress", "/api/admin/progress.csv",
                                                               "/api/admin/learning", "/api/admin/learning.csv",
@@ -1124,6 +1127,11 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, "user": user})
         elif path == "/api/admin/llm":
             if not self._admin("llm"):
+                return
+            if data.get("action") == "test":  # Thử kết nối: một lời gọi ngắn, không lưu gì (L21)
+                result = llm_client.test_provider(str(data.get("name") or ""), str(data.get("model") or "").strip()[:100])
+                self._log("llm", f"thử {data.get('name')} {data.get('model')}: {'được' if result['ok'] else 'lỗi'}"[:120])
+                self._json(200, {"ok": True, "result": result})
                 return
             enabled = [str(x) for x in data.get("enabled") or [] if isinstance(x, str)]
             models = data.get("models") if isinstance(data.get("models"), dict) else {}

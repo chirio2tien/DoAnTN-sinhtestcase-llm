@@ -166,6 +166,36 @@ class ProviderTests(_EnvCase):
         cls.assert_not_called()
 
 
+class ProviderCheckTests(_EnvCase):
+    """Báo cáo 03/12 (L21): ô Model ở Quản lý › Máy LLM là ô nhập tự do, gõ sai tên model làm hỏng mọi lượt chấm.
+    Trang lấy danh sách model của chính máy đó và thử một lời gọi trước khi lưu. OpenAI giả, không gọi API thật."""
+
+    def test_models_come_from_the_provider_list(self):
+        self.set_env(DEEPSEEK_API_KEY="sk-d")
+        _, cls = _fake_openai()
+        cls.return_value.models.list.return_value = SimpleNamespace(
+            data=[SimpleNamespace(id="deepseek-reasoner"), SimpleNamespace(id="deepseek-flash")])
+        self.assertEqual(llm.list_models("deepseek"), ["deepseek-flash", "deepseek-reasoner"])
+        self.assertEqual(cls.call_args.kwargs["api_key"], "sk-d")
+        cls.return_value.models.list.side_effect = RuntimeError("404")
+        self.assertEqual(llm.list_models("deepseek"), [])  # bên không có /models: vẫn gõ tay được
+        self.assertEqual(llm.list_models("openai"), [])  # không có key
+
+    def test_connection_check_reports_a_wrong_model(self):
+        self.set_env(DEEPSEEK_API_KEY="sk-d")
+        _, cls = _fake_openai(text="OK", tokens=7)
+        r = llm.test_provider("deepseek", "deepseek-flash")
+        self.assertEqual((r["ok"], r["model"]), (True, "deepseek-flash"))
+        kwargs = cls.return_value.chat.completions.create.call_args.kwargs
+        self.assertEqual((kwargs["model"], kwargs["max_tokens"]), ("deepseek-flash", 5))
+        cls.return_value.chat.completions.create.side_effect = RuntimeError("Model Not Exist")
+        r = llm.test_provider("deepseek", "deepseek-chatt")
+        self.assertEqual(r["ok"], False)
+        self.assertIn("Model Not Exist", r["error"])
+        self.assertEqual(llm.test_provider("openai", "gpt-4o-mini")["ok"], False)  # không có key
+        self.assertEqual(llm.stats(), {})  # lời thử không tính vào thống kê lượt chấm
+
+
 class CacheTests(_EnvCase):
     def test_key_formula(self):
         raw = "m|sys|p|0.2"
