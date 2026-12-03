@@ -268,10 +268,10 @@ class CfgGraphCoverageTests(OfflineCase):
 
 
 class LlmTests(OfflineCase):
-    def ask_with(self, text="Dòng 4 khởi tạo best = 0 sai khi mọi tổng âm.", gate=None, missing=False):
+    def ask_with(self, text="Dòng 4 khởi tạo best = 0 sai khi mọi tổng âm.", gate=None, missing=False, **over):
         client = mock.Mock()
         client.chat.return_value = {"text": text, "tokens": 10, "cached": False, "model": "m", "missing": missing}
-        run = make_run(answer_gate=gate or {"unlocked": False, "reason": "đang debug"})
+        run = make_run(answer_gate=gate or {"unlocked": False, "reason": "đang debug"}, **over)
         with mock.patch.object(qa, "_llm", return_value=client):
             reply = qa.answer("tại sao sai", run, SRC, history=[{"role": "user", "content": "chào"}])
         return reply, client
@@ -357,7 +357,7 @@ class LlmTests(OfflineCase):
         """Lộ trình hội đồng mục 3.4: câu trả lời LLM nói sai output / đáp án của phản ví dụ hay trích sai mã ở một dòng
         thì kèm cảnh báo; nói đúng thì không. Khẳng định về một input khác trong cùng câu không bị so."""
         cases = {"Với input `2 / -5 -3`, code in `-8` nhưng đáp án đúng là `-6`.": ["code in -8"],
-                 "Lỗi ở dòng 4: `int best = 1;`.": ["dòng 4 không có"],
+                 "Lỗi ở dòng 4: `int best = 1;`.": ["dòng 4 không khớp"],
                  "Xem dòng 90: `return best;`.": ["nhắc dòng 90"],
                  "Với input `2 / -5 -3`, code in `0` nhưng đáp án đúng là `-6`; với `3 1 2 3` code in `5`.": [],
                  "Lỗi ở dòng 4: `int best = 0;`, với phản ví dụ code in `0`.": []}
@@ -369,6 +369,36 @@ class LlmTests(OfflineCase):
                 for w, g in zip(want, got):
                     self.assertIn(w, g)
                 self.assertEqual(qa.FACT_NOTE in reply["answer"], bool(want))
+
+    def test_fact_warning_does_not_quote_hidden_fix(self):
+        """Cảnh báo lệch bằng chứng chạy trên câu trả lời chưa che: trích lại mẩu code của LLM thì đưa lại đúng bản sửa
+        mà bộ lọc đáp án khóa vừa ẩn. Vẫn phải báo dòng 8 không khớp."""
+        reply, _ = self.ask_with(text="Sửa dòng 8: `long long sum = 0;`")
+        self.assertNotIn("long long sum", reply["answer"])
+        self.assertNotIn("long long sum", "; ".join(reply["fact_issues"]))
+        self.assertTrue(any(i.startswith("dòng 8 ") for i in reply["fact_issues"]), reply["fact_issues"])
+        self.assertIn(qa.FACT_NOTE, reply["answer"])
+
+    def test_short_counterexample_input_does_not_match_other_numbers(self):
+        """Phản ví dụ input `1`: so chuỗi con thì mọi câu có chữ số 1 ("n = 10") đều thành câu nói về phản ví dụ."""
+        bugs = [{"input": "1\n", "kind": "logic_mismatch", "user": "0", "brute": "1"}]
+        reply, _ = self.ask_with(text="Với n = 10, đáp án đúng là 55.", bugs=bugs)
+        self.assertEqual(reply["fact_issues"], [])
+
+    def test_fact_values_ignore_case_and_empty_output(self):
+        """Code in "YES", LLM viết `Yes`: cùng một giá trị. Code không in gì: không có gì để so."""
+        bugs = [{"input": "3\n", "kind": "logic_mismatch", "user": "YES", "brute": "NO"}]
+        reply, _ = self.ask_with(text="Với phản ví dụ, code in `Yes`.", bugs=bugs)
+        self.assertEqual(reply["fact_issues"], [])
+        bugs = [{"input": "3\n", "kind": "logic_mismatch", "user": "", "brute": "NO"}]
+        reply, _ = self.ask_with(text="Với phản ví dụ, code in `0`.", bugs=bugs)
+        self.assertEqual(reply["fact_issues"], [])
+
+    def test_short_counterexample_input_mismatch_still_reported(self):
+        bugs = [{"input": "1\n", "kind": "logic_mismatch", "user": "5", "brute": "1"}]
+        reply, _ = self.ask_with(text="Với input `1`, code của bạn in ra 3.", bugs=bugs)
+        self.assertEqual(len(reply["fact_issues"]), 1, reply["fact_issues"])
+        self.assertIn("code in 3, chạy thật là 5", reply["fact_issues"][0])
 
     def test_concept_answers_skip_fix_filter(self):
         text = "Fibonacci: `f(n) = f(n-1) + f(n-2)`, cần lưu lại để không tính lại."

@@ -1509,23 +1509,30 @@ def check_facts(text: str, ev: dict, source: str) -> list[str]:
     flat = lambda t: re.sub(r"\s+", " ", str(t or "").strip().strip("`\"")).strip()  # noqa: E731
     cx, lines, out = ev.get("counterexample") or {}, (source or "").split("\n"), []
     cx_in = flat(cx.get("input"))
+    # so input theo ranh giới từ ("1" không khớp "10"); input một từ ngắn còn phải nằm trong `…` của câu, vì "n = 1",
+    # "đáp án là 1" có mặt ở rất nhiều câu không nói về phản ví dụ
+    said_in = re.compile(rf"(?<!\w){re.escape(cx_in)}(?!\w)")
+    short = not re.search(r"\s", cx_in) and len(cx_in) <= 8
     for sent in re.split(r"(?<=[.!?])\s+|\n", text or ""):
         loose = flat(sent.replace("`", "").replace(" / ", " "))
-        if cx_in and (cx_in in loose or "phản ví dụ" in sent or "input này" in sent):
+        hit = any(said_in.search(c) for c in re.findall(r"`([^`\n]+)`", sent)) if short else said_in.search(loose)
+        if cx_in and (hit or "phản ví dụ" in sent or "input này" in sent):
             for pat, key, what in ((_SAID_USER, "user", "code in"), (_SAID_EXP, "expected", "đáp án")):
                 for m in pat.finditer(sent):
                     prev = list(_SAID_INPUT.finditer(sent, 0, m.start()))
                     if prev and flat(prev[-1].group(1).replace(" / ", " ")) != cx_in:
                         continue  # khẳng định về một input khác (ví dụ của đề…): không so
                     said, real = flat(m.group(1)), flat(cx.get(key))
-                    if cx.get(key) is not None and said not in real:
-                        out.append(f"nói {what} {said}, chạy thật là {real[:40]}")
+                    if real and said.lower() not in real.lower():  # output rỗng: không có gì để so; YES = Yes
+                        # chỉ trích giá trị trơn: mẩu trong `…` có thể là code sửa mà bộ lọc đáp án khóa đã ẩn
+                        shown = said if re.fullmatch(r"[\w.+-]{1,20}", said) else "giá trị khác"
+                        out.append(f"nói {what} {shown}, chạy thật là {real[:40]}")
         for m in _SAID_LINE.finditer(sent):
             n, code = int(m.group(1)), re.sub(r"\s+", "", m.group(2))
             if not 1 <= n <= len(lines):
                 out.append(f"nhắc dòng {n} nhưng code có {len(lines)} dòng")
             elif code not in re.sub(r"\s+", "", lines[n - 1]):
-                out.append(f"dòng {n} không có `{m.group(2)[:40]}`")
+                out.append(f"dòng {n} không khớp code của bạn")  # không trích mẩu code: có thể là bản sửa đã ẩn
     return list(dict.fromkeys(out))
 
 
