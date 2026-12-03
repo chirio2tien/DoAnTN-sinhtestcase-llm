@@ -302,9 +302,9 @@ def submissions(user: dict, class_id=None, email: str | None = None, limit: int 
         where, args = _scope(con, user, class_id)
         if email:
             where, args = f"{where} AND email = ?", (*args, email)
-        rows = con.execute(f"SELECT {auth.SUBMISSION_COLS} FROM submissions WHERE {where} ORDER BY id DESC LIMIT ?",
-                           (*args, int(limit))).fetchall()
-    return [dict(r) for r in rows]
+        rows = con.execute(f"SELECT {auth.SUBMISSION_COLS}, summary FROM submissions WHERE {where}"
+                           " ORDER BY id DESC LIMIT ?", (*args, int(limit))).fetchall()
+    return auth.suite_rows(rows)  # ▲/▼ chỉ so cùng phiên bản bộ test (L08)
 
 
 def problem_stats(user: dict, class_id=None, days: int = 30) -> list[dict]:

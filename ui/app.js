@@ -1608,6 +1608,15 @@
   /** Dòng của bảng "Tất cả test": icpc.protocol (ví dụ, test nhỏ, test LLM, test lớn đã sai) rồi tới test lớn / cỡ
    *  tối đa còn lại của subtask 3, 4 (result.stress_tests). Trước đây test subtask 3, 4 chạy đúng không có trên bảng. */
   function protocolRows(r) {
+    // test sinh từ hằng số trong code nộp, ngoài bộ test cố định của đề (L08): đánh dấu trên bảng
+    const fromCode = new Set([...(r.tests || []), ...(r.stress_tests || [])].filter((t) => t.from_code)
+      .map((t) => String(t.input || '').trim()));
+    const rows = protocolRowsRaw(r);
+    rows.forEach((p) => { p.from_code = fromCode.has(String(p.stdin_full ?? p.stdin ?? '').trim()); });
+    return rows;
+  }
+
+  function protocolRowsRaw(r) {
     const proto = r.icpc && Array.isArray(r.icpc.protocol) ? r.icpc.protocol : null;
     if (proto) {
       const rows = proto.map((p, idx) => ({ ...p, _idx: idx, _path: `icpc.protocol.${idx}` }));
@@ -2314,6 +2323,8 @@
     return 'v-bad';
   }
 
+  const CODE_TAG = ' <span class="muted small" title="Sinh từ hằng số trong code của bạn, ngoài bộ test cố định của ' +
+    'đề; không tính vào số so sánh với lần nộp trước">theo code</span>';
   const SUBTASK_VI = { sample: 'Ví dụ', small: 'Test nhỏ', large: 'Test vừa', max: 'Giới hạn tối đa' };
 
   /** Bộ sinh tạo nhiều test na ná nhau; web giữ một test mỗi dạng (orchestrator, suites.reduce_tier). */
@@ -2401,7 +2412,7 @@
       const id = `pd-${p._idx}`;
       const name = p.name === 'compile' ? 'Biên dịch' : `#${p.id}`;
       return `<tr class="row-main${isBad ? ' row-bad' : ''}" data-bad="${isBad ? 1 : 0}">` +
-        `<td data-label="Test">${escapeHtml(name)}</td>` +
+        `<td data-label="Test">${escapeHtml(name)}${p.from_code ? CODE_TAG : ''}</td>` +
         `<td data-label="Kết quả"><span class="vcell"><span class="vtag ${vClass(v)}" title="${escapeAttr(PROTO_VI[v] || p.verdict_name || '')}">${Tram.term(v, v)}</span>` +
         `<span class="vname${grouped ? ' visually-hidden' : ''}">${escapeHtml(PROTO_VI[v] || p.verdict_name || '')}</span></span></td>` +
         `<td class="cell-io" data-label="Input"><span class="preview">${escapeHtml(preview(p.stdin))}</span></td>` +
@@ -2493,7 +2504,8 @@
   // Màu kiểu "Mạng test" (sân khấu luôn tối, xem .cfg3d-net): xanh = đúng, đỏ = sai, cam = chưa có kết quả đúng
   const NET_COLOR = { pass: 0x00e68c, fail: 0xff4f5e, je: 0xffb347, edge: 0x2e8f6c, bg: 0x050a08 };
   const KIND_VI = { entry: 'vào hàm', exit: 'ra khỏi hàm', block: 'khối lệnh', cond: 'điều kiện', loop: 'vòng lặp' };
-  const SRC_VI = { sample: 'ví dụ trong đề', bank: 'test từng bắt lỗi bài nộp trước', small: 'bộ test nhỏ tự sinh', large: 'bộ test lớn', llm: 'vòng LLM' };
+  const SRC_VI = { sample: 'ví dụ trong đề', bank: 'test từng bắt lỗi bài nộp trước', small: 'bộ test nhỏ tự sinh',
+    large: 'bộ test lớn', llm: 'vòng LLM', code: 'theo hằng số trong code của bạn' };
   const SIDE_VI = { T: 'điều kiện thỏa', F: 'điều kiện không thỏa', TF: 'cả hai phía' };
   // nhãn ngắn của phía nhánh: "F" từng bị đọc thành "test sai"
   const SIDE_SHORT = { T: 'thỏa', F: 'không thỏa', TF: 'cả hai' };

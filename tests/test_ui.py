@@ -352,6 +352,36 @@ const [base] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# ▲/▼ trong bảng bài nộp (báo cáo kiểm thử 03/12/2026, L08): chỉ so số test đúng trong bộ test cố định của đề, khi hai
+# lần chấm cùng phiên bản bộ test; tổng số test khác nhau (test theo hằng số trong code) không làm mất so sánh
+TREND = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.waitForFunction(() => window.DoanAuth && window.DoanAuth.subRows);
+  const trend = await page.evaluate(() => {
+    const sub = (id, total, suite) => ({ id, problem: 'P', email: 'a', verdict: 'WA', passed: 1, total,
+      summary: suite ? { suite } : {} });
+    const rows = (list) => { const t = document.createElement('tbody'); t.innerHTML = DoanAuth.subRows(list);
+      return [...t.querySelectorAll('tr')].map((r) => (r.querySelector('.trend') || {}).textContent || ''); };
+    return {
+      same: rows([sub(2, 25, { version: 'v1', passed: 20, checked: 21 }),
+        sub(1, 21, { version: 'v1', passed: 18, checked: 21 })]),
+      other: rows([sub(2, 21, { version: 'v2', passed: 21, checked: 22 }),
+        sub(1, 21, { version: 'v1', passed: 18, checked: 21 })]),
+      old: rows([{ ...sub(2, 21), passed: 15 }, sub(1, 21)]),
+    };
+  });
+  console.log(JSON.stringify({ trend, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 WELCOME_ANON = r"""
 const { chromium } = require('playwright');
 const [base] = process.argv.slice(2);
@@ -505,6 +535,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.welcome.write_text(WELCOME_ANON, encoding="utf-8")
         cls.status = cls.tmp / "status.js"
         cls.status.write_text(SKIP_WELCOME + STATUS, encoding="utf-8")
+        cls.trend = cls.tmp / "trend.js"
+        cls.trend.write_text(SKIP_WELCOME + TREND, encoding="utf-8")
         cls.busy = cls.tmp / "busy.js"
         cls.busy.write_text(SKIP_WELCOME + BUSY, encoding="utf-8")
         cls.knowledge = cls.tmp / "knowledge.js"
@@ -588,6 +620,14 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("Đếm ô tường", out["judged"] or "")
         self.assertIn("Kho đề", out["judged"] or "")
 
+
+    def test_trend_compares_the_same_test_suite_only(self):
+        """L08: ▲/▼ theo số test đúng trong bộ test của đề cùng phiên bản (tổng 25 và 21 vẫn so được); khác phiên bản
+        thì không hiện; bài nộp cũ chưa có phiên bản vẫn so khi cùng tổng như trước."""
+        t = self.switch("trend", self.trend)["trend"]
+        self.assertEqual(t["same"], ["▲2", ""])
+        self.assertEqual(t["other"], ["", ""])
+        self.assertEqual(t["old"], ["▲14", ""])
 
     def test_status_chip_names_the_judge_in_use(self):
         """Không có Docker / DMOJ: chấm vàng "Máy chấm dự phòng" (lồng namespace) hoặc đỏ (chạy thẳng), không phải

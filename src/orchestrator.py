@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
 import os
@@ -657,7 +658,7 @@ def _run(
                 pass
 
     log("ingest", f"{problem.title} | {len(problem.samples)} samples")
-    tl = result["limits"]["time_limit_s"]  # TL bản contest của đề này (run_pipeline)
+    tl = (result.get("limits") or {}).get("time_limit_s") or CONTEST_TL_S  # TL của đề (run_pipeline), mặc định 2 s
     oracle_mode = "reference" if reference_source else "auto"
     gen_mode = "random" if os.environ.get("DOANTN_GEN_MODE", "traditional").strip().lower() == "random" else "traditional"
     seed = int(os.environ.get("DOANTN_SEED", "0") or 0)
@@ -713,8 +714,17 @@ def _run(
     log("judge", f"submission sha256={result['submission']['sha256'][:16]}… exact-source-only")
     lap("static")
 
+    code_tests: list[str] = []  # test sinh từ hằng số trong code nộp, ngoài bộ test cố định của đề (L08)
     if gen_mode == "random":
         partition = _random_partition(constraints, seed)
+    elif test_bank:
+        # Web: bộ test của đề sinh chỉ từ đề (seed cố định) để mọi bài nộp cùng đề chấm trên một bộ, so được với nhau
+        # (báo cáo kiểm thử 03/12/2026, L08: 2232B ra 25 … 55 test). Hằng số trong code (vd 37 → test 36, 37, 38) chỉ
+        # thêm test, chạy như thường nhưng ghi nhãn "code" và không vào số đếm so sánh (result["suite"])
+        partition = generate_partitioned_suite(constraints, None, n_random=12)
+        with_code = generate_partitioned_suite(constraints, constants, n_random=12)
+        base = {t.strip() for k in ("small", "large", "max") for t in partition.get(k) or []}
+        code_tests = [t for k in ("small", "large") for t in with_code[k] if t.strip() not in base]
     else:
         partition = generate_partitioned_suite(constraints, constants, n_random=12)
     result["generation"] = {"small": len(partition["small"]), "large": len(partition["large"]), "rejected": partition["rejected"]}
@@ -725,6 +735,8 @@ def _run(
         reduced = {k: reduce_tier(partition.get(k) or [], constraints, TIER_CAP[k]) for k in ("small", "large", "max")}
         result["generation"]["kept"] = {k: len(v) for k, v in reduced.items()}
         partition = {**partition, **reduced}
+        # test theo code nhắm đúng giá trị trong code (37 → 36, 37, 38): không gộp theo dạng, chỉ giới hạn số lượng
+        code_tests = code_tests[:TIER_CAP["small"]]
     log("generator", f"{gen_mode} {result['generation']}")
     lap("generation")
 
@@ -779,6 +791,9 @@ def _run(
         large_suite = list(dict.fromkeys(big_k + keep(bank.first_killers(large_suite))))
         max_suite = keep(max_suite)
         bank_set = {t.strip() for t in small_suite + large_suite if bank.is_killer(t)}
+        code_tests = [t for t in keep(code_tests) if t.strip() not in {x.strip() for x in small_suite + large_suite}]
+        small_suite += [t for t in code_tests if is_small_input(t, constraints)]
+        large_suite += [t for t in code_tests if not is_small_input(t, constraints)]
         log("generator", f"kho test {bank.key[:8]}: {len(bank_set)} test từng bắt lỗi chạy trước")
     # Trình chấm của đề (nhiều đáp án / số thực) thay phép so chuỗi khi phân loại test
     judge = _setup_checker(checker, problem, work, log)
@@ -1157,6 +1172,14 @@ def _run(
             if validate_input(extra, constraints) and is_small_input(extra, constraints) and extra not in tests_to_run \
                     and not (bank and bank.is_rejected(extra)):
                 tests_to_run.append(extra)
+
+    code_keys = {t.strip() for t in code_tests}
+    if test_bank:
+        # phiên bản = hash bộ test cố định của đề (ví dụ, test của gói, bộ sinh theo đề, test từng bắt lỗi): đổi khi kho
+        # thêm test bắt lỗi hay giảng viên loại test chấm sai; bài nộp lưu phiên bản để ▲/▼ chỉ so cùng bộ (L08)
+        fixed = sorted({t.strip() for t in tests_to_run + large_suite + max_suite} - code_keys)
+        result["suite"] = {"version": hashlib.sha1("\n\0".join(fixed).encode("utf-8")).hexdigest()[:10],
+                           "size": len(fixed), "code_tests": len(code_keys), "seed": 42}
 
     # Batch-run khi Docker + C++ (1 exec thay vì N)
     can_batch = (
@@ -1756,6 +1779,9 @@ def _run(
             "user": b.get("user"),
             "brute": b.get("brute"),
         })
+    for t in tests_out + (result.get("stress_tests") or []):
+        if (t.get("input") or "").strip() in code_keys:
+            t["from_code"] = True  # trang chấm ghi "test theo hằng số trong code của bạn" (L08)
     result["tests"] = tests_out
     result["tests_count"] = len(tests_out)
     if subtasks:
@@ -1781,6 +1807,10 @@ def _run(
                 group_of.setdefault(t.strip(), g)
         for t in tests_out:
             t["group"] = group_of.get(t["input"].strip())
+        if result.get("suite"):
+            st = [_status(t) for g, ins in groups for t in dict.fromkeys(ins) if t.strip() not in code_keys]
+            result["suite"]["passed"] = sum(x[0] == "ok" for x in st)
+            result["suite"]["checked"] = sum(x[0] in ("ok", "fail") for x in st)
         log("judge", "subtask " + " · ".join(f"{x['id']}:{x['status']} {x['earned']}/{x['points']}"
                                              for x in result["subtasks"]["subtasks"]))
 
@@ -1846,7 +1876,7 @@ def _run(
             def src_of(inp: str) -> str:
                 k = inp.strip()
                 return ("sample" if k in sample_keys else "bank" if k in bank_set else "llm" if k in llm_set
-                        else "large" if k in large_set else "small")
+                        else "code" if k in code_keys else "large" if k in large_set else "small")
 
             measure = _line_cov if test_paths else None
             result["test_paths"] = _test_paths(tests_out, sbfl_cov, measure, src_of)

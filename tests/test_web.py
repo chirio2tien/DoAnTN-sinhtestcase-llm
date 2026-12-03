@@ -998,7 +998,7 @@ class RunP001Tests(unittest.TestCase):
             self.assertTrue(paths)
             self.assertTrue({p["id"] for p in paths} <= {p["id"] for p in result["icpc"]["protocol"]})
             self.assertTrue(all(p["lines"] for p in paths if p["kind"] != "tle"))
-            self.assertTrue({p["src"] for p in paths} <= {"sample", "bank", "small", "large", "llm"})
+            self.assertTrue({p["src"] for p in paths} <= {"sample", "bank", "small", "large", "llm", "code"})
         self.assertFalse(self.wa["result"]["test_paths"][0]["ok"])
         self.assertTrue(all(p["ok"] for p in self.ac["result"]["test_paths"]))
 

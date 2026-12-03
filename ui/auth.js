@@ -25,9 +25,15 @@
   function subRows(list, { email = false, action = 'Mở' } = {}) {
     return list.map((s, i) => {
       const prev = list.slice(i + 1).find((p) => p.problem === s.problem && p.email === s.email);
-      const d = prev && s.total && prev.total === s.total ? s.passed - prev.passed : 0;
-      const trend = d > 0 ? `<span class="trend tone-success" title="So với lần trước">▲${d}</span>`
-        : d < 0 ? `<span class="trend tone-danger" title="So với lần trước">▼${-d}</span>` : '';
+      // so số test đúng trong bộ test cố định của đề, chỉ khi hai lần chấm cùng phiên bản bộ test (L08); bài nộp cũ
+      // chưa có phiên bản: như trước, so khi cùng tổng số test
+      const su = (x) => (x && x.summary && x.summary.suite) || null;
+      const a = su(s), b = su(prev);
+      const d = !prev ? 0 : a || b ? (a && b && a.version === b.version ? a.passed - b.passed : 0)
+        : s.total && prev.total === s.total ? s.passed - prev.passed : 0;
+      const tip = 'So với lần trước, cùng bộ test của đề';
+      const trend = d > 0 ? `<span class="trend tone-success" title="${tip}">▲${d}</span>`
+        : d < 0 ? `<span class="trend tone-danger" title="${tip}">▼${-d}</span>` : '';
       // nhận xét của giảng viên (src/comments.py): GET /api/submissions của chính mình có comments, unseen
       const notes = s.comments ? ` <span class="badge ${s.unseen ? 'badge-warning' : 'badge-info'}" title="Nhận xét của giảng viên">` +
         `${s.unseen ? `${s.unseen} nhận xét mới` : `${s.comments} nhận xét`}</span>` : '';

@@ -390,7 +390,7 @@ def result_summary(result: dict) -> dict:
         elif (result.get("confidence") or {}).get("enough") is False:
             verdict = "AC?"
     groups = ((result.get("subtasks") or {}).get("subtasks")) or []
-    if groups:
+    if groups and all("ok" in g for g in groups):  # bảng subtask có số đếm từng nhóm; không thì theo icpc
         total_of = lambda k: sum(int(g.get(k) or 0) for g in groups)  # noqa: E731
         ok = total_of("ok")
         return {"verdict": verdict, "passed": ok, "total": ok + total_of("fail"), "run": total_of("tests")}

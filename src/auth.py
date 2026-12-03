@@ -806,9 +806,23 @@ def list_submissions(email: str | None = None, limit: int = 50) -> list[dict]:
     """Bài nộp mới nhất (không kèm code); `email` = chỉ của người đó."""
     where, args = ("WHERE email = ?", (email,)) if email else ("", ())
     with _db() as con:
-        rows = con.execute(f"SELECT {SUBMISSION_COLS} FROM submissions {where} ORDER BY id DESC LIMIT ?",
+        rows = con.execute(f"SELECT {SUBMISSION_COLS}, summary FROM submissions {where} ORDER BY id DESC LIMIT ?",
                            (*args, int(limit))).fetchall()
-    return [dict(r) for r in rows]
+    return suite_rows(rows)
+
+
+def suite_rows(rows) -> list[dict]:
+    """Dòng bài nộp (SUBMISSION_COLS + summary) → dict, summary chỉ giữ phiên bản bộ test của đề và số test đúng
+    trong bộ đó: ▲/▼ của bảng bài nộp chỉ so cùng phiên bản (báo cáo kiểm thử 03/12/2026, L08; ui/auth.js)."""
+    out = []
+    for r in rows:
+        d = dict(r)
+        try:
+            suite = (json.loads(d.pop("summary") or "{}") or {}).get("suite")
+        except ValueError:
+            suite = None
+        out.append({**d, "summary": {"suite": suite} if suite else {}})
+    return out
 
 
 def get_submission(sid: int) -> dict | None:

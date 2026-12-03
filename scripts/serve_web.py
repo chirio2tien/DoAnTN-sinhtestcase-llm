@@ -1311,7 +1311,10 @@ class Handler(SimpleHTTPRequestHandler):
         final = api_run.result_summary(result)
         verdict = final["verdict"]
         summary = {"verdict_name": icpc.get("verdict_name"), "error": roadmap.error_group(result),
-                   "run_id": result.get("run_id"), "subtasks": [
+                   "run_id": result.get("run_id"),
+                   # phiên bản bộ test cố định của đề và số test đúng trong bộ đó: ▲/▼ chỉ so cùng phiên bản (L08)
+                   "suite": {k: (result.get("suite") or {}).get(k) for k in ("version", "passed", "checked")}
+                   if result.get("suite") else None, "subtasks": [
             {k: r.get(k) for k in ("group", "points", "earned", "status", "verdict")} for r in sub.get("subtasks") or []]}
         return auth.save_submission(me["email"], problem=title, package=package, language=language, code=code,
                                     verdict=verdict, passed=final["passed"], total=final["total"],
