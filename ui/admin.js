@@ -649,6 +649,9 @@
       `${c.help ? `, ${c.help >= 5 ? 'đã xem lời giải' : `gợi ý bậc ${c.help}`}` : ''}${c.asks ? `, ${c.asks} câu hỏi trợ giảng` : ''}`;
   }
 
+  // giảng viên / Quản trị vào lớp để thử: vẫn ở danh sách lớp, không vào số liệu (báo cáo 03/12/2026, L06)
+  const TESTER_NOTE = ' <span class="hint">· tài khoản thử, không tính vào thống kê</span>';
+
   function renderGrid() {
     const d = S.pg;
     if (!d || d.auth === false) return;
@@ -656,7 +659,9 @@
     const probs = d.problems || [];
     const total = d.students.length;
     const ac = (key) => d.students.filter((st) => ((d.cells[st.email] || {})[key] || {}).status === 'ac').length;
-    $('pg-sum').textContent = `${fmt(total)} sinh viên · ${fmt(probs.filter((p) => p.assigned).length)} bài trong bộ đề`;
+    // Quản trị chưa chọn lớp: cột bài lấy theo lộ trình chung, không phải bộ đề lớp nào (L06)
+    const src = d.source === 'roadmap' ? 'bài theo lộ trình chung' : 'bài trong bộ đề';
+    $('pg-sum').textContent = `${fmt(total)} sinh viên · ${fmt(probs.filter((p) => p.assigned).length)} ${src}`;
     $('pg-head').innerHTML = `<tr><th scope="col" class="pg-who">Sinh viên</th>${probs.map((p) => {
       const n = ac(p.key);
       return `<th scope="col" class="pg-prob${p.assigned ? '' : ' is-extra'}" title="${esc(p.title)}${p.assigned ? '' : ' (ngoài bộ đề lớp)'}">` +
@@ -932,13 +937,14 @@
     $('cl-list').innerHTML = S.classes.map((c) => {
       const mem = S.clOpen[c.id];
       const list = !mem ? '' : `<ul class="cl-members">${mem.map((m) =>
-        `<li><span>${esc(m.name ? `${m.name} · ` : '')}${esc(m.email)}</span>
+        `<li><span>${esc(m.name ? `${m.name} · ` : '')}${esc(m.email)}${m.tester ? TESTER_NOTE : ''}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-cl="remove" data-id="${c.id}" data-email="${esc(m.email)}">Xóa khỏi lớp</button></li>`).join('') ||
         '<li class="hint">Chưa có sinh viên nào vào lớp.</li>'}</ul>`;
       const ed = S.clEdit[c.id];
       return `<fieldset class="rm-edit cl-card${c.archived ? ' is-archived' : ''}"><legend>${esc(c.name)}${c.archived ? ' (đã lưu trữ)' : ''}</legend>
         <div class="cl-head"><span class="hint">Mã vào lớp</span> <code class="cl-code">${esc(c.code)}</code>
-          <span class="hint">${fmt(c.members)} sinh viên · ${fmt(c.problems)} đề${S.me && S.me !== c.owner ? ` · ${esc(c.owner)}` : ''}</span></div>
+          <span class="hint">${fmt(c.members)} sinh viên${c.testers ? ` · ${fmt(c.testers)} tài khoản thử` : ''}
+            · ${fmt(c.problems)} đề${S.me && S.me !== c.owner ? ` · ${esc(c.owner)}` : ''}</span></div>
         <div class="action-row">
           <button type="button" class="btn btn-secondary btn-sm" data-cl="members" data-id="${c.id}" aria-expanded="${mem ? 'true' : 'false'}">${mem ? 'Ẩn danh sách' : 'Danh sách'}</button>
           <button type="button" class="btn btn-secondary btn-sm" data-cl="set" data-id="${c.id}" aria-expanded="${ed ? 'true' : 'false'}">${ed ? 'Đóng bộ đề lớp' : 'Bộ đề lớp'}</button>

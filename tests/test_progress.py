@@ -172,6 +172,42 @@ class OverviewTests(DataDirCase, Fixture):
         self.assertEqual(d["cells"][self.a["email"]]["p2"]["n"], 5)
 
 
+class StaffInClassTests(DataDirCase, Fixture):
+    """Báo cáo kiểm thử 03/12/2026, L06: Quản trị vào lớp như sinh viên thì lớp ghi "1 sinh viên", Bài nộp hiện bài của
+    Quản trị vào đề ngoài bộ đề, các trang khác báo 0. Giảng viên / Quản trị vẫn vào lớp được (để thử), nhưng mọi
+    thống kê chỉ đếm tài khoản Sinh viên; thẻ lớp tách "tài khoản thử"."""
+
+    def setUp(self):
+        super().setUp()
+        self.build()
+        classroom.join(self.gv2["email"], self.k1["code"])  # giảng viên khác vào lớp K1 để thử
+        _sub(self.gv2["email"], "Tổng hai số", "WA", "sai_ket_qua", "p1")
+        _sub(self.gv1["email"], "Đếm ước", "WA", "tle", "p2")  # chủ lớp tự nộp
+
+    def test_every_page_counts_students_only(self):
+        from src import dashboard, learning
+
+        G1, G2 = self.gv1["email"], self.gv2["email"]
+        d = progress.overview(self.gv1, self.k1["id"])
+        self.assertEqual(sorted(s["email"] for s in d["students"]), [self.a["email"], self.b["email"], self.c["email"]])
+        self.assertNotIn(G2, d["cells"])
+        subs = {r["email"] for r in classroom.submissions(self.gv1, self.k1["id"])}
+        self.assertFalse(subs & {G1, G2})
+        self.assertFalse({r["email"] for r in classroom.submissions(self.ad)} & {G1, G2, self.ad["email"]})
+        self.assertEqual(learning.report(self.gv1, self.k1["id"])["students"], 2)  # a, b có nộp
+        self.assertEqual(dashboard.todo(self.gv1, self.k1["id"])["students"], 3)
+        cls = next(c for c in classroom.managed(self.gv1) if c["id"] == self.k1["id"])
+        self.assertEqual((cls["members"], cls["testers"]), (3, 1))
+        roles = {m["email"]: m["tester"] for m in classroom.members(self.gv1, self.k1["id"])}
+        self.assertTrue(roles[G2])
+        self.assertFalse(roles[self.a["email"]])
+
+    def test_problem_source_is_named(self):
+        """Quản trị chưa chọn lớp: cột bài theo lộ trình chung, không phải "bộ đề" của lớp nào."""
+        self.assertEqual(progress.overview(self.ad)["source"], "roadmap")
+        self.assertEqual(progress.overview(self.gv1, self.k1["id"])["source"], "class")
+
+
 class ProgressOnTursoTests(TursoCase, Fixture):
     def test_overview_on_turso(self):
         self.build()

@@ -88,9 +88,14 @@ def managed(user: dict) -> list[dict]:
     where, args = ("", ()) if _is_admin(user) else ("WHERE owner = ?", (user["email"],))
     with auth._db() as con:
         rows = con.execute(f"SELECT * FROM classes {where} ORDER BY archived, id DESC", args).fetchall()
-        counts = dict(con.execute("SELECT class_id, COUNT(*) FROM class_members GROUP BY class_id").fetchall())
+        only, only_args = students_only("m.email")
+        counts = dict(con.execute(f"SELECT m.class_id, COUNT(*) FROM class_members m WHERE {only} GROUP BY m.class_id",
+                                  only_args).fetchall())
+        everyone = dict(con.execute("SELECT class_id, COUNT(*) FROM class_members GROUP BY class_id").fetchall())
         probs = dict(con.execute("SELECT class_id, COUNT(*) FROM class_problems GROUP BY class_id").fetchall())
-    return [{**_public(r, counts.get(r["id"]) or 0), "problems": probs.get(r["id"]) or 0} for r in rows]
+    # members = sinh viên; testers = giảng viên / Quản trị vào lớp để thử, không tính vào thống kê (L06)
+    return [{**_public(r, counts.get(r["id"]) or 0), "problems": probs.get(r["id"]) or 0,
+             "testers": (everyone.get(r["id"]) or 0) - (counts.get(r["id"]) or 0)} for r in rows]
 
 
 def update(user: dict, class_id, *, name=None, archived: bool | None = None, new_code: bool = False) -> dict:
@@ -183,7 +188,9 @@ def members(user: dict, class_id) -> list[dict]:
         rows = con.execute(
             "SELECT m.email email, m.joined joined, u.name name FROM class_members m LEFT JOIN users u"
             " ON u.email = m.email WHERE m.class_id = ? ORDER BY m.email", (row["id"],)).fetchall()
-    return [{"email": r["email"], "name": r["name"] or "", "joined": r["joined"]} for r in rows]
+        students = auth._role_emails(con, "student")
+    return [{"email": r["email"], "name": r["name"] or "", "joined": r["joined"], "tester": r["email"] not in students}
+            for r in rows]
 
 
 def remove_member(user: dict, class_id, email: str) -> None:
@@ -252,9 +259,27 @@ def study(email: str) -> list[dict]:
 
 # ---------------------------------------------------------------- phạm vi xem bài nộp
 
+def students_only(col: str = "email") -> tuple[str, tuple]:
+    """Điều kiện SQL "là tài khoản Sinh viên" theo vai trò hiệu lực (auth._role): cột role = 'student' và không nằm
+    trong DOANTN_ADMIN_EMAILS. Một định nghĩa cho mọi thống kê (báo cáo kiểm thử 03/12/2026, L06: Quản trị vào lớp như
+    sinh viên thì mỗi trang đếm một kiểu); giảng viên / Quản trị vào lớp để thử không bị tính."""
+    admins = sorted(auth._admins())
+    sql = f"{col} IN (SELECT email FROM users WHERE role = 'student')"
+    if admins:
+        sql += f" AND {col} NOT IN ({', '.join('?' * len(admins))})"
+    return sql, tuple(admins)
+
+
 def _scope(con, user: dict, class_id=None, problems: bool = True) -> tuple[str, tuple]:
-    """Mệnh đề WHERE (trên cột email, package của submissions) giới hạn theo quyền của `user` và lớp được chọn.
-    problems=False: chỉ lọc theo thành viên lớp (bảng reports không có cột package)."""
+    """Mệnh đề WHERE (trên cột email, package của submissions) giới hạn theo quyền của `user` và lớp được chọn, chỉ
+    bài của tài khoản Sinh viên (students_only). problems=False: chỉ lọc theo thành viên lớp (bảng reports không có
+    cột package)."""
+    where, args = _scope_raw(con, user, class_id, problems)
+    only, only_args = students_only()
+    return f"({where}) AND {only}", (*args, *only_args)
+
+
+def _scope_raw(con, user: dict, class_id=None, problems: bool = True) -> tuple[str, tuple]:
     if class_id not in (None, ""):
         row = _owned(con, class_id, user)
         if not problems:

@@ -103,15 +103,16 @@ class ClassTests(DataDirCase):
             _submit(self.c["email"], "P2", "AC")
         sg = _submit(self.gv1["email"], "P1", "AC")
         ids = lambda rows: sorted(r["id"] for r in rows)  # noqa: E731
-        self.assertEqual(ids(classroom.submissions(self.gv1)), [sa, sg])  # lớp mình + bài của chính mình
+        # chỉ bài của Sinh viên lớp mình; bài giảng viên tự nộp thử không vào thống kê (báo cáo 03/12/2026, L06)
+        self.assertEqual(ids(classroom.submissions(self.gv1)), [sa])
         self.assertEqual(ids(classroom.submissions(self.gv1, k1["id"])), [sa])
         self.assertEqual(ids(classroom.submissions(self.gv2)), [sb])
-        self.assertEqual(ids(classroom.submissions(self.ad)), [sa, sb, sc, sg])
+        self.assertEqual(ids(classroom.submissions(self.ad)), [sa, sb, sc])
         self.assertEqual(ids(classroom.submissions(self.ad, k2["id"])), [sb])
         self.assertEqual(ids(classroom.submissions(self.gv1, None, self.b["email"])), [])  # lọc email không mở rộng quyền
         self.assertNotIn("code", classroom.submissions(self.ad)[0])
         self.assertEqual(classroom.problem_stats(self.gv1, k1["id"]), [{"problem": "P1", "n": 1, "people": 1, "solved": 0}])
-        self.assertEqual({p["problem"]: p["n"] for p in classroom.problem_stats(self.ad)}, {"P1": 3, "P2": 1})
+        self.assertEqual({p["problem"]: p["n"] for p in classroom.problem_stats(self.ad)}, {"P1": 2, "P2": 1})
         view = lambda who, sid: classroom.can_view_submission(who, auth.get_submission(sid))  # noqa: E731
         self.assertEqual([view(self.gv1, sa), view(self.gv1, sb), view(self.gv1, sc), view(self.ad, sc),
                           view(self.a, sa), view(self.a, sb), view(self.gv2, sb)],

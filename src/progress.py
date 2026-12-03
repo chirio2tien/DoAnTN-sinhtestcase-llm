@@ -80,8 +80,9 @@ def overview(user: dict, class_id=None, now: float | None = None, since: float |
                 "SELECT DISTINCT m.email email, u.name name FROM class_members m JOIN classes c ON c.id = m.class_id"
                 " LEFT JOIN users u ON u.email = m.email WHERE c.owner = ? ORDER BY m.email",
                 (user["email"],)).fetchall()
+        only = auth._role_emails(con, "student")  # chỉ tài khoản Sinh viên (L06, classroom.students_only)
     students = {p["email"]: {"email": p["email"], "name": p["name"] or "", "submissions": 0, "solved": 0,
-                             "last": None} for p in people}
+                             "last": None} for p in people if p["email"] in only}
     titles = {p["id"]: p["title"] for p in api_run.list_packages()}
     due: dict[str, float | None] = {}
     if assigned is None:
@@ -138,6 +139,8 @@ def overview(user: dict, class_id=None, now: float | None = None, since: float |
                "emails": sorted(recent_groups[g])} for g in roadmap.SKILLS]
     return {"students": list(students.values()), "problems": problems, "cells": cells, "groups": groups,
             "need_help": need, "error_days": ERROR_DAYS, "stuck_submits": STUCK_SUBMITS, "idle_days": IDLE_DAYS,
+            # cột bài theo bộ đề lớp, hay theo lộ trình chung (Quản trị chưa chọn lớp): trang nói đúng tên (L06)
+            "source": "roadmap" if assigned is None else "class",
             "truncated": len(rows) >= MAX_ROWS}
 
 
