@@ -64,6 +64,18 @@ class RuleTests(DataDirCase):
         with auth._db() as con:
             self.assertEqual(con.execute("SELECT COUNT(*) FROM class_problems").fetchone()[0], 0)
 
+    def test_missing_topic_comes_from_the_roadmap(self):
+        # báo cáo 03/12 (L23): 7 đề trong kho, cột chủ đề đều "—". Đề có trong lộ trình lấy tên chủ đề của lộ trình;
+        # chủ đề giảng viên đã ghi thì giữ nguyên; độ khó không có nguồn nào ngoài giảng viên nên vẫn để trống
+        make_package("p002_elephant", "Elephant")
+        got = {p["id"]: p for p in problemset.annotate(self.gv, api_run.list_packages())}
+        self.assertEqual((got["p002_elephant"]["topic"], got["p002_elephant"]["topic_from"]),
+                         ("Cài đặt và số học cơ bản", "roadmap"))
+        self.assertEqual((got["chung"]["topic"], got["chung"]["topic_from"]), ("Mảng", "meta"))
+        self.assertEqual((got["cu"]["topic"], got["cu"]["difficulty"]), ("", None))
+        anon = {p["id"]: p for p in problemset.annotate(None, api_run.list_packages())}
+        self.assertEqual(anon["p002_elephant"]["topic"], "Cài đặt và số học cơ bản")
+
     def test_update_and_validation(self):
         with self.assertRaises(problemset.Forbidden):
             problemset.update(self.gv2, "chung", topic="x")

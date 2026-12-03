@@ -290,13 +290,16 @@
     $('pb-rows').innerHTML = list.map((p) => `<tr data-id="${esc(p.id)}"><th scope="row">${esc(p.title)}<span class="hint"> ${esc(p.id)}</span>${
         p.description ? `<span class="hint pb-desc">${esc(p.description)}</span>` : ''}</th>
       <td>${esc(VIS_VI[p.visibility] || p.visibility)}<span class="hint pb-desc">${p.mine ? 'của tôi' : p.owner ? esc(p.owner) : 'bộ đề có sẵn'}</span></td>
-      <td>${esc(p.topic || '—')}${p.difficulty ? `<span class="hint"> · ${'★'.repeat(p.difficulty)}</span>` : ''}${p.source ? `<span class="hint pb-desc">${esc(p.source)}</span>` : ''}</td>
+      <td>${esc(p.topic || '—')}${p.topic_from === 'roadmap' ? '<span class="hint" title="Chưa ghi chủ đề cho đề này: lấy tên chủ đề lộ trình chứa đề"> (theo lộ trình)</span>' : ''}${p.difficulty ? `<span class="hint"> · ${'★'.repeat(p.difficulty)}</span>` : ''}${p.source ? `<span class="hint pb-desc">${esc(p.source)}</span>` : ''}</td>
       <td class="num">${fmt(p.tests)}${p.club_tests ? `<span class="hint"> · ${fmt(p.club_tests)} CLB</span>` : ''}</td>
       <td class="pb-acts">${p.can_edit ? `<button type="button" class="btn btn-ghost btn-sm pb-edit">Sửa thông tin</button>
         <button type="button" class="btn btn-ghost btn-sm pb-tests">Thêm test</button>
         <button type="button" class="btn btn-ghost btn-sm pb-del">Xóa</button>` : '<span class="hint">chỉ người đăng sửa</span>'}</td></tr>`).join('') ||
       '<tr><td colspan="5" class="hint">Không có đề nào.</td></tr>';
     $('pb-topics').innerHTML = [...new Set((S.problems || []).map((p) => p.topic).filter(Boolean))].map((t) => `<option value="${esc(t)}">`).join('');
+    // độ khó chỉ giảng viên đặt được (L23: cả kho để trống): nói rõ còn bao nhiêu đề mình sửa được mà chưa có
+    const todo = (S.problems || []).filter((p) => p.can_edit && (!p.difficulty || !p.topic)).length;
+    $('pb-missing').textContent = todo ? `${todo} đề bạn sửa được còn thiếu chủ đề hoặc độ khó: bấm Sửa thông tin để điền.` : '';
   }
 
   function editProblem(id) {

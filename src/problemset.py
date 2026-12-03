@@ -75,12 +75,34 @@ def can_view(user: dict | None, pid: str) -> bool:
         return pid in _assigned(con, user["email"])
 
 
+def _roadmap_topics() -> dict[str, str]:
+    """{id đề: tên chủ đề} theo lộ trình đang dùng (bản giảng viên soạn hoặc mặc định)."""
+    from src import roadmap
+
+    try:
+        data, _ = roadmap.load()
+    except Exception:  # noqa: BLE001 — chưa có database (không đăng nhập): lộ trình mặc định
+        data = roadmap.normalize(roadmap.DEFAULT)
+    return {pid: t["title"] for t in data.get("topics") or [] for pid in t.get("problems") or []}
+
+
+def _with_topic(p: dict, topics: dict[str, str]) -> dict:
+    """Đề chưa ghi chủ đề lấy tên chủ đề lộ trình chứa nó (báo cáo kiểm thử 03/12/2026, L23: cột chủ đề của cả kho
+    là "—"). topic_from cho trang biết chủ đề đến từ đâu; độ khó không suy ra được nên giữ nguyên."""
+    if p.get("topic"):
+        return {**p, "topic_from": "meta"}
+    if p["id"] in topics:
+        return {**p, "topic": topics[p["id"]], "topic_from": "roadmap"}
+    return {**p, "topic_from": None}
+
+
 def annotate(user: dict | None, packages: list[dict]) -> list[dict]:
     """list_packages() → chỉ đề `user` xem được, kèm thông tin kho đề, `mine` và `can_edit`. Tắt đăng nhập (user None):
     mọi đề, thông tin mặc định, không đọc database."""
+    topics = _roadmap_topics()
     if user is None:
-        return [{**p, **{k: v for k, v in _default(p["id"]).items() if k not in ("id", "created")}, "mine": False,
-                 "can_edit": True} for p in packages]
+        return [_with_topic({**p, **{k: v for k, v in _default(p["id"]).items() if k not in ("id", "created")},
+                             "mine": False, "can_edit": True}, topics) for p in packages]
     with auth._db() as con:
         rows = {r["problem_id"]: _from_row(r) for r in con.execute("SELECT * FROM problem_meta").fetchall()}
         assigned = _assigned(con, user["email"]) if user else set()
@@ -90,8 +112,9 @@ def annotate(user: dict | None, packages: list[dict]) -> list[dict]:
         edit = can_edit(user, p["id"], m)
         if user is not None and m["visibility"] != "public" and not edit and p["id"] not in assigned:
             continue
-        out.append({**p, **{k: m[k] for k in ("owner", "visibility", "description", "topic", "difficulty", "source")},
-                    "mine": bool(user) and m["owner"] == user["email"], "can_edit": edit})
+        out.append(_with_topic({**p, **{k: m[k] for k in ("owner", "visibility", "description", "topic", "difficulty",
+                                                          "source")},
+                                "mine": bool(user) and m["owner"] == user["email"], "can_edit": edit}, topics))
     return out
 
 
