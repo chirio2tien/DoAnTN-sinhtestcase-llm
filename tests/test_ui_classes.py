@@ -470,6 +470,7 @@ const [base, gvEmail] = process.argv.slice(2);
       const b = td.querySelector('.pg-btn');
       return b ? `${b.dataset.status}:${b.textContent.trim()}|${b.getAttribute('aria-label')}` : `none:${td.textContent.trim()}`;
     })]));
+  const lasts = await page.evaluate(() => Array.from(document.querySelectorAll('#pg-rows .pg-who small')).map((s) => s.textContent));
   const injected = await page.evaluate(() => window.pwned === 1 || document.querySelectorAll('#pg-rows img, #pg-need img, #pg-head img').length);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   const csv = await page.evaluate(() => document.getElementById('pg-csv').getAttribute('href'));
@@ -499,6 +500,30 @@ const [base, gvEmail] = process.argv.slice(2);
   });
   await page.click('[data-pane="student"] [data-go="progress"]');
   await page.waitForSelector('#pg-rows .pg-btn');
+  // mở bạn khác mà máy chủ từ chối (403): trang không được giữ tên, dòng thời gian và ô nhận xét của bạn trước,
+  // nếu không nhận xét gõ vào sẽ gửi cho bạn trước
+  await page.route('**/api/admin/student?*', (r) => r.fulfill({ status: 403, contentType: 'application/json',
+    body: JSON.stringify({ ok: false, error: 'Sinh viên này không thuộc lớp của bạn' }) }));
+  await page.click('#pg-rows [data-student="pgb@student.tdmu.edu.vn"]');
+  await page.waitForSelector('#adm-denied:not([hidden])');
+  const denied = await page.evaluate(() => ({ msg: document.getElementById('adm-denied').textContent,
+    form: document.getElementById('stu-cm-form').hidden, name: document.getElementById('stu-name').textContent,
+    flag: document.getElementById('stu-flag').hidden, steps: document.querySelectorAll('#stu-timeline li').length,
+    pane: document.querySelector('[data-pane="student"]').innerText }));
+  denied.sent = await page.evaluate(async () => {  // gửi lén qua form ẩn: bị chặn, không gọi API
+    let posted = 0;
+    const real = window.fetch;
+    window.fetch = (u, o) => { if (/comments/.test(u)) posted += 1; return real(u, o); };
+    document.getElementById('stu-cm-text').value = 'Nhận xét cho bạn khác';
+    document.getElementById('stu-cm-form').requestSubmit();
+    await new Promise((r) => setTimeout(r, 300));
+    window.fetch = real;
+    return [posted, document.getElementById('stu-cm-note').textContent];
+  });
+  await page.evaluate(() => { document.getElementById('stu-cm-text').value = ''; });
+  await page.unroute('**/api/admin/student?*');
+  await page.click('[data-pane="student"] [data-go="progress"]');
+  await page.waitForSelector('#pg-rows .pg-btn');
   await page.selectOption('#f-class', { index: 1 });
   await page.waitForFunction(() => /class=/.test(document.getElementById('pg-csv').getAttribute('href')));
   const csvClass = await page.evaluate(async () => { const r = await fetch(document.getElementById('pg-csv').getAttribute('href'));
@@ -510,9 +535,12 @@ const [base, gvEmail] = process.argv.slice(2);
   await page.waitForFunction(() => /to=2000-01-31/.test(document.getElementById('pg-csv').getAttribute('href')));
   await page.waitForFunction(() => !document.querySelector('#pg-rows .pg-btn'));
   const old = await page.evaluate(() => document.getElementById('pg-csv').getAttribute('href'));
+  const win = await page.evaluate(() => ({ lasts: Array.from(document.querySelectorAll('#pg-rows .pg-who small')).map((s) => s.textContent),
+    cells: Array.from(document.querySelectorAll('#pg-rows td')).map((td) => td.textContent.trim()),
+    need: document.getElementById('pg-need').textContent }));
   const dueHead = head.join('|');
-  console.log(JSON.stringify({ login, groups, need, head, cells, injected, wide, csv, opened, csvClass, old, dueHead, home,
-    homeSub, pop, popWide, stu, errors }));
+  console.log(JSON.stringify({ login, groups, need, head, cells, lasts, injected, wide, csv, opened, csvClass, old, win, dueHead, home,
+    homeSub, pop, popWide, stu, denied, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -1571,6 +1599,7 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual(status, "stuck:5G2")
         self.assertIn("Chưa AC, 5 lần nộp, lỗi gần nhất: Quá thời gian, gợi ý bậc 2", label)
         self.assertEqual(out["cells"][1][1:], ["none:Chưa nộp"])  # pgb chưa nộp
+        self.assertEqual(out["lasts"][1], "chưa nộp")  # không lọc ngày: pgb đúng là chưa nộp bài nào
         self.assertIn("Chưa AC sau 5 lần nộp (đang kẹt)", out["pop"])
         self.assertIn("Đã mở gợi ý tới bậc 2", out["pop"])
         self.assertLessEqual(out["popWide"], 0)
@@ -1583,7 +1612,21 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("Gắn vào bài đang kẹt: Đếm ô tường", stu["target"])
         self.assertEqual(stu["comments"], ["Thử tay n = 1 trước khi nộp"])
         self.assertLessEqual(stu["wide"], 0)
+        # máy chủ từ chối bạn thứ hai: báo lỗi, không còn tên, dòng thời gian, cờ kẹt và ô nhận xét của pga
+        denied = out["denied"]
+        self.assertIn("không thuộc lớp của bạn", denied["msg"])
+        self.assertEqual((denied["form"], denied["flag"], denied["steps"]), (True, True, 0))
+        self.assertNotIn("An", denied["name"])
+        self.assertNotIn("Đếm ô tường", denied["pane"])
+        self.assertEqual(denied["sent"][0], 0)
+        self.assertIn("chưa gửi được nhận xét", denied["sent"][1])
         self.assertIn("from=2000-01-01", out["old"])
+        # lọc một khoảng không có bài nộp: không ghi "chưa nộp" (đã nộp trước đó), ghi "không nộp trong khoảng này"
+        win = out["win"]
+        self.assertEqual(win["lasts"], ["không nộp trong khoảng này"] * 2)
+        self.assertEqual(win["cells"], ["Không nộp trong khoảng này"] * 2)
+        self.assertIn("không nộp trong khoảng này", win["need"])
+        self.assertNotIn("chưa nộp", win["need"].lower())
         self.assertIn("<img", out["cells"][0][0])  # tên có thẻ HTML hiện thành chữ
         self.assertFalse(out["injected"])
         self.assertLessEqual(out["wide"], 0)

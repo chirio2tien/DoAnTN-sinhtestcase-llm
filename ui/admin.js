@@ -620,11 +620,14 @@
     $('pg-groups').innerHTML = (d.groups || []).map((g) =>
       `<li class="${g.students ? '' : 'is-zero'}" data-group="${esc(g.group)}" title="${esc(g.emails.join(', '))}"><span class="stat-num">${fmt(g.students)}</span><span class="stat-lab">${esc(g.label)}</span>` +
       `<span class="hint">${total ? `trên ${fmt(total)} sinh viên` : ''}</span></li>`).join('');
+    // đang lọc ngày thì API chỉ đếm bài nộp trong khoảng đó: không có bài nộp chưa chắc là "chưa nộp bài nào"
+    S.pgWin = params.has('from') || params.has('to');
+    const never = S.pgWin ? 'không nộp trong khoảng này' : NEED_VI.never;
     $('pg-need').innerHTML = (d.need_help || []).map((n) => {
       const name = esc(n.name ? `${n.name} (${n.email})` : n.email);
       const why = n.why === 'stuck' ? `nộp từ ${d.stuck_submits} lần chưa AC: ${esc(n.problems.join(', '))}`
-        : n.why === 'idle' ? `${fmt(n.days)} ngày chưa nộp bài` : NEED_VI.never;
-      return `<li><span class="badge badge-warning">${esc(NEED_VI[n.why] || n.why)}</span> ${name} · ${why}</li>`;
+        : n.why === 'idle' ? `${fmt(n.days)} ngày chưa nộp bài` : never;
+      return `<li><span class="badge badge-warning">${esc(n.why === 'never' ? never : NEED_VI[n.why] || n.why)}</span> ${name} · ${why}</li>`;
     }).join('') || '<li class="hint">Không có ai.</li>';
     ['pg-legend-n', 'pg-legend-n2'].forEach((id) => { $(id).textContent = fmt(d.stuck_submits); });
     S.pg = d;
@@ -664,6 +667,7 @@
     const q = $('pg-q').value.trim().toLowerCase();
     const show = $('pg-show').value;
     const idle = new Set((d.need_help || []).filter((n) => n.why !== 'stuck').map((n) => n.email));
+    const none = S.pgWin ? 'Không nộp trong khoảng này' : 'Chưa nộp';
     const rows = d.students.filter((st) => {
       if (q && !`${st.name} ${st.email}`.toLowerCase().includes(q)) return false;
       const row = d.cells[st.email] || {};
@@ -676,7 +680,7 @@
       const tds = probs.map((p) => {
         const c = row[p.key];
         const k = cellState(c, d);
-        if (!c) return `<td><span class="pg-cell is-none" title="Chưa nộp">${icon('minus')}<span class="visually-hidden">Chưa nộp</span></span></td>`;
+        if (!c) return `<td><span class="pg-cell is-none" title="${none}">${icon('minus')}<span class="visually-hidden">${none}</span></span></td>`;
         const tag = helpTag(c);
         const label = cellLabel(c, d);
         return `<td><button type="button" class="pg-cell pg-btn is-${k}" data-status="${k}" data-sid="${esc(c.sid)}" data-email="${esc(st.email)}" data-key="${esc(p.key)}"` +
@@ -685,7 +689,7 @@
       }).join('');
       return `<tr><th scope="row" class="pg-who" title="${esc(st.email)}">${avatar(st.name, st.email)}` +
         `<button type="button" class="adm-link pg-name" data-student="${esc(st.email)}">${who(st.name, st.email)}</button>` +
-        `<small>${st.last ? esc(ago(st.last)) : 'chưa nộp'}</small></th>${tds}</tr>`;
+        `<small>${st.last ? esc(ago(st.last)) : none.toLowerCase()}</small></th>${tds}</tr>`;
     }).join('') || `<tr><td colspan="${probs.length + 1}" class="hint">${d.students.length ? 'Không có bạn nào khớp.' : 'Chưa có dữ liệu.'}</td></tr>`;
   }
 
@@ -741,6 +745,14 @@
     if (!S.classes) await loadClasses().catch(() => { S.classes = []; });
     const params = filterParams(false);
     params.set('email', S.student);
+    // xóa trang của bạn trước khi tải: tải lỗi (403, mất mạng) thì không còn tên và ô nhận xét của bạn cũ để gửi nhầm
+    S.stu = null;
+    S.stuTarget = null;
+    $('stu-cm-form').hidden = true;
+    $('stu-flag').hidden = true;
+    ['stu-name', 'stu-crumb', 'stu-av', 'stu-meta', 'stu-flag', 'stu-cm-for', 'stu-cm-note', 'stu-note']
+      .forEach((id) => { $(id).textContent = ''; });
+    ['stu-kpis', 'stu-cells', 'stu-timeline', 'stu-groups', 'stu-refl'].forEach((id) => { $(id).innerHTML = ''; });
     const d = await get(`/api/admin/student?${params}`);
     if (d.auth === false) { $('stu-note').textContent = 'Máy chủ đang tắt đăng nhập nên không có dữ liệu theo sinh viên.'; return; }
     S.stu = d;
@@ -1455,6 +1467,7 @@
       e.preventDefault();
       const text = $('stu-cm-text').value.trim();
       if (!text) { $('stu-cm-note').textContent = 'Viết nhận xét trước.'; $('stu-cm-text').focus(); return; }
+      if (!S.stuTarget) { $('stu-cm-note').textContent = 'Chưa tải được trang sinh viên này nên chưa gửi được nhận xét.'; return; }
       try {
         await post('/api/admin/comments', { sid: S.stuTarget, text });
         $('stu-cm-text').value = '';
