@@ -970,14 +970,20 @@
     showExpired(s, chat);
   }
 
-  // Lượt chấm đã quá hạn lưu (7 ngày): vẫn còn code (submissions) và hội thoại (qa_answers, 365 ngày) để xem lại
+  // Lượt chấm không mở lại được (quá hạn lưu 7 ngày, hoặc không lưu được): vẫn còn code (submissions) và hội thoại
+  // (qa_answers, 365 ngày) để xem lại
   function showExpired(s, chat) {
     const box = $('sub-history');
     box.hidden = false;
     // đề trong kho đề đã nạp lại ở trên; đề Codeforces / dán tay chỉ lưu cùng lượt chấm nên phải tải lại
     const again = s.package ? 'bấm Kiểm tra để chấm lại.'
       : `đề “${escapeHtml(s.problem)}” không thuộc kho đề nên cũng hết hạn: tải lại đề (link Codeforces hoặc dán đề) rồi bấm Kiểm tra.`;
-    box.innerHTML = '<p><strong>Kết quả chấm của bài nộp này không còn lưu</strong> (máy chủ giữ lượt chấm 7 ngày). ' +
+    // chỉ nói "giữ 7 ngày" khi bài nộp đã quá 7 ngày (báo cáo kiểm thử 03/12/2026, L03: bài 4 ngày tuổi cũng bị báo
+    // vậy, trong khi lượt chấm mất vì quá lớn để lưu hoặc máy chủ khởi động lại trước khi ghi)
+    const old = s.ts && Date.now() / 1000 - s.ts > 7 * 86400;
+    box.innerHTML = (old ? '<p><strong>Kết quả chấm của bài nộp này không còn lưu</strong> (máy chủ giữ lượt chấm 7 ngày). '
+      : '<p><strong>Kết quả chấm của bài nộp này không lưu lại được</strong> (máy chủ khởi động lại trước khi ghi xong, ' +
+        'hoặc ghi vào cơ sở dữ liệu bị lỗi). ') +
       `Code đã mở lại ở trên; ${again}</p>` +
       (chat.length ? `<details open><summary>Hội thoại với trợ giảng (${chat.length} câu hỏi)</summary>` +
         `<div class="chat-log">${chatTranscript(chat, { live: false })}</div></details>` : '');

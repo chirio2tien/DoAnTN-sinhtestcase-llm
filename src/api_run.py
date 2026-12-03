@@ -69,10 +69,32 @@ def remember_run(
         "checker": checker, "statement": statement or "", "samples": list(samples or []), "owner": owner,
     }
     if owner:
-        from src import runstore
-
-        entry["stored"] = runstore.save(run_id, owner, {k: entry[k] for k in _STORED_KEYS})
+        entry["stored"] = _store(run_id, owner, {k: entry[k] for k in _STORED_KEYS})
     _keep(run_id, entry)
+
+
+STORE_TRUNC = 64 * 1024  # ký tự tối đa mỗi chuỗi của bản gọn lưu database (lượt chấm có test rất lớn)
+
+
+def _store(run_id: str, owner: str, stored: dict) -> bool:
+    """Ghi lượt chấm vào database; quá runstore.MAX_ENTRY_BYTES thì ghi bản gọn: chuỗi dài trong TRUNC_KEYS của kết
+    quả (input, output test lớn) cắt còn STORE_TRUNC rồi TRUNC_LIMIT ký tự, như bản gửi trình duyệt; result.stored_cut
+    ghi các chuỗi đã cắt. Trước đây (báo cáo kiểm thử 03/12/2026, L03) lượt quá cỡ chỉ nằm trong RAM: máy chủ khởi
+    động lại là mất, Lịch sử báo "không còn lưu" khi bài nộp mới 4 ngày."""
+    from src import runstore
+
+    if runstore.save(run_id, owner, stored):
+        return True
+    for limit in (STORE_TRUNC, TRUNC_LIMIT):
+        cut: list[dict] = []
+        result = dict(stored["result"])
+        for key in TRUNC_KEYS:
+            if key in result:
+                result[key] = _cut(result[key], key, cut, limit)
+        result["stored_cut"] = cut
+        if runstore.save(run_id, owner, {**stored, "result": result}):
+            return True
+    return False
 
 
 # phần không đổi của một lượt chấm, ghi vào database; work / user_bin / oracle_bin / judge dựng lại khi cần
@@ -284,17 +306,17 @@ def solution_source(oracle: dict) -> str:
     return "lời giải brute force do LLM viết"
 
 
-def _cut(value, path: str, cut: list[dict]):
-    """Bản sao của value với mọi chuỗi > TRUNC_LIMIT bị cắt; ghi {path, chars} vào cut."""
+def _cut(value, path: str, cut: list[dict], limit: int = TRUNC_LIMIT):
+    """Bản sao của value với mọi chuỗi > limit ký tự bị cắt; ghi {path, chars} vào cut."""
     if isinstance(value, str):
-        if len(value) > TRUNC_LIMIT:
+        if len(value) > limit:
             cut.append({"path": path, "chars": len(value)})
-            return value[:TRUNC_LIMIT]
+            return value[:limit]
         return value
     if isinstance(value, dict):
-        return {k: _cut(v, f"{path}.{k}", cut) for k, v in value.items()}
+        return {k: _cut(v, f"{path}.{k}", cut, limit) for k, v in value.items()}
     if isinstance(value, list):
-        return [_cut(v, f"{path}.{i}", cut) for i, v in enumerate(value)]
+        return [_cut(v, f"{path}.{i}", cut, limit) for i, v in enumerate(value)]
     return value
 
 

@@ -436,7 +436,7 @@ const json = (body, status) => ({ status: status || 200, contentType: 'applicati
   await openSub(2);
   await page.waitForTimeout(500);
   const expired = await page.evaluate(() => ({ hidden: document.getElementById('panel-results').hidden,
-    code: document.getElementById('code-buggy').value }));
+    code: document.getElementById('code-buggy').value, note: document.getElementById('sub-history').textContent }));
   console.log(JSON.stringify({ verdict, stats, runId, asked, expired, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
@@ -1568,6 +1568,9 @@ class ClassUiTests(unittest.TestCase):
         self.assertEqual((out["runId"], out["asked"]), ("con-luu", "con-luu"))  # hỏi đáp tiếp trên đúng lượt đó
         self.assertTrue(out["expired"]["hidden"])  # lượt hết hạn lưu: chỉ nạp code, không hiện kết quả cũ của bài khác
         self.assertIn("return 2", out["expired"]["code"])
+        # bài nộp vừa nộp mà không mở lại được: không đổ cho hạn 7 ngày (báo cáo kiểm thử 03/12/2026, L03)
+        self.assertIn("không lưu lại được", out["expired"]["note"])
+        self.assertNotIn("7 ngày", out["expired"]["note"])
 
 
     def test_progress_tab(self):

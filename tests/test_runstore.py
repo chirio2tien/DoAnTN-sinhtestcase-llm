@@ -124,6 +124,24 @@ class RunStoreTests(StoreCase):
         _forget_ram()
         self.assertIsNone(api_run.get_run("big-1"))
 
+    def test_large_run_is_stored_in_compact_form(self):
+        """Báo cáo kiểm thử 03/12/2026, L03: lượt chấm 2232B (test lớn) không lưu vào database vì quá MAX_ENTRY_BYTES
+        (đo lại trên p019: 14,4 MB), máy chủ khởi động lại là mất, Lịch sử báo "không còn lưu" sau 4 ngày. Giờ lưu bản
+        gọn: chuỗi dài của test cắt bớt, phần còn lại nguyên vẹn."""
+        huge = "1 " * (3 * 1024 * 1024)  # input 6 MB
+        run = _run("big-2")
+        run["bugs"][0]["input"] = huge
+        run["tests"] = [{"input": huge, "user": "1", "brute": "2", "ok": False}]
+        api_run.remember_run("big-2", run, SRC, owner=A, title="T")
+        _forget_ram()
+        entry = api_run.get_run("big-2")
+        self.assertIsNotNone(entry)
+        self.assertEqual((entry["title"], entry["source"]), ("T", SRC))
+        self.assertTrue(entry["result"]["bugs"][0]["input"].startswith("1 1 "))
+        self.assertLessEqual(len(entry["result"]["bugs"][0]["input"]), api_run.STORE_TRUNC)
+        self.assertTrue(entry["result"]["stored_cut"])  # có ghi lại chuỗi nào đã cắt
+        self.assertEqual(api_run.ask("big-2", "tại sao sai")["intent"], "why_wrong")
+
     def test_database_error_keeps_the_run_in_ram(self):
         with mock.patch.object(auth, "_db", side_effect=__import__("sqlite3").OperationalError("khóa")):
             api_run.remember_run("err-1", _run("err-1"), SRC, owner=A)
