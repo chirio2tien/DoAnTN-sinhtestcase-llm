@@ -20,6 +20,7 @@ import uuid
 from pathlib import Path
 
 from src.localize.sanitizer import parse_sanitizer_report
+from src.sandbox import jail
 
 IMAGE = os.environ.get("DOANTN_SANDBOX_IMAGE", "doantn-sandbox")
 # Docker dùng containerd image store: `docker image inspect <tên>` thiếu tag báo không có image
@@ -551,6 +552,7 @@ def run_with_input(
     try:
         # input ghi dạng bytes (không text=True): tránh Windows universal-newlines dịch \n -> \r\n
         # khi ghi stdin, phá chương trình so sánh string literal (vd. checker).
+        cmd, env = jail.wrap(cmd, bin_path.parent, env)  # không Docker: lồng namespace (src/sandbox/jail.py)
         with _stdin_file(inp) as stdin:
             r_raw = subprocess.run(cmd, stdin=stdin, capture_output=True, timeout=timeout_s, env=env)
         r = subprocess.CompletedProcess(
@@ -576,7 +578,7 @@ def python_command(language: str = "python") -> list[str]:
 
 def _run_python(path: Path, inp: str, timeout_s: float, language: str, t0: float) -> dict:
     """Bài nộp Python/PyPy. Docker → lệnh run-python trong container dùng chung (TL thực thi trong container,
-    mã 124 = quá TL); local → trình thông dịch của máy chủ, không cô lập."""
+    mã 124 = quá TL); local → trình thông dịch của máy chủ, trong lồng namespace khi dựng được (jail.wrap)."""
     if _docker_available():
         cid = _start_session(path.parent)
         os.chmod(path, 0o644)  # nobody phải đọc được script (máy chủ đặt umask 077 thì tệp mới là 0600)
@@ -590,9 +592,9 @@ def _run_python(path: Path, inp: str, timeout_s: float, language: str, t0: float
         via = "docker"
     else:
         try:
+            cmd, env = jail.wrap(python_command(language) + [str(path)], path.parent, safe_env())
             with _stdin_file(inp) as stdin:
-                raw = subprocess.run(python_command(language) + [str(path)], stdin=stdin,
-                                     capture_output=True, timeout=timeout_s, env=safe_env())
+                raw = subprocess.run(cmd, stdin=stdin, capture_output=True, timeout=timeout_s, env=env)
         except subprocess.TimeoutExpired as exc:
             return _timeout_result(t0, "local", exc.stderr)
         r = subprocess.CompletedProcess(raw.args, raw.returncode,
@@ -706,12 +708,12 @@ def boundary_events(binary_path: str, inputs: list[str], timeout_s: float = 2.0)
         (work / OUT_DIR / out.name).unlink(missing_ok=True)
         return text.splitlines() if text is not None else []
     else:
-        env = safe_env(DOANTN_BV_OUT=str(out))
+        cmd, env = jail.wrap([str(bin_path)], work, safe_env(DOANTN_BV_OUT=str(out)))
         for t in inputs:
             inp = t if t.endswith("\n") else t + "\n"
             try:
                 with _stdin_file(inp) as stdin:
-                    subprocess.run([str(bin_path)], stdin=stdin, capture_output=True, timeout=timeout_s, env=env)
+                    subprocess.run(cmd, stdin=stdin, capture_output=True, timeout=timeout_s, env=env)
             except subprocess.TimeoutExpired:
                 pass
     try:
@@ -758,9 +760,10 @@ def run_generator(code: str, work_dir: str, timeout_s: float = 5.0, cap_bytes: i
 
             timed_out, code_rc = False, -1
             with sink.open("wb") as f, errs.open("wb") as fe:  # stdout/stderr vào file: cùng bị RLIMIT_FSIZE chặn
+                cmd, run_env = jail.wrap([sys.executable, "-I", str(script)], tmp, env)
                 try:
-                    code_rc = subprocess.run([sys.executable, "-I", str(script)], stdin=subprocess.DEVNULL, stdout=f,
-                                             stderr=fe, cwd=tmp, env=env, timeout=timeout_s,
+                    code_rc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=f,
+                                             stderr=fe, cwd=tmp, env=run_env, timeout=timeout_s,
                                              preexec_fn=limit if os.name == "posix" else None).returncode
                 except subprocess.TimeoutExpired:
                     timed_out = True
@@ -914,9 +917,10 @@ def _pertest_lcov_local(bin_path: Path, inp: str, prof: Path, timeout_s: float) 
     env = _sanitizer_env()
     env["LLVM_PROFILE_FILE"] = str(prof)
     data = prof.with_suffix(".profdata")
+    cmd, env = jail.wrap([str(bin_path)], bin_path.parent, env)
     try:
         with _stdin_file(inp) as stdin:
-            subprocess.run([str(bin_path)], stdin=stdin, capture_output=True, timeout=timeout_s, env=env)
+            subprocess.run(cmd, stdin=stdin, capture_output=True, timeout=timeout_s, env=env)
         # Runtime tạo file rỗng lúc khởi động; bị kill/crash trước khi thoát → vẫn rỗng
         if not prof.exists() or prof.stat().st_size == 0:
             return ""

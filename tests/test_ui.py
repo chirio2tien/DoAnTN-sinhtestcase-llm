@@ -333,6 +333,25 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
 """
 
 # Thông báo hướng dẫn người mới khi tắt đăng nhập: nhớ "đã xem" trong localStorage của trình duyệt. In JSON.
+# Thanh trạng thái (báo cáo kiểm thử 03/12/2026, L01): không có Docker thì không được báo "Sẵn sàng" chấm xanh
+STATUS = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.waitForFunction(() => document.getElementById('status-chip').dataset.state !== 'checking');
+  const chip = await page.$eval('#status-chip', (c) => ({ state: c.dataset.state, text: c.innerText.replace(/\s+/g, ' '),
+    detail: document.getElementById('status-detail').textContent, title: c.title }));
+  const health = await page.evaluate(async () => (await (await fetch('/api/health')).json()));
+  console.log(JSON.stringify({ chip, mode: health.sandbox.mode, dmoj: health.judge.dmoj, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 WELCOME_ANON = r"""
 const { chromium } = require('playwright');
 const [base] = process.argv.slice(2);
@@ -484,6 +503,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.roadmap.write_text(SKIP_WELCOME + ROADMAP, encoding="utf-8")
         cls.welcome = cls.tmp / "welcome.js"
         cls.welcome.write_text(WELCOME_ANON, encoding="utf-8")
+        cls.status = cls.tmp / "status.js"
+        cls.status.write_text(SKIP_WELCOME + STATUS, encoding="utf-8")
         cls.busy = cls.tmp / "busy.js"
         cls.busy.write_text(SKIP_WELCOME + BUSY, encoding="utf-8")
         cls.knowledge = cls.tmp / "knowledge.js"
@@ -567,6 +588,23 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("Đếm ô tường", out["judged"] or "")
         self.assertIn("Kho đề", out["judged"] or "")
 
+
+    def test_status_chip_names_the_judge_in_use(self):
+        """Không có Docker / DMOJ: chấm vàng "Máy chấm dự phòng" (lồng namespace) hoặc đỏ (chạy thẳng), không phải
+        "Sẵn sàng" chấm xanh như trước (báo cáo kiểm thử 03/12/2026, L01)."""
+        out = self.switch("status", self.status)
+        chip = out["chip"]
+        if out["mode"] == "docker" and out["dmoj"]:
+            self.assertEqual(chip["state"], "ok")
+        elif out["mode"] == "local":
+            self.assertEqual(chip["state"], "unsafe")
+            self.assertIn("không cách ly", chip["text"])
+        else:
+            self.assertEqual(chip["state"], "fallback")
+            self.assertIn("Máy chấm dự phòng", chip["text"])
+            self.assertNotIn("Sẵn sàng", chip["text"])
+        if not out["dmoj"]:
+            self.assertIn("chưa có DMOJ", chip["detail"] + chip["title"])
 
     def test_welcome_without_login_is_remembered_by_the_browser(self):
         out = self.switch("welcome", self.welcome)

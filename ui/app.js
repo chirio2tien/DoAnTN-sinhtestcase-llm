@@ -285,14 +285,21 @@
     }
     const sb = HEALTH.sandbox || {};
     const llm = HEALTH.llm || {};
-    const sandbox = sb.mode === 'docker' ? 'trong Docker' : 'trực tiếp';
+    const dmoj = !!(HEALTH.judge || {}).dmoj;
+    // báo cáo kiểm thử 03/12/2026 (L01): chấm xanh "Sẵn sàng" chỉ khi có Docker và DMOJ; máy chấm dự phòng (lồng
+    // namespace, hoặc thiếu DMOJ) chấm vàng; chạy thẳng trên máy chủ không cách ly chấm đỏ
+    const sandbox = { docker: 'trong Docker', jail: 'trong lồng cách ly của máy chủ (không có Docker)',
+      local: 'trực tiếp trên máy chủ, không cách ly' }[sb.mode] || 'trực tiếp trên máy chủ, không cách ly';
+    const judge = sb.mode === 'local' ? 'unsafe' : sb.mode === 'docker' && dmoj ? 'ok' : 'fallback';
+    const label = { ok: 'Sẵn sàng', fallback: 'Máy chấm dự phòng', unsafe: 'Máy chấm không cách ly' }[judge];
     const assist = llm.available ? `LLM bật${llm.provider ? ` (${llm.provider})` : ''}` : 'LLM tắt';
-    chip.dataset.state = HEALTH.busy ? 'busy' : 'ok';
-    text.textContent = `${HEALTH.busy ? 'Đang bận' : 'Sẵn sàng'} · ${assist}`;
-    $('status-detail').textContent = `. Chạy code ${sandbox}.`;
+    chip.dataset.state = HEALTH.busy ? 'busy' : judge;
+    text.textContent = `${HEALTH.busy ? 'Đang bận' : label} · ${assist}`;
+    $('status-detail').textContent = `. Chạy code ${sandbox}.` +
+      (dmoj ? '' : ' Máy chủ chưa có DMOJ: kết quả là của máy chấm nội bộ, chưa phải verdict chính thức.');
     const tools = HEALTH.tools || {};
     const yes = (b) => (b ? 'có' : 'không');
-    chip.title = `g++: ${yes(tools.gpp)} · clang++: ${yes(tools.clangpp)} · llvm-cov: ${yes(tools.llvm_cov)} · libclang: ${yes(tools.libclang)}` +
+    chip.title = `Chạy code ${sandbox}${dmoj ? ' · DMOJ: có' : ' · chưa có DMOJ'} · g++: ${yes(tools.gpp)} · clang++: ${yes(tools.clangpp)} · llvm-cov: ${yes(tools.llvm_cov)} · libclang: ${yes(tools.libclang)}` +
       (llm.model ? ` · model: ${llm.model}` : '') +
       (llm.model_ignored ? ` · bỏ qua DOANTN_MODEL=${llm.model_ignored} (không phải model của ${llm.provider})` : '');
     updateLlmButton();

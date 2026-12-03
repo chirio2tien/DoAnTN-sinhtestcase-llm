@@ -147,7 +147,13 @@ class HealthTests(unittest.TestCase):
         self.assertEqual((data["ok"], data["service"], data["api_version"]), (True, "doantn-web", 2))
         self.assertIsInstance(data["busy"], bool)
         self.assertEqual(set(data["sandbox"]), {"mode", "docker_active", "daemon_up", "image_present"})
-        self.assertIn(data["sandbox"]["mode"], ("docker", "local"))
+        # docker, hoặc không có Docker: lồng namespace (jail, báo cáo kiểm thử 03/12/2026 L01) / chạy thẳng (local)
+        self.assertIn(data["sandbox"]["mode"], ("docker", "jail", "local"))
+        from src.sandbox import jail
+
+        if not data["sandbox"]["docker_active"]:
+            self.assertEqual(data["sandbox"]["mode"], "jail" if jail.available() else "local")
+        self.assertIsInstance(data["judge"]["dmoj"], bool)
         self.assertEqual(set(data["tools"]), {"gpp", "clangpp", "llvm_cov", "libclang"})
         self.assertTrue(all(isinstance(v, bool) for v in data["tools"].values()))
         self.assertEqual(set(data["llm"]), {"mode", "provider", "model", "model_ignored", "available", "prompts", "daily_tokens",

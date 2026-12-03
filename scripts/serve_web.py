@@ -162,8 +162,8 @@ def _sandbox_status() -> dict:
     with _HEALTH_LOCK:
         if _HEALTH["sandbox"] is None or time.time() - _HEALTH["ts"] >= HEALTH_TTL_S:
             st = sandbox.docker_status()
-            _HEALTH["sandbox"] = {
-                "mode": "docker" if st.get("active") else "local",
+            _HEALTH["sandbox"] = {  # không Docker: lồng namespace (jail) khi dựng được, không thì chạy thẳng (local)
+                "mode": "docker" if st.get("active") else sandbox.jail.mode(),
                 "docker_active": bool(st.get("active")),
                 "daemon_up": bool(st.get("daemon_up")),
                 "image_present": bool(st.get("image_present")),
@@ -198,6 +198,12 @@ def _llm_status() -> dict:
             "prompts": prompts.source(), "daily_tokens": llm.daily_budget() or None, "used_today": llm.usage_today() if llm.daily_budget() else None}
 
 
+def _dmoj_ready() -> bool:
+    from src.judge import dmoj
+
+    return dmoj.available()
+
+
 def health() -> dict:
     return {
         "ok": True,
@@ -206,6 +212,7 @@ def health() -> dict:
         "busy": POOL.status()["full"],
         "jobs": POOL.status(),
         "sandbox": _sandbox_status(),
+        "judge": {"dmoj": _dmoj_ready()},  # DMOJ cho verdict chính thức; không có thì chấm bằng máy chấm nội bộ
         "tools": {
             "gpp": shutil.which("g++") is not None,
             "clangpp": shutil.which("clang++") is not None,

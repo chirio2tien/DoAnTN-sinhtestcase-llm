@@ -121,6 +121,10 @@ img { max-width: 100%; }
 .status-chip[data-state="busy"] .status-dot { background: var(--warning); }
 .status-chip[data-state="down"] .status-dot { background: var(--danger); }
 .status-chip[data-state="down"] { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
+.status-chip[data-state="fallback"] .status-dot { background: var(--warning); }
+.status-chip[data-state="fallback"] { border-color: var(--warning); background: var(--warning-bg); }
+.status-chip[data-state="unsafe"] .status-dot { background: var(--danger); }
+.status-chip[data-state="unsafe"] { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
 
 /* ---------- Step indicator (motif quỹ đạo + nút tròn) ---------- */
 .steps-wrap { max-width: 1360px; margin: 0 auto; padding: var(--space-4) var(--space-5) 0; }
