@@ -24,7 +24,7 @@ def _fill(email):
     """Mỗi loại dữ liệu của một người một ít."""
     gv = auth.register("gv@tdmu.edu.vn", PW) if not any(u["email"] == "gv@tdmu.edu.vn" for u in auth.list_users()) \
         else {"email": "gv@tdmu.edu.vn", "role": "staff"}
-    k = classroom.create({**gv, "role": gv.get("role", "staff")}, "Lớp")
+    k = classroom.create({**gv, "role": gv.get("role", "staff")}, f"Lớp {email}")  # tên lớp trùng bị từ chối
     classroom.join(email, k["code"])
     sid = auth.save_submission(email, problem="P", code="int main() { /* bí mật */ }", verdict="WA",
                                summary={"error": "tran_so"})

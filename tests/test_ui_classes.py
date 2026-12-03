@@ -979,7 +979,11 @@ const [base] = process.argv.slice(2);
   const resolved = await gv.evaluate(() => [document.getElementById('rp-note').textContent,
     document.querySelector('#rp-list legend').textContent]);
 
+  // /api/health trả về sau trạng thái báo (máy chủ bận): lần cập nhật nút thứ hai từng hiện lại nút "Báo kết quả sai"
+  // cạnh kết luận của giảng viên
+  await sv.route('**/api/health', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
   await openRun();
+  await sv.waitForTimeout(2500);
   const after = await sv.evaluate(() => [document.getElementById('report-state').textContent,
     document.getElementById('btn-report').hidden]);
   console.log(JSON.stringify({ tooShort, sent, svWide, card, counts, pwned, gvWide, resolved, after, errors }));
@@ -1351,7 +1355,7 @@ async function open(browser, email) {
   await ad.selectOption('#pbm-diff', '2');
   await ad.fill('#pbm-desc', 'Đếm ô trên lưới');
   await ad.click('#pbm-form button[type="submit"]');
-  await ad.waitForFunction(() => document.querySelector('#pb-rows tr[data-id="dem_o_tuong"]').textContent.includes('Lưới'));
+  await ad.waitForFunction(() => document.querySelector('#pb-rows tr[data-id="dem_o_tuong"]').textContent.includes('Đếm ô trên lưới'));
   const adRow = await ad.$eval('#pb-rows tr[data-id="dem_o_tuong"]', (tr) => tr.textContent.replace(/\s+/g, ' '));
   const gv = await open(browser, staff);
   const gvRow = await gv.$eval('#pb-rows tr[data-id="dem_o_tuong"]', (tr) => tr.textContent.replace(/\s+/g, ' '));

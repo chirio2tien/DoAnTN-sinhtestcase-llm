@@ -1545,8 +1545,14 @@
     const can = !!(lr && st && st.auth && st.user && ((lr.result || {}).bugs || []).length);
     $('btn-report').hidden = !can;
     if (!can) { showReportState(null); return; }
-    if (updateReport.loaded === lr.run_id) return;
+    // gọi lại cho cùng lượt chấm (vd sau khi mở kết quả): dòng trên vừa hiện lại nút, áp lại trạng thái báo đã biết, nếu
+    // không nút "Báo kết quả sai" hiện cạnh kết luận của giảng viên (lỗi theo thời điểm, gặp khi chạy cả bộ test)
+    if (updateReport.loaded === lr.run_id) {
+      if (updateReport.last !== undefined) showReportState(updateReport.last);
+      return;
+    }
     updateReport.loaded = lr.run_id;
+    updateReport.last = undefined;
     showReportState(null);
     api(`/api/report?run_id=${encodeURIComponent(lr.run_id)}`).then((d) => {
       if (Tram.state.lastRun && Tram.state.lastRun.run_id === lr.run_id) { updateReport.last = d.report; showReportState(d.report); }
