@@ -256,7 +256,7 @@
           <button type="button" class="btn btn-ghost btn-sm usr-deny">Từ chối</button></span>` : ''}</th>
       <td><select class="usr-role" aria-label="Vai trò của ${esc(u.email)}"${u.role === 'admin' ? ' disabled' : ''}>
         ${(u.role === 'admin' ? ['admin'] : ['student', 'staff']).map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${esc(window.DoanAuth.ROLE_VI[r])}</option>`).join('')}</select></td>
-      <td class="num">${fmt(u.runs)}</td><td class="num">${fmt(u.tokens)}</td><td>${when(u.last_login)}</td>
+      <td class="num">${fmt(u.runs)}</td><td class="num">${fmt(u.tokens)}</td><td>${when(u.last_login)}</td><td>${when(u.last_seen || u.last_login)}</td>
       <td><input type="checkbox" class="usr-off" aria-label="Khóa ${esc(u.email)}" ${u.disabled ? 'checked' : ''}${u.role === 'admin' ? ' disabled' : ''}></td>
       <td>${u.role === 'admin' || u.email === S.me ? '' : `<button type="button" class="btn btn-ghost btn-sm usr-del" aria-label="Xóa tài khoản ${esc(u.email)}">Xóa</button>`}</td></tr>`).join('');
   }

@@ -7,6 +7,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -41,6 +42,27 @@ class AccountTests(DataDirCase):
             auth.register("x@tdmu.edu.vn", "ngan")
         with self.assertRaisesRegex(auth.AuthError, "đã đăng ký"):
             auth.register("sv@student.tdmu.edu.vn", "12345678")
+
+    def test_session_ends_after_a_day_idle_and_tracks_last_activity(self):
+        """Báo cáo 03/12 (L22): cột Đăng nhập cuối ghi 30/11 trong khi tài khoản vẫn dùng ngày 03/12, phiên kéo dài hơn
+        4 ngày. Phiên hết sau 24 giờ không hoạt động; Người dùng có thêm Hoạt động cuối."""
+        auth.register("sv@student.tdmu.edu.vn", "12345678")
+        t0 = 1_800_000_000.0
+        with mock.patch.object(auth.time, "time", return_value=t0):
+            token, _ = auth.login("sv@student.tdmu.edu.vn", "12345678")
+        for hours in (20, 40, 60):  # dùng đều đặn: phiên được gia hạn, hơn 2 ngày vẫn còn
+            with mock.patch.object(auth.time, "time", return_value=t0 + hours * 3600):
+                self.assertIsNotNone(auth.user_of(token), hours)
+        user = {u["email"]: u for u in auth.list_users()}["sv@student.tdmu.edu.vn"]
+        self.assertEqual((user["last_login"], user["last_seen"]), (t0, t0 + 60 * 3600))
+        with mock.patch.object(auth.time, "time", return_value=t0 + (60 + 25) * 3600):  # nghỉ 25 giờ
+            self.assertIsNone(auth.user_of(token))
+        with auth._db() as con:  # phiên cấp trước khi có hạn 24 giờ (hạn 7 ngày): lần dùng tới rút về 24 giờ
+            token, _ = auth.login("sv@student.tdmu.edu.vn", "12345678")
+            con.execute("UPDATE sessions SET expires = ?", (time.time() + auth.SESSION_S,))
+        self.assertIsNotNone(auth.user_of(token))
+        with mock.patch.object(auth.time, "time", return_value=time.time() + 25 * 3600):
+            self.assertIsNone(auth.user_of(token))
 
     def test_roles_and_bootstrap_admin(self):
         self.assertEqual(auth.register("sv@student.tdmu.edu.vn", "12345678")["role"], "student")

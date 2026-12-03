@@ -42,7 +42,9 @@ PERMS = {
     "staff": {"run", "ask", "problems", "stats"},
     "admin": {"run", "ask", "problems", "stats", "system", "users", "llm"},
 }
-SESSION_S = 7 * 24 * 3600
+SESSION_S = 7 * 24 * 3600  # thời hạn cookie; phiên trên máy chủ hết sớm hơn nếu không hoạt động (IDLE_S)
+IDLE_S = 24 * 3600  # báo cáo kiểm thử 03/12/2026, L22: 24 giờ không hoạt động thì phải đăng nhập lại
+TOUCH_S = 300  # gia hạn phiên, ghi Hoạt động cuối tối đa một lần mỗi 5 phút mỗi phiên (Turso: mỗi lần ghi là một lượt mạng)
 PBKDF2_ROUNDS = 200_000
 MIN_PASSWORD = 8
 _EMAIL = re.compile(r"^[a-z0-9._%+-]+@([a-z0-9.-]+)$")
@@ -117,6 +119,8 @@ _MIGRATIONS = ("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0
                "ALTER TABLE users ADD COLUMN welcome INTEGER NOT NULL DEFAULT 0",
                # lúc tài khoản @tdmu.edu.vn chưa xác minh email xin quyền Giảng viên (NULL = không chờ duyệt)
                "ALTER TABLE users ADD COLUMN staff_request REAL",
+               # lần cuối dùng trang khi đã đăng nhập (L22: last_login chỉ đổi khi đăng nhập lại, phiên kéo dài nhiều ngày)
+               "ALTER TABLE users ADD COLUMN last_seen REAL",
                # phiên của bản cũ lưu nguyên token (không phải sha256 hex 64 ký tự): xóa, người dùng đăng nhập lại
                "DELETE FROM sessions WHERE length(token) <> 64")
 CODE_TTL_S = 15 * 60
@@ -269,6 +273,7 @@ def _public(row) -> dict:
     role = _role(row)
     return {"email": row["email"], "name": row["name"], "role": role, "role_vi": ROLE_VI[role],
             "perms": sorted(PERMS[role]), "created": row["created"], "last_login": row["last_login"],
+            "last_seen": _col(row, "last_seen"),
             "disabled": bool(row["disabled"]), "verified": bool(row["verified"]),
             "consent": bool(_col(row, "consent")), "llm_private": bool(_col(row, "llm_private")),
             "welcome": int(_col(row, "welcome") or 0), "staff_request": bool(_col(row, "staff_request"))}
@@ -356,8 +361,8 @@ def _new_session(con, email: str) -> tuple[str, dict]:
     token = secrets.token_urlsafe(32)
     now = time.time()
     con.execute("DELETE FROM sessions WHERE expires < ?", (now,))
-    con.execute("INSERT INTO sessions VALUES (?, ?, ?)", (_token_key(token), email, now + SESSION_S))
-    con.execute("UPDATE users SET last_login = ? WHERE email = ?", (now, email))
+    con.execute("INSERT INTO sessions VALUES (?, ?, ?)", (_token_key(token), email, now + IDLE_S))
+    con.execute("UPDATE users SET last_login = ?, last_seen = ? WHERE email = ?", (now, now, email))
     return token, _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
 
 
@@ -456,10 +461,18 @@ def logout(token: str) -> None:
 def user_of(token: str | None) -> dict | None:
     if not token:
         return None
+    key, now = _token_key(token), time.time()
     with _db() as con:
-        row = con.execute("SELECT u.* FROM sessions s JOIN users u ON u.email = s.email "
-                          "WHERE s.token = ? AND s.expires > ?", (_token_key(token), time.time())).fetchone()
-    return _public(row) if row and not row["disabled"] else None
+        row = con.execute("SELECT u.*, s.expires AS s_expires FROM sessions s JOIN users u ON u.email = s.email "
+                          "WHERE s.token = ? AND s.expires > ?", (key, now)).fetchone()
+    if not row or row["disabled"]:
+        return None
+    # còn dùng: gia hạn thêm 24 giờ, ghi Hoạt động cuối; phiên cấp trước L22 (hạn 7 ngày) rút về 24 giờ ở lần dùng tới
+    if not now + IDLE_S - TOUCH_S <= row["s_expires"] <= now + IDLE_S:
+        with _LOCK, _db() as con:
+            con.execute("UPDATE sessions SET expires = ? WHERE token = ?", (now + IDLE_S, key))
+            con.execute("UPDATE users SET last_seen = ? WHERE email = ?", (now, row["email"]))
+    return _public(row)
 
 
 def can(user: dict | None, perm: str) -> bool:
