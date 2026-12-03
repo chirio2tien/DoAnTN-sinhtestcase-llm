@@ -13,7 +13,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 
-from tests.test_ui import GRID, NODE, ROOT, SKIP_WELCOME, _have_playwright
+from tests.test_ui import GRID, GUESS, NODE, ROOT, SKIP_WELCOME, _have_playwright
 
 SCRIPT = r"""
 const { chromium } = require('playwright');
@@ -366,6 +366,25 @@ TIE = NOPASS.replace("np@student.tdmu.edu.vn", "tie@student.tdmu.edu.vn").replac
     "      return n ? n.previousElementSibling.dataset.line : null; }));\n"
     "  const legend = await page.$eval('.f-heatmap-legend', (e) => e.textContent);\n"
     "  console.log(JSON.stringify({ sum, tied, top, legend, errors }));",
+)
+
+# Báo cáo 03/12 (L15): Quản trị và Giảng viên cũng phải "Đoán trước để xem" mới thấy kết quả đúng và câu trả lời trợ
+# giảng. Tham số thứ hai: email đăng ký (…@tdmu.edu.vn là Giảng viên). In JSON: có ô đoán không, số lần gọi /api/reveal,
+# ô Kết quả đúng có hiện đáp án không.
+STAFF_GUESS = GUESS.replace("const [base] = process.argv.slice(2);", "const [base, email] = process.argv.slice(2);").replace(
+    "  await page.goto(base + '/');\n  await page.click('label[for=\"src-club-radio\"]');",
+    "  await page.goto(base + '/');\n"
+    "  await page.evaluate(async (email) => { await fetch('/api/auth/register', { method: 'POST',\n"
+    "    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: true, email, password: '12345678' }) }); },\n"
+    "  email);\n"
+    "  await page.goto(base + '/');\n  await page.click('label[for=\"src-club-radio\"]');",
+).replace(
+    "  await page.waitForSelector('#f-predict-out');\n",
+    "  await page.waitForSelector('#panel-results:not([hidden])');\n  await page.waitForTimeout(800);\n"
+    "  const form = !!(await page.$('#f-predict-out'));\n"
+    "  const shownNow = await page.evaluate((s) => document.getElementById('cx-card').innerText.includes(s), SECRET);\n"
+    "  console.log(JSON.stringify({ form, reveals, shown: shownNow, errors }));\n"
+    "  await browser.close();\n  return;\n",
 )
 
 # Tab Đồ thị sau một lượt chấm thật: chỉ còn Mạng test (đã bỏ "CFG + đường đi"), vẽ được, không lỗi JS.
@@ -1265,6 +1284,8 @@ class ClassUiTests(unittest.TestCase):
         cls.graph.write_text(SKIP_WELCOME + GRAPH, encoding="utf-8")
         cls.nopass = cls.tmp / "nopass.js"
         cls.nopass.write_text(SKIP_WELCOME + NOPASS, encoding="utf-8")
+        cls.staff_guess = cls.tmp / "staff_guess.js"
+        cls.staff_guess.write_text(SKIP_WELCOME + STAFF_GUESS, encoding="utf-8")
         cls.tie = cls.tmp / "tie.js"
         cls.tie.write_text(SKIP_WELCOME + TIE, encoding="utf-8")
         cls.proto = cls.tmp / "proto.js"
@@ -1534,6 +1555,17 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("thừa 1 (giá trị thứ 1)", out["sum"])
         self.assertNotIn("chưa tách được dòng lỗi", out["sum"])  # không liệt kê cả nhóm đồng hạng
         self.assertEqual((out["tied"], out["marked"]), (0, 1))
+
+    def test_staff_see_the_result_without_guessing(self):
+        self.assertIn("const form =", STAFF_GUESS)
+        out = {}
+        for who, email in (("staff", "sggv@tdmu.edu.vn"), ("student", "sgsv@student.tdmu.edu.vn")):
+            r = subprocess.run([NODE, str(self.staff_guess), self.base, email], cwd=ROOT, capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=180)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            out[who] = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["staff"], {"form": False, "reveals": 1, "shown": True, "errors": []})
+        self.assertEqual(out["student"], {"form": True, "reveals": 0, "shown": False, "errors": []})
 
     def test_only_the_tie_broken_line_is_marked_top(self):
         self.assertNotEqual(TIE, NOPASS)

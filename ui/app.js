@@ -604,6 +604,12 @@
     return !!(st.user && ['staff', 'admin'].includes(st.user.role));
   }
 
+  /** Đã đăng nhập với vai trò Giảng viên hoặc Quản trị (tắt đăng nhập thì không: người dùng một mình vẫn đoán trước). */
+  function isStaff() {
+    const st = (window.DoanAuth && window.DoanAuth.state) || {};
+    return !!(st.auth && st.user && ['staff', 'admin'].includes(st.user.role));
+  }
+
   function applyTuneAccess() {
     $('opts-box').hidden = !canTune();
     updateConstraintsWarn();
@@ -3450,7 +3456,8 @@
     };
     Tram.state.lastRun = lastRun;
     if (payload.package) refreshSets();  // trạng thái bộ đề lớp (đã AC, đề làm tiếp)
-    Tram.state.revealed = !!opts.revealed || !(featureActive('predict') && hasPredictable(result));
+    // Giảng viên / Quản trị không phải đoán trước (L15): họ xem để hướng dẫn, không phải để tự tìm lỗi
+    Tram.state.revealed = !!opts.revealed || !(featureActive('predict') && hasPredictable(result)) || isStaff();
     // không có gì để đoán mà máy chủ vẫn giữ kết quả đúng của test sai: hiện bản đang ẩn rồi lấy về ngay
     const fetchNow = Tram.state.revealed && !!result.withheld;
     if (fetchNow) Tram.state.revealed = false;
