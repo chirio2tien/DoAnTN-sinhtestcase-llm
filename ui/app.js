@@ -380,7 +380,7 @@
     ].join('\n')
   };
 
-  const VI_CHARS = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/gi;
+  const VI_CHARS = /[áàảãạăắằẳẵặâấầẩẫậđéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵ]/gi;
   let stmtLang = 'orig';
   let PKGS = null;
   let SETS = [];  // bộ đề các lớp mình tham gia, kèm trạng thái của mình (GET /api/classes → study)
@@ -514,7 +514,8 @@
 
   function statementIsVietnamese(text) {
     const m = String(text || '').match(VI_CHARS);
-    return !!m && m.length > Math.max(8, String(text).length / 60);
+    // đề dán tay ngắn chỉ có vài chữ có dấu (L17: "Cho hai số nguyên a và b…" từng bị coi là tiếng Anh)
+    return !!m && m.length >= Math.max(3, String(text).length / 60);
   }
 
   function renderStatement() {

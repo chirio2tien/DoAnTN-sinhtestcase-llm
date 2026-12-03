@@ -410,6 +410,34 @@ const [base] = process.argv.slice(2);
 # Báo cáo 03/12 (L14): Watermelon (một đáp án) vẫn hiện "Nhiều đáp án đúng: bộ kiểm tra đã xác nhận output sai" và dòng
 # "Nhiều đáp án đúng: khác chữ chưa chắc sai" hai lần: oracle.checker bật mỗi khi LLM viết được checker, kể cả đề một đáp
 # án. Tham số thứ hai = "judge": đề có trình chấm riêng (result.checker). In JSON: số lần mỗi câu xuất hiện sau khi đoán.
+# Báo cáo 03/12 (L17): đề dán tay bằng tiếng Việt vẫn hiện trong tab "Tiếng Anh". Đề ngắn chỉ có vài chữ có dấu, và
+# nhiều dấu (á, à, ã, ó, í, ú…) không được đếm. In JSON: thanh tab có hiện không, lang của phần đề, nhãn tab gốc.
+STMT_LANG = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  const out = {};
+  for (const [name, text] of [
+    ['vi', 'Tổng hai số\n\nCho hai số nguyên a và b. Hãy in ra tổng của chúng.\n\nInput\na b\n\nOutput\nTổng.\n\nExamples\nInput\n1 2\nOutput\n3\n'],
+    ['en', 'Sum\n\nGiven two integers a and b, print their sum.\n\nInput\na b\n\nOutput\nThe sum.\n\nExamples\nInput\n1 2\nOutput\n3\n']]) {
+    await page.evaluate(() => { document.getElementById('problem-title').textContent = ''; });
+    await page.evaluate(() => { document.getElementById('paste-box').open = true; });
+    await page.fill('#problem-paste', text);
+    await page.click('#btn-paste');
+    await page.waitForFunction(() => document.getElementById('problem-title').textContent.length > 0);
+    out[name] = await page.evaluate(() => ({ tabs: !document.querySelector('.stmt-tabs').hidden,
+      lang: document.getElementById('problem-body').getAttribute('lang'), orig: document.getElementById('tab-en').textContent }));
+  }
+  console.log(JSON.stringify({ ...out, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 MULTI = GUESS.replace("const [base] = process.argv.slice(2);", "const [base, mode] = process.argv.slice(2);").replace(
     "  explanation: open ? `Đáp án là ${SECRET}` : null\n});",
     "  explanation: open ? `Đáp án là ${SECRET}` : null, oracle: { verified: true, checker: true },\n"
@@ -543,6 +571,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.race.write_text(SKIP_WELCOME + RACE, encoding="utf-8")
         cls.guess = cls.tmp / "guess.js"
         cls.guess.write_text(SKIP_WELCOME + GUESS, encoding="utf-8")
+        cls.stmt_lang = cls.tmp / "stmt_lang.js"
+        cls.stmt_lang.write_text(SKIP_WELCOME + STMT_LANG, encoding="utf-8")
         cls.multi = cls.tmp / "multi.js"
         cls.multi.write_text(SKIP_WELCOME + MULTI, encoding="utf-8")
         cls.typed = cls.tmp / "typed.js"
@@ -588,6 +618,11 @@ class ProblemSwitchTests(unittest.TestCase):
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out["errors"], [])
         return out
+
+    def test_pasted_vietnamese_statement_is_not_labelled_english(self):
+        out = self.switch("", self.stmt_lang)
+        self.assertEqual((out["vi"]["tabs"], out["vi"]["lang"]), (False, "vi"))  # đề tiếng Việt: không có tab dịch
+        self.assertEqual((out["en"]["tabs"], out["en"]["lang"], out["en"]["orig"]), (True, "en", "Bản gốc"))
 
     def test_multi_answer_note_only_for_a_problem_judge(self):
         self.assertNotIn("count('khác chữ", GUESS)
