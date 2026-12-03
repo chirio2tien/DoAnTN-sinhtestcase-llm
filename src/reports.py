@@ -80,6 +80,16 @@ def listing(user: dict, class_id=None, status: str | None = None, limit: int = 2
     return [dict(r) for r in rows]
 
 
+def count(user: dict, class_id=None, status: str | None = None) -> int:
+    """Số báo cáo cùng phạm vi và bộ lọc như listing, không giới hạn bởi limit."""
+    with auth._db() as con:
+        where, args = classroom._scope(con, user, class_id, problems=False)
+        if status in STATUS:
+            where, args = f"{where} AND status = ?", (*args, status)
+        n = con.execute(f"SELECT COUNT(*) FROM reports WHERE {where}", args).fetchone()[0]
+    return int(n or 0)
+
+
 def counts(user: dict, days: int = 30) -> dict:
     """{open, wrong, right, runs}: số báo cáo theo trạng thái và số lượt chấm trong `days` ngày, cùng phạm vi xem.
     wrong / runs là tỷ lệ lượt chấm bị xác nhận chấm sai."""

@@ -43,8 +43,11 @@ def todo(user: dict, class_id=None, since: float | None = None, until: float | N
                      "help": c["help"], "asks": c["asks"], "sid": c["sid"]}
                     for e, row in prog["cells"].items() for k, c in row.items()
                     if c["status"] != "ac" and c["n"] >= progress.STUCK_SUBMITS), key=lambda x: (-x["n"], x["email"]))
-    idle = [{"email": n["email"], "name": n["name"], "days": n.get("days")}
-            for n in prog["need_help"] if n["why"] in ("idle", "never")]
+    # tính thẳng từ lần nộp cuối: need_help xếp mỗi bạn một lý do (kẹt thắng lâu không nộp) nên bạn vừa kẹt vừa
+    # ngừng nộp sẽ không có ở đây
+    idle = [{"email": s["email"], "name": s["name"],
+             "days": None if s["last"] is None else int((now - s["last"]) // 86400)}
+            for s in prog["students"] if s["last"] is None or s["last"] < now - progress.IDLE_DAYS * 86400]
     idle.sort(key=lambda x: (x["days"] is not None, -(x["days"] or 0)))
 
     with auth._db() as con:
@@ -61,14 +64,15 @@ def todo(user: dict, class_id=None, since: float | None = None, until: float | N
     due = sorted((p for p in solved if p["due"] and p["due"] >= now), key=lambda p: p["due"])[:UPCOMING]
     active = [s for s in win["students"] if s["submissions"]]
     out = {
-        "reports": {"count": len(opened), "items": [
+        "reports": {"count": reports.count(user, class_id, "open"), "items": [
             {"id": r["id"], "ts": r["ts"], "email": r["email"], "name": names.get(r["email"], ""),
              "problem": r["problem"]} for r in opened[:SHOWN]]},
         "stuck": {"count": len(stuck), "items": stuck[:SHOWN], "threshold": progress.STUCK_SUBMITS},
         "idle": {"count": len(idle), "items": idle[:SHOWN], "days": progress.IDLE_DAYS},
         "unhelpful": {"count": lr["qa"]["unhelpful"], "items": [
             {k: a[k] for k in ("ts", "problem", "intent", "question", "reason")} for a in lr["unhelpful"][:SHOWN]]},
-        "reflections": {"count": len(lr["reflections"]), "items": [
+        # lr["reflections"] đã cắt còn learning.REFLECTIONS_SHOWN dòng: đếm trên mọi cặp
+        "reflections": {"count": sum(bool(p["reflection"]) for p in lr["pair_rows"]), "items": [
             {**{k: x[k] for k in ("ts", "email", "title", "text", "sid")}, "name": names.get(x["email"], "")}
             for x in lr["reflections"][:SHOWN]]},
         "judge_errors": int(je or 0),
@@ -135,8 +139,9 @@ def student(user: dict, email: str, class_id=None) -> dict:
         "classes": [{"id": c["id"], "name": c["name"]} for c in mine],
         "last": rows[-1]["ts"] if rows else None,
         "submissions": len(rows),
-        "solved": sum(c["status"] == "ac" for c in cells.values()),
-        "assigned": sum(p["assigned"] for p in prog["problems"]),
+        # cùng tập bài cho cả hai số: bài AC ngoài bộ đề / lộ trình không làm ra kiểu "6/3"
+        "solved": sum(cells.get(k, {}).get("status") == "ac" for k in keys),
+        "assigned": len(keys),
         "asks": sum(c["asks"] for c in cells.values()),
         "max_help": max((c["help"] for c in cells.values()), default=0),
         "stuck": [p["title"] for p in problems if p["cell"] and p["cell"]["status"] != "ac"

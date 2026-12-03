@@ -4,6 +4,7 @@
 import threading
 import time
 import unittest
+from unittest import mock
 
 from src import auth, classroom, dashboard, learning, reports
 from tests import test_auth
@@ -75,6 +76,32 @@ class TodoTests(DataDirCase, Fixture):
         # Quản trị thấy mọi bài nộp, kể cả bài a tự luyện ngoài bộ đề lớp
         self.assertEqual({p["key"]: p["ac"] for p in d["solved"]}, {"p1": 1, "p2": 0, "231A — Team": 0})
 
+    def test_counts_are_not_capped_by_shown_lists(self):
+        """Số đếm là tổng thật, không dừng ở số dòng learning.report giữ lại (REFLECTIONS_SHOWN) hay ở limit của
+        reports.listing."""
+        A = self.a["email"]
+        for i in range(learning.REFLECTIONS_SHOWN + 5):
+            _sub(A, f"Bài {i}", "WA")
+            self.assertTrue(learning.save_reflection(A, _sub(A, f"Bài {i}", "AC"), f"sửa lỗi bài {i}"))
+        for i in range(3):
+            _report(A, f"r{i}", self.a_p1)
+        listing = reports.listing
+        with mock.patch.object(reports, "listing", lambda *a, **k: listing(*a, **{**k, "limit": 2})):
+            d = dashboard.todo(self.ad)
+        self.assertEqual((d["reflections"]["count"], len(d["reflections"]["items"])), (25, dashboard.SHOWN))
+        self.assertEqual((d["reports"]["count"], len(d["reports"]["items"])), (3, 2))
+        self.assertEqual(reports.count(self.gv1, self.k1["id"], "open"), 3)
+        self.assertEqual(reports.count(self.gv2, status="open"), 0)  # a không thuộc lớp của gv2
+
+    def test_stuck_student_who_stopped_also_counts_as_idle(self):
+        """c nộp sai p2 sáu lần rồi 30 ngày không nộp: vừa kẹt vừa lâu không nộp (trước đây chỉ hiện ở "kẹt")."""
+        C = self.c["email"]
+        for _ in range(6):
+            _sub(C, "Đếm ước", "TLE", "tle", "p2", age_days=30)
+        d = dashboard.todo(self.gv1, self.k1["id"])
+        self.assertIn(C, [x["email"] for x in d["stuck"]["items"]])
+        self.assertEqual([(x["email"], x["days"]) for x in d["idle"]["items"]], [(C, 30), (self.b["email"], 20)])
+
     def test_scope(self):
         self.assertEqual(dashboard.todo(self.gv2, self.k2["id"])["students"], 1)
         with self.assertRaises(classroom.Forbidden):
@@ -102,6 +129,21 @@ class StudentTests(DataDirCase, Fixture):
         self.assertEqual({g["label"]: g["n"] for g in d["groups"]}, {"Quá thời gian": 5, "Tràn số nguyên": 2})
         self.assertEqual([r["text"] for r in d["reflections"]], ["quên dùng long long cho tổng"])
         self.assertEqual(d["latest_sid"], self.a_p2)
+
+    def test_solved_counts_only_assigned_problems(self):
+        """Quản trị không chọn lớp: KPI "x/y bài đã AC" đếm cùng tập bài (lộ trình), không ra kiểu "4/3"."""
+        import os
+
+        from src import roadmap
+        from tests.test_roadmap import _package
+
+        _package(os.environ["DOANTN_PACKAGES"], "p3", "Bài ba")
+        roadmap.save({"topics": [{"title": "Cơ bản", "problems": ["p1", "p2", "p3"], "skills": []}]})
+        A = self.a["email"]
+        for i in range(3):
+            _sub(A, f"Tự luyện {i}", "AC")
+        d = dashboard.student(self.ad, A)
+        self.assertEqual((d["solved"], d["assigned"]), (1, 3))
 
     def test_never_submitted(self):
         d = dashboard.student(self.gv1, self.c["email"])
