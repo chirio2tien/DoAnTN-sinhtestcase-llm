@@ -1972,6 +1972,7 @@ def _run(
             facts={"complexity": result.get("complexity"), "tle_profile": result.get("tle_profile")}
             if b0["kind"] == "tle" else None,
             statement=getattr(problem, "statement", "") or "",
+            line=(result.get("localization") or {}).get("line") or b0.get("line"),  # dòng tab Dòng nghi ngờ hiện
         )
         result["explanation"] = explanation
         log("explainer", explanation[:160].replace("\n", " "))

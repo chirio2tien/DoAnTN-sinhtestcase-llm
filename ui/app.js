@@ -2884,7 +2884,7 @@
       }
       const b = M.branches.filter((x) => x.line >= n.start && x.line <= (n.end ?? n.start));
       if (b.length && (n.kind === 'cond' || n.kind === 'loop')) {
-        html += `<p class="small muted" title="Cả bộ test, đo bằng llvm-cov">${b.map((x) => `điều kiện thỏa ${fmtInt(x.true_count)} lần · không thỏa ${fmtInt(x.false_count)} lần`).join('; ')}</p>`;
+        html += `<p class="small muted" title="Đo bằng llvm-cov trên mọi lần chạy, kể cả test lớn; số test ở trên chỉ tính các test đã đo đường đi">${b.map((x) => `mọi lần chạy, kể cả test lớn: điều kiện thỏa ${fmtInt(x.true_count)} lần · không thỏa ${fmtInt(x.false_count)} lần`).join('; ')}</p>`;
       }
       if (n.kind !== 'entry' && n.kind !== 'exit') html += `<p><button type="button" class="link-btn" data-open-line="${escapeAttr(n.start)}" aria-label="Mở dòng ${escapeAttr(n.start)} trong bài làm">Mở dòng ${escapeHtml(n.start)}</button></p>`;
       return html;

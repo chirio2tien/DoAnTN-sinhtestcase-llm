@@ -85,6 +85,8 @@
       if (model.sbfl) {
         const tied = new Set((L.tie_size > 1 ? L.tied_lines || [] : []).filter(valid));
         model.tieScore = model.maxScore;
+        // dòng đứng đầu sau khi máy chủ phá hòa (theo nhánh); điểm Ochiai bằng nhau không đủ để gắn "cao nhất"
+        const first = (L.ranking_full[0] || [])[0];
         let noted = 0;
         L.ranking_full.forEach(([line, score]) => {
           score = Number(score) || 0;
@@ -96,7 +98,7 @@
           rec.score = score;
           rec.spec = spec.get(line) || null;
           rec.tied = tied.has(line);
-          rec.top = score === model.maxScore;
+          rec.top = !(L.tie_size > 1) && line === first;
           if (trivial && !showTrivial) { if (rec.tied) rec.hiddenTie = true; model.hiddenScored++; return; }
           if (noted < MAX_NOTES) { rec.sbflNote = true; noted++; }
         });
@@ -347,7 +349,7 @@
       '<li title="Số test sai / số test đúng chạy qua dòng"><span class="f-heatmap-spec">✗ a/b · ✓ c/d</span></li>');
     if (model.tle) items.push('<li title="Nền vàng, thang log"><span class="f-heatmap-key f-heatmap-key-hot" aria-hidden="true"></span>chạy nhiều</li>');
     if (model.sanitizer) items.push('<li title="Nơi sanitizer dừng chương trình"><span class="f-heatmap-key f-heatmap-key-crash" aria-hidden="true"></span>chỗ dừng</li>');
-    if (model.branches) items.push('<li title="Số lần điều kiện thỏa / không thỏa qua mọi test"><b>thỏa</b> / <b>không thỏa</b>: số lần điều kiện được thỏa hay không</li>');
+    if (model.branches) items.push('<li title="Đo bằng llvm-cov trên mọi lần chạy của bộ test, kể cả test lớn, nên khác số test của Ochiai"><b>thỏa</b> / <b>không thỏa</b>: số lần điều kiện được thỏa hay không (mọi lần chạy, kể cả test lớn)</li>');
     return items.length ? `<ul class="f-heatmap-legend small">${items.join('')}</ul>` : '';
   }
 

@@ -341,6 +341,33 @@ const CODE = 'int main(){int n;cin>>n;long long s=0;\nfor(int i=0;i<n;i++){int x
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Báo cáo 03/12 (L11): Watermelon, dòng 6 (cin >> w) và dòng 8 (if … cout) cùng Ochiai 0,25; máy chủ đã phá hòa theo nhánh
+# (tie_size 1, dòng 8 đứng đầu) nhưng trang gắn "cao nhất" cho mọi dòng có điểm bằng điểm lớn nhất. In JSON: dòng có nhãn
+# "cao nhất", chú thích số lần thỏa / không thỏa.
+TIE = NOPASS.replace("np@student.tdmu.edu.vn", "tie@student.tdmu.edu.vn").replace(
+    "const CODE = 'int main(){int n;cin>>n;long long s=0;\\nfor(int i=0;i<n;i++){int x;cin>>x;s+=x;\\nif(i==0){cout<<x<<\" \";}\\n}\\ncout<<s;}\\n';",
+    "const CODE = '#include <iostream>\\nusing namespace std;\\n\\nint main() {\\n    int w;\\n    cin >> w;\\n\\n"
+    "    if (w % 2 == 0) cout << \"YES\";\\n    else cout << \"NO\";\\n    return 0;\\n}\\n';",
+).replace(
+    "localization: { method: 'sbfl-ochiai', line: 1, tie_size: 5, tied_lines: [1, 2, 3, 4, 5], failed_total: 9, passed_total: 0,\n"
+    "      ranking_full: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]], spectrum: [[1, 9, 0], [2, 9, 0], [3, 9, 0], [4, 9, 0], [5, 9, 0]],\n"
+    "      ranking: [], output_check: { tests: 9, extra: 9, missing: 0, same_count: false,\n"
+    "        suspects: [{ line: 3, code: 'if(i==0)', k: 1, matched: 9 }],\n"
+    "        example: { input: '2\\n1 1\\n', user: '1 2', expected: '2', extra: [{ pos: 1, value: '1' }] } } } };",
+    "coverage_llvm: { branches: [{ line: 8, true_count: 11, false_count: 10 }] },\n"
+    "    localization: { method: 'sbfl-ochiai', line: 8, tie_size: 1, tied_lines: [8], failed_total: 1, passed_total: 15,\n"
+    "      ranking_full: [[8, 0.25], [5, 0.25], [6, 0.25], [10, 0.25], [4, 0.25], [9, 0]],\n"
+    "      spectrum: [[8, 1, 15], [5, 1, 15], [6, 1, 15], [10, 1, 15], [4, 1, 15], [9, 0, 9]], ranking: [] } };",
+).replace(
+    "  const marked = await page.$$eval('.badge', (b) => b.filter((x) => /khớp phần in thừa/.test(x.textContent)).length);\n"
+    "  console.log(JSON.stringify({ sum, tied, marked, errors }));",
+    "  const top = await page.$$eval('.badge', (b) => b.filter((x) => x.textContent === 'cao nhất')\n"
+    "    .map((x) => { let n = x; while (n && !(n.previousElementSibling && n.previousElementSibling.dataset.line)) n = n.parentElement;\n"
+    "      return n ? n.previousElementSibling.dataset.line : null; }));\n"
+    "  const legend = await page.$eval('.f-heatmap-legend', (e) => e.textContent);\n"
+    "  console.log(JSON.stringify({ sum, tied, top, legend, errors }));",
+)
+
 # Tab Đồ thị sau một lượt chấm thật: chỉ còn Mạng test (đã bỏ "CFG + đường đi"), vẽ được, không lỗi JS.
 GRAPH = r"""
 const { chromium } = require('playwright');
@@ -1238,6 +1265,8 @@ class ClassUiTests(unittest.TestCase):
         cls.graph.write_text(SKIP_WELCOME + GRAPH, encoding="utf-8")
         cls.nopass = cls.tmp / "nopass.js"
         cls.nopass.write_text(SKIP_WELCOME + NOPASS, encoding="utf-8")
+        cls.tie = cls.tmp / "tie.js"
+        cls.tie.write_text(SKIP_WELCOME + TIE, encoding="utf-8")
         cls.proto = cls.tmp / "proto.js"
         cls.proto.write_text(SKIP_WELCOME + PROTO, encoding="utf-8")
         cls.assumed = cls.tmp / "assumed.js"
@@ -1505,6 +1534,17 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("thừa 1 (giá trị thứ 1)", out["sum"])
         self.assertNotIn("chưa tách được dòng lỗi", out["sum"])  # không liệt kê cả nhóm đồng hạng
         self.assertEqual((out["tied"], out["marked"]), (0, 1))
+
+    def test_only_the_tie_broken_line_is_marked_top(self):
+        self.assertNotEqual(TIE, NOPASS)
+        r = subprocess.run([NODE, str(self.tie), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertIn("Nghi ngờ nhất: dòng 8", out["sum"])
+        self.assertEqual(out["top"], ["8"])
+        self.assertIn("mọi lần chạy, kể cả test lớn", out["legend"])  # khác số test của Ochiai (✗ 1 · ✓ 15 test)
 
     def test_tests_grouped_by_subtask_with_big_tests_and_tests_only_download(self):
         r = subprocess.run([NODE, str(self.proto), self.base], cwd=ROOT, capture_output=True, text=True,

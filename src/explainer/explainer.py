@@ -14,6 +14,17 @@ def _system(name: str) -> str:
     return prompts.get(name) + prompts.get("untrusted_rule")
 
 
+def _code(source: str) -> str:
+    """Mã nguồn đánh số dòng như ô code của trang (bỏ \\r, tách theo \\n): trước đây gửi code trơn, LLM tự đếm và ghi
+    "dòng 7" trong khi trang ghi dòng 8 (báo cáo 03/12, L11)."""
+    from src.explainer.qa import _numbered
+
+    lines = source.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return _numbered(lines, 1, min(len(lines), 300))[:6000]
+
+
 def explain_bug(
     source: str,
     failing_input: str,
@@ -23,8 +34,10 @@ def explain_bug(
     ask: str | None = None,
     facts: dict | None = None,
     statement: str = "",
+    line: int | None = None,
 ) -> str:
-    """Giải thích lỗi đầu tiên. Lời giải thích luôn sinh khi đáp án còn khóa → bỏ code đã sửa (qa.redact_*).
+    """Giải thích lỗi đầu tiên. line: dòng nghi ngờ mà trang hiện (SBFL / sanitizer), ghi vào bằng chứng.
+    Lời giải thích luôn sinh khi đáp án còn khóa → bỏ code đã sửa (qa.redact_*).
 
     facts (chỉ TLE): {"complexity", "tle_profile"} đo được → vì sao chậm + hướng nhanh hơn theo tên kỹ thuật."""
     if bug_kind == "tle" and facts is not None:
@@ -36,7 +49,8 @@ def explain_bug(
         f"Failing stdin:\n{fence('INPUT', str(failing_input))}\n"
         f"User output:\n{fence('OUTPUT_BÀI_NỘP', repr(user_out))}\n"
         f"Brute output: {brute_out!r}\n"
-        f"Code:\n{fence('MÃ_NGUỒN', source[:4000])}\n"
+        + (f"Suspected line (fault localization): {line}\n" if line else "")
+        + f"Code (line-numbered as the student sees it):\n{fence('MÃ_NGUỒN', _code(source))}\n"
     )
     if ask:
         evidence += f"\nUser question:\n{fence('CÂU_HỎI', ask)}\n"
@@ -93,7 +107,7 @@ def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None) 
         f"Failing stdin: {len(failing_input or '')} chars (large)\n"
         f"Measured: {json.dumps({'complexity': cx, 'hot_line': hot}, ensure_ascii=False)}\n"
         f"Offline analysis:\n{offline}\n"
-        f"Code:\n{fence('MÃ_NGUỒN', source[:4000])}\n"
+        f"Code (line-numbered as the student sees it):\n{fence('MÃ_NGUỒN', _code(source))}\n"
     ) + (f"\nUser question:\n{fence('CÂU_HỎI', ask)}\n" if ask else "")
     try:
         reply = llm.chat(
