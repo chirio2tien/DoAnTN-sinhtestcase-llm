@@ -25,7 +25,7 @@ from src.localize.sanitizer import parse_python_traceback
 from src.oracle import checkers
 from src.oracle.icpc_verdict import kind_to_verdict
 from src.oracle.differential import checker_verdict, classify_failure, compare_outputs, minimize_input
-from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml
+from src.problem_ingest.ingest import load_from_benchmark_dir, parse_constraints_yaml, parse_limits
 from src.report.reporter import write_markdown, write_report
 from src import testbank
 from src.sandbox import pytrace
@@ -54,7 +54,8 @@ SBFL_MAX_TESTS = 60  # số test tối đa đo coverage dòng từng test cho SB
 SAN_TIMEOUT_S = 6.0
 TLE_PROBE_S = 0.5  # input TLE thu nhỏ tới khi bản contest chạy xong trong ngần này rồi mới đo profile
 TLE_INPUT_KEEP = 64 * 1024  # tle_profile.input giữ tối đa ngần này ký tự (UI tải/hiện lại input đã đo)
-CONTEST_TL_S = 2.0  # TL bản contest (sandbox.run_with_input mặc định)
+CONTEST_TL_S = 2.0  # TL bản contest khi đề không ghi giới hạn (sandbox.run_with_input mặc định)
+CONTEST_ML_MB = 256  # bộ nhớ khi đề không ghi giới hạn
 BIG_ORACLE_BUDGET_S = 30.0  # quỹ thời gian mỗi lượt cho oracle đồng thuận bỏ phiếu trên input lớn hơn ngưỡng "nhỏ"
 BIG_ORACLE_PER_TEST_S = 3.0  # cộng thêm cho mỗi test lớn / cỡ tối đa của suite: đủ để mọi test lớn có đáp án
 BIG_ORACLE_MAX_S = 120.0  # trần quỹ (lượt đầu của một đề; đáp án vào kho test nên lượt sau không tốn lại)
@@ -394,11 +395,11 @@ def _hot_line(inputs: list[str], cov_bin: str | None, work: Path, clang: dict | 
     return None
 
 
-def _estimate_complexity(constraints: dict, run, seed: int, log) -> dict:
+def _estimate_complexity(constraints: dict, run, seed: int, log, time_limit_s: float = CONTEST_TL_S) -> dict:
     """Độ phức tạp thực nghiệm trên bản contest (complexity.estimate + predict).
 
     Kích thước tăng ×4 từ min tới max của biến kích thước; dừng tăng khi một lần chạy > 1 s
-    hoặc đã đo quá 3 s (giữ tổng thời gian đo < ~4 s), rồi ngoại suy tới max với TL 2 s.
+    hoặc đã đo quá 3 s (giữ tổng thời gian đo < ~4 s), rồi ngoại suy tới max với TL của đề (time_limit_s).
     """
     try:
         var = complexity._size_field(fields(constraints)[1])
@@ -431,10 +432,16 @@ def _estimate_complexity(constraints: dict, run, seed: int, log) -> dict:
     if not est["points"]:
         log("complexity", "bỏ qua: make_sized_input không sinh được input theo kích thước")
         return {"note": "make_sized_input không sinh được input theo kích thước", "size_var": var.get("name")}
-    pred = complexity.predict(est, hi, time_limit_s=2.0)
+    pred = complexity.predict(est, hi, time_limit_s=time_limit_s)
     log("complexity", f"{est['label'] or 'chưa suy được bậc'} (k={est['slope']}, R²={est['r2']}, {len(est['points'])} điểm) "
                       f"→ {var.get('name')}={hi}: ~{pred['predicted_seconds']}s [{pred['verdict']}]")
     return {**est, **pred, "max_n": hi, "size_var": var.get("name")}
+
+
+def _icpc_limits(result: dict) -> dict:
+    lim = result.get("limits") or {}
+    return {"time_limit_ms": int(round((lim.get("time_limit_s") or CONTEST_TL_S) * 1000)),
+            "memory_limit_mb": lim.get("memory_limit_mb") or CONTEST_ML_MB}
 
 
 def _finish_compilation_error(result, problem, source, stderr, *, via: str, log, save: bool = True) -> dict:
@@ -492,6 +499,7 @@ def _finish_compilation_error(result, problem, source, stderr, *, via: str, log,
         compile_error=result["compile_error"],
         scorecard=scorecard,
         problem_title=problem.title,
+        **_icpc_limits(result),
     )
     result["icpc"]["source_sha256"] = (result.get("submission") or {}).get("sha256")
     result["icpc"]["executed_exact"] = False
@@ -589,6 +597,12 @@ def run_pipeline(
         "answer_gate": {},
         "explanation": None,
     }
+    # giới hạn theo đề (dòng "Time: 1 second · Memory: 64 megabytes" của đề Codeforces); đề không ghi → 2 giây,
+    # 256 MB như trước. Báo cáo kiểm thử 03/12/2026, L07: mọi đề chấm 2 giây nên code chậm hơn đề gốc vẫn AC
+    lim = parse_limits(problem.statement)
+    result["limits"] = {"time_limit_s": lim["time_limit_s"] or CONTEST_TL_S,
+                        "memory_limit_mb": lim["memory_limit_mb"] or CONTEST_ML_MB,
+                        "from_statement": lim["time_limit_s"] is not None}
 
     def log(stage: str, msg: str) -> None:
         result["stages"].append({"stage": stage, "msg": msg})
@@ -643,6 +657,7 @@ def _run(
                 pass
 
     log("ingest", f"{problem.title} | {len(problem.samples)} samples")
+    tl = result["limits"]["time_limit_s"]  # TL bản contest của đề này (run_pipeline)
     oracle_mode = "reference" if reference_source else "auto"
     gen_mode = "random" if os.environ.get("DOANTN_GEN_MODE", "traditional").strip().lower() == "random" else "traditional"
     seed = int(os.environ.get("DOANTN_SEED", "0") or 0)
@@ -939,7 +954,7 @@ def _run(
         from src.sandbox import py_fallback
 
         t = time.time()
-        r = py_fallback.run_python(user_bin, inp)
+        r = py_fallback.run_python(user_bin, inp, timeout_s=tl)
         r.setdefault("elapsed_s", time.time() - t)
         if r.get("exit_code") and not r.get("timed_out") and not r.get("sanitizer"):
             r["sanitizer"] = parse_python_traceback(r.get("stderr") or "", "user.py")
@@ -950,14 +965,14 @@ def _run(
             return _run_py(inp)
         # TLE do bản contest quyết định (quá TL → không chạy bản ASan); bản ASan/coverage chạy với
         # TL nới chỉ để lấy báo cáo sanitizer + profile (chậm vì instrument không phải TLE)
-        fast = sandbox.run_with_input(fast_bin, inp)
+        fast = sandbox.run_with_input(fast_bin, inp, timeout_s=tl)
         if fast["timed_out"] or user_bin == fast_bin:
             return fast
         return _merge_builds(fast, sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S), inp)
 
     def _batch_user(inputs: list[str]) -> list[dict]:
         """_run_user cho cả lô (Docker: mỗi bản một docker exec)."""
-        outs = sandbox.batch_run(fast_bin, inputs)
+        outs = sandbox.batch_run(fast_bin, inputs, timeout_s=tl)
         if user_bin != fast_bin:
             idx = [i for i, r in enumerate(outs) if not r["timed_out"]]
             san = sandbox.batch_run(user_bin, [inputs[i] for i in idx], timeout_s=SAN_TIMEOUT_S)
@@ -969,7 +984,7 @@ def _run(
         """Bản contest (g++ -O2): test lớn (phán TLE) + đo độ phức tạp."""
         if user_runtime == "python":
             return _run_py(inp)
-        return sandbox.run_with_input(fast_bin, inp)
+        return sandbox.run_with_input(fast_bin, inp, timeout_s=tl)
 
     def _run_brute(inp: str) -> dict:
         if not oracle.binary_path:
@@ -1406,7 +1421,7 @@ def _run(
                 slow = [t for t in inputs if _tle_input(t)]
                 rest = [t for t in inputs if t not in slow]
                 return (sandbox.boundary_events(_bin, rest, timeout_s=SAN_TIMEOUT_S)
-                        + sandbox.boundary_events(_bin, slow, timeout_s=CONTEST_TL_S))
+                        + sandbox.boundary_events(_bin, slow, timeout_s=tl))
     elif pycfg:
         # Python: bản đo = cây ast đã cài lời gọi đo (py_boundary), chạy trong sandbox Python của pytrace
         built = py_boundary.build(source_text)
@@ -1415,7 +1430,7 @@ def _run(
                 slow = [t for t in inputs if _tle_input(t)]
                 rest = [t for t in inputs if t not in slow]
                 return (py_boundary.events(_code, rest, str(work))
-                        + py_boundary.events(_code, slow, str(work), timeout_s=CONTEST_TL_S))
+                        + py_boundary.events(_code, slow, str(work), timeout_s=tl))
     if built is not None:
         result["boundary"] = {"points": len(built["points"]), "evaluated": None, "evaluated_before_llm": None,
                               "eq_hit_before_llm": None, "eq_hit_after": None, "percent_before": None,
@@ -1884,7 +1899,7 @@ def _run(
         skipped_fast.append("complexity")  # độ phức tạp chỉ cần để giải thích TLE
     elif os.environ.get("DOANTN_COMPLEXITY", "1") not in ("0", "false", "False"):
         try:
-            result["complexity"] = _estimate_complexity(constraints, _run_fast, seed, log)
+            result["complexity"] = _estimate_complexity(constraints, _run_fast, seed, log, time_limit_s=tl)
         except Exception as exc:
             log("complexity", f"skip: {exc}")
     lap("complexity")
@@ -1979,6 +1994,7 @@ def _run(
         compile_error=result.get("compile_error"),
         scorecard=scorecard,
         problem_title=problem.title,
+        **_icpc_limits(result),
     )
     if result.get("submission"):
         result["icpc"]["source_sha256"] = result["submission"].get("sha256")

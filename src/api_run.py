@@ -23,7 +23,7 @@ from urllib.request import urlopen
 
 import yaml
 
-from src.orchestrator import CONTEST_TL_S, run_pipeline
+from src.orchestrator import CONTEST_ML_MB, CONTEST_TL_S, run_pipeline
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -787,9 +787,9 @@ def package_tests(problem_id: str, first: int | None = None) -> list[tuple[str, 
 
 
 def load_package(problem_id: str) -> dict | None:
-    """Đề của một gói: {id, title, statement, samples, constraints_yaml} — không bao giờ kèm reference.cpp
+    """Đề của một gói: {id, title, statement, samples, constraints_yaml, limits} — không bao giờ kèm reference.cpp
     hay file .out (ngoài output của ví dụ trong đề); None nếu không có gói."""
-    from src.problem_ingest.ingest import load_from_benchmark_dir
+    from src.problem_ingest.ingest import load_from_benchmark_dir, parse_limits
 
     pkg = _package_path(problem_id)
     if pkg is None:
@@ -797,7 +797,8 @@ def load_package(problem_id: str) -> dict | None:
     problem = load_from_benchmark_dir(pkg)
     return {"id": problem_id, "title": problem.title, "statement": problem.statement,
             "samples": [{"input": x.input_text, "output": x.output_text} for x in problem.samples],
-            "constraints_yaml": _strip_notes(problem.constraints_yaml or "")}
+            "constraints_yaml": _strip_notes(problem.constraints_yaml or ""),
+            "limits": parse_limits(problem.statement)}
 
 
 def list_packages() -> list[dict]:
@@ -1066,8 +1067,10 @@ def judge_package(problem_id: str, code: str, language: str) -> dict:
     if not dmoj.available():
         return {"available": False}
     pkg = _package_path(problem_id)
+    lim = (load_package(problem_id) or {}).get("limits") or {}  # giới hạn ghi trong đề, như pipeline (L07)
     try:
-        out = dmoj.judge(pkg.parent, problem_id, code, language, time_limit_s=CONTEST_TL_S)
+        out = dmoj.judge(pkg.parent, problem_id, code, language, time_limit_s=lim.get("time_limit_s") or CONTEST_TL_S,
+                         memory_limit_kb=(lim.get("memory_limit_mb") or CONTEST_ML_MB) * 1024)
     except Exception as exc:  # timeout / cấu hình máy chấm: không làm hỏng lượt phân tích
         return {"available": True, "verdict": "IE", "error": f"Máy chấm DMOJ lỗi: {str(exc)[:300]}",
                 "compile_error": None, "tests": [], "passed": 0, "total": 0, "first_fail": None,

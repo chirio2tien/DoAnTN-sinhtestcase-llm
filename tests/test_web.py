@@ -646,7 +646,7 @@ class PackageTests(unittest.TestCase):
         status, data = call(f"/api/problem?id={PKG_ID}")
         self.assertEqual(status, 200)
         prob = data["problem"]
-        self.assertEqual(set(prob), {"id", "title", "statement", "samples", "constraints_yaml"})
+        self.assertEqual(set(prob), {"id", "title", "statement", "samples", "constraints_yaml", "limits"})
         self.assertEqual(prob["samples"][0], {"input": "8", "output": "YES"})
         self.assertIn("max: 100", prob["constraints_yaml"])
         self.assertNotIn("notes", prob["constraints_yaml"])
@@ -679,7 +679,8 @@ class PackageTests(unittest.TestCase):
             out = api_run.judge_package(PKG_ID, "int main(){}", "python")
         self.assertEqual(out["first_fail_input"], "2\n")
         self.assertEqual(judge.call_args.args[1:], (PKG_ID, "int main(){}", "python"))
-        self.assertEqual(judge.call_args.kwargs, {"time_limit_s": 2.0})
+        # đề không ghi giới hạn → mặc định 2 giây, 256 MB (L07: đề ghi thì DMOJ chấm theo đề)
+        self.assertEqual(judge.call_args.kwargs, {"time_limit_s": 2.0, "memory_limit_kb": 262144})
 
     def test_long_first_fail_input_truncated_and_downloadable(self):
         long_input = "9 " * 3000

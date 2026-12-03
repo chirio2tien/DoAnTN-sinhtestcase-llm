@@ -444,6 +444,7 @@
       })),
       constraints_yaml: p.constraints_yaml || '',
       url: p.source_url || p.url || '',
+      limits: p.limits || null,
       ...extra
     };
   }
@@ -528,6 +529,15 @@
     body.setAttribute('aria-labelledby', showVi ? 'tab-vi' : 'tab-en');
     if (origVi) body.removeAttribute('aria-labelledby');
     body.setAttribute('aria-label', 'Nội dung đề bài');
+    // giới hạn máy chấm dùng cho đề này (L07): đề ghi thì theo đề, không thì mặc định 2 giây · 256 MB
+    const lim = p.limits;
+    $('prob-limits').hidden = !lim;
+    if (lim) {
+      const tl = lim.time_limit_s ? `${String(lim.time_limit_s).replace('.', ',')} giây` : '2 giây';
+      const ml = `${lim.memory_limit_mb || 256} MB`;
+      $('prob-limits').textContent = `Giới hạn mỗi test: ${tl} · ${ml}` +
+        (lim.time_limit_s ? '' : ' (đề không ghi giới hạn, máy chấm dùng mặc định)');
+    }
     body.innerHTML = renderMd(text, { dropSamples: p.samples.length > 0, dropTitle: true }) ||
       '<p class="muted">Đề không có phần mô tả.</p>';
     $('tab-en').setAttribute('aria-selected', String(!showVi));
@@ -965,7 +975,14 @@
       d = await api(`/api/run?run_id=${encodeURIComponent(runId)}`);
     } catch (e) { d = null; }
     if (d && !s.package) {
-      if (d.problem) setProblem(normalizeProblem(d.problem, { source: 'history', set_label: 'mở lại từ Lịch sử' }), 'Lịch sử');
+      // đề lưu cùng lượt chấm không kèm giới hạn: lấy giới hạn máy chấm đã dùng (result.limits, L07)
+      const lim = d.result && d.result.limits;
+      const limits = lim ? { time_limit_s: lim.from_statement ? lim.time_limit_s : null,
+        memory_limit_mb: lim.memory_limit_mb } : null;
+      if (d.problem) {
+        setProblem(normalizeProblem({ limits, ...d.problem }, { source: 'history', set_label: 'mở lại từ Lịch sử' }),
+          'Lịch sử');
+      }
       else d = null;  // lượt chấm cũ không lưu đề: không đoán đề
     }
     if (d) {
