@@ -524,6 +524,19 @@ const [base, gvEmail] = process.argv.slice(2);
   await page.unroute('**/api/admin/student?*');
   await page.click('[data-pane="student"] [data-go="progress"]');
   await page.waitForSelector('#pg-rows .pg-btn');
+  // phản hồi về muộn: mở pga (máy chủ trả chậm 1,5 s), quay lại, mở ngay pgb. Phản hồi của pga về sau không được vẽ
+  // đè lên trang pgb; nếu vẽ đè, nhận xét gõ vào trang "pgb" sẽ gửi vào bài của pga
+  await page.route('**/api/admin/student?*pga*', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  await page.click('#pg-rows [data-student="pga@student.tdmu.edu.vn"]');
+  await page.click('[data-pane="student"] [data-go="progress"]');
+  await page.click('#pg-rows [data-student="pgb@student.tdmu.edu.vn"]');
+  await page.waitForFunction(() => /pgb@/.test(document.getElementById('stu-meta').textContent));
+  await page.waitForTimeout(2000);  // phản hồi của pga đã về
+  const late = await page.evaluate(() => ({ meta: document.getElementById('stu-meta').textContent,
+    flag: document.getElementById('stu-flag').hidden, steps: document.querySelectorAll('#stu-timeline .stu-dot').length }));
+  await page.unroute('**/api/admin/student?*pga*');
+  await page.click('[data-pane="student"] [data-go="progress"]');
+  await page.waitForSelector('#pg-rows .pg-btn');
   await page.selectOption('#f-class', { index: 1 });
   await page.waitForFunction(() => /class=/.test(document.getElementById('pg-csv').getAttribute('href')));
   const csvClass = await page.evaluate(async () => { const r = await fetch(document.getElementById('pg-csv').getAttribute('href'));
@@ -540,7 +553,7 @@ const [base, gvEmail] = process.argv.slice(2);
     need: document.getElementById('pg-need').textContent }));
   const dueHead = head.join('|');
   console.log(JSON.stringify({ login, groups, need, head, cells, lasts, injected, wide, csv, opened, csvClass, old, win, dueHead, home,
-    homeSub, pop, popWide, stu, denied, errors }));
+    homeSub, pop, popWide, stu, denied, late, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -1612,6 +1625,11 @@ class ClassUiTests(unittest.TestCase):
         self.assertIn("Gắn vào bài đang kẹt: Đếm ô tường", stu["target"])
         self.assertEqual(stu["comments"], ["Thử tay n = 1 trước khi nộp"])
         self.assertLessEqual(stu["wide"], 0)
+        # phản hồi của pga về muộn sau khi đã mở pgb: trang vẫn là của pgb (chưa nộp bài, không cờ kẹt)
+        late = out["late"]
+        self.assertIn("pgb@student.tdmu.edu.vn", late["meta"])
+        self.assertNotIn("pga@", late["meta"])
+        self.assertEqual((late["flag"], late["steps"]), (True, 0))
         # máy chủ từ chối bạn thứ hai: báo lỗi, không còn tên, dòng thời gian, cờ kẹt và ô nhận xét của pga
         denied = out["denied"]
         self.assertIn("không thuộc lớp của bạn", denied["msg"])
