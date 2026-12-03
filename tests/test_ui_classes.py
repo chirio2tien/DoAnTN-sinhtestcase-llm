@@ -488,6 +488,51 @@ const json = (body, status) => ({ status: status || 200, contentType: 'applicati
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Báo cáo 03/12 (L16): Lịch sử › Mở code bài Cake Leveling (đề Codeforces, lượt chấm hết hạn) chỉ thay code, đề vẫn là
+# đề đang mở; bấm Kiểm tra là chấm code Cake Leveling theo đề khác. Tham số thứ hai: "url" (bài nộp lưu link đề) hoặc
+# "none". In JSON: tên đề sau khi mở, lỗi khi bấm Kiểm tra, số lần gửi /api/run.
+HISTORY_CF = r"""
+const { chromium } = require('playwright');
+const [base, mode] = process.argv.slice(2);
+const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const URL_CF = 'https://codeforces.com/problemset/problem/2232/B';
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(async (email) => { await fetch('/api/auth/register', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: true, email, password: '12345678' }) }); },
+  `hcf-${mode}@student.tdmu.edu.vn`);
+  const sub = { id: 7, ts: Date.now() / 1000, email: 'x', problem: 'Cake Leveling', package: null, language: 'cpp',
+    verdict: 'WA', passed: 0, total: 1, code: 'int main() { return 7; }\n',
+    summary: mode === 'url' ? { run_id: 'het-han', url: URL_CF } : { run_id: 'het-han' } };
+  let runs = 0;
+  await page.route('**/api/submissions', (r) => r.fulfill(json({ ok: true, submissions: [sub] })));
+  await page.route('**/api/submission?id=*', (r) => r.fulfill(json({ ok: true, submission: sub })));
+  await page.route('**/api/run?run_id=*', (r) => r.fulfill(json({ ok: false, error: 'không còn lưu' }, 404)));
+  await page.route('**/api/run', (r) => { runs++; r.fulfill(json({ ok: false, error: 'không được gửi' }, 400)); });
+  await page.route('**/api/ingest/url', (r) => r.fulfill(json({ ok: true, problem: { title: 'Cake Leveling',
+    statement: 'Cho n chiếc bánh.', samples: [{ input: '1', output: '1' }], source_url: URL_CF } })));
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.click('#btn-history');
+  await page.waitForSelector('#history-rows [data-sid="7"] button');
+  await page.click('#history-rows [data-sid="7"] button');
+  await page.waitForFunction(() => document.getElementById('code-buggy').value.includes('return 7'));
+  await page.waitForTimeout(800);
+  const title = await page.evaluate(() => document.getElementById('problem-title').textContent);
+  await page.click('#btn-run');
+  await page.waitForTimeout(500);
+  const error = await page.evaluate(() => { const e = document.getElementById('run-error'); return e.hidden ? '' : e.textContent; });
+  console.log(JSON.stringify({ title, error, runs, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Tab Tiến độ: giảng viên thấy nhóm lỗi của lớp, danh sách cần hỗ trợ, bảng sinh viên × bài; bấm ô mở bài nộp.
 PROGRESS = r"""
 const { chromium } = require('playwright');
@@ -1306,6 +1351,8 @@ class ClassUiTests(unittest.TestCase):
         cls.learning.write_text(SKIP_WELCOME + LEARNING, encoding="utf-8")
         cls.history = cls.tmp / "history.js"
         cls.history.write_text(SKIP_WELCOME + HISTORY, encoding="utf-8")
+        cls.history_cf = cls.tmp / "history_cf.js"
+        cls.history_cf.write_text(SKIP_WELCOME + HISTORY_CF, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
         pkg.mkdir(parents=True)
         (pkg / "problem.md").write_text(GRID, encoding="utf-8")
@@ -1681,6 +1728,19 @@ class ClassUiTests(unittest.TestCase):
         self.assertLessEqual(out["wide"], 0)
         with mock.patch.dict(os.environ, env):
             self.assertEqual(knowledge.load_class(k["id"])[0]["title"], "Tràn số: lớp mình hay quên long long")
+
+    def test_reopened_code_is_not_judged_against_another_problem(self):
+        out = {}
+        for mode in ("url", "none"):
+            r = subprocess.run([NODE, str(self.history_cf), self.base, mode], cwd=ROOT, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=180)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            out[mode] = json.loads(r.stdout.strip().splitlines()[-1])
+            self.assertEqual(out[mode]["errors"], [], mode)
+        self.assertEqual(out["url"]["title"], "Cake Leveling")  # nạp lại đề từ link đã lưu
+        self.assertEqual(out["url"]["runs"], 1)  # đề khớp: được chấm
+        self.assertEqual((out["none"]["title"], out["none"]["runs"]), ("Đếm ô tường", 0))
+        self.assertIn("Cake Leveling", out["none"]["error"])
 
     def test_history_reopens_a_stored_run_with_its_result(self):
         r = subprocess.run([NODE, str(self.history), self.base], cwd=ROOT, capture_output=True, text=True,

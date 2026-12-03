@@ -425,7 +425,9 @@ class ServerAuthTests(DataDirCase):
                 "bugs": [{"kind": "logic_mismatch"}],
                 "subtasks": {"score": 40, "score_known": True, "subtasks": [{"group": "sample", "points": 10, "earned": 10, "status": "ok",
                                                         "verdict": None, "tests": 2}]}}
-        body = {"problem": {"title": "Tổng hai số", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}
+        cf = "https://codeforces.com/problemset/problem/1/A"
+        body = {"problem": {"title": "Tổng hai số", "samples": [{"input": "1", "output": "1"}], "url": cf},
+                "code": "int main(){}"}
         with mock.patch.object(api_run, "run_pipeline", return_value=fake):
             code, data = self.call(sv, "/api/run", body)
         self.assertEqual(code, 200, data)
@@ -437,6 +439,7 @@ class ServerAuthTests(DataDirCase):
         code, data = self.call(sv, f"/api/submission?id={sid}")
         self.assertEqual((code, data["submission"]["code"], data["submission"]["summary"]["subtasks"][0]["earned"]),
                          (200, "int main(){}", 10))
+        self.assertEqual(data["submission"]["summary"]["url"], cf)  # Lịch sử › Mở code nạp lại đề từ link này (L16)
         self.assertEqual(self.call(sv2, "/api/submissions")[1]["submissions"], [])
         self.assertEqual(self.call(sv2, f"/api/submission?id={sid}")[0], 404)  # bài người khác
         self.assertEqual(self.call(gv, f"/api/submission?id={sid}")[0], 200)  # giảng viên xem được

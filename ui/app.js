@@ -449,8 +449,11 @@
     };
   }
 
+  let mismatch = '';  // tên bài của code vừa mở từ Lịch sử khi đề đang mở là bài khác (L16)
+
   function setProblem(prob, viaLabel) {
     const prevKey = problemKey();
+    mismatch = '';
     Tram.state.problem = prob;
     if (prevKey !== problemKey(prob)) showComments([], '');  // nhận xét là của bài nộp vừa mở, không phải đề mới
     if (prevKey && prevKey !== problemKey(prob)) clearResults();
@@ -999,6 +1002,15 @@
       }
       return;
     }
+    // hết hạn lưu, đề không thuộc kho đề: nạp lại từ link Codeforces đã lưu cùng bài nộp; không có link thì đề đang
+    // mở là đề khác, Kiểm tra phải hỏi trước khi chấm (báo cáo kiểm thử 03/12/2026, L16)
+    const url = !s.package && s.summary && s.summary.url;
+    if (cfProblemId(url)) {
+      $('cf-url').value = url;
+      await fetchFromUrl();
+    }
+    const prob = Tram.state.problem;
+    if (!s.package && prob && prob.title !== s.problem) mismatch = s.problem;
     clearResults(); // hết hạn lưu: không để kết quả của một bài nộp khác nằm dưới code vừa mở
     showExpired(s, chat);
   }
@@ -1337,6 +1349,13 @@
     }
     if (!prob.samples.length) {
       showRunError('Đề chưa có ví dụ — dán lại đề kèm ví dụ.', '', [{ label: 'Mở ô dán đề', run: openPasteBox }]);
+      return;
+    }
+    if (mismatch) {
+      // code mở từ Lịch sử là của bài khác (L16): báo một lần, bấm lại thì chấm theo đề đang mở
+      showRunError(`Code vừa mở là bài “${mismatch}”, nhưng đề đang mở là “${prob.title}”.`,
+        'Tải lại đề đó (link Codeforces hoặc dán đề) rồi bấm Kiểm tra; bấm Kiểm tra lần nữa nếu vẫn muốn chấm theo đề đang mở.');
+      mismatch = '';
       return;
     }
     const typed = $('src-cf').hidden ? '' : cfProblemId($('cf-url').value);

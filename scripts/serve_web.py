@@ -1321,7 +1321,7 @@ class Handler(SimpleHTTPRequestHandler):
         title = prob.get("title") or ((api_run.load_package(package) or {}).get("title") if package else "") \
             or package or "Live"
         self._log("run", run_log_detail(title, verdict, result), tokens, ms)
-        sid = self._save_submission(result, title, package, language, code, tokens, ms)
+        sid = self._save_submission(result, title, package, language, code, tokens, ms, prob.get("url"))
         api_run.attach_submission(result["run_id"], sid)
         # vừa AC sau một chuỗi lần sai: trang mời viết một câu tự giải thích (POST /api/reflect)
         reflect = learning.fixed_now(self._email(), sid) if sid else None
@@ -1329,7 +1329,7 @@ class Handler(SimpleHTTPRequestHandler):
                          "result": api_run.web_view(result)})
 
     def _save_submission(self, result: dict, title: str, package: str | None, language: str, code: str, tokens: int,
-                         ms: int) -> int | None:
+                         ms: int, url: str | None = None) -> int | None:
         """Lịch sử bài nộp (bật đăng nhập): code + kết quả gọn. Verdict và số test từ api_run.result_summary, như trang
         kết quả và Nhật ký; điểm subtask chỉ lưu khi mọi nhóm đã kiểm được."""
         me = self._user()
@@ -1341,6 +1341,8 @@ class Handler(SimpleHTTPRequestHandler):
         verdict = final["verdict"]
         summary = {"verdict_name": icpc.get("verdict_name"), "error": roadmap.error_group(result),
                    "run_id": result.get("run_id"),
+                   # link đề Codeforces: lượt chấm hết hạn thì Lịch sử › Mở code nạp lại đề từ đây (L16)
+                   "url": url if isinstance(url, str) and url.startswith("https://codeforces.com/") else None,
                    # phiên bản bộ test cố định của đề và số test đúng trong bộ đó: ▲/▼ chỉ so cùng phiên bản (L08)
                    "suite": {k: (result.get("suite") or {}).get(k) for k in ("version", "passed", "checked")}
                    if result.get("suite") else None, "subtasks": [
