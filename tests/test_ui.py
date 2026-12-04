@@ -599,6 +599,46 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 """
 
 
+# Báo cáo 04/12 (N3): test quá thời gian ghi "Bạn in ra: tle" như thể code in chữ "tle". Lượt chấm giả lập: test 1 quá
+# thời gian chưa in gì, test 2 quá thời gian sau khi in "1 2". In JSON: ô "Bạn in ra" ở bảng và phần chi tiết hai test.
+TLE_ROW = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const row = (id, out) => ({ id, name: `test-${id}`, verdict: 'TLE', stdin: '5', stdout: out, stdin_full: '5\n',
+  stdout_full: out, expected: '3', expected_full: '3', message: 'tle' });
+const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+  icpc: { verdict: 'TLE', tests_passed: 0, tests_total: 2, time_limit_ms: 1000, protocol: [row(1, ''), row(2, '1 2')] },
+  bugs: [{ input: '5\n', kind: 'tle', user: '', brute: '3' }],
+  tests: [{ id: 1, input: '5\n', ok: false, kind: 'tle', user: '', brute: '3' },
+          { id: 2, input: '5\n', ok: false, kind: 'tle', user: '1 2', brute: '3' }], explanation: null };
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/run', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, run_id: 'r1', result }) }));
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { while (1); }\n');
+  await page.click('#btn-run');
+  await page.waitForSelector('#icpc-tbody .row-main', { state: 'attached' });
+  await page.click('[data-tab="tests"]');
+  const cells = await page.$$eval('#icpc-tbody .row-main td[data-label="Bạn in ra"]', (els) => els.map((e) => e.innerText.trim()));
+  const details = [];
+  for (const i of [0, 1]) {
+    await page.locator('#icpc-tbody .row-main [data-proto]').nth(i).click();
+    details.push(await page.locator('#icpc-tbody .row-detail').nth(i).locator('.proto-detail > div').nth(1).innerText());
+  }
+  const body = await page.evaluate(() => document.getElementById('icpc-tbody').innerText);
+  console.log(JSON.stringify({ cells, details, says_tle: /\btle\b/.test(body), errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -639,6 +679,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.busy.write_text(SKIP_WELCOME + BUSY, encoding="utf-8")
         cls.knowledge = cls.tmp / "knowledge.js"
         cls.knowledge.write_text(SKIP_WELCOME + KNOWLEDGE, encoding="utf-8")
+        cls.tle_row = cls.tmp / "tle_row.js"
+        cls.tle_row.write_text(SKIP_WELCOME + TLE_ROW, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -673,6 +715,13 @@ class ProblemSwitchTests(unittest.TestCase):
         out = self.switch("", self.stmt_lang)
         self.assertEqual((out["vi"]["tabs"], out["vi"]["lang"]), (False, "vi"))  # đề tiếng Việt: không có tab dịch
         self.assertEqual((out["en"]["tabs"], out["en"]["lang"], out["en"]["orig"]), (True, "en", "Bản gốc"))
+
+    def test_timed_out_test_says_it_was_stopped(self):
+        out = self.switch("", self.tle_row)
+        self.assertEqual(out["cells"], ["(dừng sau 1 giây, chưa in gì)", "1 2"])
+        self.assertEqual([" ".join(d.split()) for d in out["details"]],
+                         ["Bạn in ra (dừng sau 1 giây, chưa in gì)", "Bạn in ra 1 2 (dừng sau 1 giây)"])
+        self.assertFalse(out["says_tle"])
 
     def test_llm_model_is_picked_and_checked_before_saving(self):
         out = self.switch("", self.llm_pick)

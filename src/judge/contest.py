@@ -78,7 +78,7 @@ def build_icpc_submission(
                     "verdict": v,
                     "verdict_name": VERDICT_NAME.get(v, v),
                     "stdin": _preview(stdin_full),
-                    "stdout": _preview(stdout_full) or ("" if ok else str(t.get("kind") or v)),
+                    "stdout": _preview(stdout_full),  # không in gì: để trống (loại lỗi đã ở "message"), không ghi "tle"
                     "expected": _preview(expected_full),
                     "stdin_full": stdin_full,
                     "stdout_full": stdout_full,

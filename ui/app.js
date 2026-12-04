@@ -2447,7 +2447,7 @@
         `<td data-label="Kết quả"><span class="vcell"><span class="vtag ${vClass(v)}" title="${escapeAttr(PROTO_VI[v] || p.verdict_name || '')}">${Tram.term(v, v)}</span>` +
         `<span class="vname${grouped ? ' visually-hidden' : ''}">${escapeHtml(PROTO_VI[v] || p.verdict_name || '')}</span></span></td>` +
         `<td class="cell-io" data-label="Input"><span class="preview">${escapeHtml(preview(p.stdin))}</span></td>` +
-        `<td class="cell-io" data-label="Bạn in ra"><span class="preview">${escapeHtml(preview(p.stdout))}</span></td>` +
+        `<td class="cell-io" data-label="Bạn in ra">${v === 'TLE' && !str(p.stdout).trim() ? `<span class="muted small">${escapeHtml(stoppedNote(''))}</span>` : `<span class="preview">${escapeHtml(preview(p.stdout))}</span>`}</td>` +
         `<td class="cell-io" data-label="Kết quả đúng">${masked ? '<span class="muted small">Đang ẩn</span>' : `<span class="preview">${escapeHtml(preview(exp))}</span>`}</td>` +
         `<td class="cell-act"><button type="button" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="${id}" data-proto="${p._idx}">Xem<span class="visually-hidden"> chi tiết test ${escapeHtml(p.id)}</span></button></td></tr>` +
         `<tr class="row-detail" id="${id}" data-bad="${isBad ? 1 : 0}" hidden><td colspan="6"></td></tr>`;
@@ -2462,6 +2462,13 @@
   }
 
   const PROTO_OPEN = {};  // nhóm subtask người dùng đã tự mở / thu gọn (giữ khi vẽ lại bảng)
+
+  /** Test bị dừng vì quá thời gian (báo cáo 04/12, N3): nói rõ thay vì để trống hay ghi tên loại lỗi "tle". */
+  function stoppedNote(out) {
+    const r = Tram.state.lastRun && Tram.state.lastRun.result;
+    const tl = ((r && r.icpc && r.icpc.time_limit_ms) || 2000) / 1000;
+    return `(dừng sau ${String(tl).replace('.', ',')} giây${str(out).trim() ? '' : ', chưa in gì'})`;
+  }
 
   function protoDetailHtml(p) {
     const v = String(p.verdict || '').toUpperCase();
@@ -2479,10 +2486,11 @@
     const diff = v === 'WA' && !masked && exp ? firstDiff(out, exp) : null;
     const expHtml = v === 'JE' ? '<div class="masked">Chưa có kết quả đúng để so</div>'
       : masked ? maskHtml() : `<pre class="code-block">${markedOutput(exp, diff) || '(trống)'}</pre>${dl(k.exp)}`;
-    const msg = p.message && !['logic_mismatch', 'no_expected', 'ok'].includes(p.message) ? `<p class="small muted">Máy chấm: ${escapeHtml(p.message)}</p>` : '';
+    const msg = p.message && !['logic_mismatch', 'no_expected', 'ok', 'tle'].includes(p.message) ? `<p class="small muted">Máy chấm: ${escapeHtml(p.message)}</p>` : '';
+    const stopped = v === 'TLE' ? `<p class="small muted">${escapeHtml(stoppedNote(out))}</p>` : '';
     return '<div class="proto-detail">' +
       `<div><h4>Input</h4>${codeBlock(inp.slice(0, 4000).replace(/\n+$/, '') || '(trống)')}${dl(k.in)}</div>` +
-      `<div><h4>Bạn in ra</h4><pre class="code-block">${markedOutput(out, diff) || '(không in gì)'}</pre>${dl(k.out)}</div>` +
+      `<div><h4>Bạn in ra</h4>${v === 'TLE' && !out.trim() ? '' : `<pre class="code-block">${markedOutput(out, diff) || '(không in gì)'}</pre>`}${stopped}${dl(k.out)}</div>` +
       `<div><h4>Kết quả đúng</h4>${expHtml}</div></div>${msg}`;
   }
 
