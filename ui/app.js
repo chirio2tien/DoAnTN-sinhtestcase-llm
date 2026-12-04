@@ -1341,13 +1341,28 @@
     const llmBtn = $('btn-run-llm');
     const step = $('run-step');
     step.textContent = '';
+    // nút Sinh test khó trong khung "chưa nên coi là đúng" (needs-llm): nút ở thanh hành động bị ẩn, nên tiến độ
+    // phải hiện ở chính khung Kết quả, không chỉ ở khung code phía trên (báo cáo 04/12, lỗi 4)
+    const llmProg = $('llm-progress');
+    const llmBusy = on && llmBtn.dataset.busy === '1';
+    llmProg.hidden = !llmBusy;
+    llmProg.textContent = '';
+    document.querySelectorAll('[data-run-llm]').forEach((b) => {
+      b.disabled = llmBusy;
+      if (!llmBusy) b.textContent = 'Sinh test khó (LLM)';
+    });
     if (on) {
       const t0 = Date.now();
       let asking = false;
       const tick = () => {
         const s = Math.floor((Date.now() - t0) / 1000);
         $('run-elapsed').textContent = `${label}… ${fmtElapsed(s)}`;
-        if (llmBtn.dataset.busy === '1') llmBtn.textContent = `Đang chạy LLM… ${fmtElapsed(s)}`;
+        if (llmBusy) {
+          const busyText = `Đang chạy LLM… ${fmtElapsed(s)}`;
+          llmBtn.textContent = busyText;
+          document.querySelectorAll('[data-run-llm]').forEach((b) => { b.textContent = busyText; });
+          llmProg.textContent = busyText + (step.textContent ? ` · ${step.textContent}` : '');
+        }
         if (runRetryNote) step.textContent = runRetryNote;
         else if (progressId && s > 0 && s % 2 === 0 && !asking) {  // s = 0: POST có thể chưa tới máy chủ
           asking = true;

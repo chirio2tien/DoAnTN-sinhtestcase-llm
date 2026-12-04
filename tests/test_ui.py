@@ -845,6 +845,58 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Báo cáo "thử theo tên đề tài" 04/12, lỗi 4: lượt AC chưa chạy test LLM có khung "chưa nên coi là đúng" với nút Sinh test
+# khó (LLM); nút cùng tên ở thanh hành động bị ẩn, mà chữ "Đang chạy LLM… m:ss" chỉ cập nhật trên nút ẩn đó, nên khung
+# Kết quả đứng yên khoảng 2 phút. Lượt LLM giả lập trả kết quả sau 5 giây; tiến độ máy chủ đang ở bước LLM.
+LLM_PROGRESS = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const row = (id) => ({ id, name: `test-${id}`, verdict: 'AC', stdin: String(id), stdout: '1', stdin_full: String(id),
+  stdout_full: '1', expected: '1', expected_full: '1' });
+const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false, needs_llm: true }, oracle: { verified: true },
+  icpc: { verdict: 'AC', tests_passed: 2, tests_total: 2, protocol: [row(1), row(2)] }, bugs: [], tests: [], explanation: null };
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/health', async (route) => {
+    try {  // trang hỏi lại health định kỳ: lần hỏi lúc đóng trình duyệt không được làm hỏng script
+      const h = await (await route.fetch()).json();
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...h, llm: { ...(h.llm || {}), available: true } }) });
+    } catch (e) { /* trình duyệt đã đóng */ }
+  });
+  let calls = 0;
+  await page.route('**/api/run', async (route) => {
+    calls += 1;
+    if (calls > 1) await new Promise((r) => setTimeout(r, 5000));
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, run_id: `r${calls}`, result }) });
+  });
+  await page.route('**/api/run/progress*', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, progress: { done: ['ingest', 'static', 'generation', 'oracle', 'compile', 'small', 'large', 'boundary', 'coverage'] } }) }));
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForSelector('#needs-llm [data-run-llm]');
+  const before = await page.isVisible('#llm-progress');
+  await page.click('#needs-llm [data-run-llm]');
+  await page.waitForFunction(() => document.getElementById('llm-progress').textContent.includes('Bước đang làm'), null,
+    { timeout: 4500 });  // kết quả LLM giả lập về sau 5 giây
+  const during = await page.evaluate(() => {
+    const p = document.getElementById('llm-progress');
+    const b = document.querySelector('#needs-llm [data-run-llm]');
+    return { shown: !!p && !p.hidden && p.closest('#panel-results') !== null, text: p ? p.textContent : '',
+      button: b ? b.textContent : null, disabled: b ? b.disabled : null };
+  });
+  await page.waitForFunction(() => document.getElementById('llm-progress').hidden, null, { timeout: 10000 });
+  console.log(JSON.stringify({ before, during, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -899,6 +951,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.constraints_line.write_text(SKIP_WELCOME + CONSTRAINTS_LINE, encoding="utf-8")
         cls.counts_skip = cls.tmp / "counts_skip.js"
         cls.counts_skip.write_text(SKIP_WELCOME + COUNTS_SKIP, encoding="utf-8")
+        cls.llm_progress = cls.tmp / "llm_progress.js"
+        cls.llm_progress.write_text(SKIP_WELCOME + LLM_PROGRESS, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -981,6 +1035,16 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual(out["title"], "Sai kết quả ở test 4 trên 6 test")
         self.assertEqual(out["stats"][:3], ["4/6test đúng", "6test đã chạy", "1chưa chạy"])
         self.assertIn("3test trước lỗi", out["stats"])  # test 4 sai thì trước nó là 3 test, như tiêu đề
+
+    def test_hard_llm_tests_show_progress_in_the_results_panel(self):
+        out = self.switch("", self.llm_progress)
+        self.assertEqual(out["errors"], [])
+        self.assertFalse(out["before"])
+        d = out["during"]
+        self.assertTrue(d["shown"])
+        self.assertRegex(d["text"], r"^Đang chạy LLM… \d giây · Bước đang làm: LLM sinh test khó$")
+        self.assertRegex(d["button"], r"^Đang chạy LLM… \d giây$")
+        self.assertTrue(d["disabled"])
 
     def test_llm_model_is_picked_and_checked_before_saving(self):
         out = self.switch("", self.llm_pick)
