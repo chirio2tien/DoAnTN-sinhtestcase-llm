@@ -175,7 +175,9 @@ class HealthTests(unittest.TestCase):
         local = {"mode": "local", "docker_active": False, "daemon_up": False, "image_present": False}
         with mock.patch.object(web, "REFUSE_UNSAFE", True), mock.patch.object(web, "_sandbox_status", return_value=local), \
                 mock.patch("src.sandbox.jail.why", return_value="dựng thử lồng lỗi: Operation not permitted"), \
-                mock.patch.object(web.POOL, "run", side_effect=AssertionError("không được chạy code")):
+                mock.patch.object(web.POOL, "run", side_effect=AssertionError("không được chạy code")), \
+                mock.patch.object(web, "AUTH_ON", True), mock.patch.object(web.Handler, "_login_required", return_value=False), \
+                mock.patch("src.auth.log_activity") as logged:
             got = [call(p, {"code": "int main(){}", "problem": {"title": "A"}, "run_id": "x", "input": "1",
                             "line": 1, "exprs": "a"}) for p in ("/api/run", "/api/try", "/api/watch")]
             health = call("/api/health")[1]["sandbox"]
@@ -185,6 +187,8 @@ class HealthTests(unittest.TestCase):
             self.assertIn("Operation not permitted", data["error"])
             self.assertIn("DOANTN_ALLOW_UNSAFE_LOCAL=1", data["error"])
         self.assertTrue(health["refused"])
+        self.assertEqual([c.args[1] for c in logged.call_args_list], ["sandbox"] * 3)  # Nhật ký ghi lý do
+        self.assertIn("Operation not permitted", logged.call_args_list[0].args[2])
         with mock.patch.object(web, "REFUSE_UNSAFE", True), \
                 mock.patch.object(web, "_sandbox_status", return_value={**local, "mode": "jail"}):
             self.assertIsNone(web._sandbox_refusal())  # có lồng: chấm bình thường

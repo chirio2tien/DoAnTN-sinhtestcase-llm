@@ -354,6 +354,11 @@ class Handler(SimpleHTTPRequestHandler):
         if AUTH_ON:  # tắt đăng nhập: không biết ai dùng, không ghi nhật ký (cũng không ghi vào data/ khi chạy test)
             auth.log_activity(self._email(), action, detail, tokens, ms)
 
+    def _refuse_unsafe(self, refusal: str) -> None:
+        """Từ chối chạy code vì không cách ly được (L01): trả 503 và ghi lý do vào Nhật ký cho quản trị."""
+        self._log("sandbox", refusal[:300])
+        self._json(503, {"ok": False, "error": refusal, "sandbox": "unsafe"})
+
     def _traffic(self, kind: str, **values) -> None:
         """Một dòng số liệu tải (src/traffic.py). Như _log: tắt đăng nhập thì không ghi."""
         if AUTH_ON:
@@ -1291,7 +1296,7 @@ class Handler(SimpleHTTPRequestHandler):
         llm_tests = data.get("llm_tests") is True
         refusal = _sandbox_refusal()
         if refusal:
-            self._json(503, {"ok": False, "error": refusal, "sandbox": "unsafe"})
+            self._refuse_unsafe(refusal)
             return
         if self._limited("run"):
             return
@@ -1485,7 +1490,7 @@ class Handler(SimpleHTTPRequestHandler):
         lượt."""
         refusal = _sandbox_refusal()
         if refusal:
-            self._json(503, {"ok": False, "error": refusal, "sandbox": "unsafe"})
+            self._refuse_unsafe(refusal)
             return
         entry = api_run.get_run(data.get("run_id") or "")
         if entry is None:
