@@ -716,6 +716,39 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
 """
 
 
+# Báo cáo 04/12 (L02 lần 2): 1547B ghi "0/39 test đúng" cạnh "49 test đã chạy" và tiêu đề "test 1 trên 49 test": hai mẫu
+# số khác nhau khi có test chưa có đáp án. Lượt chấm giả lập: 5 test chạy, 1 test so được (sai), 4 test chưa có đáp án.
+COUNTS = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const row = (id, v) => ({ id, name: `test-${id}`, verdict: v, stdin: String(id), stdout: '1', stdin_full: String(id),
+  stdout_full: '1', expected: v === 'WA' ? '2' : null, expected_full: v === 'WA' ? '2' : null });
+const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+  icpc: { verdict: 'WA', tests_passed: 0, tests_total: 5, protocol: [row(1, 'WA'), row(2, 'JE'), row(3, 'JE'), row(4, 'JE'), row(5, 'JE')] },
+  subtasks: { score: 0, score_known: false, subtasks: [{ group: 'small', tests: 5, ok: 0, fail: 1, unchecked: 4, points: 100, earned: 0, status: 'fail' }] },
+  bugs: [{ input: '1\n', kind: 'logic_mismatch', user: '1', brute: '2', line: 1 }], tests: [], explanation: null };
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/run', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, run_id: 'r1', result }) }));
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForFunction(() => !document.getElementById('panel-results').hidden);
+  const title = await page.evaluate(() => document.getElementById('verdict-title').textContent);
+  const stats = await page.evaluate(() => Array.from(document.querySelectorAll('#verdict .stats li')).map((li) => li.textContent));
+  console.log(JSON.stringify({ title, stats, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -762,6 +795,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.fix_note.write_text(SKIP_WELCOME + FIX_NOTE, encoding="utf-8")
         cls.stale = cls.tmp / "stale.js"
         cls.stale.write_text(SKIP_WELCOME + STALE, encoding="utf-8")
+        cls.counts = cls.tmp / "counts.js"
+        cls.counts.write_text(SKIP_WELCOME + COUNTS, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -817,6 +852,11 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual(out["other"], {"shown": True, "stale": True,
                                         "note": "Kết quả của đề Đếm ô tường, bấm Kiểm tra để chấm đề đang mở."})
         self.assertEqual(out["back"], {"shown": True, "stale": False, "note": ""})  # quay lại đúng đề: hết mờ
+
+    def test_title_has_no_second_denominator_when_some_tests_have_no_answer(self):
+        out = self.switch("", self.counts)
+        self.assertEqual(out["title"], "Sai kết quả ở test 1")  # không ghi "trên 5 test" cạnh "0/1 test đúng"
+        self.assertEqual(out["stats"][:3], ["0/1test đúng", "5test đã chạy", "4chưa so được"])
 
     def test_llm_model_is_picked_and_checked_before_saving(self):
         out = self.switch("", self.llm_pick)

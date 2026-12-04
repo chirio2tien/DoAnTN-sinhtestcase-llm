@@ -1750,7 +1750,9 @@
     const total = counts ? counts.run : (icpc.tests_total ?? rows.length);
     const passed = counts ? counts.ok : (icpc.tests_passed ?? rows.filter((p) => !rowIsBad(p)).length);
     const firstBad = rows.find(rowIsBad);
-    const at = firstBad ? ` ở test ${firstBad.id} trên ${total} test` : '';
+    // có test chưa có đáp án thì "trên N test" là mẫu số thứ hai cạnh ô "x/y test đúng" (L02, kiểm lại 04/12: 1547B
+    // "0/39 test đúng" mà tiêu đề "test 1 trên 49 test"): bỏ, số test đã chạy đã có ô riêng
+    const at = firstBad ? ` ở test ${firstBad.id}${counts && counts.unchecked ? '' : ` trên ${total} test`}` : '';
     const out = { total, passed, firstBad };
     const ce = r.compile_error || icpc.verdict === 'CE' || (b0 && b0.kind === 'compile_error') || (r.scorecard && r.scorecard.verdict === 'CE');
     if (ce) {
