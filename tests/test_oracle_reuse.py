@@ -81,5 +81,40 @@ class OracleReuseTests(unittest.TestCase):
         self.assertTrue(r["oracle"]["verified"])
 
 
+    def compiled_saved(self, run) -> int:
+        """Số lần biên dịch lời giải đã lưu (saved_*.cpp) trong một lượt chấm."""
+        real, names = sandbox.compile_program, []
+
+        def spy(path, *a, **kw):
+            names.append(Path(path).name)
+            return real(path, *a, **kw)
+        with mock.patch("src.solver.brute.sandbox.compile_program", side_effect=spy):
+            run()
+        return sum(n.startswith("saved_") for n in names)
+
+    def test_saved_solutions_are_not_compiled_again(self):
+        """Báo cáo 04/12 (L09, cách c): lượt dùng lại lời giải đã lưu vẫn biên dịch lại cả 4 lời giải, 3–4 giây mỗi
+        lượt. Bản chạy được giữ theo hash mã nguồn: lượt sau chép bản đã có, không biên dịch."""
+        self.run_web()
+        self.assertEqual(self.compiled_saved(self.run_web), 1)  # lời giải dựng bằng hàm giả chưa có bản lưu
+        third = {}
+        self.assertEqual(self.compiled_saved(lambda: third.update(self.run_web())), 0)
+        self.assertTrue(third["oracle"]["reused"])
+        self.assertEqual(api_run.result_summary(third)["verdict"], "WA")  # bản chép vẫn chạy và bắt w = 2
+
+    def test_consensus_build_keeps_binaries_for_the_next_run(self):
+        from src.solver import brute
+        problem = orchestrator.load_from_benchmark_dir(P001)
+        env = {"DOANTN_TESTBANK_DIR": str(Path(self.tmp) / "bank")}
+        with mock.patch.dict(os.environ, env):
+            work = Path(self.tmp) / "build"
+            work.mkdir()
+            src = work / "cand_1.cpp"
+            src.write_text(REF, encoding="utf-8")
+            binary = sandbox.compile_program(str(src), work_dir=str(work))
+            brute._consensus_result([(REF, binary, "llm")], ["2\n", "8\n"], None, "thử")
+            self.assertEqual(self.compiled_saved(lambda: brute.reuse_oracle(
+                problem, ["2\n"], {"runtime": "cpp", "codes": [REF]}, work_dir=str(Path(self.tmp) / "reuse"))), 0)
+
 if __name__ == "__main__":
     unittest.main()

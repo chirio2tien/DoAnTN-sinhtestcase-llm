@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 import re
+import shutil
 import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
@@ -750,10 +753,46 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
     return result
 
 
+def _bin_cache(code: str) -> Path:
+    """Bản chạy đã biên dịch của một lời giải, theo hash mã nguồn và nơi biên dịch (Docker hay máy chủ), trong kho test
+    (DOANTN_TESTBANK_DIR/_bin). Lượt dùng lại lời giải đã lưu trước đây biên dịch lại 4 lời giải, 3–4 giây mỗi lượt
+    (báo cáo kiểm thử 04/12/2026, L09 cách c)."""
+    from src import testbank
+    where = "docker" if sandbox._docker_available() else "local"
+    return testbank.bank_dir() / "_bin" / (hashlib.sha256(f"{where}\0{code}".encode("utf-8")).hexdigest()[:32] + ".bin")
+
+
+def _keep_binary(code: str, binary: str) -> None:
+    cached = _bin_cache(code)
+    if cached.is_file():
+        return
+    try:  # chép ra file tạm rồi đổi tên: hai lượt chấm song song không đọc phải bản chép dở
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cached.with_suffix(f".{os.getpid()}.tmp")
+        shutil.copy2(binary, tmp)
+        os.replace(tmp, cached)
+    except OSError:
+        pass
+
+
+def _compile_saved(src: Path, code: str, work: Path) -> str:
+    """Lời giải đã lưu: chép bản chạy đã có vào work, không có thì biên dịch rồi giữ lại cho lượt sau."""
+    cached = _bin_cache(code)
+    if cached.is_file():
+        out = work / (src.stem + ".bin")
+        shutil.copy2(cached, out)
+        return str(out)
+    binary = sandbox.compile_program(str(src), work_dir=str(work))
+    _keep_binary(code, binary)
+    return binary
+
+
 def _consensus_result(good: list[tuple[str, str, str]], tests: list[str], match, how: str) -> BruteForceResult:
     """good = (code, binary, kiểu prompt) của các lời giải đã qua ví dụ → bỏ phiếu trên tests, chọn bản khớp đa số
     nhiều nhất làm oracle chính."""
     tests = list(dict.fromkeys(t if t.endswith("\n") else t + "\n" for t in tests))[:CONSENSUS_MAX_TESTS]
+    for code, binary, _ in good:  # lượt sau dùng lại lời giải đã lưu thì không phải biên dịch lại
+        _keep_binary(code, binary)
     outputs = []
     for _, binary, _ in good:
         runs = sandbox.batch_run(binary, tests) if tests else []
@@ -796,7 +835,7 @@ def reuse_oracle(problem: Problem, tests: list[str], saved: dict | None,
         src = work / f"saved_{i + 1}.cpp"
         src.write_text(code, encoding="utf-8")
         try:
-            binary = sandbox.compile_program(str(src), work_dir=str(work))
+            binary = _compile_saved(src, code, work)
         except Exception:
             continue
         if _verify_samples(binary, problem.samples, match=match):
