@@ -674,6 +674,48 @@ const result = (passed) => ({ problem: 'Đếm ô tường', package: 'dem_o_tuo
 """
 
 
+# Báo cáo 04/12 (N2): bấm "Làm tiếp: 1547B" ở Lộ trình, đề đổi mà khung Kết quả vẫn là lượt Watermelon. Chấm (giả lập)
+# Đếm ô tường, tải 231A, rồi mở lại Đếm ô tường. In JSON: khung Kết quả sau mỗi lần đổi đề (hiện, mờ, dòng ghi chú).
+STALE = r"""
+const { chromium } = require('playwright');
+const [base, mode, cf] = process.argv.slice(2);
+const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+  icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1, protocol: [] },
+  bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: '4', line: 1 }], tests: [], explanation: null };
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/ingest/url', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, problem: JSON.parse(cf) }) }));
+  await page.route('**/api/run', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, run_id: 'r1', result }) }));
+  const panel = () => page.evaluate(() => { const p = document.getElementById('panel-results'), n = document.getElementById('results-stale');
+    return { shown: !p.hidden, stale: p.classList.contains('is-stale'), note: n.hidden ? '' : n.textContent }; });
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForFunction(() => !document.getElementById('panel-results').hidden);
+  const judged = await panel();
+  await page.click('label[for="src-cf-radio"]');
+  await page.fill('#cf-url', 'https://codeforces.com/contest/231/problem/A');
+  await page.click('#btn-fetch');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === '231A — Team');
+  const other = await panel();
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  const back = await panel();
+  console.log(JSON.stringify({ judged, other, back, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -718,6 +760,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.tle_row.write_text(SKIP_WELCOME + TLE_ROW, encoding="utf-8")
         cls.fix_note = cls.tmp / "fix_note.js"
         cls.fix_note.write_text(SKIP_WELCOME + FIX_NOTE, encoding="utf-8")
+        cls.stale = cls.tmp / "stale.js"
+        cls.stale.write_text(SKIP_WELCOME + STALE, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -765,6 +809,13 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual(out["notes"], [
             {"text": "Đã thay đổi dòng 2, trong vùng nghi ngờ lần trước", "ok": False},  # vẫn 3/5: chưa sửa được
             {"text": "✓ Đã sửa dòng 2, trong vùng nghi ngờ lần trước", "ok": True}])   # 3/5 → 4/5
+
+    def test_result_of_another_problem_is_dimmed_and_named(self):
+        out = self.switch("", self.stale)
+        self.assertEqual(out["judged"], {"shown": True, "stale": False, "note": ""})
+        self.assertEqual(out["other"], {"shown": True, "stale": True,
+                                        "note": "Kết quả của đề Đếm ô tường, bấm Kiểm tra để chấm đề đang mở."})
+        self.assertEqual(out["back"], {"shown": True, "stale": False, "note": ""})  # quay lại đúng đề: hết mờ
 
     def test_llm_model_is_picked_and_checked_before_saving(self):
         out = self.switch("", self.llm_pick)

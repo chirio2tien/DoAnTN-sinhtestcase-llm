@@ -456,7 +456,7 @@
     mismatch = '';
     Tram.state.problem = prob;
     if (prevKey !== problemKey(prob)) showComments([], '');  // nhận xét là của bài nộp vừa mở, không phải đề mới
-    if (prevKey && prevKey !== problemKey(prob)) clearResults();
+    markStale();  // đổi đề: kết quả cũ mờ đi, ghi rõ của đề nào (N2); quay lại đúng đề đó thì hết mờ
     stmtLang = 'orig';
     renderProblem();
     const n = prob.samples.length;
@@ -3472,6 +3472,18 @@
     Tram.emit('reset');
     updateChangedBadge();
     showReflect(null);
+    markStale();
+  }
+
+  /** Đề đang mở khác đề của lượt chấm đang hiện (báo cáo kiểm thử 04/12/2026, N2: bấm "Làm tiếp: 1547B" ở Lộ trình mà
+   *  khung Kết quả vẫn là lượt Watermelon): làm mờ khung Kết quả và ghi rõ của đề nào, vẫn xem lại được. */
+  function markStale() {
+    const lr = Tram.state.lastRun;
+    const stale = !!(lr && lr.problemKey && Tram.state.problem && lr.problemKey !== problemKey());
+    $('panel-results').classList.toggle('is-stale', stale);
+    const note = $('results-stale');
+    note.hidden = !stale;
+    note.textContent = stale ? `Kết quả của đề ${lr.title || 'trước'}, bấm Kiểm tra để chấm đề đang mở.` : '';
   }
 
   // opts.revealed: lượt chấm mở lại từ Lịch sử mà người học đã đoán xong từ trước (máy chủ không còn giữ kết quả đúng)
@@ -3485,6 +3497,7 @@
       source: payload.code,
       language: payload.language,
       problemKey: problemKey(),
+      title: (Tram.state.problem && Tram.state.problem.title) || result.problem || '',
       at: new Date().toISOString(),
       llm_tests: !!payload.llm_tests
     };
@@ -3513,6 +3526,7 @@
     document.body.classList.add('has-mobile-bar');
     setStep(4);
     updateChangedBadge();
+    markStale();
 
     // replay: mở lại lượt chấm cũ (Lịch sử, quay lại trang), không phải lần nộp mới (báo cáo 04/12, N1)
     Tram.emit('result', { result, run_id: data.run_id, source: payload.code, language: payload.language, problemKey: lastRun.problemKey,

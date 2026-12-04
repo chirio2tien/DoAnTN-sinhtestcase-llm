@@ -891,3 +891,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .rm-skills, .rm-pick { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); }
 .rm-skills label, .rm-pick label { display: inline-flex; align-items: center; gap: 6px; }
 .rm-pick { max-height: 240px; overflow: auto; }
+
+/* Đề đang mở khác đề của lượt chấm đang hiện (báo cáo 04/12, N2): vẫn xem lại được nhưng mờ đi */
+.panel.results.is-stale > :not(.panel-head):not(#results-stale) { opacity: .45; }
