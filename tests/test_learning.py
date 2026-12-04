@@ -186,6 +186,17 @@ class ReflectTests(DataDirCase, Fixture):
         self.assertEqual(learning.fixed_now(B, _sub(B, "Bài dán tay", "AC"))["tries"], 2)
         self.assertIsNone(learning.fixed_now(None, self.a_p1))
 
+    def test_unsure_ac_is_not_fixed_yet(self):
+        """Báo cáo kiểm thử 04/12/2026 (B08): AC khi chưa chạy test LLM ("chưa nên coi là đúng") đã mời viết câu tự
+        giải thích dù code vẫn còn lỗi. Nay lần đó không mời; lần AC sau vòng LLM mới mời, tính cả chuỗi lần sai."""
+        B = self.b["email"]
+        _sub(B, "Tổng hai số B08", "WA", "sai_ket_qua")
+        unsure = _sub(B, "Tổng hai số B08", "AC", unsure=True)
+        self.assertIsNone(learning.fixed_now(B, unsure))
+        sure = _sub(B, "Tổng hai số B08", "AC", unsure=False)
+        self.assertEqual((learning.fixed_now(B, sure)["group"], learning.fixed_now(B, sure)["tries"]),
+                         ("sai_ket_qua", 3))
+
     def test_save_reflection(self):
         A = self.a["email"]
         auth.note_help(self.a_p1, asked=True)  # summary đã có trường khác: phải giữ nguyên

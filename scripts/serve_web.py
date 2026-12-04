@@ -1404,6 +1404,8 @@ class Handler(SimpleHTTPRequestHandler):
                    "run_id": result.get("run_id"),
                    # link đề Codeforces: lượt chấm hết hạn thì Lịch sử › Mở code nạp lại đề từ đây (L16)
                    "url": url if isinstance(url, str) and url.startswith("https://codeforces.com/") else None,
+                   # AC nhưng chưa chạy test LLM ("chưa nên coi là đúng"): chưa tính là đã sửa xong (B08)
+                   "unsure": bool((result.get("answer_gate") or {}).get("needs_llm")),
                    # phiên bản bộ test cố định của đề và số test đúng trong bộ đó: ▲/▼ chỉ so cùng phiên bản (L08)
                    # llm_tests: số test vòng LLM của lượt, ngoài bộ test chung (Lịch sử ghi "lộ lỗi sau vòng LLM", B10)
                    "suite": {k: (result.get("suite") or {}).get(k) for k in ("version", "passed", "checked", "llm_tests")}

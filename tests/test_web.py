@@ -1104,6 +1104,16 @@ class SavedVerdictTests(unittest.TestCase):
         wa = {**ok, "icpc": {"verdict": "PARTIAL"}, "bugs": [{"kind": "logic_mismatch"}]}
         self.assertEqual(self.saved(wa), "WA")
 
+    def test_ac_before_llm_round_is_saved_as_unsure(self):
+        # B08: AC còn "chưa nên coi là đúng" (answer_gate.needs_llm) → summary.unsure, learning.fixed_now không mời
+        ok = {"icpc": {"verdict": "AC"}, "bugs": [], "oracle": {"status": "verified"}}
+        for gate, unsure in (({"needs_llm": True}, True), ({}, False)):
+            h, got = object.__new__(web.Handler), {}
+            with mock.patch.object(web.Handler, "_user", return_value={"email": "sv@student.tdmu.edu.vn"}), \
+                    mock.patch.object(web.auth, "save_submission", side_effect=lambda *a, **k: got.update(k) or 1):
+                h._save_submission({**ok, "answer_gate": gate}, "4A", None, "cpp", "code", 0, 0)
+            self.assertEqual((got["verdict"], got["summary"]["unsure"]), ("AC", unsure))
+
     def test_one_summary_for_every_screen(self):
         """Báo cáo kiểm thử 03/12/2026, L02: cùng lượt chấm mà trang kết quả ghi 18/20, Lịch sử và Bài nộp ghi 12/14
         (chỉ đếm test của icpc, không đếm test lớn), Nhật ký ghi PARTIAL / TLE (verdict của bộ tính điểm). Một hàm

@@ -89,14 +89,16 @@ def vote(email: str | None, answer_id, helpful, reason="") -> bool:
 
 def fixed_now(email: str | None, sid: int | None) -> dict | None:
     """Bài nộp `sid` của `email` là lần AC ngay sau một chuỗi lần nộp sai cùng bài (tính từ lần AC trước, nếu có) →
-    {sid, group, label, tries}: trang kết quả mời viết một câu tự giải thích. Không phải, hoặc lỗi database → None."""
+    {sid, group, label, tries}: trang kết quả mời viết một câu tự giải thích. Không phải, hoặc lỗi database → None.
+    Lần AC còn "chưa nên coi là đúng" (summary.unsure: chưa chạy test LLM) không mời và không cắt chuỗi lần sai
+    (báo cáo kiểm thử 04/12/2026, B08: trang mời viết khi code vẫn còn lỗi)."""
     if not email or not sid:
         return None
     try:
         with auth._db() as con:
-            row = con.execute("SELECT id, email, problem, package, verdict FROM submissions WHERE id = ?",
+            row = con.execute("SELECT id, email, problem, package, verdict, summary FROM submissions WHERE id = ?",
                               (int(sid),)).fetchone()
-            if row is None or row["email"] != email or row["verdict"] != "AC":
+            if row is None or row["email"] != email or row["verdict"] != "AC" or progress._summary(row).get("unsure"):
                 return None
             same, arg = (("package = ?", row["package"]) if row["package"]
                          else ("package IS NULL AND problem = ?", row["problem"]))  # cùng khóa bài như _pairs
@@ -106,7 +108,7 @@ def fixed_now(email: str | None, sid: int | None) -> dict | None:
         return None
     streak = []
     for r in before:  # mới nhất trước, dừng ở lần AC trước đó
-        if r["verdict"] == "AC":
+        if r["verdict"] == "AC" and not progress._summary(r).get("unsure"):
             break
         streak.append(r)
     fails = [r for r in streak if r["verdict"] not in _NO_FAIL]
