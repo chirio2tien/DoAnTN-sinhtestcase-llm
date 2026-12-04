@@ -116,7 +116,19 @@ def run_log_detail(title: str, verdict: str, result: dict) -> str:
     return " · ".join(parts)
 
 
-FULL_MSG = "Máy chủ đang đầy ({running} bài đang chấm, {waiting} bài chờ) — thử lại sau ít phút."
+def gen_log_detail(title: str, gen: dict) -> str:
+    """Dòng Nhật ký của bộ sinh test do LLM viết (báo cáo kiểm thử 04/12/2026, B07): số input in ra, số được thêm, lý
+    do bị loại. Mã bộ sinh nằm trong kết quả lượt chấm (llm_branch.objectives.gen.program); Nhật ký chỉ giữ 200 ký tự."""
+    parts = [title[:60], f"{gen.get('proposed') or 0} input, thêm {gen.get('added_inputs') or 0}"]
+    for n, why in ((gen.get("duplicate"), "trùng test đã có"), (gen.get("invalid"), "sai ràng buộc")):
+        if n:
+            parts.append(f"{n} {why}")
+    if gen.get("gen_errors"):
+        parts.append("lỗi chạy: " + str(gen["gen_errors"][0])[-80:])
+    return " · ".join(parts)
+
+
+FULL_MSG ="Máy chủ đang đầy ({running} bài đang chấm, {waiting} bài chờ) — thử lại sau ít phút."
 
 HEALTH_TTL_S = 30.0  # docker info / image inspect chậm (tới vài giây) → cache
 _HEALTH = {"ts": 0.0, "sandbox": None}
@@ -1382,6 +1394,9 @@ class Handler(SimpleHTTPRequestHandler):
         title = prob.get("title") or ((api_run.load_package(package) or {}).get("title") if package else "") \
             or package or "Live"
         self._log("run", run_log_detail(title, verdict, result), tokens, ms)
+        gen = ((result.get("llm_branch") or {}).get("objectives") or {}).get("gen") or {}
+        if gen.get("calls"):  # token đã tính ở dòng "run"
+            self._log("llm_gen", gen_log_detail(title, gen))
         sid = self._save_submission(result, title, package, language, code, tokens, ms, prob.get("url"))
         api_run.attach_submission(result["run_id"], sid)
         # vừa AC sau một chuỗi lần sai: trang mời viết một câu tự giải thích (POST /api/reflect)

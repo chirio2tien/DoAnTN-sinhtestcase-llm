@@ -1353,7 +1353,11 @@ def compute_live(
                     note += (f"; {unchecked} test khác chỉ kiểm được lỗi chạy và quá thời gian vì máy không có đáp "
                              "án để so ở input cỡ đó")
                 gen = objs.get("gen") or {}
-                if gen.get("calls") and not gen.get("added_inputs"):
+                if gen.get("calls") and not gen.get("added_inputs") and gen.get("duplicate") \
+                        and not gen.get("invalid") and not gen.get("gen_errors"):
+                    # B07: input hợp lệ nhưng trùng test đã có, trước đây cũng báo "không cho ra input hợp lệ"
+                    note += f"; {gen['duplicate']} input của bộ sinh test do LLM viết đều trùng test đã có"
+                elif gen.get("calls") and not gen.get("added_inputs"):
                     note += "; bộ sinh test do LLM viết không cho ra input hợp lệ nào"
                 elif gen.get("invalid"):
                     note += f"; bỏ {gen['invalid']} input sai ràng buộc của bộ sinh"

@@ -10,7 +10,7 @@
     add_problem: 'Thêm đề', add_tests: 'Thêm test', delete_problem: 'Xóa đề', seed: 'Tạo bộ đề mẫu', user: 'Sửa người dùng', llm: 'Sửa máy LLM',
     roadmap: 'Sửa lộ trình', knowledge: 'Sửa kho ghi chú', class: 'Quản lý lớp', class_join: 'Vào lớp',
     report: 'Báo kết quả sai', report_resolve: 'Kết luận báo cáo', delete_user: 'Xóa tài khoản', privacy: 'Đổi cài đặt dữ liệu',
-    reflect: 'Tự giải thích sau khi sửa', comment: 'Nhận xét bài nộp' };
+    reflect: 'Tự giải thích sau khi sửa', comment: 'Nhận xét bài nộp', llm_gen: 'Bộ sinh test LLM' };
   const PURPOSE_VI = { llm_branch: 'Sinh test khó', brute: 'Viết lời giải', checker: 'Viết trình chấm', explain: 'Giải thích',
     scorer: 'Nhận xét', qa: 'Hỏi đáp', translate: 'Dịch đề', other: 'Khác' };
   const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');

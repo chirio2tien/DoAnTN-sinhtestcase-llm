@@ -484,6 +484,35 @@ class ObjectiveTests(unittest.TestCase):
         self.assertIn("Pruefer", prompts[0])
         self.assertNotIn("cin >> n", prompts[0])  # chỉ đọc đề: prompt giống nhau với mọi bài nộp → trúng cache
 
+    def test_gen_ignores_seed_and_kind_the_program_sets_itself(self):
+        """Báo cáo kiểm thử 04/12/2026 (B07): DeepSeek viết `SEED = 0` / `KIND = "small"` ở đầu bộ sinh, đè giá trị
+        của GEN_PLAN; 20 lần chạy in cùng một test, trùng test đã có, nên vòng gen không thêm được test nào."""
+        import contextlib
+        import io
+
+        def run_gen(code):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                exec(code, {})
+            return {"stdout": buf.getvalue(), "error": None}
+
+        program = ("import random\n\nSEED = 0\nKIND: str = \"small\"\nrng = random.Random(SEED)\n"
+                   "print({'small': 3}.get(KIND, 50) + SEED)\n")
+
+        def ask(prompt):
+            if "You write a test generator" in prompt:
+                return {"text": f"```gen\n{program}```", "tokens": 9}
+            return {"text": "", "tokens": 0}
+
+        out, ran, _ = self.setup(kinds={"9": "logic_mismatch"}, ask=ask, objectives=list(llm_branch.STAGED),
+                                 stop_on_bug=True, run_gen=run_gen)
+        gen = out["objectives"]["gen"]
+        self.assertEqual(ran, [("gen", f"{v}\n") for v in (4, 5, 6, 7, 8, 9)])  # SEED 1..6 của GEN_PLAN
+        self.assertTrue(gen["found_bug"])
+        self.assertNotIn("SEED = 0", gen["program"])
+        self.assertIn("rng = random.Random(SEED)", gen["program"])  # chỉ bỏ dòng gán, không đụng chỗ dùng
+        self.assertEqual(gen["duplicate"], 0)
+
     def test_objectives_from_env(self):
         for raw, want in ((None, list(llm_branch.OBJECTIVES)), ("all", list(llm_branch.OBJECTIVES)),
                           ("spec, branch", ["branch", "spec"]), ("boundary+perf", ["boundary", "perf"])):

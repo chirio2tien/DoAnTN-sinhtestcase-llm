@@ -41,6 +41,9 @@ STAGED = ("gen", "spec", "hunt", "branch", "boundary", "perf")
 # đầu tiên. Chạy bộ sinh không tốn token, chỉ tốn thời gian sandbox.
 GEN_PLAN = (*(("small", i) for i in range(1, 9)), *(("edge", i) for i in range(1, 4)),
             *(("special", i) for i in range(1, 5)), *(("random", i) for i in range(1, 4)), ("max", 1), ("max", 2))
+# Bộ sinh LLM viết hay tự gán lại SEED / KIND ở đầu chương trình (dù prompt nói đã có sẵn), đè giá trị của GEN_PLAN:
+# 20 lần chạy in cùng một test, trùng test đã có, nên không thêm được test nào (báo cáo kiểm thử 04/12/2026, B07)
+_GEN_PARAM = re.compile(r"^(?:SEED|KIND)\s*(?::[^=\n]*)?=[^\n]*\n?", re.M)
 _NOT_FAIL = ("ok", "no_expected", "runtime_ok_unchecked")  # như orchestrator._NOT_FAIL
 
 
@@ -607,6 +610,7 @@ def fill_gen(statement, constraints, samples, run_gen, try_input, ask=None, k: i
     def propose(text):
         out = []
         for code in _blocks(text, "gen")[:1]:
+            code = _GEN_PARAM.sub("", code)
             programs.append(code)
             for kind, seed in GEN_PLAN:
                 r = run_gen(f"SEED = {seed}\nKIND = {kind!r}\n{code}")
@@ -812,5 +816,7 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
             "dropped_targets": p.get("dropped_targets", 0), "context_reduction": p["context_reduction"],
             "proposed": sum(r.get("proposed") or 0 for r in p["rounds"]),
             "invalid": p.get("gen_invalid") or 0, "gen_errors": p.get("gen_errors") or [],
+            "duplicate": sum(r.get("duplicate") or 0 for r in p["rounds"]),
+            **({"program": (p["program"] or "")[:4000]} if p.get("program") else {}),
             "note": p.get("note"), "error": p["error"]} for name, p in parts.items()},
     }

@@ -139,6 +139,15 @@ class GeneratorFeedbackTests(BigOracleCase):
         self.assertIn("bộ sinh test do LLM viết không cho ra input hợp lệ nào", r["llm_tests"]["note"])
         self.assertEqual(r["icpc"]["verdict"], "AC")
 
+    def test_generator_repeating_an_existing_test_is_reported_as_duplicate(self):
+        # B07: input hợp lệ nhưng trùng test đã có (ở đây là ví dụ "8"), trước đây ghi "không cho ra input hợp lệ nào"
+        self.gens("```gen\nprint(8)\n```")
+        r = self.run_live(REF, [REF])
+        note = r["llm_tests"]["note"]
+        self.assertIn("input của bộ sinh test do LLM viết đều trùng test đã có", note)
+        self.assertNotIn("không cho ra input hợp lệ", note)
+        self.assertEqual(r["llm_branch"]["objectives"]["gen"]["program"], "print(8)\n")
+
     def test_healthy_generator_is_not_asked_twice_and_note_counts_tests(self):
         r = self.run_live(REF, [REF])
         self.assertEqual(len([p for p in self.prompts if "test generator" in p]), 1)
