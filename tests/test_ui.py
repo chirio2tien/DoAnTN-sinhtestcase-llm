@@ -959,7 +959,7 @@ class ProblemSwitchTests(unittest.TestCase):
         """L08: ▲/▼ theo số test đúng trong bộ test của đề cùng phiên bản (tổng 25 và 21 vẫn so được); khác phiên bản
         thì không hiện; bài nộp cũ chưa có phiên bản vẫn so khi cùng tổng như trước."""
         t = self.switch("trend", self.trend)["trend"]
-        self.assertEqual(t["same"], ["▲2", ""])
+        self.assertEqual(t["same"], ["▲2 trên 21 test chung", ""])  # mẫu số của phép so (04/12)
         self.assertEqual(t["other"], ["", ""])
         self.assertEqual(t["old"], ["▲14", ""])
 

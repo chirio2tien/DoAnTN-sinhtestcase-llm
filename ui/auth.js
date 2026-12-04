@@ -32,8 +32,10 @@
       const d = !prev ? 0 : a || b ? (a && b && a.version === b.version ? a.passed - b.passed : 0)
         : s.total && prev.total === s.total ? s.passed - prev.passed : 0;
       const tip = 'So với lần trước, cùng bộ test của đề';
-      const trend = d > 0 ? `<span class="trend tone-success" title="${tip}">▲${d}</span>`
-        : d < 0 ? `<span class="trend tone-danger" title="${tip}">▼${-d}</span>` : '';
+      // ghi rõ mẫu số của phép so: "▲1" cạnh "21/22" sau "22/24" dễ đọc ngược (báo cáo 04/12, L08)
+      const on = a && b ? (a.checked && a.checked === b.checked ? ` trên ${a.checked} test chung` : ' trên bộ test chung') : '';
+      const trend = d > 0 ? `<span class="trend tone-success" title="${tip}">▲${d}${on}</span>`
+        : d < 0 ? `<span class="trend tone-danger" title="${tip}">▼${-d}${on}</span>` : '';
       // nhận xét của giảng viên (src/comments.py): GET /api/submissions của chính mình có comments, unseen
       const notes = s.comments ? ` <span class="badge ${s.unseen ? 'badge-warning' : 'badge-info'}" title="Nhận xét của giảng viên">` +
         `${s.unseen ? `${s.unseen} nhận xét mới` : `${s.comments} nhận xét`}</span>` : '';
