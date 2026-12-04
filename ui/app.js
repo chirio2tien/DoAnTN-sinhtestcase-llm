@@ -1776,12 +1776,13 @@
     const st = ((r || {}).subtasks || {}).subtasks;
     if (Array.isArray(st) && st.length) {
       const sum = (k) => st.reduce((a, x) => a + (Number(x[k]) || 0), 0);
-      const ok = sum('ok'), fail = sum('fail'), unchecked = sum('unchecked');
-      return { ok, checked: ok + fail, unchecked, run: sum('tests') };
+      const ok = sum('ok'), fail = sum('fail'), unchecked = sum('unchecked'), skipped = sum('skipped');
+      // skipped: nhóm đã sai một test thì test còn lại của nhóm không chạy, không đếm vào "test đã chạy"
+      return { ok, checked: ok + fail, unchecked, skipped, run: sum('tests') - skipped };
     }
     const icpc = (r || {}).icpc || {};
     if (icpc.tests_total == null) return null;
-    return { ok: icpc.tests_passed || 0, checked: icpc.tests_total, unchecked: 0, run: icpc.tests_total };
+    return { ok: icpc.tests_passed || 0, checked: icpc.tests_total, unchecked: 0, skipped: 0, run: icpc.tests_total };
   }
 
   function classify(r) {
@@ -1799,7 +1800,8 @@
     // có test chưa có đáp án thì "trên N test" là mẫu số thứ hai cạnh ô "x/y test đúng" (L02, kiểm lại 04/12: 1547B
     // "0/39 test đúng" mà tiêu đề "test 1 trên 49 test"): bỏ, số test đã chạy đã có ô riêng
     const at = firstBad ? ` ở test ${firstBad.id}${counts && counts.unchecked ? '' : ` trên ${total} test`}` : '';
-    const out = { total, passed, firstBad };
+    // before = số test đứng trước test lỗi trong bảng, khớp "ở test N" của tiêu đề (lỗi 3, 04/12)
+    const out = { total, passed, firstBad, before: firstBad ? rows.indexOf(firstBad) : null };
     const ce = r.compile_error || icpc.verdict === 'CE' || (b0 && b0.kind === 'compile_error') || (r.scorecard && r.scorecard.verdict === 'CE');
     if (ce) {
       return { ...out, code: 'CE', tone: 'danger', icon: '✗', title: 'Lỗi biên dịch', sub: '' };
@@ -2041,6 +2043,7 @@
         stats.push([`${tc.ok}/${tc.checked}`, 'test đúng', 'Trên số test có đáp án để so (ví dụ, kho test, test tự sinh)']);
         stats.push([fmtInt(tc.run), 'test đã chạy', 'Gồm cả test chưa có đáp án']);
         if (tc.unchecked) stats.push([fmtInt(tc.unchecked), 'chưa so được', 'Test chạy xong nhưng chưa có đáp án đúng để so']);
+        if (tc.skipped) stats.push([fmtInt(tc.skipped), 'chưa chạy', 'Nhóm đã sai một test thì mất cả nhóm, các test còn lại của nhóm không chạy']);
       } else {
         stats.push([`${V.passed}/${V.total}`, dm ? 'đúng (hệ thống)' : 'test đúng']);
       }
@@ -2053,7 +2056,9 @@
       }
       const fb = r.first_bug;
       if (fb && fb.tests_executed_before != null && (r.bugs || []).length) {
-        stats.push([fmtInt(fb.tests_executed_before), 'test trước lỗi', `Số test đã chạy trước khi lộ lỗi (${STAGE_VI[fb.stage] || fb.stage || '—'})`]);
+        // đếm theo bảng test như tiêu đề "ở test N"; first_bug đếm theo thứ tự chạy (test lớn chạy trước vòng LLM)
+        if (V.before != null) stats.push([fmtInt(V.before), 'test trước lỗi', `Số test đứng trước test ${V.firstBad.id} trong bảng Tất cả test`]);
+        else stats.push([fmtInt(fb.tests_executed_before), 'test trước lỗi', `Số test đã chạy trước khi lộ lỗi (${STAGE_VI[fb.stage] || fb.stage || '—'})`]);
       }
     }
     let body = stats.length ? `<ul class="stats">${stats.map(([n, l, t]) => `<li${t ? ` title="${escapeAttr(t)}"` : ''}><span class="stat-num">${escapeHtml(n)}</span><span class="stat-lab">${escapeHtml(l)}</span></li>`).join('')}</ul>` : '';

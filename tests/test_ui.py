@@ -805,6 +805,46 @@ const [base] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Báo cáo "thử theo tên đề tài" 04/12, lỗi 3: (a) nhóm subtask đã sai thì test còn lại không chạy (skipped) mà vẫn đếm vào
+# "test đã chạy" (16/17 test đúng cạnh 24 test đã chạy); (b) "test trước lỗi" đếm theo thứ tự chạy (test lớn chạy trước
+# vòng LLM) nên ghi 41 khi tiêu đề "Sai kết quả ở test 41". Lượt giả lập: 3 test nhỏ đúng, test LLM 4 sai; test lớn:
+# 1 đúng, 1 quá thời gian, 1 bỏ qua.
+COUNTS_SKIP = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const row = (id, v) => ({ id, name: `test-${id}`, verdict: v, stdin: String(id), stdout: '1', stdin_full: String(id),
+  stdout_full: '1', expected: v === 'WA' ? '2' : '1', expected_full: v === 'WA' ? '2' : '1' });
+const big = (i, kind) => ({ input: `9${i}\n`, kind, user: '1', brute: '1', tier: 'large', time_ms: 5 });
+const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+  icpc: { verdict: 'WA', tests_passed: 3, tests_total: 4, protocol: [row(1, 'AC'), row(2, 'AC'), row(3, 'AC'), row(4, 'WA')] },
+  stress_tests: [big(1, 'ok'), big(2, 'tle'), big(3, 'skipped')],
+  subtasks: { score: 0, score_known: true, subtasks: [
+    { group: 'small', tests: 4, ok: 3, fail: 1, unchecked: 0, skipped: 0, points: 50, earned: 0, status: 'fail' },
+    { group: 'large', tests: 3, ok: 1, fail: 1, unchecked: 0, skipped: 1, points: 50, earned: 0, status: 'fail' }] },
+  first_bug: { stage: 'large', kind: 'tle', tests_executed_before: 4, seconds: 3 },
+  bugs: [{ input: '4\n', kind: 'logic_mismatch', user: '1', brute: '2', line: 1 }, { input: '92\n', kind: 'tle', user: '', brute: '1' }],
+  tests: [], explanation: null };
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/run', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, run_id: 'r1', result }) }));
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForFunction(() => !document.getElementById('panel-results').hidden);
+  const title = await page.evaluate(() => document.getElementById('verdict-title').textContent);
+  const stats = await page.evaluate(() => Array.from(document.querySelectorAll('#verdict .stats li')).map((li) => li.textContent));
+  console.log(JSON.stringify({ title, stats, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -857,6 +897,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.demo_limits.write_text(SKIP_WELCOME + DEMO_LIMITS, encoding="utf-8")
         cls.constraints_line = cls.tmp / "constraints_line.js"
         cls.constraints_line.write_text(SKIP_WELCOME + CONSTRAINTS_LINE, encoding="utf-8")
+        cls.counts_skip = cls.tmp / "counts_skip.js"
+        cls.counts_skip.write_text(SKIP_WELCOME + COUNTS_SKIP, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -932,6 +974,13 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual(out["line"], {"hidden": False, "text": "Ràng buộc đang dùng để sinh test: n từ 0 đến 10^18 Sửa"})
         self.assertTrue(out["opened"])
         self.assertEqual(out["edited"], "Ràng buộc đang dùng để sinh test: n từ 5 đến 2.000.000 Sửa")
+
+    def test_skipped_tests_are_not_counted_as_run_and_tests_before_bug_match_the_title(self):
+        out = self.switch("", self.counts_skip)
+        self.assertEqual(out["errors"], [])
+        self.assertEqual(out["title"], "Sai kết quả ở test 4 trên 6 test")
+        self.assertEqual(out["stats"][:3], ["4/6test đúng", "6test đã chạy", "1chưa chạy"])
+        self.assertIn("3test trước lỗi", out["stats"])  # test 4 sai thì trước nó là 3 test, như tiêu đề
 
     def test_llm_model_is_picked_and_checked_before_saving(self):
         out = self.switch("", self.llm_pick)
