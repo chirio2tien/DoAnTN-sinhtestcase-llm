@@ -646,12 +646,18 @@ def _role_emails(con, role: str | None) -> set[str] | None:
     return {r["email"] for r in con.execute("SELECT email, role FROM users").fetchall() if _role(r) == role}
 
 
+# Từ 04/12/2026 (giờ Việt Nam) Nhật ký chỉ ghi token gọi API thật; việc trước đó ghi cả token của câu trả lời LLM lấy
+# từ cache và không tính lại được vì không lưu phần tách riêng (báo cáo kiểm thử 04/12/2026, L12)
+TOKENS_RECOUNTED_AT = 1796317200.0
+
+
 def search_activity(*, limit: int = 300, email: str | None = None, action: str | None = None,
                     since: float | None = None, until: float | None = None, q: str | None = None,
                     role: str | None = None, tokens: bool = False, min_ms: int | None = None) -> dict:
     """Nhật ký lọc theo mọi cột (góp ý 17/11/2026): người (chứa chuỗi), vai trò, việc, khoảng thời gian [since, until),
     chi tiết (chứa chuỗi), chỉ việc tốn token, chỉ việc chạy lâu từ min_ms. Lọc ở database rồi mới cắt `limit`, nên
-    việc cũ hơn 300 dòng mới nhất vẫn tìm được. Trả {activity, total, tokens, actions: {việc: số dòng khớp}}."""
+    việc cũ hơn 300 dòng mới nhất vẫn tìm được. Trả {activity, total, tokens, old_tokens, actions: {việc: số dòng
+    khớp}}; old_tokens là phần token của việc trước TOKENS_RECOUNTED_AT (cách đếm cũ)."""
     where, args = ["1 = 1"], []
     if since is not None:
         where.append("ts >= ?")
@@ -677,7 +683,7 @@ def search_activity(*, limit: int = 300, email: str | None = None, action: str |
     if action:
         rows = [r for r in rows if r["action"] == action]
     return {"activity": rows[:max(1, int(limit))], "total": len(rows), "tokens": sum(r["tokens"] or 0 for r in rows),
-            "actions": actions}
+            "old_tokens": sum(r["tokens"] or 0 for r in rows if r["ts"] < TOKENS_RECOUNTED_AT), "actions": actions}
 
 
 def range_stats(since: float, until: float, role: str | None = None) -> dict:

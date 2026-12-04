@@ -62,6 +62,15 @@ class SearchActivityTests(DataDirCase):
             auth.search_activity(role="root")
 
 
+    def test_tokens_counted_the_old_way_are_reported_apart(self):
+        """Báo cáo 04/12 (L12): việc trước 04/12/2026 ghi cả token của câu trả lời LLM lấy từ cache và không tính lại
+        được (không lưu phần tách riêng), nên Nhật ký nêu riêng phần đó thay vì để tổng lệch trang Người dùng."""
+        _act(auth.TOKENS_RECOUNTED_AT - 60, SV, "run", "Watermelon · WA (cách đếm cũ)", 5_000)
+        d = auth.search_activity(email="sv@")
+        self.assertEqual((d["tokens"], d["old_tokens"]), (5_420, 5_000))
+        d = auth.search_activity(email="sv@", since=auth.TOKENS_RECOUNTED_AT)
+        self.assertEqual((d["tokens"], d["old_tokens"]), (420, 0))
+
 class RangeStatsTests(DataDirCase):
     def test_range_and_role(self):
         for e in (AD, GV, SV):

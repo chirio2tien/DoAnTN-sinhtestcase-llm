@@ -1203,7 +1203,10 @@
       `<option value="${esc(k)}">${esc(ACTION_VI[k] || k)} (${fmt(counts[k])})</option>`).join('');
     sel.value = cur;
     $('act-sum').textContent = `${fmt(d.total)} việc khớp${d.total > d.activity.length ? `, hiện ${fmt(d.activity.length)} mới nhất` : ''}` +
-      `${d.tokens ? ` · ${fmt(d.tokens)} token` : ''}.`;
+      `${d.tokens ? ` · ${fmt(d.tokens)} token` : ''}.` +
+      // việc trước 04/12/2026 đếm cả câu trả lời LLM lấy từ cache, không tính lại được (L12)
+      (d.old_tokens ? ` Trong đó ${fmt(d.old_tokens)} token của việc trước 04/12/2026 đếm theo cách cũ (gồm cả câu trả lời ` +
+        'LLM lấy từ cache) và chưa tính lại, nên có thể lớn hơn số ở trang Người dùng.' : '');
     renderActivity();
   }
 
