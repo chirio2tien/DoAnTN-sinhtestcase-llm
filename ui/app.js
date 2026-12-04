@@ -354,6 +354,8 @@
     title: '4A — Watermelon',
     url: 'https://codeforces.com/problemset/problem/4/A',
     statement: [
+      'Time: 1 second · Memory: 64 megabytes',  // như đề tải từ Codeforces; máy chấm đọc giới hạn ở dòng này (L07)
+      '',
       'One hot summer day Pete and his friend Billy decided to buy a watermelon.',
       'They chose the biggest and the ripest one, and then weighed it. The scales',
       'showed w kilos. They want to divide the watermelon so that each of them gets',
@@ -366,6 +368,7 @@
       'Print YES if they can divide, otherwise NO.'
     ].join('\n'),
     samples: [{ input: '8\n', output: 'YES\n' }, { input: '7\n', output: 'NO\n' }],
+    limits: { time_limit_s: 1, memory_limit_mb: 64 },
     constraints_yaml: 'input_format:\n  - name: w\n    type: int\n    min: 1\n    max: 100\n',
     code: [
       '#include <iostream>',

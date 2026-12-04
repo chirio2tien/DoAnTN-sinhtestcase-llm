@@ -749,6 +749,32 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
 """
 
 
+# Báo cáo 04/12 (L07): đề mẫu Watermelon (nút "Ví dụ mẫu") không có dòng giới hạn nên máy chấm dùng 2 giây · 256 MB,
+# trong khi Thuật ngữ lấy chính Watermelon làm ví dụ "1 giây". Đề mẫu nay ghi giới hạn như đề tải từ Codeforces.
+DEMO_LIMITS = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  let sent = null;
+  await page.route('**/api/run', (route) => { sent = route.request().postDataJSON(); route.abort(); });
+  await page.goto(base + '/');
+  await page.click('label[for="src-cf-radio"]');
+  await page.click('#btn-demo');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent.includes('Watermelon'));
+  const shown = await page.evaluate(() => ({ hidden: document.getElementById('prob-limits').hidden,
+    text: document.getElementById('prob-limits').textContent }));
+  await page.click('#btn-run');
+  for (let i = 0; i < 50 && !sent; i++) await page.waitForTimeout(100);
+  const statement = sent && sent.problem ? sent.problem.statement : null;
+  console.log(JSON.stringify({ shown, statement, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -797,6 +823,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.stale.write_text(SKIP_WELCOME + STALE, encoding="utf-8")
         cls.counts = cls.tmp / "counts.js"
         cls.counts.write_text(SKIP_WELCOME + COUNTS, encoding="utf-8")
+        cls.demo_limits = cls.tmp / "demo_limits.js"
+        cls.demo_limits.write_text(SKIP_WELCOME + DEMO_LIMITS, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -857,6 +885,12 @@ class ProblemSwitchTests(unittest.TestCase):
         out = self.switch("", self.counts)
         self.assertEqual(out["title"], "Sai kết quả ở test 1")  # không ghi "trên 5 test" cạnh "0/1 test đúng"
         self.assertEqual(out["stats"][:3], ["0/1test đúng", "5test đã chạy", "4chưa so được"])
+
+    def test_demo_problem_states_the_limits_it_is_judged_with(self):
+        from src.problem_ingest.ingest import parse_limits
+        out = self.switch("", self.demo_limits)
+        self.assertEqual(out["shown"], {"hidden": False, "text": "Giới hạn mỗi test: 1 giây · 64 MB"})
+        self.assertEqual(parse_limits(out["statement"]), {"time_limit_s": 1.0, "memory_limit_mb": 64})
 
     def test_llm_model_is_picked_and_checked_before_saving(self):
         out = self.switch("", self.llm_pick)
