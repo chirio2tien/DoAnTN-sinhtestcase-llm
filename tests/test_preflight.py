@@ -58,6 +58,7 @@ class PreflightTests(unittest.TestCase):
                  ({"DOANTN_LLM_DAILY_TOKENS": ""}, "LLM", pf.FAIL), ({"DOANTN_LLM_DAILY_TOKENS": "0"}, "LLM", pf.FAIL),
                  ({"DEEPSEEK_API_KEY": ""}, "LLM", pf.WARN), ({"DOANTN_LLM_MODE": "off"}, "LLM", pf.WARN),
                  ({"DOANTN_ALLOW_LOCAL_SANDBOX": "1"}, "Sandbox", pf.FAIL),
+                 ({"DOANTN_ALLOW_UNSAFE_LOCAL": "1"}, "Sandbox", pf.FAIL),  # L01: chấm không cách ly khi mất Docker
                  ({"TURSO_DATABASE_URL": "libsql://x.turso.io"}, "Database", pf.FAIL),
                  ({"TURSO_DATABASE_URL": "libsql://x.turso.io", "TURSO_AUTH_TOKEN": "t"}, "Database", pf.OK)]
         for change, name, want in cases:

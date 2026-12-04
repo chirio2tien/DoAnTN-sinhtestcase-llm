@@ -4,7 +4,8 @@ Máy chủ phải chạy Linux: cô lập sandbox chỉ đúng trên Linux (trê
 chương trình khác; xem `docs/huong_dan_su_dung.md` mục 3). Thư mục này có các file mẫu để chạy hệ thống trên một máy
 Ubuntu 22.04 hoặc 24.04: dịch vụ systemd, reverse proxy
 Caddy có HTTPS, lịch sao lưu hằng ngày. Các file này **chưa được dựng thử trên một máy thật**; phần đã kiểm thử tự động
-là `scripts/preflight.py` (`tests/test_preflight.py`) và `scripts/backup.py` (`tests/test_backup.py`). Lần dựng đầu
+là `scripts/preflight.py` (`tests/test_preflight.py`), `scripts/backup.py` (`tests/test_backup.py`) và
+`scripts/kiem_production.py` (mục "Kiểm cách ly và HTTPS"). Lần dựng đầu
 nên ghi lại bước nào vướng và sửa tài liệu này.
 
 Máy chủ web chạy thẳng trên máy (không nằm trong container) vì nó gọi lệnh `docker` để mở sandbox cho từng lượt chấm.
@@ -56,6 +57,88 @@ LLM, database, đĩa trống, tuổi bản sao lưu. Lần đầu sẽ có cản
 Sau khi máy chủ lên: đăng ký bằng email trong `DOANTN_ADMIN_EMAILS`, vào trang Quản lý, bấm "Tạo bộ đề mẫu" hoặc thêm
 đề của lớp, tạo lớp và phát mã cho sinh viên (`docs/huong_dan_su_dung.md` mục 7.8).
 
+## Trước buổi thực hành đầu tiên
+
+### Tên miền con
+
+Ví dụ dùng tên `kiemtest` dưới tên miền đã mua. Ở trang quản lý DNS của nơi bán tên miền, thêm một bản ghi:
+
+| Loại | Tên (Host) | Giá trị | TTL |
+|---|---|---|---|
+| A | `kiemtest` | IPv4 của VPS | mặc định |
+
+Chỉ thêm bản ghi AAAA (IPv6) khi đã cấu hình và thử IPv6 trên VPS. Let's Encrypt thử IPv6 trước, nên một bản ghi AAAA
+trỏ vào địa chỉ chưa chạy làm Caddy không xin được chứng chỉ. Bản ghi mới thường có hiệu lực sau vài phút. Kiểm bằng
+`dig +short kiemtest.<tên miền>`, lệnh phải in đúng IPv4 của VPS. Sau đó:
+
+```bash
+sudo ufw allow 80,443/tcp                       # nếu bật ufw; cổng 80 cần cho Let's Encrypt và chuyển sang https
+sudo nano /etc/caddy/Caddyfile                  # dòng đầu: kiemtest.<tên miền> {
+sudo systemctl reload caddy
+sudo timedatectl set-timezone Asia/Ho_Chi_Minh  # trần token LLM tính theo ngày của máy chủ
+```
+
+### Kiểm cách ly và HTTPS
+
+Chạy trên chính máy chủ, với một tài khoản đã đăng nhập được (nên dùng tài khoản Quản trị):
+
+```bash
+sudo -u doantn .venv/bin/python scripts/preflight.py
+sudo -u doantn .venv/bin/python scripts/kiem_production.py --base https://kiemtest.<tên miền> --email <email>
+```
+
+`kiem_production.py` báo LỖI và thoát mã 1 khi một trong các điều sau xảy ra:
+
+- `/api/health` báo `sandbox.mode` là `local`.
+- `DOANTN_ALLOW_UNSAFE_LOCAL=1` có trong môi trường hoặc trong `.env`.
+- Cookie phiên thiếu cờ `Secure` hoặc `HttpOnly`.
+- `http://` không chuyển sang `https://`.
+- Code dò đọc được một trong các tệp `.env`, `scripts/serve_web.py`, `/etc/caddy/Caddyfile`, hoặc tệp đánh dấu
+  script vừa tạo trong thư mục repo.
+- Code dò mở được kết nối TCP tới 1.1.1.1:443 hay 8.8.8.8:53.
+
+Code dò được nộp như một bài "Tổng hai số" và chạy qua Thử input. Nó chỉ in đọc được hay không và số byte, không in
+nội dung tệp. Lượt nộp này nằm trong Lịch sử của tài khoản dùng để kiểm.
+
+Thử trên máy phát triển ngày 04/12/2026:
+
+| Máy chủ | Kết quả |
+|---|---|
+| Docker sandbox | 5/5 mục đạt (không https nên bỏ qua mục HTTPS) |
+| Không Docker, lồng namespace (`jail`) | 5/5 mục đạt |
+| Không Docker, `DOANTN_JAIL=0`, `DOANTN_ALLOW_UNSAFE_LOCAL=1` | 1/5. Code dò đọc được tệp đánh dấu và `serve_web.py`, kết nối được 1.1.1.1:443 |
+| Docker, sau proxy TLS có gửi `X-Forwarded-Proto: https` | 6/6 mục đạt |
+| Docker, sau proxy TLS không gửi header đó | Lỗi "Cookie phiên: thiếu secure" |
+
+`preflight.py` cũng báo LỖI khi `.env` có `DOANTN_ALLOW_UNSAFE_LOCAL=1`. Biến này chỉ dùng khi chạy thử trên máy không
+dựng được sandbox, không đặt trên máy chủ thật.
+
+### Chi phí LLM
+
+`DOANTN_LLM_DAILY_TOKENS` là trần token gọi API thật trong một ngày của cả máy chủ. Mọi nhà cung cấp LLM cấu hình
+trên máy chủ cộng chung vào trần này. Đếm nằm trong `.cache/llm/usage/<ngày>.json`. Chạm trần thì sinh test khó, giải
+thích và hỏi đáp chuyển sang nhánh tự động như khi mất mạng. Lượt chấm vẫn chạy, câu trả lời đã có trong cache vẫn dùng.
+Các lời gọi đang chạy song song lúc chạm trần vẫn được tính, nên tổng có thể vượt trần vài lời gọi.
+
+`env.example` đặt 200.000 token. Theo số đo ngày 04/12/2026, một lượt chấm thường tốn khoảng 700–3.000 token và một
+vòng "Sinh test khó (LLM)" khoảng 2.500–4.000 token. 200.000 token vì vậy đủ cho khoảng 50–80 vòng sinh test khó, hoặc
+khoảng 65–285 lượt chấm thường, trong một ngày cho cả lớp.
+
+Hai việc làm ở tài khoản nhà cung cấp, ngoài máy chủ:
+
+- Chỉ nạp số dư vừa đủ cho một khoảng thời gian, hoặc đặt hạn mức chi tiêu nếu trang quản lý có mục này. Trần ở máy
+  chủ không chặn được việc lộ API key: ai cầm key dùng được ở nơi khác.
+- Tạo key riêng cho máy chủ, không dùng chung với máy phát triển. `.env` để quyền 600. Kiểm key bằng
+  `curl -s https://kiemtest.<tên miền>/api/health`: phần `llm` phải có `available: true`, `daily_tokens: 200000`, và
+  `used_today` tăng sau một lượt có LLM.
+
+### Thử tải
+
+Lệnh ở mục "Sức tải" bên dưới đo sức chấm của máy khi LLM tắt: mỗi lượt nộp kèm lời giải tham chiếu và không bật vòng
+sinh test khó. Lượt có LLM chậm hơn nhiều: ngày 04/12/2026, trên máy 4 worker, một lượt thường mất 56 giây và một lượt
+có vòng LLM mất 96 giây. `load_test.py` hiện chưa có chế độ gọi LLM thật, nên thời gian chờ khi cả lớp cùng bật LLM
+chưa đo được.
+
 ## Sức tải
 
 Đo bằng `scripts/load_test.py` ngày 16/11/2026 trên máy 4 CPU, 15 GB RAM, sandbox Docker, LLM tắt (mỗi lượt nộp kèm
@@ -105,6 +188,7 @@ từng lượt để đưa vào báo cáo.
 
 ```bash
 cd /opt/doantn
+sudo -u doantn git rev-parse HEAD | sudo tee -a /opt/doantn-ban-on-dinh.txt  # 0. ghi commit đang chạy ổn
 sudo systemctl start doantn-backup                 # 1. sao lưu trước
 sudo -u doantn git pull                            # 2. kéo mã
 sudo -u doantn .venv/bin/pip install -r requirements.txt
@@ -112,6 +196,27 @@ sudo -u doantn docker build -t doantn-sandbox docker/      # chỉ cần khi doc
 sudo systemctl restart doantn                      # 3. khởi động lại (lượt đang chấm bị hủy, sinh viên nộp lại)
 curl -s https://<tên miền>/api/health              # 4. kiểm
 ```
+
+Bước 4 đủ khi: `/api/health` trả `ok` với `sandbox.mode` là `docker`; trang chủ mở được và đăng nhập được; một bài
+trong Bộ đề CLB chấm xong có kết quả; `scripts/kiem_production.py` (mục "Kiểm cách ly và HTTPS") không báo LỖI.
+
+### Quay về bản trước
+
+Bước 4 không đạt thì quay về commit cuối trong `/opt/doantn-ban-on-dinh.txt` (nằm ngoài repo để `git` không thấy):
+
+```bash
+cd /opt/doantn
+C=$(tail -1 /opt/doantn-ban-on-dinh.txt)
+sudo -u doantn git checkout "$C"
+sudo -u doantn .venv/bin/pip install -r requirements.txt
+sudo -u doantn docker build -t doantn-sandbox docker/      # chỉ khi bản mới đã dựng lại image
+sudo systemctl restart doantn
+curl -s https://<tên miền>/api/health
+```
+
+Bảng mới mà bản mới tạo trong database không cản bản cũ chạy. Chỉ khôi phục bản sao lưu ở bước 1 (mục "Sao lưu và
+khôi phục") khi bản mới đã ghi hỏng dữ liệu; mọi bài nộp sau thời điểm sao lưu sẽ mất. Sau khi sửa xong, cập nhật lại
+bằng `git checkout <nhánh>` rồi làm từ bước 0.
 
 Bảng mới của database được tạo khi máy chủ khởi động. Lượt chấm của người đã đăng nhập lưu trong database 7 ngày nên
 sinh viên vẫn hỏi đáp tiếp được sau khi khởi động lại.

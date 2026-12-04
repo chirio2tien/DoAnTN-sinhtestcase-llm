@@ -62,6 +62,8 @@ def checks(sandbox: dict | None = None, backups: Path | None = None,
         add(OK, "Sandbox", "Docker chạy và có image sandbox.")
     if _env("DOANTN_ALLOW_LOCAL_SANDBOX") == "1":
         add(FAIL, "Sandbox", "DOANTN_ALLOW_LOCAL_SANDBOX=1 cho phép mở máy chủ khi không có sandbox. Bỏ biến này.")
+    if _env("DOANTN_ALLOW_UNSAFE_LOCAL") == "1":
+        add(FAIL, "Sandbox", "DOANTN_ALLOW_UNSAFE_LOCAL=1 cho phép chấm code không cách ly khi mất Docker. Bỏ biến này.")
 
     if _env("DOANTN_AUTH") == "0":
         add(FAIL, "Đăng nhập", "DOANTN_AUTH=0: ai cũng dùng được, không có lớp học, lịch sử, phân quyền.")
