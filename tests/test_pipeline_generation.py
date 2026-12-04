@@ -378,16 +378,19 @@ class TestPathsTests(unittest.TestCase):
         proto_ids = {p["id"] for p in result["icpc"]["protocol"]}
         self.assertTrue({p["id"] for p in paths} <= proto_ids)
 
-    def test_all_pass_measures_only_on_request(self):
-        result, _, lcov_calls, _ = self.run_builds(lcov=self.lcov)
-        self.assertNotIn("test_paths", result)
-        self.assertEqual(lcov_calls, [])
-        result, _, lcov_calls, _ = self.run_builds(lcov=self.lcov, test_paths=True)
-        self.assertEqual(len(lcov_calls), 1)
-        self.assertEqual(lcov_calls[0]["timeout_s"], pipeline.SAN_TIMEOUT_S)
-        self.assertTrue(result["test_paths"])
-        self.assertTrue(all(p["ok"] and p["lines"] for p in result["test_paths"]))
-        self.assertEqual(len(result["test_paths"]), min(len(result["tests"]), pipeline.SBFL_MAX_TESTS))
+    def test_all_pass_is_not_measured(self):
+        """Báo cáo 04/12 (L09, cách b1): bài AC không đo đường đi từng test, kể cả khi web xin test_paths. Bước này
+        chạy lại mọi test với bản đo độ phủ, mỗi lần một docker exec, tốn 12–13 giây với 1547B đã AC; đồ thị kiểm thử
+        của bài AC chỉ mất phần gom test theo đường đi."""
+        for test_paths in (False, True):
+            result, _, lcov_calls, _ = self.run_builds(lcov=self.lcov, test_paths=test_paths)
+            self.assertNotIn("test_paths", result)
+            self.assertEqual(lcov_calls, [])
+
+    def test_failing_run_still_measures_passing_tests(self):
+        result, _, lcov_calls, _ = self.run_builds(wrong=lambda w: w == 4, lcov=self.lcov, test_paths=True)
+        self.assertTrue(lcov_calls)
+        self.assertTrue(any(p["ok"] and p["lines"] for p in result["test_paths"]))
 
     def test_tle_tests_are_not_measured(self):
         result, _, lcov_calls, _ = self.run_builds(hang=lambda w: w % 2 == 1, lcov=self.lcov, test_paths=True)

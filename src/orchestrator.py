@@ -1883,7 +1883,9 @@ def _run(
                                 f"{len(rows)} test | top: {top}")
         except Exception as exc:
             log("localize", f"skip: {exc}")
-    if use_cov and (sbfl_cov or test_paths):
+    # bài AC không đo đường đi từng test: chạy lại mọi test với bản đo độ phủ, mỗi lần một docker exec, tốn 12–13 giây
+    # với 1547B (báo cáo 04/12/2026, L09 cách b1); đồ thị kiểm thử của bài AC chỉ mất phần gom test theo đường đi
+    if use_cov and (sbfl_cov or (test_paths and any(not t["ok"] for t in tests_out))):
         try:
             llm_set = {t.strip() for t in (result.get("llm_branch") or {}).get("added_inputs") or []}
             large_set = {t.strip() for t in large_suite}
