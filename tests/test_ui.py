@@ -767,10 +767,11 @@ const [base] = process.argv.slice(2);
   await page.waitForFunction(() => document.getElementById('problem-title').textContent.includes('Watermelon'));
   const shown = await page.evaluate(() => ({ hidden: document.getElementById('prob-limits').hidden,
     text: document.getElementById('prob-limits').textContent }));
+  const body = await page.textContent('#problem-body');
   await page.click('#btn-run');
   for (let i = 0; i < 50 && !sent; i++) await page.waitForTimeout(100);
   const statement = sent && sent.problem ? sent.problem.statement : null;
-  console.log(JSON.stringify({ shown, statement, errors }));
+  console.log(JSON.stringify({ shown, body, statement, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -922,6 +923,9 @@ class ProblemSwitchTests(unittest.TestCase):
         out = self.switch("", self.demo_limits)
         self.assertEqual(out["shown"], {"hidden": False, "text": "Giới hạn mỗi test: 1 giây · 64 MB"})
         self.assertEqual(parse_limits(out["statement"]), {"time_limit_s": 1.0, "memory_limit_mb": 64})
+        # dòng gốc "Time: … · Memory: …" không hiện lần nữa trong thân đề (báo cáo 04/12, lỗi 5)
+        self.assertNotIn("megabytes", out["body"])
+        self.assertIn("Pete and his friend", out["body"])
 
     def test_constraints_in_use_are_shown_under_the_statement(self):
         out = self.switch("", self.constraints_line)

@@ -524,6 +524,9 @@
     return !!m && m.length >= Math.max(3, String(text).length / 60);
   }
 
+  // dòng chỉ ghi giới hạn: "Time: 1 second · Memory: 64 megabytes", "Time limit: 2 seconds.", "Giới hạn thời gian: 1 giây"
+  const LIMIT_LINE = /^\s*(?:(?:time|memory|giới hạn (?:thời gian|bộ nhớ))(?: limit)?(?: per test)?\s*:?\s*[\d.,]+\s*[^\s·,;]+\s*[·,;]?\s*)+$/i;
+
   function renderStatement() {
     const p = Tram.state.problem;
     if (!p) return;
@@ -548,7 +551,9 @@
       $('prob-limits').textContent = `Giới hạn mỗi test: ${tl} · ${ml}` +
         (lim.time_limit_s ? '' : ' (đề không ghi giới hạn, máy chấm dùng mặc định)');
     }
-    body.innerHTML = renderMd(text, { dropSamples: p.samples.length > 0, dropTitle: true }) ||
+    // đã có dòng "Giới hạn mỗi test" ở trên thì bỏ dòng giới hạn gốc của đề cho khỏi lặp (báo cáo 04/12, lỗi 5)
+    const shown = lim ? String(text || '').split('\n').filter((l) => !LIMIT_LINE.test(l)).join('\n') : text;
+    body.innerHTML = renderMd(shown, { dropSamples: p.samples.length > 0, dropTitle: true }) ||
       '<p class="muted">Đề không có phần mô tả.</p>';
     $('tab-en').setAttribute('aria-selected', String(!showVi));
     $('tab-vi').setAttribute('aria-selected', String(!!showVi));
