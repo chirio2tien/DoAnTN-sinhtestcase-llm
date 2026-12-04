@@ -293,11 +293,14 @@
     const sandbox = { docker: 'trong Docker', jail: 'trong lồng cách ly của máy chủ (không có Docker)',
       local: 'trực tiếp trên máy chủ, không cách ly' }[sb.mode] || 'trực tiếp trên máy chủ, không cách ly';
     const judge = sb.mode === 'local' ? 'unsafe' : sb.mode === 'docker' && dmoj ? 'ok' : 'fallback';
-    const label = { ok: 'Sẵn sàng', fallback: 'Máy chấm dự phòng', unsafe: 'Máy chấm không cách ly' }[judge];
+    // L01 (04/12): máy chủ từ chối chạy code khi không cách ly được (trừ DOANTN_ALLOW_UNSAFE_LOCAL=1)
+    const label = sb.refused ? 'Không chấm được: chưa cách ly'
+      : { ok: 'Sẵn sàng', fallback: 'Máy chấm dự phòng', unsafe: 'Máy chấm không cách ly' }[judge];
     const assist = llm.available ? `LLM bật${llm.provider ? ` (${llm.provider})` : ''}` : 'LLM tắt';
     chip.dataset.state = HEALTH.busy ? 'busy' : judge;
     text.textContent = `${HEALTH.busy ? 'Đang bận' : label} · ${assist}`;
-    $('status-detail').textContent = `. Chạy code ${sandbox}.` +
+    $('status-detail').textContent = (sb.refused ? `. Máy chủ không có Docker và không dựng được lồng cách ly${sb.jail_error ? ` (${sb.jail_error})` : ''}, nên tạm không chạy code.`
+      : `. Chạy code ${sandbox}.`) +
       (dmoj ? '' : ' Máy chủ chưa có DMOJ: kết quả là của máy chấm nội bộ, chưa phải verdict chính thức.');
     const tools = HEALTH.tools || {};
     const yes = (b) => (b ? 'có' : 'không');

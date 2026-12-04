@@ -100,6 +100,26 @@ class JailWrapTests(unittest.TestCase):
         self.assertEqual(len(names), 3)
         self.assertTrue(all(n.startswith("/work/l_") and "%p" not in n for n in names))
 
+    def test_venv_interpreter_runs_the_system_one_inside_the_jail(self):
+        # báo cáo kiểm thử 04/12/2026 (L01): trình thông dịch trong venv ở /home nằm ngoài các thư mục lồng nhìn thấy,
+        # trước đây wrap trả nguyên lệnh: bài Python và bộ sinh test của LLM chạy thẳng trên máy chủ
+        system = jail._visible_interpreter("python3")
+        if system is None:
+            self.skipTest("máy không có python3 trong /usr/bin hay /usr/local/bin")
+        with mock.patch.object(jail, "available", return_value=True):
+            cmd, _ = jail.wrap(["/home/sv/venv/bin/python3", "-I", "/tmp/w/gen.py"], "/tmp/w", {})
+        self.assertNotEqual(cmd[0], "/home/sv/venv/bin/python3")
+        self.assertEqual(cmd[-3:], [system, "-I", "/work/gen.py"])
+
+    def test_reason_is_kept_when_the_jail_cannot_be_built(self):
+        jail.available.cache_clear()
+        try:
+            with mock.patch.dict(os.environ, {"DOANTN_JAIL": "0"}):
+                self.assertFalse(jail.available())
+                self.assertEqual(jail.why(), "đã tắt bằng DOANTN_JAIL=0")
+        finally:
+            jail.available.cache_clear()
+
     def test_unavailable_returns_command_unchanged(self):
         with mock.patch.object(jail, "available", return_value=False):
             self.assertEqual(jail.wrap(["/x/a"], "/x", None), (["/x/a"], None))

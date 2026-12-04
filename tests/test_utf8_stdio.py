@@ -49,7 +49,7 @@ class ScriptTests(unittest.TestCase):
             port = s.getsockname()[1]
         data = tempfile.mkdtemp(prefix="doantn_utf8_")
         env = windows_pipe_env(DOANTN_AUTH="0", DOANTN_HOST="127.0.0.1", DOANTN_DATA_DIR=data, PYTHONUNBUFFERED="1",
-                               DOANTN_WORKER_MODE="thread")
+                               DOANTN_WORKER_MODE="thread", DOANTN_ALLOW_UNSAFE_LOCAL="1")
         proc = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "serve_web.py"), str(port)], cwd=ROOT,
                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                 encoding="utf-8", errors="replace")

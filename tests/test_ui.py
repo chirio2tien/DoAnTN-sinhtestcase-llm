@@ -767,6 +767,7 @@ class ProblemSwitchTests(unittest.TestCase):
             port = s.getsockname()[1]
         cls.base = f"http://127.0.0.1:{port}"
         env = {**os.environ, "DOANTN_AUTH": "0", "DOANTN_WORKER_MODE": "thread", "DOANTN_LLM_MODE": "off",
+               "DOANTN_ALLOW_UNSAFE_LOCAL": "1",  # code của test: chạy cả trên máy không dựng được lồng (L01)
                "DOANTN_DATA_DIR": str(cls.tmp / "data"), "DOANTN_PACKAGES": str(cls.tmp / "packages"),
                "DOANTN_TESTBANK_DIR": str(cls.tmp / "bank")}
         cls.server = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "serve_web.py"), str(port)], cwd=ROOT,

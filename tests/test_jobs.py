@@ -151,7 +151,8 @@ class ShutdownTests(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         env = {**os.environ, "DOANTN_WORKERS": "1", "DOANTN_QUEUE": "0", "DOANTN_WORKER_MODE": "process",
-               "DOANTN_AUTH": "0", "DOANTN_HOST": "127.0.0.1", "DOANTN_DATA_DIR": data, "PYTHONUNBUFFERED": "1"}
+               "DOANTN_AUTH": "0", "DOANTN_HOST": "127.0.0.1", "DOANTN_DATA_DIR": data, "PYTHONUNBUFFERED": "1",
+               "DOANTN_ALLOW_UNSAFE_LOCAL": "1"}  # code của test: chạy cả trên máy không dựng được lồng (L01)
         proc = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "serve_web.py"), str(port)], cwd=ROOT,
                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding="utf-8", errors="replace")

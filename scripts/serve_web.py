@@ -168,6 +168,10 @@ class RateLimit:
 # Đăng nhập bắt buộc (email TDMU, src/auth.py). main() bật theo DOANTN_AUTH (mặc định 1); import để test thì tắt,
 # các test cũ gọi API không cần phiên.
 AUTH_ON = False
+# Không có Docker, không dựng được lồng namespace: code người nộp chạy thẳng trên máy chủ. main() bật cờ này để từ
+# chối chấm (báo cáo kiểm thử 04/12/2026, L01: fail closed), trừ khi quản trị đặt DOANTN_ALLOW_UNSAFE_LOCAL=1. Test
+# gọi Handler trong cùng tiến trình không qua main() nên không bị chặn.
+REFUSE_UNSAFE = False
 COOKIE = "doantn_session"
 # endpoint không cần đăng nhập; mọi /api/ khác cần phiên hợp lệ
 PUBLIC_API = {"/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/auth/me",
@@ -198,6 +202,19 @@ def _sandbox_status() -> dict:
             }
             _HEALTH["ts"] = time.time()
         return dict(_HEALTH["sandbox"])
+
+
+def _sandbox_refusal() -> str | None:
+    """Thông báo từ chối chạy code khi máy chủ không cách ly được (REFUSE_UNSAFE, chế độ "local"); None khi chạy được."""
+    if not REFUSE_UNSAFE or _sandbox_status()["mode"] != "local":
+        return None
+    from src.sandbox import jail
+
+    why = jail.why()
+    return ("Máy chủ chưa cách ly được code nộp (không có Docker và không dựng được lồng namespace"
+            + (f": {why}" if why else "") + "), nên tạm không chạy code. Người quản trị: bật Docker sandbox, hoặc cho "
+            "phép user namespace (Ubuntu 23.10+: sysctl kernel.apparmor_restrict_unprivileged_userns=0), hoặc đặt "
+            "DOANTN_ALLOW_UNSAFE_LOCAL=1 nếu chấp nhận chạy code không cách ly.")
 
 
 def _libclang() -> bool:
@@ -239,7 +256,8 @@ def health() -> dict:
         "api_version": 2,
         "busy": POOL.status()["full"],
         "jobs": POOL.status(),
-        "sandbox": _sandbox_status(),
+        "sandbox": {**_sandbox_status(), "refused": _sandbox_refusal() is not None,
+                    "jail_error": __import__("src.sandbox.jail", fromlist=["why"]).why()},
         "judge": {"dmoj": _dmoj_ready()},  # DMOJ cho verdict chính thức; không có thì chấm bằng máy chấm nội bộ
         "tools": {
             "gpp": shutil.which("g++") is not None,
@@ -1271,6 +1289,10 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(400, {"ok": False, "error": f"Đề quá dài (tối đa {STATEMENT_MAX_CHARS} ký tự)"})
             return
         llm_tests = data.get("llm_tests") is True
+        refusal = _sandbox_refusal()
+        if refusal:
+            self._json(503, {"ok": False, "error": refusal, "sandbox": "unsafe"})
+            return
         if self._limited("run"):
             return
         if llm_tests and self._limited("llm"):
@@ -1461,6 +1483,10 @@ class Handler(SimpleHTTPRequestHandler):
         """Một lượt chạy code đã nộp trên input của người học (Thử input, Xem giá trị biến): kiểm input, giữ khóa máy
         chấm, trừ quỹ TRY_LIMIT lượt mỗi người mỗi bài mỗi ngày; run(entry, text) ném TryError → trả lỗi đó, không tính
         lượt."""
+        refusal = _sandbox_refusal()
+        if refusal:
+            self._json(503, {"ok": False, "error": refusal, "sandbox": "unsafe"})
+            return
         entry = api_run.get_run(data.get("run_id") or "")
         if entry is None:
             self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
@@ -1572,8 +1598,9 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main() -> None:
-    global POOL, AUTH_ON
+    global POOL, AUTH_ON, REFUSE_UNSAFE
     AUTH_ON = os.environ.get("DOANTN_AUTH", "1") != "0"
+    REFUSE_UNSAFE = os.environ.get("DOANTN_ALLOW_UNSAFE_LOCAL") != "1"
     host = os.environ.get("DOANTN_HOST") or "127.0.0.1"  # 0.0.0.0 khi chạy sau reverse proxy / trong container
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("DOANTN_PORT") or 8765)
     if host not in ("127.0.0.1", "localhost", "::1") and not _sandbox_status()["docker_active"] \

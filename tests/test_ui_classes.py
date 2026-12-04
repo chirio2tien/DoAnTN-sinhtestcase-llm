@@ -1498,7 +1498,8 @@ class ClassUiTests(unittest.TestCase):
         env = {**keep, "DOANTN_AUTH": "1", "DOANTN_WORKER_MODE": "thread", "DOANTN_LLM_MODE": "off",
                "DOANTN_TRUST_TDMU_EMAIL": "1",  # các kịch bản dựng sẵn tài khoản giảng viên @tdmu.edu.vn
                "DOANTN_DATA_DIR": str(cls.tmp / "data"), "DOANTN_PACKAGES": str(cls.tmp / "packages"),
-               "DOANTN_TESTBANK_DIR": str(cls.tmp / "bank"), "DOANTN_RATE_LIMIT": "0"}
+               "DOANTN_TESTBANK_DIR": str(cls.tmp / "bank"), "DOANTN_RATE_LIMIT": "0",
+               "DOANTN_ALLOW_UNSAFE_LOCAL": "1"}  # code của test: chạy cả trên máy không dựng được lồng (L01)
         cls.server = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "serve_web.py"), str(port)], cwd=ROOT,
                                       env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(120):

@@ -66,20 +66,53 @@ def _prefix(work: Path) -> list[str]:
             "/bin/sh", str(SCRIPT), str(work), str(NPROC)]
 
 
+_WHY = [""]  # vì sao không dựng được lồng (máy chủ báo cho quản trị, báo cáo kiểm thử 04/12/2026, L01)
+
+
+def why() -> str:
+    """Lý do lần dựng thử lồng gần nhất thất bại; "" khi dựng được."""
+    available()
+    return _WHY[0]
+
+
 @functools.lru_cache(maxsize=1)
 def available() -> bool:
     """Dựng thử lồng một lần: trong lồng không còn /etc/passwd thì dùng được."""
-    if os.environ.get("DOANTN_JAIL", "1") == "0" or not sys.platform.startswith("linux"):
+    if os.environ.get("DOANTN_JAIL", "1") == "0":
+        _WHY[0] = "đã tắt bằng DOANTN_JAIL=0"
+        return False
+    if not sys.platform.startswith("linux"):
+        _WHY[0] = f"lồng namespace chỉ có trên Linux (máy này: {sys.platform})"
         return False
     if not _helper() and not all(shutil.which(t) for t in ("unshare", "pivot_root", "prlimit", "mount")):
+        _WHY[0] = "thiếu trình biên dịch C và thiếu unshare/pivot_root/prlimit/mount"
         return False
     with tempfile.TemporaryDirectory(prefix="doantn_jailprobe_") as tmp:
         try:
             r = subprocess.run(_prefix(Path(tmp).resolve()) + ["/bin/sh", "-c", "test ! -e /etc/passwd && echo ok"],
                                capture_output=True, text=True, timeout=15)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            _WHY[0] = f"dựng thử lồng lỗi: {exc}"
             return False
-    return r.returncode == 0 and r.stdout.strip() == "ok"
+    if r.returncode == 0 and r.stdout.strip() == "ok":
+        return True
+    # vd Ubuntu 23.10+: AppArmor chặn user namespace của người dùng thường (kernel.apparmor_restrict_unprivileged_userns)
+    _WHY[0] = "dựng thử lồng lỗi: " + (" ".join((r.stderr or r.stdout or "").split())[:200] or f"mã thoát {r.returncode}")
+    return False
+
+
+def _visible_interpreter(exe: str) -> str | None:
+    """Trình thông dịch Python nằm ngoài các thư mục lồng nhìn thấy (vd venv trong /home): dùng bản cùng loại của hệ
+    thống nếu có, để code vẫn chạy trong lồng thay vì chạy thẳng trên máy chủ (L01)."""
+    name = os.path.basename(exe)
+    if not name.startswith(("python", "pypy")):
+        return None
+    base = "pypy3" if name.startswith("pypy") else "python3"
+    for d in ("/usr/bin", "/usr/local/bin"):
+        cand = os.path.join(d, base)
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return os.path.realpath(cand)
+    return None
 
 
 def wrap(cmd: list[str], work: str | Path, env: dict | None = None) -> tuple[list[str], dict | None]:
@@ -98,7 +131,9 @@ def wrap(cmd: list[str], work: str | Path, env: dict | None = None) -> tuple[lis
     exe = cmd[0] if os.path.isabs(cmd[0]) else (shutil.which(cmd[0]) or cmd[0])
     exe = inside(os.path.realpath(exe)) if os.path.isabs(exe) else exe
     if not exe.startswith("/work/") and not exe.startswith(_VISIBLE):
-        return cmd, env  # vd trình thông dịch trong venv ở /home: trong lồng không có
+        exe = _visible_interpreter(exe) or exe  # vd trình thông dịch trong venv ở /home: dùng bản của hệ thống
+    if not exe.startswith("/work/") and not exe.startswith(_VISIBLE):
+        return cmd, env  # không có bản nào lồng nhìn thấy
     # %p (LLVM_PROFILE_FILE "local_%p.profraw"): trong namespace PID riêng chương trình luôn là tiến trình số 2, mọi lần
     # chạy ghi đè cùng một tệp và độ phủ cộng dồn mất dữ liệu → thay bằng mã riêng của lần chạy này
     run_id = uuid.uuid4().hex[:12]

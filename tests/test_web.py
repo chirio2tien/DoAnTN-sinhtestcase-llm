@@ -146,7 +146,9 @@ class HealthTests(unittest.TestCase):
         data = json.loads(body)
         self.assertEqual((data["ok"], data["service"], data["api_version"]), (True, "doantn-web", 2))
         self.assertIsInstance(data["busy"], bool)
-        self.assertEqual(set(data["sandbox"]), {"mode", "docker_active", "daemon_up", "image_present"})
+        self.assertEqual(set(data["sandbox"]), {"mode", "docker_active", "daemon_up", "image_present", "refused",
+                                                "jail_error"})
+        self.assertFalse(data["sandbox"]["refused"])  # test gọi Handler không qua main(): không chặn
         # docker, hoặc không có Docker: lồng namespace (jail, báo cáo kiểm thử 03/12/2026 L01) / chạy thẳng (local)
         self.assertIn(data["sandbox"]["mode"], ("docker", "jail", "local"))
         from src.sandbox import jail
@@ -165,6 +167,27 @@ class HealthTests(unittest.TestCase):
             status, data = call("/api/health")
         self.assertEqual(status, 200)
         self.assertLess(time.time() - t0, 1.0)
+
+    def test_code_is_not_run_when_the_server_cannot_isolate_it(self):
+        """Báo cáo kiểm thử 04/12/2026 (L01): không có Docker, không dựng được lồng thì trước đây vẫn chạy code nộp
+        thẳng trên máy chủ. Nay main() bật REFUSE_UNSAFE (trừ DOANTN_ALLOW_UNSAFE_LOCAL=1): chấm, Thử input, Xem biến
+        trả 503 kèm lý do; /api/health báo refused."""
+        local = {"mode": "local", "docker_active": False, "daemon_up": False, "image_present": False}
+        with mock.patch.object(web, "REFUSE_UNSAFE", True), mock.patch.object(web, "_sandbox_status", return_value=local), \
+                mock.patch("src.sandbox.jail.why", return_value="dựng thử lồng lỗi: Operation not permitted"), \
+                mock.patch.object(web.POOL, "run", side_effect=AssertionError("không được chạy code")):
+            got = [call(p, {"code": "int main(){}", "problem": {"title": "A"}, "run_id": "x", "input": "1",
+                            "line": 1, "exprs": "a"}) for p in ("/api/run", "/api/try", "/api/watch")]
+            health = call("/api/health")[1]["sandbox"]
+        for status, data in got:
+            self.assertEqual(status, 503)
+            self.assertFalse(data.get("busy"))  # không phải "máy chủ đầy": trang không tự gửi lại
+            self.assertIn("Operation not permitted", data["error"])
+            self.assertIn("DOANTN_ALLOW_UNSAFE_LOCAL=1", data["error"])
+        self.assertTrue(health["refused"])
+        with mock.patch.object(web, "REFUSE_UNSAFE", True), \
+                mock.patch.object(web, "_sandbox_status", return_value={**local, "mode": "jail"}):
+            self.assertIsNone(web._sandbox_refusal())  # có lồng: chấm bình thường
 
     def test_static_files_revalidated_but_back_button_keeps_page(self):
         """Trang, JS: no-cache (luôn hỏi lại máy chủ nên lấy bản mới, nhưng trình duyệt được giữ trang khi bấm Back).

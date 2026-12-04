@@ -197,6 +197,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_RATE_LIMIT` | bật | `0` tắt giới hạn lượt (đo hiệu năng). Giới hạn trong 10 phút, tính theo tài khoản (tắt đăng nhập thì theo IP): 20 lượt nộp, 6 lượt có LLM (sinh test khó, dịch đề), 30 câu hỏi, 20 lần tải bộ tự kiểm tra; đăng nhập / nhập mã sai: 10 lần theo IP + email |
 | `DOANTN_DEBUG` | trống | `1` gửi kèm traceback trong phản hồi lỗi; mặc định chỉ in ra log server |
 | `DOANTN_ALLOW_LOCAL_SANDBOX` | trống | `1` cho phép mở địa chỉ khác `127.0.0.1` khi không có Docker (code người dùng chạy thẳng trên máy chủ) |
+| `DOANTN_ALLOW_UNSAFE_LOCAL` | trống | `1` cho phép chấm khi không có Docker và không dựng được lồng namespace (code nộp chạy thẳng trên máy chủ, vd Windows). Không đặt thì máy chủ trả lỗi 503 kèm lý do, thanh trạng thái ghi "Không chấm được: chưa cách ly" |
 
 **LLM** (`src/llm/client.py`)
 
@@ -1188,6 +1189,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Quá nhiều lượt … — thử lại sau N giây" (HTTP 429) | Tài khoản (tắt đăng nhập: IP) vượt giới hạn trong 10 phút (mục 5, `DOANTN_RATE_LIMIT`) | Đợi N giây. Tắt đăng nhập, sau reverse proxy mà mọi người cùng bị chặn: đặt `DOANTN_TRUST_PROXY=1` (nếu không, mọi yêu cầu mang IP của proxy) |
 | Web: "Dữ liệu gửi quá lớn" (413), "Code quá dài" (400) | Request > 2 MB, code > 64 KB, đề > 30 000 ký tự | Rút gọn; giới hạn code giống Codeforces |
 | `serve_web.py` thoát với "Từ chối mở …: sandbox Docker không chạy" | `DOANTN_HOST` khác `127.0.0.1` mà Docker hoặc image chưa sẵn sàng | Dựng image (mục 4); chỉ đặt `DOANTN_ALLOW_LOCAL_SANDBOX=1` khi máy chỉ mình bạn dùng |
+| Bấm Kiểm tra nhận "Máy chủ chưa cách ly được code nộp …" | Không có Docker và không dựng được lồng namespace; lý do nằm trong thông báo và ở `/api/health` (`sandbox.jail_error`). Ubuntu 23.10 trở lên chặn user namespace của người dùng thường | Bật Docker (mục 4), hoặc `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`; máy chỉ mình bạn dùng thì đặt `DOANTN_ALLOW_UNSAFE_LOCAL=1` |
 | Tính năng LLM đột ngột trả lời kiểu offline, log có `LLM_BUDGET` | Hết `DOANTN_LLM_DAILY_TOKENS` của ngày | Đợi sang ngày; xem `llm.used_today` ở `/api/health`; tăng trần nếu cần |
 | Web: "Đang chạy thử một input khác" (HTTP 409) | Một lượt `/api/try` khác đang chạy | Đợi lượt kia xong rồi bấm lại |
 | Web: nút "Sinh test khó (LLM)" mờ, tooltip "Máy chủ chưa cấu hình LLM" | `/api/health` báo `llm.available = false` | Cấu hình provider LLM (mục 5) rồi khởi động lại server |
