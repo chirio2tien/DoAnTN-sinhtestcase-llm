@@ -639,6 +639,41 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
 """
 
 
+# Báo cáo 04/12 (N4): "So với lần trước" ghi "✓ Đã sửa dòng 5" dù lượt mới vẫn WA. Ba lượt chấm giả, đều đổi dòng 2 (dòng
+# nghi ngờ): lượt 2 vẫn 3/5 test đúng, lượt 3 lên 4/5. In JSON: nhận xét so sánh sau lượt 2 và lượt 3.
+FIX_NOTE = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const result = (passed) => ({ problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+  icpc: { verdict: 'WA', tests_passed: passed, tests_total: 5, protocol: [] }, localization: { line: 2 },
+  bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: '3', line: 2 }],
+  tests: [{ id: 1, input: '5\n', ok: false, kind: 'logic_mismatch', user: '17', brute: '3' }], explanation: null });
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const passed = [3, 3, 4];
+  let n = 0;
+  await page.route('**/api/run', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, run_id: `r${n + 1}`, result: result(passed[n++]) }) }));
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  const notes = [];
+  for (const x of [1, 2, 3]) {
+    await page.fill('#code-buggy', `int main() {\n  int x = ${x};\n  return 0;\n}\n`);
+    await page.click('#btn-run');
+    await page.waitForFunction((k) => document.querySelectorAll('.f-history-chip, [data-hist-idx]').length >= k, x);
+    if (x > 1) notes.push(await page.$eval('.f-history-note', (e) => ({ text: e.textContent.trim(), ok: e.classList.contains('is-ok') })));
+  }
+  console.log(JSON.stringify({ notes, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -681,6 +716,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.knowledge.write_text(SKIP_WELCOME + KNOWLEDGE, encoding="utf-8")
         cls.tle_row = cls.tmp / "tle_row.js"
         cls.tle_row.write_text(SKIP_WELCOME + TLE_ROW, encoding="utf-8")
+        cls.fix_note = cls.tmp / "fix_note.js"
+        cls.fix_note.write_text(SKIP_WELCOME + FIX_NOTE, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -722,6 +759,12 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual([" ".join(d.split()) for d in out["details"]],
                          ["Bạn in ra (dừng sau 1 giây, chưa in gì)", "Bạn in ra 1 2 (dừng sau 1 giây)"])
         self.assertFalse(out["says_tle"])
+
+    def test_changed_suspect_line_is_called_fixed_only_when_more_tests_pass(self):
+        out = self.switch("", self.fix_note)
+        self.assertEqual(out["notes"], [
+            {"text": "Đã thay đổi dòng 2, trong vùng nghi ngờ lần trước", "ok": False},  # vẫn 3/5: chưa sửa được
+            {"text": "✓ Đã sửa dòng 2, trong vùng nghi ngờ lần trước", "ok": True}])   # 3/5 → 4/5
 
     def test_llm_model_is_picked_and_checked_before_saving(self):
         out = self.switch("", self.llm_pick)

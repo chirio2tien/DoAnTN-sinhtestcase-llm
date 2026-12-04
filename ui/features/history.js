@@ -288,8 +288,11 @@
       const hit = sus.filter((n) => t.exact.has(n));
       const nearHit = sus.filter((n) => !t.exact.has(n) && t.near.has(n));
       const tip = `title="Vùng nghi ngờ lần trước: dòng ${esc(lineList(sus))} (đánh số theo code cũ)"`;
-      if (hit.length) note = `<p class="small f-history-note is-ok" ${tip}>✓ Đã sửa dòng ${esc(lineList(hit))}, trong vùng nghi ngờ lần trước</p>`;
-      else if (nearHit.length) note = `<p class="small f-history-note" ${tip}>Đã sửa sát vùng nghi ngờ lần trước (dòng ${esc(lineList(nearHit))})</p>`;
+      // "Đã sửa" chỉ khi lượt này tốt hơn: AC, hoặc đúng thêm test trên cùng bộ test (báo cáo 04/12, N4)
+      const better = now.verdict === 'AC' || (now.total != null && now.total === prev.total && now.passed > prev.passed);
+      const verb = better ? 'Đã sửa' : 'Đã thay đổi';
+      if (hit.length) note = `<p class="small f-history-note${better ? ' is-ok' : ''}" ${tip}>${better ? '✓ ' : ''}${verb} dòng ${esc(lineList(hit))}, trong vùng nghi ngờ lần trước</p>`;
+      else if (nearHit.length) note = `<p class="small f-history-note" ${tip}>${verb} sát vùng nghi ngờ lần trước (dòng ${esc(lineList(nearHit))})</p>`;
       else note = `<p class="small f-history-note is-warn" ${tip}>! Chỗ sửa không chạm vùng nghi ngờ lần trước (dòng ${esc(lineList(sus))})</p>`;
     }
     const isLatest = idx === p.attempts.length - 1;
