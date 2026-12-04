@@ -154,5 +154,36 @@ class NegativeBoundTests(unittest.TestCase):
             self.assertEqual((arr["min"], arr["max"]), (-10**9, 10**9), text)
 
 
+
+class ZeroLowerBoundTests(unittest.TestCase):
+    """Thử theo tên đề tài 04/12/2026: đề "0 ≤ n ≤ 10^18" được trích thành min: 1 (cận 0 bị coi là "không có" và đổi
+    thành 1), nên bộ sinh test, vòng LLM và ô Thử input đều không dùng được n = 0 và lỗi ở n = 0 bị bỏ sót."""
+
+    def fmt(self, statement: str, sample: str = "5\n") -> dict:
+        from src.problem_ingest.ingest import extract_constraints_from_text
+        data = yaml.safe_load(extract_constraints_from_text(statement, samples=[{"input": sample}]))
+        return {f["name"]: f for f in data["input_format"]}
+
+    def test_zero_lower_bound_is_kept(self):
+        for text in ("Cho số nguyên n (0 ≤ n ≤ 10^18). Đếm số chữ số của n.", "Input: n (0 <= n <= 10^18)",
+                     "Dòng đầu n (0 ≤ n ≤ 100). Dòng hai n số (0 ≤ a_i ≤ 10^9)"):
+            fmt = self.fmt(text, "3\n1 2 3\n" if "a_i" in text else "5\n")
+            self.assertEqual(fmt["n"]["min"], 0, text)
+            if "a_i" in text:
+                arr = next(f for f in fmt.values() if f["type"] == "int_array")
+                self.assertEqual(arr["min"], 0, text)
+
+    def test_superscript_exponent(self):
+        fmt = self.fmt("Dòng duy nhất chứa số nguyên n (0 ≤ n ≤ 10¹⁸).")
+        self.assertEqual((fmt["n"]["min"], fmt["n"]["max"]), (0, 10**18))
+
+    def test_sample_outside_bounds_widens_them(self):
+        """Đề ghi sai hoặc bộ đọc đọc sai cận: ví dụ trong đề là input hợp lệ nên cận được nới theo ví dụ, kèm ghi chú."""
+        from src.problem_ingest.ingest import extract_constraints_from_text
+        out = extract_constraints_from_text("Cho số nguyên n (1 ≤ n ≤ 100).", samples=[{"input": "0\n"}])
+        n = yaml.safe_load(out)["input_format"][0]
+        self.assertEqual((n["min"], n["max"]), (0, 100))
+        self.assertIn("n = 0", out.splitlines()[0])
+
 if __name__ == "__main__":
     unittest.main()

@@ -511,6 +511,51 @@ def _parse_lo(lo: str) -> int:
 
 
 ASSUMED_MARK = "# Không đọc được cận trong đề, đang dùng mặc định:"
+WIDENED_MARK = "# Ví dụ trong đề nằm ngoài cận đọc được, đã nới cận:"
+_SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+
+
+def _widen_by_samples(data: dict, samples: list | None) -> list[str]:
+    """Đối chiếu cận số nguyên đã đọc với ví dụ trong đề: ví dụ là input hợp lệ, nên giá trị của ví dụ nằm ngoài cận thì
+    cận đọc sai (đề ghi "0 ≤ n" mà đọc ra 1 thì test n = 0 không bao giờ được sinh). Nới cận theo ví dụ, trả ghi chú
+    "n = 0 nhỏ hơn cận dưới 1". Dạng input validator không đọc được thì bỏ qua."""
+    from copy import deepcopy
+
+    from src.generator.validation import parse_input
+
+    ints = [f for f in data.get("input_format") or []
+            if isinstance(f, dict) and f.get("type") in ("int", "integer", "int_array")]
+    if not ints or not samples:
+        return []
+    loose = deepcopy(data)
+    for f in loose.get("input_format") or []:
+        if isinstance(f, dict) and f.get("type") in ("int", "integer", "int_array"):
+            f.pop("min", None)
+            f.pop("max", None)
+    seen: dict[str, list[int]] = {}
+    for s in samples:
+        text = getattr(s, "input_text", None) or (s.get("input") if isinstance(s, dict) else "") or ""
+        try:
+            blocks = parse_input(text, loose)
+        except Exception:  # noqa: BLE001 — ví dụ không đúng dạng đã suy ra: không dùng để đối chiếu
+            continue
+        for b in blocks:
+            for f in ints:
+                v = b.get(f["name"])
+                seen.setdefault(f["name"], []).extend(v if isinstance(v, list) else [v] if isinstance(v, int) else [])
+    notes = []
+    for f in ints:
+        vals = seen.get(f["name"])
+        if not vals:
+            continue
+        lo, hi = min(vals), max(vals)
+        if f.get("min") is not None and lo < int(f["min"]):
+            notes.append(f"{f['name']} = {lo} nhỏ hơn cận dưới {f['min']}")
+            f["min"] = lo
+        if f.get("max") is not None and hi > int(f["max"]):
+            notes.append(f"{f['name']} = {hi} lớn hơn cận trên {f['max']}")
+            f["max"] = hi
+    return notes
 
 
 def extract_constraints_from_text(text: str, samples: list | None = None) -> str:
@@ -519,6 +564,8 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
 
     text = _clean_tex((text or "").replace("\u2009", " ").replace("\xa0", " "))
     text = text.replace(r"\cdot", "⋅").replace(r"\times", "*").replace("\u2212", "-")  # dấu trừ Unicode (−)
+    # số mũ viết bằng chữ số mũ: 10¹⁸ → 10^18 (trước đây đọc thành 10)
+    text = re.sub(r"(\d)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: m.group(1) + "^" + m.group(2).translate(_SUP), text)
     vars_found: list[dict] = []
     seen: set[str] = set()
 
@@ -576,7 +623,10 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
     data = merge_constraints_with_structure(
         vars_found, statement=text, samples=samples
     )
+    widened = _widen_by_samples(data, samples)
     out = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+    if widened:
+        out = f"{WIDENED_MARK} {'; '.join(widened)}. Kiểm lại theo đề.\n" + out
     # Biến số nguyên mà đề không ghi được cận (hoặc regex không đọc ra): cận là giá trị mặc định, có thể nhỏ hơn đề
     # nhiều (n ≤ 30), test sinh ra không chạm cỡ tối đa. Ghi chú YAML ở đầu để trang chấm cảnh báo; parser bỏ qua.
     assumed = [f"{f['name']} ≤ {f['max']}" for f in data.get("input_format") or []

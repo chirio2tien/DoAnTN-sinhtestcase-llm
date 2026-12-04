@@ -775,6 +775,35 @@ const [base] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Thử theo tên đề tài 04/12: ràng buộc trích từ đề không hiện ở đâu ngoài "Tùy chọn nâng cao", nên trích sai cận dưới
+# (0 ≤ n thành 1) không ai thấy. Dòng "Ràng buộc đang dùng" dưới đề; nút Sửa mở ô ràng buộc.
+CONSTRAINTS_LINE = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/');
+  await page.evaluate(() => { document.getElementById('paste-box').open = true; });
+  await page.fill('#problem-paste', 'Đếm chữ số\n\nCho số nguyên n (0 ≤ n ≤ 10^18). In số chữ số của n.\n\nInput\nn\n\nOutput\nSố chữ số.\n\nExamples\nInput\n0\nOutput\n1\n');
+  await page.click('#btn-paste');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent.length > 0);
+  const line = await page.evaluate(() => { const el = document.getElementById('prob-constraints');
+    return { hidden: el.hidden, text: el.textContent.replace(/\s+/g, ' ').trim() }; });
+  await page.evaluate(() => { document.getElementById('opts-box').open = false; });
+  await page.click('#prob-constraints-edit');
+  const opened = await page.evaluate(() => document.getElementById('opts-box').open &&
+    document.activeElement === document.getElementById('code-constraints'));
+  await page.fill('#code-constraints', 'input_format:\n- name: n\n  type: int\n  min: 5\n  max: 2000000\n');
+  await page.dispatchEvent('#code-constraints', 'input');
+  const edited = await page.evaluate(() => document.getElementById('prob-constraints').textContent.replace(/\s+/g, ' ').trim());
+  console.log(JSON.stringify({ line, opened, edited, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -825,6 +854,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.counts.write_text(SKIP_WELCOME + COUNTS, encoding="utf-8")
         cls.demo_limits = cls.tmp / "demo_limits.js"
         cls.demo_limits.write_text(SKIP_WELCOME + DEMO_LIMITS, encoding="utf-8")
+        cls.constraints_line = cls.tmp / "constraints_line.js"
+        cls.constraints_line.write_text(SKIP_WELCOME + CONSTRAINTS_LINE, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -891,6 +922,12 @@ class ProblemSwitchTests(unittest.TestCase):
         out = self.switch("", self.demo_limits)
         self.assertEqual(out["shown"], {"hidden": False, "text": "Giới hạn mỗi test: 1 giây · 64 MB"})
         self.assertEqual(parse_limits(out["statement"]), {"time_limit_s": 1.0, "memory_limit_mb": 64})
+
+    def test_constraints_in_use_are_shown_under_the_statement(self):
+        out = self.switch("", self.constraints_line)
+        self.assertEqual(out["line"], {"hidden": False, "text": "Ràng buộc đang dùng để sinh test: n từ 0 đến 10^18 Sửa"})
+        self.assertTrue(out["opened"])
+        self.assertEqual(out["edited"], "Ràng buộc đang dùng để sinh test: n từ 5 đến 2.000.000 Sửa")
 
     def test_llm_model_is_picked_and_checked_before_saving(self):
         out = self.switch("", self.llm_pick)

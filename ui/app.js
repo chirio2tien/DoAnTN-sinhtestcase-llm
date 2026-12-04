@@ -625,8 +625,42 @@
     updateConstraintsWarn();
   }
 
+  /** "n từ 0 đến 10^18 · độ dài s từ 1 đến 100" theo input_format của ô ràng buộc (YAML do máy chủ in ra). */
+  function constraintSummary(text) {
+    const items = [];
+    let cur = null;
+    (text || '').split('\n').forEach((ln) => {
+      const m = /^\s*-\s*name:\s*(\S+)/.exec(ln);
+      if (m) { cur = { name: m[1] }; items.push(cur); return; }
+      const kv = /^\s+(type|min|max|min_len|max_len):\s*(-?[\w.]+)\s*$/.exec(ln);
+      if (cur && kv) cur[kv[1]] = kv[2];
+    });
+    const num = (v) => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return String(v);
+      const e = Math.log10(Math.abs(n));
+      return Math.abs(n) >= 1e6 && Number.isInteger(e) ? `${n < 0 ? '-' : ''}10^${e}` : n.toLocaleString('vi-VN');
+    };
+    return items.map((f) => {
+      if (f.type === 'string') return f.max_len != null ? `độ dài ${f.name} từ ${num(f.min_len ?? 1)} đến ${num(f.max_len)}` : null;
+      return f.min != null && f.max != null ? `${f.name} từ ${num(f.min)} đến ${num(f.max)}` : null;
+    }).filter(Boolean).join(' · ');
+  }
+
+  /** Dòng "Ràng buộc đang dùng" dưới đề: trích sai cận (0 ≤ n đọc thành 1) trước đây chỉ thấy được trong "Tùy chọn nâng
+   *  cao" (thử theo tên đề tài 04/12/2026). Ghi chú nới cận theo ví dụ của máy chủ đi kèm. */
+  function renderConstraintLine(text) {
+    const sum = constraintSummary(text);
+    const widened = /^# Ví dụ trong đề nằm ngoài cận đọc được, đã nới cận: (.*?)\. Kiểm lại theo đề\.$/m.exec(text || '');
+    $('prob-constraints').hidden = !sum;
+    $('prob-constraints-text').textContent = sum ? `Ràng buộc đang dùng để sinh test: ${sum}` +
+      (widened ? ` (đã nới theo ví dụ trong đề: ${widened[1]})` : '') : '';
+    $('prob-constraints-edit').hidden = !canTune();
+  }
+
   function updateConstraintsWarn() {
     const text = $('code-constraints').value;
+    renderConstraintLine(text);
     const empty = isEmptyConstraints(text);
     const assumed = empty ? '' : assumedBounds(text);
     const tune = canTune();
@@ -1149,6 +1183,10 @@
     $('history-rows').addEventListener('click', (e) => {
       const row = e.target.closest('tr[data-sid]');
       if (row && e.target.closest('.sub-open')) openSubmission(row.dataset.sid);
+    });
+    $('prob-constraints-edit').addEventListener('click', () => {
+      $('opts-box').open = true;
+      $('code-constraints').focus();
     });
     $('code-constraints').addEventListener('input', () => {
       if (Tram.state.problem) Tram.state.problem.constraints_yaml = $('code-constraints').value;

@@ -400,7 +400,7 @@ def _array_elem_bounds(by_name: dict) -> tuple[int, int]:
     for key in ("ai", "a_i", "a"):
         if key in by_name:
             return (
-                int(by_name[key].get("min", 1) or 1),
+                _lo(by_name[key]),
                 int(by_name[key].get("max", 1000) or 1000),
             )
     return 1, 1000
@@ -429,6 +429,13 @@ def _charset_from_text(text: str, fallback: str = "lower") -> str:
     ):
         return "grid"
     return fallback
+
+
+def _lo(field: dict) -> int:
+    """Cận dưới đã đọc; chỉ mặc định 1 khi đề không ghi. Trước đây `min or 1` đổi cận 0 thành 1 nên đề "0 ≤ n ≤ 10^18"
+    không có test n = 0 (thử theo tên đề tài 04/12/2026)."""
+    lo = field.get("min")
+    return 1 if lo is None else int(lo)
 
 
 def merge_constraints_with_structure(
@@ -465,12 +472,12 @@ def merge_constraints_with_structure(
         return t
 
     def _n_var(hard: int = 30) -> dict:
-        n_lo = int(by_name.get("n", {}).get("min", 1) or 1)
+        n_lo = _lo(by_name.get("n", {}))
         n_hi = _gen_cap(int(by_name.get("n", {}).get("max", hard) or hard), hard)
         return _var("n", n_lo, max(n_lo, n_hi))
 
     def _m_var(hard: int = 30) -> dict:
-        m_lo = int(by_name.get("m", {}).get("min", 1) or 1)
+        m_lo = _lo(by_name.get("m", {}))
         m_hi = _gen_cap(int(by_name.get("m", {}).get("max", hard) or hard), hard)
         return _var("m", m_lo, max(m_lo, m_hi))
 
@@ -494,7 +501,7 @@ def merge_constraints_with_structure(
         for key in ("w", "n", "a", "x", "k"):
             if key in by_name:
                 v = by_name[key]
-                main = _var(key, int(v.get("min", 1) or 1), int(v.get("max", 100) or 100))
+                main = _var(key, _lo(v), int(v.get("max", 100) or 100))
                 break
         if not main and vars_found:
             main = dict(vars_found[0])
@@ -512,7 +519,7 @@ def merge_constraints_with_structure(
         p = by_name.get(pname, {})
         payload = _var(
             pname,
-            int(p.get("min", 1) or 1),
+            _lo(p),
             _gen_cap(int(p.get("max", 10000) or 10000), 10000),
         )
         return {"structure": "multi_test_scalar", "input_format": [_t_var(), payload]}
@@ -766,7 +773,7 @@ def merge_constraints_with_structure(
                 _t_var(),
                 _var(
                     pname,
-                    int(p.get("min", 1) or 1),
+                    _lo(p),
                     _gen_cap(int(p.get("max", 10000) or 10000), 10000),
                 ),
             ],
