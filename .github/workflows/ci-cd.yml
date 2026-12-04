@@ -1,0 +1,63 @@
+# CI: mọi lần push và pull request chạy toàn bộ test trên Ubuntu có Docker và image sandbox.
+# CD: push vào main mà test qua thì SSH vào máy chủ, chạy deploy/cap_nhat.sh với SHA vừa test.
+# Secrets cần có (Settings → Secrets and variables → Actions): DEPLOY_HOST, DEPLOY_PORT, DEPLOY_SSH_KEY,
+# DEPLOY_KNOWN_HOSTS. Cách tạo: deploy/README.md mục "Tự cập nhật bằng GitHub Actions".
+name: CI/CD
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    concurrency:
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"   # bằng Python của máy chủ Ubuntu 22.04
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: docker/setup-buildx-action@v3
+      - name: Dựng image sandbox
+        uses: docker/build-push-action@v6
+        with:
+          context: docker
+          load: true
+          tags: doantn-sandbox:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Toàn bộ test
+        env:
+          DOANTN_USE_DOCKER: "1"
+          DOANTN_ASAN: "1"
+          PYTHONIOENCODING: utf-8
+        run: python -m unittest discover -s tests
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Cập nhật máy chủ
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -p "$PORT" "root@$HOST" "$GITHUB_SHA"
+      - name: Kiểm từ ngoài qua HTTPS
+        run: curl -fsS -m 20 https://svtdmu.id.vn/api/health
