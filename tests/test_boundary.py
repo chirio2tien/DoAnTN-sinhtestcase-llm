@@ -287,3 +287,52 @@ class BenchmarkInstrumentationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WindowsNewlineTests(unittest.TestCase):
+    """Báo cáo "thử theo tên đề tài" 04/12, lỗi 2: trên Windows + Docker, tab Biên ghi mọi điểm "chưa chạy tới" dù
+    test đã chạy qua. Path.write_text ở Windows đổi \\n thành \\r\\n, nên batch-run trong container (bash) đọc dòng
+    "---\\r" thay vì "---" và không chạy test nào: bản đo biên không ghi sự kiện, batch_run thì lặng lẽ chạy lại từng
+    test bằng một docker exec riêng. Ở đây entrypoint.sh chạy thật bằng bash; docker exec và cách Windows ghi tệp văn
+    bản được giả lập."""
+
+    ENTRY = Path(__file__).resolve().parents[1] / "docker" / "entrypoint.sh"
+
+    def setUp(self):
+        self.work = Path(tempfile.mkdtemp(prefix="doantn_crlf_"))
+        self.addCleanup(shutil.rmtree, self.work, True)
+        (self.work / runner.OUT_DIR).mkdir()
+        self.prog = self.work / "prog"  # "bản chạy": ghi một sự kiện biên rồi in lại input
+        self.prog.write_bytes(b'#!/bin/sh\n[ -n "$DOANTN_BV_OUT" ] && echo "0 eval" >> "$DOANTN_BV_OUT"\ncat\n')
+        self.prog.chmod(0o755)
+        self.calls = []
+        real_write_text = Path.write_text
+
+        def windows_write_text(path, data, encoding=None, errors=None, newline=None):
+            # chế độ văn bản của Windows: newline=None → mọi "\n" ghi ra thành os.linesep = "\r\n"
+            return real_write_text(path, data.replace("\n", "\r\n") if newline is None else data, encoding, errors,
+                                   newline="")
+
+        def fake_exec(cid, args, *, input_text=None, timeout=30, env=None, untrusted=False):
+            self.calls.append(args[0])
+            local = [a.replace("/work/", f"{self.work}/") for a in args]
+            env2 = {**os.environ, **{k: v.replace("/work/", f"{self.work}/") for k, v in (env or {}).items()}}
+            return subprocess.run(["bash", str(self.ENTRY), *local], capture_output=True, text=True,
+                                  timeout=timeout, env=env2)
+
+        for p in (patch.object(Path, "write_text", windows_write_text),
+                  patch.object(runner, "_docker_available", return_value=True),
+                  patch.object(runner, "_start_session", return_value="cid"),
+                  patch.object(runner, "_exec", side_effect=fake_exec)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_boundary_events_run_every_input(self):
+        events = runner.boundary_events(str(self.prog), ["1 2\n", "500000 500000\n"], timeout_s=2)
+        self.assertEqual(events, ["0 eval", "0 eval"])
+
+    def test_batch_run_uses_one_docker_exec(self):
+        with patch.object(runner, "run_with_input", side_effect=AssertionError("chạy lại từng test")):
+            out = runner.batch_run(str(self.prog), ["1 2\n", "500000 500000\n"], timeout_s=2)
+        self.assertEqual([r["stdout"] for r in out], ["1 2", "500000 500000"])
+        self.assertEqual(self.calls, ["batch-run"])

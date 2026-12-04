@@ -627,7 +627,8 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> li
     for t in inputs:
         block = t if t.endswith("\n") else t + "\n"
         parts.append(block.rstrip("\n") + "\n---\n")
-    tests_file.write_text("".join(parts), encoding="utf-8")
+    # bytes: write_text trên Windows đổi \n thành \r\n, batch-run (bash) không gặp dòng "---" nên không chạy test nào
+    tests_file.write_bytes("".join(parts).encode("utf-8"))
     os.chmod(tests_file, 0o644)
 
     cid = _start_session(work)
@@ -693,8 +694,8 @@ def boundary_events(binary_path: str, inputs: list[str], timeout_s: float = 2.0)
     out.unlink(missing_ok=True)
     if _docker_available():
         tests = work / "_bv_tests.txt"
-        tests.write_text(
-            "".join((t if t.endswith("\n") else t + "\n").rstrip("\n") + "\n---\n" for t in inputs), encoding="utf-8")
+        tests.write_bytes(  # bytes, không \r\n của Windows (xem batch_run)
+            "".join((t if t.endswith("\n") else t + "\n").rstrip("\n") + "\n---\n" for t in inputs).encode("utf-8"))
         os.chmod(tests, 0o644)
         cid = _start_session(work)
         (work / OUT_DIR / out.name).unlink(missing_ok=True)
