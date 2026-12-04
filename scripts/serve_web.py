@@ -276,6 +276,23 @@ class BodyTooLarge(Exception):
     pass
 
 
+_ASSET_REF = re.compile(r'(<(?:script|link)\b[^>]*?\b(?:src|href)=")([\w./-]+\.(?:js|css))(")')
+
+
+def versioned_html(page: Path) -> bytes:
+    """Trang HTML trong ui/ với mỗi tệp .js/.css nó nạp mang ?v=<hash nội dung> (báo cáo kiểm thử 04/12/2026, B06:
+    sau khi cập nhật máy chủ, trình duyệt vẫn chạy app.js cũ dù tệp tĩnh đã no-cache). Tệp đổi thì đường dẫn đổi."""
+    import hashlib
+
+    def tag(m: re.Match) -> str:
+        f = (page.parent / m.group(2)).resolve()
+        if not f.is_relative_to(UI_DIR.resolve()) or not f.is_file():
+            return m.group(0)
+        return f"{m.group(1)}{m.group(2)}?v={hashlib.sha256(f.read_bytes()).hexdigest()[:10]}{m.group(3)}"
+
+    return _ASSET_REF.sub(tag, page.read_text(encoding="utf-8")).encode("utf-8")
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(UI_DIR), **kwargs)
@@ -450,6 +467,15 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/quan-ly":  # tên trang Quản lý trên thanh địa chỉ; admin.html vẫn mở được (link cũ)
             self.path = "/admin.html"
+        page = UI_DIR / urlparse(self.path).path.lstrip("/")
+        if page.suffix == ".html" and page.parent == UI_DIR and page.is_file():
+            body = versioned_html(page)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         return SimpleHTTPRequestHandler.do_GET(self)
 
     def _handle_get_api(self, path: str, query: dict) -> None:

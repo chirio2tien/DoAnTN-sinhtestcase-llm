@@ -201,6 +201,31 @@ class HealthTests(unittest.TestCase):
             self.assertEqual((status, headers.get("Cache-Control")), (200, "no-cache"), path)
         self.assertEqual(request("/api/health?x=1")[1].get("Cache-Control"), "no-store")  # dữ liệu: không lưu
 
+    def test_pages_load_js_and_css_by_content_hash(self):
+        """Báo cáo kiểm thử 04/12/2026 (B06): sau khi cập nhật máy chủ, trình duyệt vẫn chạy app.js cũ (183.677 byte,
+        bản mới 187.638 byte). Trang nay nạp tệp .js/.css kèm ?v=<hash nội dung>: tệp đổi thì đường dẫn đổi."""
+        for path, asset in (("/", "app.js"), ("/quan-ly", "admin.js"), ("/privacy.html", "css/app.css")):
+            status, headers, body = request(path)
+            self.assertEqual((status, headers.get("Cache-Control")), (200, "no-cache"), path)
+            refs = re.findall(r'(?:src|href)="([\w./-]+\.(?:js|css))(\?v=[0-9a-f]{10})?"', body.decode("utf-8"))
+            self.assertTrue(refs, path)
+            self.assertEqual([r for r, v in refs if not v], [], path)  # không còn tệp nào nạp không có ?v=
+            self.assertIn(asset, [r for r, _ in refs], path)
+        page = Path(tempfile.mkdtemp(prefix="doantn_b06_"))
+        self.addCleanup(shutil.rmtree, page, True)
+        (page / "a.js").write_text("1", encoding="utf-8")
+        (page / "p.html").write_text('<script src="a.js"></script><link rel="stylesheet" href="x.css">'
+                                     '<a href="a.js">tải</a>', encoding="utf-8")
+        with mock.patch.object(web, "UI_DIR", page):
+            before = web.versioned_html(page / "p.html").decode()
+            (page / "a.js").write_text("2", encoding="utf-8")
+            after = web.versioned_html(page / "p.html").decode()
+        self.assertRegex(before, r'<script src="a\.js\?v=[0-9a-f]{10}">')
+        self.assertNotEqual(before, after)  # nội dung đổi → đường dẫn đổi
+        self.assertIn('href="x.css">', before)  # tệp không có: giữ nguyên
+        self.assertIn('<a href="a.js">', before)  # chỉ <script>/<link>, không đụng liên kết thường
+        self.assertEqual(request("/app.js?v=abc")[0], 200)  # tệp vẫn tải được khi có ?v=
+
     def test_no_directory_listing(self):
         status, _, body = request("/features/")
         self.assertEqual(status, 404)
