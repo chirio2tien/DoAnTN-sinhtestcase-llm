@@ -34,7 +34,11 @@
       const tip = 'So với lần trước, cùng bộ test của đề';
       // ghi rõ mẫu số của phép so: "▲1" cạnh "21/22" sau "22/24" dễ đọc ngược (báo cáo 04/12, L08)
       const on = a && b ? (a.checked && a.checked === b.checked ? ` trên ${a.checked} test chung` : ' trên bộ test chung') : '';
-      const trend = d > 0 ? `<span class="trend tone-success" title="${tip}">▲${d}${on}</span>`
+      // lần trước AC, lần này lộ lỗi nhờ test vòng LLM: nói thẳng thay vì ▲/▼ (báo cáo 04/12, B10: "WA 64/67 ▲14"
+      // ngay sau "AC 48/48" trông như tiến bộ)
+      const llm = a && a.llm_tests && prev && prev.verdict === 'AC' && s.verdict !== 'AC' ? a.llm_tests : 0;
+      const trend = llm ? `<span class="trend tone-danger" title="Lần trước đúng cả bộ test của đề; vòng LLM thêm test và tìm ra test sai">lộ lỗi sau vòng LLM (thêm ${llm} test)</span>`
+        : d > 0 ? `<span class="trend tone-success" title="${tip}">▲${d}${on}</span>`
         : d < 0 ? `<span class="trend tone-danger" title="${tip}">▼${-d}${on}</span>` : '';
       // nhận xét của giảng viên (src/comments.py): GET /api/submissions của chính mình có comments, unseen
       const notes = s.comments ? ` <span class="badge ${s.unseen ? 'badge-warning' : 'badge-info'}" title="Nhận xét của giảng viên">` +

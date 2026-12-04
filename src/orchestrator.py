@@ -1192,7 +1192,8 @@ def _run(
     if test_bank:
         # phiên bản = hash bộ test cố định của đề (ví dụ, test của gói, bộ sinh theo đề, test từng bắt lỗi): đổi khi kho
         # thêm test bắt lỗi hay giảng viên loại test chấm sai; bài nộp lưu phiên bản để ▲/▼ chỉ so cùng bộ (L08)
-        fixed = sorted({t.strip() for t in tests_to_run + large_suite + max_suite} - code_keys)
+        fixed_keys = {t.strip() for t in tests_to_run + large_suite + max_suite} - code_keys
+        fixed = sorted(fixed_keys)
         result["suite"] = {"version": hashlib.sha1("\n\0".join(fixed).encode("utf-8")).hexdigest()[:10],
                            "size": len(fixed), "code_tests": len(code_keys), "seed": 42}
 
@@ -1823,9 +1824,13 @@ def _run(
         for t in tests_out:
             t["group"] = group_of.get(t["input"].strip())
         if result.get("suite"):
-            st = [_status(t) for g, ins in groups for t in dict.fromkeys(ins) if t.strip() not in code_keys]
+            # chỉ đếm bộ test cố định của đề (phiên bản ở trên): test vòng LLM chỉ có ở lượt bấm Sinh test khó, đếm
+            # chung thì lượt vừa lộ lỗi nhờ LLM ghi ▲ so với lượt AC trước (báo cáo 04/12, B10); số test LLM ghi riêng
+            llm_keys = {t.strip() for t in (result.get("llm_branch") or {}).get("added_inputs") or []} - fixed_keys
+            st = [_status(t) for g, ins in groups for t in dict.fromkeys(ins) if t.strip() in fixed_keys]
             result["suite"]["passed"] = sum(x[0] == "ok" for x in st)
             result["suite"]["checked"] = sum(x[0] in ("ok", "fail") for x in st)
+            result["suite"]["llm_tests"] = len(llm_keys)
         log("judge", "subtask " + " · ".join(f"{x['id']}:{x['status']} {x['earned']}/{x['points']}"
                                              for x in result["subtasks"]["subtasks"]))
 

@@ -375,6 +375,9 @@ const [base] = process.argv.slice(2);
       other: rows([sub(2, 21, { version: 'v2', passed: 21, checked: 22 }),
         sub(1, 21, { version: 'v1', passed: 18, checked: 21 })]),
       old: rows([{ ...sub(2, 21), passed: 15 }, sub(1, 21)]),
+      // B10 (04/12): AC 48/48, rồi bấm Sinh test khó: vòng LLM thêm 19 test và lộ lỗi
+      llm: rows([{ ...sub(2, 67, { version: 'v1', passed: 48, checked: 48, llm_tests: 19 }), passed: 64 },
+        { ...sub(1, 48, { version: 'v1', passed: 48, checked: 48, llm_tests: 0 }), verdict: 'AC', passed: 48 }]),
     };
   });
   console.log(JSON.stringify({ trend, errors }));
@@ -1116,6 +1119,8 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual(t["same"], ["▲2 trên 21 test chung", ""])  # mẫu số của phép so (04/12)
         self.assertEqual(t["other"], ["", ""])
         self.assertEqual(t["old"], ["▲14", ""])
+        # B10 (04/12): lượt AC rồi lượt lộ lỗi nhờ LLM không được trông như tiến bộ
+        self.assertEqual(t["llm"], ["lộ lỗi sau vòng LLM (thêm 19 test)", ""])
 
     def test_status_chip_names_the_judge_in_use(self):
         """Không có Docker / DMOJ: chấm vàng "Máy chấm dự phòng" (lồng namespace) hoặc đỏ (chạy thẳng), không phải

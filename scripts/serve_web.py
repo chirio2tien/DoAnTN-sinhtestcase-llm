@@ -1379,7 +1379,8 @@ class Handler(SimpleHTTPRequestHandler):
                    # link đề Codeforces: lượt chấm hết hạn thì Lịch sử › Mở code nạp lại đề từ đây (L16)
                    "url": url if isinstance(url, str) and url.startswith("https://codeforces.com/") else None,
                    # phiên bản bộ test cố định của đề và số test đúng trong bộ đó: ▲/▼ chỉ so cùng phiên bản (L08)
-                   "suite": {k: (result.get("suite") or {}).get(k) for k in ("version", "passed", "checked")}
+                   # llm_tests: số test vòng LLM của lượt, ngoài bộ test chung (Lịch sử ghi "lộ lỗi sau vòng LLM", B10)
+                   "suite": {k: (result.get("suite") or {}).get(k) for k in ("version", "passed", "checked", "llm_tests")}
                    if result.get("suite") else None, "subtasks": [
             {k: r.get(k) for k in ("group", "points", "earned", "status", "verdict")} for r in sub.get("subtasks") or []]}
         return auth.save_submission(me["email"], problem=title, package=package, language=language, code=code,

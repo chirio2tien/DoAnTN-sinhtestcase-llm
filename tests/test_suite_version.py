@@ -30,7 +30,7 @@ class SuiteVersionTests(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="doantn_suite_")
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def run_web(self, code: str) -> dict:
+    def run_web(self, code: str, llm: bool = False) -> dict:
         """Như một lượt chấm web: kho test theo đề, subtask, dừng sớm."""
         bench = Path(self.tmp) / "bench"
         shutil.rmtree(bench, ignore_errors=True)
@@ -39,8 +39,20 @@ class SuiteVersionTests(unittest.TestCase):
         env = {"DOANTN_LLM_MODE": "off", "DOANTN_REPORT_DIR": self.tmp,
                "DOANTN_TESTBANK_DIR": str(Path(self.tmp) / "bank")}
         with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
-            return orchestrator.run_pipeline(str(bench), llm_loop=False, fail_fast=True, test_bank=True,
-                                             subtasks=True, reference_source=REF, save_report=False)
+            if not llm:
+                return orchestrator.run_pipeline(str(bench), llm_loop=False, fail_fast=True, test_bank=True,
+                                                 subtasks=True, reference_source=REF, save_report=False)
+            # LLM giả: mỗi lời hỏi trả một input mới (giá trị chưa có trong bộ sinh từ đề), bộ sinh LLM in 97
+            answers = iter(f"```input\n{w}\n```" for w in (91, 93, 95, 99, 89, 87, 85, 83, 81, 79) * 3)
+
+            def ask(prompt):
+                text = "```gen\nprint(97)\n```" if "test generator" in prompt else next(answers)
+                return {"text": text, "tokens": 5}
+            with mock.patch("src.generator.llm_branch.have_llm", return_value=True), \
+                    mock.patch("src.generator.llm_branch.call_llm", side_effect=ask):
+                return orchestrator.run_pipeline(str(bench), llm_loop=True, llm_staged=True, fail_fast=True,
+                                                 test_bank=True, subtasks=True, reference_source=REF,
+                                                 save_report=False)
 
     def test_constants_in_code_do_not_change_the_problem_suite(self):
         plain, magic = self.run_web(PLAIN), self.run_web(WITH_37)
@@ -60,6 +72,18 @@ class SuiteVersionTests(unittest.TestCase):
         v2 = self.run_web(PLAIN)["suite"]  # test 37 vào kho test bắt lỗi → bộ của đề có phiên bản mới
         self.assertNotEqual(v2["version"], v1["version"])
         self.assertEqual(v2["size"], v1["size"] + 1)
+
+    def test_llm_tests_do_not_count_in_the_problem_suite(self):
+        """Báo cáo 04/12, B10: Lịch sử ghi "WA 64/67 ▲14 trên bộ test chung" ngay sau "AC 48/48". Cùng phiên bản bộ
+        test, nhưng số test đúng của bộ đếm cả test vòng LLM vừa thêm, nên lượt vừa lộ lỗi trông như tiến bộ."""
+        plain, hard = self.run_web(PLAIN), self.run_web(PLAIN, llm=True)
+        added = (hard.get("llm_branch") or {}).get("added_inputs") or []
+        self.assertTrue(added)
+        self.assertEqual(hard["suite"]["version"], plain["suite"]["version"])
+        self.assertEqual((hard["suite"]["passed"], hard["suite"]["checked"]),
+                         (plain["suite"]["passed"], plain["suite"]["checked"]))
+        self.assertGreater(hard["suite"]["llm_tests"], 0)  # input LLM trùng test có sẵn của bộ thì không tính
+        self.assertEqual(plain["suite"]["llm_tests"], 0)
 
 
 if __name__ == "__main__":
