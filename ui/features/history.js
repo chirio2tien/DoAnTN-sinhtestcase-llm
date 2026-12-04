@@ -30,6 +30,10 @@
   let confirming = false;
   let notice = '';
   let book = null;        // Sổ lỗi theo tài khoản (đăng nhập); null → sổ lỗi đếm trong trình duyệt này
+  // Đăng nhập: các lần nộp bài đang mở lấy từ máy chủ (GET /api/submissions), gom theo cùng khóa với Sổ lỗi (mã đề
+  // trong kho, không có thì tên đề), để "Lịch sử nộp", Sổ lỗi và hộp Lịch sử đếm như nhau (báo cáo 04/12, N1). Bản
+  // trong trình duyệt chỉ bổ sung chi tiết (code, dòng nghi ngờ, dự đoán) cho lần nộp cùng mã. null → dùng bản trình duyệt.
+  let server = null;      // {key, title, attempts}
 
   /* ---------------- lưu trữ ---------------- */
 
@@ -121,8 +125,15 @@
     // đếm như thẻ kết quả và Lịch sử trên máy chủ (L02): theo bảng subtask khi có, không thì theo icpc
     const tc = (window.Tram && window.Tram.testCounts) ? window.Tram.testCounts(r) : null;
     const src = String(ctx.source || '');
+    if (ctx.replay) {  // mở lại lượt chấm cũ: không phải lần nộp mới
+      const list = (DB[key] && DB[key].attempts) || [];
+      cur = { key, run_id: ctx.run_id || '', sid: ctx.submission_id || null };
+      selected = list.findIndex((a) => a.run_id === cur.run_id);
+      return;
+    }
     const attempt = {
       run_id: ctx.run_id || '',
+      sid: ctx.submission_id || null,
       at: new Date().toISOString(),
       verdict: verdictOf(r),
       passed: tc ? tc.ok : (Number.isFinite(icpc.tests_passed) ? icpc.tests_passed : null),
@@ -141,8 +152,49 @@
     p.attempts.push(attempt);
     if (p.attempts.length > MAX_ATTEMPTS) p.attempts.splice(0, p.attempts.length - MAX_ATTEMPTS);
     save();
-    cur = { key, run_id: attempt.run_id };
+    cur = { key, run_id: attempt.run_id, sid: attempt.sid };
     selected = p.attempts.length - 1;
+  }
+
+  /** Khóa bài như máy chủ (src/learning.py _pairs): mã đề trong kho, không có thì tên đề lưu cùng bài nộp. */
+  function serverKey(prob) {
+    if (!prob) return '';
+    return prob.package_id || String(prob.title || '').slice(0, 120) || 'Live';
+  }
+
+  async function loadServer() {
+    const prob = Tram.state.problem;
+    if (!loggedIn() || !prob) { server = null; return; }
+    const key = serverKey(prob);
+    let rows;
+    try {
+      rows = ((await Tram.api('/api/submissions')).submissions || []).filter((s) => (s.package || s.problem) === key);
+    } catch (e) {
+      server = null;  // máy chủ lỗi: vẫn còn bản trong trình duyệt
+      refreshIfShown();
+      return;
+    }
+    const local = new Map();
+    Object.values(DB).forEach((p) => p.attempts.forEach((a) => { if (a.sid) local.set(a.sid, a); }));
+    const attempts = rows.reverse().map((s) => ({
+      ...(local.get(s.id) || {}), sid: s.id, at: new Date(s.ts * 1000).toISOString(), verdict: s.verdict || '?',
+      passed: s.passed, total: s.total, language: s.language
+    }));
+    server = { key, title: prob.title || key, attempts };
+    const i = attempts.findIndex((a) => cur && ((cur.sid && a.sid === cur.sid) || (cur.run_id && a.run_id === cur.run_id)));
+    selected = i >= 0 ? i : attempts.length - 1;
+    refreshIfShown();
+  }
+
+  /** Code của một lần nộp chưa có trong trình duyệt (nộp ở máy khác): lấy từ máy chủ để so với lần trước. */
+  const fetching = new Set();
+  function fetchSource(a) {
+    if (!a || a.source != null || !a.sid || fetching.has(a.sid)) return;
+    fetching.add(a.sid);
+    Tram.api(`/api/submission?id=${encodeURIComponent(a.sid)}`)
+      .then((d) => { a.source = (d.submission && d.submission.code) || ''; })
+      .catch(() => { a.source_missing = true; })
+      .finally(() => { fetching.delete(a.sid); refreshIfShown(); });
   }
 
   function attemptFor(payload) {
@@ -214,10 +266,12 @@
   const icon = (v) => (v === 'AC' ? '✓' : isBad(v) ? '✗' : '!');
   const lineList = (arr) => arr.slice(0, 8).join(', ') + (arr.length > 8 ? '…' : '');
 
+  const isCurrent = (a) => !!(cur && ((cur.run_id && a.run_id === cur.run_id) || (cur.sid && a.sid === cur.sid)));
+
   function timelineHtml(p) {
     const items = p.attempts.map((a, i) => {
       const v = String(a.verdict || '?');
-      const isCur = cur && a.run_id === cur.run_id;
+      const isCur = isCurrent(a);
       return `<li><button type="button" class="chip f-history-chip tone-${isBad(v) ? 'bad' : v === 'AC' ? 'ok' : 'warn'}" data-hist-idx="${i}" aria-pressed="${i === selected}">` +
         `<span>Lần ${i + 1}</span><span class="f-history-v"><span aria-hidden="true">${icon(v)} </span>${esc(v)}</span>` +
         `<span class="f-history-when">${esc(fmtWhen(a.at))}</span>${isCur ? '<span class="f-history-cur">· hiện tại</span>' : ''}</button></li>`;
@@ -271,6 +325,11 @@
   function compareHtml(p, idx) {
     const prev = p.attempts[idx - 1], now = p.attempts[idx];
     const head = `Lần ${idx}: ${esc(prev.verdict)} → lần ${idx + 1}: ${esc(now.verdict)}`;
+    if ((prev.source == null && !prev.source_missing && prev.sid) || (now.source == null && !now.source_missing && now.sid)) {
+      fetchSource(prev);
+      fetchSource(now);
+      return `<p class="small">${head} · <span class="muted">đang lấy code để so…</span></p>`;
+    }
     if (prev.source == null || now.source == null) {
       return `<p class="small">${head} · <span class="muted" title="Một trong hai lần dài hơn 20 KB hoặc mã nguồn cũ đã bị bỏ">không so được code</span></p>`;
     }
@@ -371,7 +430,8 @@
   function clearHtml() {
     if (!Object.keys(DB).length) return '';
     if (!confirming) {
-      return '<div class="action-row f-history-actions"><button type="button" class="btn btn-sm" data-hist-clear>Xóa lịch sử</button></div>';
+      // đăng nhập: các lần nộp trên máy chủ vẫn còn, nút chỉ xóa bản lưu trong trình duyệt này (N1)
+      return `<div class="action-row f-history-actions"><button type="button" class="btn btn-sm" data-hist-clear>${server ? 'Xóa bản lưu trong trình duyệt' : 'Xóa lịch sử'}</button></div>`;
     }
     let n = 0;
     Object.values(DB).forEach((p) => { n += p.attempts.length; });
@@ -392,13 +452,13 @@
       html += '<p class="callout callout-warning small">Trình duyệt chặn lưu — lịch sử mất khi tải lại trang.</p>';
     }
     if (notice) html += `<p class="callout callout-info small">${esc(notice)}</p>`;
-    const p = cur && DB[cur.key];
+    const p = server || (cur && DB[cur.key]);
     if (p && p.attempts.length) {
       if (selected < 0 || selected >= p.attempts.length) selected = p.attempts.length - 1;
       html += timelineHtml(p);
       const sel = p.attempts[selected];
       // Lần đang hiện trên trang thì không lặp lại chi tiết; lần đầu tiên thì không có gì để so
-      if (!(cur && sel.run_id === cur.run_id)) html += `<div class="f-history-sel"><h4>Lần ${selected + 1}</h4>${detailHtml(sel)}</div>`;
+      if (!isCurrent(sel)) html += `<div class="f-history-sel"><h4>Lần ${selected + 1}</h4>${detailHtml(sel)}</div>`;
       if (selected >= 1) html += `<h4>So với lần trước</h4>${compareHtml(p, selected)}`;
     } else if (!notice) {
       html += '<p class="muted small">Chưa có lần nộp</p>';
@@ -477,8 +537,10 @@
       confirming = false;
       notice = '';
       record(ctx);
+      server = null;
       render();
       loadBook();
+      loadServer();
     },
     onReset() {
       confirming = false;

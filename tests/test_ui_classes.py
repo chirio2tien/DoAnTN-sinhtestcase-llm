@@ -488,6 +488,64 @@ const json = (body, status) => ({ status: status || 200, contentType: 'applicati
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Báo cáo 04/12 (N1): "Lịch sử nộp" liệt kê 5 lượt Watermelon, hộp Lịch sử của máy chủ 4, Sổ lỗi "3 lần nộp". Máy chủ có
+# 3 bài nộp Đếm ô tường của tài khoản này; trình duyệt còn 5 lần nộp cùng đề của tài khoản khác. Lượt chấm (giả lập) là
+# bài nộp số 3; sau đó mở lại bài đó từ Lịch sử. In JSON: số lần trên dòng thời gian, Sổ lỗi, số lần trong trình duyệt.
+HISTORY_SAME = r"""
+const { chromium } = require('playwright');
+const [base, email, sid] = process.argv.slice(2);
+const json = (body, status) => ({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) });
+const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+  icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1, protocol: [] }, localization: { line: 1 },
+  bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: '4', line: 1 }], tests: [] };
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/run', (r) => r.fulfill(json({ ok: true, run_id: 'r3', submission_id: Number(sid), result })));
+  await page.route('**/api/run?run_id=*', (r) => r.fulfill(json({ ok: true, run_id: 'r3', result })));
+  await page.goto(base + '/');
+  await page.evaluate(async (email) => { await fetch('/api/auth/login', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: '12345678' }) }); }, email);
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.evaluate(() => {  // 5 lần nộp của tài khoản khác dùng chung trình duyệt
+    const at = new Date(Date.now() - 86400e3).toISOString();
+    const attempts = [1, 2, 3, 4, 5].map((i) => ({ run_id: 'khac' + i, at, verdict: 'WA', passed: 0, total: 1, source: 'x' }));
+    localStorage.setItem('doantn.history.v1', JSON.stringify({ [window.Tram.problemKey()]: { title: 'Đếm ô tường', attempts } }));
+  });
+  await page.reload();
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 3; }\n');
+  await page.click('#btn-run');
+  const state = async () => {
+    await page.waitForFunction(() => /Sổ lỗi của bạn/.test(document.querySelector('[data-slot="history"]').textContent));
+    await page.waitForTimeout(800);
+    return page.evaluate(() => ({ chips: document.querySelectorAll('[data-hist-idx]').length,
+      book: document.querySelector('.f-book-list li').textContent,
+      current: document.querySelector('[data-hist-idx] .f-history-cur') ? document.querySelector('[data-hist-idx][aria-pressed="true"]').textContent : '',
+      local: Object.values(JSON.parse(localStorage.getItem('doantn.history.v1'))).reduce((n, p) => n + p.attempts.length, 0) }));
+  };
+  const after = await state();
+  await page.click('#btn-history');
+  await page.waitForSelector(`#history-rows [data-sid="${sid}"] button`);
+  const dialog = await page.$$eval('#history-rows [data-sid]', (r) => r.length);
+  await page.click(`#history-rows [data-sid="${sid}"] button`);
+  await page.waitForTimeout(500);
+  if (await page.$('#dlg-confirm[open]')) await page.click('#dlg-confirm-ok');
+  await page.waitForTimeout(500);
+  const reopened = await state();
+  console.log(JSON.stringify({ after, dialog, reopened, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 # Báo cáo 03/12 (L16): Lịch sử › Mở code bài Cake Leveling (đề Codeforces, lượt chấm hết hạn) chỉ thay code, đề vẫn là
 # đề đang mở; bấm Kiểm tra là chấm code Cake Leveling theo đề khác. Tham số thứ hai: "url" (bài nộp lưu link đề) hoặc
 # "none". In JSON: tên đề sau khi mở, lỗi khi bấm Kiểm tra, số lần gửi /api/run.
@@ -1424,6 +1482,8 @@ class ClassUiTests(unittest.TestCase):
         cls.subs_wide.write_text(SKIP_WELCOME + SUBS_WIDE, encoding="utf-8")
         cls.todo_load.write_text(SKIP_WELCOME + TODO_LOAD, encoding="utf-8")
         cls.history_cf.write_text(SKIP_WELCOME + HISTORY_CF, encoding="utf-8")
+        cls.history_same = cls.tmp / "history_same.js"
+        cls.history_same.write_text(SKIP_WELCOME + HISTORY_SAME, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
         pkg.mkdir(parents=True)
         (pkg / "problem.md").write_text(GRID, encoding="utf-8")
@@ -1818,6 +1878,32 @@ class ClassUiTests(unittest.TestCase):
         self.assertLessEqual(out["wide"], 0)
         with mock.patch.dict(os.environ, env):
             self.assertEqual(knowledge.load_class(k["id"])[0]["title"], "Tràn số: lớp mình hay quên long long")
+
+    def test_history_timeline_errorbook_and_dialog_count_the_same_submissions(self):
+        from unittest import mock
+
+        from src import auth
+
+        env = {"DOANTN_DATA_DIR": str(self.tmp / "data"), "DOANTN_ADMIN_EMAILS": "", "TURSO_DATABASE_URL": "",
+               "DOANTN_TRUST_TDMU_EMAIL": "1", "DOANTN_PACKAGES": str(self.tmp / "packages")}
+        email = "n1hist@student.tdmu.edu.vn"
+        with mock.patch.dict(os.environ, env):
+            auth.register(email, "12345678")
+            sids = [auth.save_submission(email, problem="Đếm ô tường", package="dem_o_tuong", verdict="WA", passed=0,
+                                         total=1, code=f"int main() {{ return {i}; }}\n",
+                                         summary={"run_id": f"r{i}", "error": "sai_bien"}) for i in (1, 2, 3)]
+        r = subprocess.run([NODE, str(self.history_same), self.base, email, str(sids[-1])], cwd=ROOT,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["errors"], [])
+        self.assertEqual(out["dialog"], 3)  # hộp Lịch sử của máy chủ
+        for k in ("after", "reopened"):
+            self.assertEqual(out[k]["chips"], 3, k)  # dòng thời gian: đúng 3 bài nộp của tài khoản này
+            self.assertIn("3 lần nộp", out[k]["book"], k)
+            self.assertIn("Lần 3", out[k]["current"], k)
+        self.assertEqual(out["after"]["local"], 6)  # 5 lần của người khác + lượt vừa chấm
+        self.assertEqual(out["reopened"]["local"], 6)  # mở lại từ Lịch sử không thêm lần nộp
 
     def test_reopened_code_is_not_judged_against_another_problem(self):
         out = {}

@@ -996,7 +996,7 @@
       else d = null;  // lượt chấm cũ không lưu đề: không đoán đề
     }
     if (d) {
-      onRunDone(d, { code: s.code, language: s.language }, { revealed: !d.result.withheld });
+      onRunDone({ ...d, submission_id: s.id }, { code: s.code, language: s.language }, { revealed: !d.result.withheld, replay: true });
       if (chat.length) {
         $('chat-box').innerHTML = chatTranscript(chat, { live: true });
         $('chat-box').scrollTop = $('chat-box').scrollHeight;
@@ -3514,7 +3514,9 @@
     setStep(4);
     updateChangedBadge();
 
-    Tram.emit('result', { result, run_id: data.run_id, source: payload.code, language: payload.language, problemKey: lastRun.problemKey });
+    // replay: mở lại lượt chấm cũ (Lịch sử, quay lại trang), không phải lần nộp mới (báo cáo 04/12, N1)
+    Tram.emit('result', { result, run_id: data.run_id, source: payload.code, language: payload.language, problemKey: lastRun.problemKey,
+      submission_id: data.submission_id || null, replay: !!opts.replay });
     if (fetchNow) reveal();
     showReflect(data.reflect);
 
@@ -3559,7 +3561,7 @@
     setLanguage(['cpp', 'python', 'pypy'].includes(s.language) ? s.language : 'cpp');
     $('code-buggy').value = s.editor ?? s.code ?? '';
     onEditorInput();
-    onRunDone(d, { code: s.code, language: s.language }, { revealed: !d.result.withheld, quiet: true });
+    onRunDone(d, { code: s.code, language: s.language }, { revealed: !d.result.withheld, quiet: true, replay: true });
     if (s.chat) $('chat-box').innerHTML = s.chat;
     if (s.scroll) window.scrollTo(0, s.scroll);
   }
