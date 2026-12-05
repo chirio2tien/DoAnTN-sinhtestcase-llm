@@ -32,7 +32,7 @@ class BruteForceResult:
     source: str = ""  # llm | offline | python
     checker_binary_path: str | None = None
     checker_verified: bool = False
-    # chưa có oracle: no_llm (LLM chưa bật) | llm_budget | llm_error | unverified (brute sai ví dụ) | no_compiler
+    # chưa có oracle: no_llm (LLM chưa bật) | llm_budget | llm_user_budget (người nộp hết hạn mức ngày) | llm_error | unverified (brute sai ví dụ) | no_compiler
     why: str = ""
     why_detail: str = ""
     # oracle đồng thuận (generate_consensus_oracle): đáp án theo đa số của nhiều lời giải; test các bản không đa số
@@ -53,6 +53,8 @@ def _why_llm(exc: Exception | None) -> tuple[str, str]:
     msg = str(exc or "")
     if "NO_API_KEY" in msg or "NO_MODEL" in msg:
         return "no_llm", ""
+    if "LLM_USER_BUDGET" in msg:  # chi tiết = hạn mức (số token) để giao diện ghi đúng con số
+        return "llm_user_budget", "".join(re.findall(r"\d", msg.split(":", 1)[-1]))
     if "LLM_BUDGET" in msg:
         return "llm_budget", ""
     return "llm_error", msg[:200]

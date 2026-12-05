@@ -42,6 +42,8 @@ def explain_bug(
     facts (chỉ TLE): {"complexity", "tle_profile"} đo được → vì sao chậm + hướng nhanh hơn theo tên kỹ thuật."""
     if bug_kind == "tle" and facts is not None:
         return _explain_tle(source, failing_input, facts, ask)
+    if bug_kind == "no_expected":  # B15: chưa có đáp án thì không có lỗi nào để giải thích, không gọi LLM
+        return _no_expected_text(user_out)
     # đề bài: trước 21/11/2026 không có trong prompt, LLM tự đoán đề từ code (lộ trình hội đồng mục 3.4)
     head = f"Problem statement:\n{fence('ĐỀ_BÀI', statement.strip()[:3000])}\n" if (statement or "").strip() else ""
     evidence = head + (
@@ -121,6 +123,16 @@ def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None) 
     if reply["missing"] or not reply["text"].strip() or leaks_system(reply["text"], _system("explain.tle")):
         return offline
     return _no_fix(reply["text"].strip(), source)
+
+
+def _no_expected_text(user_out: str) -> str:
+    """Câu cho sinh viên khi test chưa có kết quả đúng (JE): nói phần đã kiểm được, không nói code sai."""
+    out = " / ".join(str(user_out or "").strip().splitlines())
+    if len(out) > 80:
+        out = out[:79] + "…"
+    printed = f"in ra `{out}`" if out else "không in gì"
+    return (f"Code của bạn chạy xong test này, không lỗi khi chạy, không quá thời gian, và {printed}. Hệ thống chưa có "
+            "kết quả đúng của test này để so, nên chưa kết luận được output đúng hay sai. Đây không phải lỗi của code.")
 
 
 def _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask) -> str:

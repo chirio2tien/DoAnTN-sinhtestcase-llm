@@ -2002,6 +2002,8 @@
   const JE_WHY = {
     no_llm: ['LLM chưa bật trên máy chủ, nên hệ thống không tự viết được lời giải trâu để tính kết quả đúng.',
       'Dán một lời giải đúng vào "Lời giải tham chiếu" rồi chấm lại, hoặc nhờ người quản lý máy chủ cấu hình API key LLM.'],
+    llm_user_budget: ['Bạn đã dùng hết {n} token LLM của hôm nay, nên hệ thống không tự viết được lời giải trâu để tính kết quả đúng.',
+      'Dán lời giải tham chiếu rồi chấm lại, hoặc chấm lại sau 0 giờ (giờ Việt Nam) khi hạn mức được tính lại.'],
     llm_budget: ['Máy chủ đã dùng hết ngân sách token LLM của hôm nay.',
       'Dán lời giải tham chiếu rồi chấm lại, hoặc thử lại vào ngày mai.'],
     llm_error: ['Gọi LLM để viết lời giải trâu bị lỗi.',
@@ -2015,15 +2017,40 @@
       'Kiểm tra lại lời giải. Nếu đề có nhiều đáp án đúng, chọn "Cách chấm output" phù hợp.']
   };
 
+  /* B14 (05/12/2026): JE vẫn báo phần đã kiểm được (chạy xong, lỗi khi chạy, quá thời gian), không chỉ "chưa so được". */
+  function jeChecked(r) {
+    const rows = protocolRows(r).filter((p) => p.name !== 'compile');
+    const c = testCounts(r);
+    const n = c ? c.run : rows.length;
+    const v = (p) => String(p.verdict || '').toUpperCase();
+    const crash = rows.filter((p) => ['RE', 'RTE', 'MLE'].includes(v(p))).length;
+    const slow = rows.filter((p) => v(p) === 'TLE').length;
+    let s = crash || slow
+      ? `${n} test đã chạy: ${crash} test lỗi khi chạy, ${slow} test quá thời gian.`
+      : `${n} test chạy xong, không lỗi runtime, không quá thời gian.`;
+    if (c && c.checked) s += ` ${c.ok}/${c.checked} test có đáp án cho kết quả đúng.`;
+    if (c && c.unchecked) s += ` ${c.unchecked} test chưa có đáp án để so.`;
+    return s;
+  }
+
   function renderJeReason(r, V) {
     const box = $('verdict-je');
     const why = (r.oracle && r.oracle.why) || '';
     const hasJe = V.code === 'JE' || protocolRows(r).some((p) => String(p.verdict || '').toUpperCase() === 'JE');
-    const reason = JE_WHY[why];
-    box.hidden = !(reason && hasJe && oracleStatus(r) !== 'verified');
+    const verified = oracleStatus(r) === 'verified';
+    // oracle có nhưng test này chưa có đáp án (lời giải tham chiếu chạy quá lâu, hoặc các lời giải không thống nhất)
+    const reason = !verified ? (JE_WHY[why] || (V.code === 'JE' ? ['Hệ thống chưa tạo được lời giải tham chiếu cho đề này.',
+      'Dán lời giải tham chiếu rồi chấm lại.'] : null))
+      : V.code === 'JE' ? ['Lời giải tham chiếu chưa tính được kết quả đúng cho test này (chạy quá lâu, hoặc các lời giải tham chiếu cho kết quả khác nhau).',
+        'Dán lời giải tham chiếu rồi chấm lại.'] : null;
+    box.hidden = !(reason && hasJe);
     if (box.hidden) { box.innerHTML = ''; return; }
-    const detail = r.oracle.why_detail ? ` (${r.oracle.why_detail})` : '';
-    box.innerHTML = `<p><strong>Vì sao chưa có kết quả đúng:</strong> ${escapeHtml(reason[0] + detail)}</p>` +
+    const d = (r.oracle && r.oracle.why_detail) || '';
+    const text = why === 'llm_user_budget' && !verified
+      ? reason[0].replace('{n}', Number(d || 200000).toLocaleString('vi-VN'))
+      : reason[0] + (d && !verified ? ` (${d})` : '');
+    box.innerHTML = (V.code === 'JE' ? `<p><strong>Đã kiểm được:</strong> ${escapeHtml(jeChecked(r))}</p>` : '') +
+      `<p><strong>Vì sao chưa có kết quả đúng:</strong> ${escapeHtml(text)}</p>` +
       `<p><strong>Cách khắc phục:</strong> ${escapeHtml(reason[1])}</p>`;
   }
 
@@ -2169,7 +2196,10 @@
       return;
     }
     card.hidden = false;
-    $('cx-title').textContent = 'Phản ví dụ';
+    // B15: test chưa có đáp án thì không gọi là phản ví dụ (chưa có gì chứng minh code sai)
+    const cxName = b0.kind === 'no_expected' ? 'Test chưa so được' : 'Phản ví dụ';
+    $('cx-title').textContent = cxName;
+    document.querySelector('[data-tab="cx"]').textContent = cxName;
     const userOut = str(b0.user);
     const exp = str(b0.brute);
     let html = '';
@@ -2206,6 +2236,8 @@
       html += '<div class="io-grid">' + inCell +
         ioCell('Bạn in ra', codeBlock(userOut || '(không in gì)')) +
         ioCell('Kết quả đúng', '<div class="masked">(chưa có)</div>') + '</div>';
+      html += '<p class="small muted">Code chạy test này xong, không lỗi khi chạy, không quá thời gian. Hệ thống chưa có ' +
+        'kết quả đúng để so, nên chưa kết luận được output này đúng hay sai.</p>';
     } else {
       const san = sanitizerOf(r);
       let sanHtml = '';
@@ -2224,7 +2256,7 @@
     }
     // B12: qua hết ví dụ nhưng sai test tự sinh → nhắc người học đối chiếu test với đề (test đã qua bước kiểm ràng buộc)
     const sample = ((r.subtasks || {}).subtasks || []).find((x) => x.group === 'sample');
-    if (sample && sample.status === 'ok') {
+    if (sample && sample.status === 'ok' && b0.kind !== 'no_expected') {
       html += '<p class="small muted">Code qua hết ví dụ của đề nhưng sai ở test tự sinh này. Test đã qua bước kiểm ' +
         'ràng buộc ghi ở dòng "Ràng buộc đang dùng" dưới đề; nếu đề còn điều kiện chưa có ở đó, bấm "Báo kết quả sai".</p>';
     }
@@ -2240,7 +2272,7 @@
   const CHIP_SHORT = {
     'Vì sao input này sai?': 'Vì sao sai?', 'Chạy tay với input này': 'Chạy tay', 'Còn trường hợp biên nào tương tự?': 'Biên tương tự?',
     'Có cách nhanh hơn không?': 'Cách nhanh hơn?', 'Thông báo lỗi biên dịch này nghĩa là gì?': 'Lỗi này nghĩa là gì?',
-    'Vì sao code chạy chậm?': 'Vì sao chậm?', 'Vì sao chương trình bị lỗi khi chạy?': 'Vì sao lỗi khi chạy?'
+    'Vì sao code chạy chậm?': 'Vì sao chậm?', 'Vì sao chưa có kết quả đúng để so?': 'Vì sao chưa có kết quả?', 'Vì sao chương trình bị lỗi khi chạy?': 'Vì sao lỗi khi chạy?'
   };
   const INTENT_VI = { why_wrong: 'Vì sao sai', explain_flow: 'Chạy tay', optimize: 'Tối ưu', general: 'Chung', boundary: 'Trường hợp biên', off_topic: 'Ngoài phạm vi', prompt: 'Ngoài phạm vi', code_request: 'Xin code', concept: 'Kiến thức', invalid_test: 'Test sai đề' };
 
@@ -2249,6 +2281,8 @@
     if (V.code === 'CE') return ['Thông báo lỗi biên dịch này nghĩa là gì?'];
     if (V.code === 'TLE') return ['Vì sao code chạy chậm?', 'Có cách nhanh hơn không?', 'Chạy tay với input này'];
     if (V.code === 'RE') return ['Vì sao chương trình bị lỗi khi chạy?', 'Chạy tay với input này', 'Còn trường hợp biên nào tương tự?'];
+    // B15: JE chưa chứng minh code sai → không hỏi "Vì sao sai?"
+    if (V.code === 'JE') return ['Vì sao chưa có kết quả đúng để so?', 'Còn trường hợp biên nào tương tự?', 'Có cách nhanh hơn không?'];
     if (!(r.bugs || []).length) return ['Còn trường hợp biên nào tương tự?', 'Có cách nhanh hơn không?'];
     return base;
   }
@@ -3633,7 +3667,7 @@
     rtShow(RT_ORDER.find(rtHasContent) || 'cx');
     $('mobile-bar').hidden = false;
     $('mb-cx').setAttribute('href', $('cx-card').hidden ? '#verdict' : '#cx-card');
-    $('mb-cx').textContent = $('cx-card').hidden ? 'Kết quả' : 'Phản ví dụ';
+    $('mb-cx').textContent = $('cx-card').hidden ? 'Kết quả' : $('cx-title').textContent;
     document.body.classList.add('has-mobile-bar');
     setStep(4);
     updateChangedBadge();

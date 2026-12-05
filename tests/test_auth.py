@@ -307,6 +307,65 @@ class PoolTests(DataDirCase):
         llm._COOLDOWN.clear()
 
 
+class UserQuotaTests(DataDirCase):
+    """B14 (05/12/2026): mỗi người dùng web 200.000 token LLM mỗi ngày (giờ Việt Nam), tính riêng từng người; Quản trị
+    không giới hạn và không bị trần chung DOANTN_LLM_DAILY_TOKENS chặn."""
+
+    def setUp(self):
+        super().setUp()
+        cache = tempfile.mkdtemp(prefix="doantn_llm_")
+        self.addCleanup(shutil.rmtree, cache, True)
+        env = mock.patch.dict(os.environ, {"DOANTN_LLM_MODE": "live", "DEEPSEEK_API_KEY": "k1", "DOANTN_MODEL": "",
+                                           "DOANTN_LLM_PROVIDER": "", "DOANTN_LLM_CACHE": cache,
+                                           "DOANTN_LLM_USER_DAILY_TOKENS": "100", "DOANTN_LLM_DAILY_TOKENS": ""})
+        env.start()
+        self.addCleanup(env.stop)
+        for p in (mock.patch.object(llm, "_call_api", return_value=("ok", 60)),
+                  mock.patch.object(llm, "read_cache", return_value=None), mock.patch.object(llm, "write_cache")):
+            p.start()
+            self.addCleanup(p.stop)
+        llm._COOLDOWN.clear()
+        self.addCleanup(llm.set_user, None)
+        self.admin = auth.register("gv@tdmu.edu.vn", "12345678")["email"]  # chưa có Quản trị: người đầu tiên
+        self.sv = auth.register("sv@student.tdmu.edu.vn", "12345678")["email"]
+        self.sv2 = auth.register("sv2@student.tdmu.edu.vn", "12345678")["email"]
+
+    def ask(self, email: str, prompt: str) -> dict:
+        llm.set_user(email)
+        return llm.chat(prompt, purpose="qa")
+
+    def test_each_user_has_own_daily_limit(self):
+        self.assertEqual(auth.llm_quota(self.admin)["admin"], True)
+        self.ask(self.sv, "a")
+        self.ask(self.sv, "b")  # 60 < 100 → còn được gọi; sau lượt này 120
+        with self.assertRaisesRegex(RuntimeError, "LLM_USER_BUDGET: bạn đã dùng hết 100 token hôm nay"):
+            self.ask(self.sv, "c")
+        self.assertEqual(self.ask(self.sv2, "c")["text"], "ok")  # người khác: hạn mức riêng, không tính chung
+        self.assertEqual(auth.llm_quota(self.sv), {"used": 120, "limit": 100, "admin": False})
+
+    def test_admin_unlimited_and_outside_server_cap(self):
+        os.environ["DOANTN_LLM_DAILY_TOKENS"] = "50"
+        for q in "abc":
+            self.ask(self.admin, q)  # 180 token: vượt cả hạn mức người (100) lẫn trần chung (50)
+        self.assertEqual(llm.usage_today(), 0)  # token của Quản trị không cộng vào trần chung
+        self.ask(self.sv, "d")
+        with self.assertRaisesRegex(RuntimeError, "^LLM_BUDGET"):  # sinh viên vẫn bị trần chung chặn
+            self.ask(self.sv, "e")
+        ov = {u["email"]: (u["tokens"], u["limit"], u["role"]) for u in auth.overview()["user_quota"]}
+        self.assertEqual(ov, {self.admin: (180, 0, "admin"), self.sv: (60, 100, "student")})
+        self.assertEqual(auth.overview()["user_daily_tokens"], 100)
+
+    def test_day_starts_at_midnight_vietnam_time(self):
+        midnight_vn = 1796403600.0  # 05/12/2026 00:00 giờ Việt Nam = 04/12/2026 17:00 UTC
+        self.assertEqual(auth.vn_day_start(midnight_vn + 86399), midnight_vn)
+        self.assertEqual(auth.vn_day_start(midnight_vn - 1), midnight_vn - 86400)
+
+    def test_default_limit_and_no_user_no_limit(self):
+        with mock.patch.dict(os.environ, {"DOANTN_LLM_USER_DAILY_TOKENS": ""}):
+            self.assertEqual(auth.user_daily_tokens(), 200_000)
+        self.assertIsNone(auth.llm_quota(None))  # script, thực nghiệm: không gắn người dùng
+
+
 class ServerAuthTests(DataDirCase):
     @classmethod
     def setUpClass(cls):

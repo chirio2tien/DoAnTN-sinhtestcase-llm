@@ -544,7 +544,8 @@ def _status(ev: dict) -> str:
     v, t = ev["verdict"], ev["tests"]
     if not v:
         return ""
-    head = "Code đã AC" if v == "AC" else f"Code bị {v}"
+    # B15: JE là hệ thống chưa có đáp án để so, không phải lỗi của code → không viết "Code bị JE"
+    head = "Code đã AC" if v == "AC" else "Chưa so được đúng/sai" if v == "JE" else f"Code bị {v}"
     if not t or t.get("total") is None:
         return head + "."
     more = f", {t['unchecked']} test chưa có đáp án để so" if t.get("unchecked") else ""
@@ -651,6 +652,9 @@ def _why_wrong(ev: dict, focus: dict | None, source: str, topics: set[str] = fro
     never = _untested(ev)
     if not cx and not san.get("line"):
         head = (_status(ev)[:-1] + ", hệ thống chưa tìm thấy phản ví dụ nào." if ev["verdict"] == "AC" else
+                # B15: chip "Vì sao chưa có kết quả?" của lượt JE
+                _status(ev) + " Hệ thống chưa có kết quả đúng của các test đó để so (lý do ở mục \"Vì sao chưa có kết "
+                "quả đúng\" trong khung kết quả), nên chưa đủ bằng chứng để nói code sai." if ev["verdict"] == "JE" else
                 "Bộ test chưa tìm thấy phản ví dụ nào, nên chưa đủ bằng chứng để nói code sai.")
         return [head] + ([f"Có một chỗ bộ test chưa kiểm: {_branch_sentence(never[0])}."] if never else [])
     out = [_focus_note(ev, focus) if focus else ""]

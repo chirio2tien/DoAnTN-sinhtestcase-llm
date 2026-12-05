@@ -74,6 +74,14 @@
       { num: true, get: (x) => `${fmt(x.ac)} AC · ${fmt(x.people)} người` }]);
     $('ov-top').innerHTML = table(r.top_users || [], [
       { get: (x) => esc(x.email) }, { num: true, get: (x) => `${fmt(x.tokens)} token` }, { num: true, get: (x) => `${fmt(x.calls)} lượt` }]);
+    // B14: hạn mức mỗi người mỗi ngày (src/auth.py llm_quota), tính từ 0 giờ giờ Việt Nam; Quản trị không giới hạn
+    const lim = d.user_daily_tokens;
+    $('ov-quota-title').textContent = `Token LLM hôm nay theo người (hạn mức ${lim ? `${fmt(lim)} token/người/ngày` : 'không giới hạn'}, Quản trị không giới hạn)`;
+    $('ov-quota').innerHTML = table(d.user_quota || [], [
+      { get: (x) => `${esc(x.email)} <span class="hint">${esc(ROLE_VI[x.role] || x.role)}</span>` },
+      { num: true, get: (x) => `${fmt(x.tokens)} token` },
+      { num: true, get: (x) => (x.limit ? `${Math.min(100, Math.round(100 * x.tokens / x.limit))}% hạn mức` : 'không giới hạn') },
+      { num: true, get: (x) => `${fmt(x.calls)} lượt` }]);
     const purpose = Object.entries(r.tokens_by_purpose || {}).sort((a, b) => b[1] - a[1]);
     $('ov-purpose').innerHTML = table(purpose, [{ get: (x) => esc(PURPOSE_VI[x[0]] || x[0]) }, { num: true, get: (x) => fmt(x[1]) }]);
     $('ov-prov').innerHTML = table(provs, [{ get: (x) => esc(x[0]) }, { num: true, get: (x) => `${fmt(x[1].calls)} lời gọi` },

@@ -795,6 +795,29 @@ vì không tốn token. Các lời gọi đang chạy song song lúc chạm tr�
 gọi. Không đặt biến thì không ghi file usage, thực nghiệm không đổi. `/api/admin/health` (chỉ Quản trị) trả
 `llm.daily_tokens` và `llm.used_today`.
 
+**Hạn mức token mỗi người** `DOANTN_LLM_USER_DAILY_TOKENS` (mặc định 200.000, 0 = không giới hạn), thêm ngày 05/12/2026
+(B14). Lời gọi API thật có gắn người dùng web (`client.set_user`) hỏi `auth.llm_quota(email)`: tổng cột `tokens` của
+bảng `llm_calls` của người đó từ 0 giờ giờ Việt Nam (`auth.vn_day_start`, không theo múi giờ máy chủ). Đạt hạn mức thì
+`chat` báo `RuntimeError("LLM_USER_BUDGET")` trước khi gọi mạng, các module đi nhánh offline như với `LLM_BUDGET`. Mỗi
+người có hạn mức riêng; Quản trị không giới hạn, không bị trần chung `DOANTN_LLM_DAILY_TOKENS` chặn và token của Quản
+trị không cộng vào trần chung. Script và thực nghiệm không gắn người dùng nên không bị hạn mức này. Database lỗi thì
+không chặn. Như trần chung, các lời gọi chạy song song lúc chạm hạn mức vẫn được tính. Trang Quản lý › Tổng quan có
+bảng "Token LLM hôm nay theo người" (`auth.overview()["user_quota"]`), có cả dòng của Quản trị để theo dõi chi phí.
+
+Lượt chấm của người đã hết hạn mức vẫn chạy; phần cần LLM (lời giải trâu, giải thích, sinh test khó) bị bỏ qua. Khi
+lời giải trâu không viết được, `brute._why_llm` ghi `why = llm_user_budget` và `why_detail` là hạn mức. Ở thử nghiệm
+cục bộ ngày 05/12/2026 (đăng nhập bật, sinh viên đã dùng 1.000/1.000 token, đề đồ thị có chu trình với 13 test tự sinh),
+lượt chấm ra JE sau 7,5 giây, không gọi mạng lần nào. Khung kết quả ghi "Đã kiểm được: 15 test chạy xong, không lỗi
+runtime, không quá thời gian. 2/2 test có đáp án cho kết quả đúng. 13 test chưa có đáp án để so." và lý do "Bạn đã
+dùng hết 1.000 token LLM của hôm nay".
+
+**JE không đổ lỗi cho code** (B15, 05/12/2026). JE nghĩa là hệ thống chưa có kết quả đúng để so. Trang chấm đổi tên thẻ
+Phản ví dụ thành "Test chưa so được" khi lỗi đầu là `no_expected`, bỏ câu "Code qua hết ví dụ của đề nhưng sai ở test
+tự sinh này", và thay chip "Vì sao sai?" bằng "Vì sao chưa có kết quả?". `explainer.explain_bug` với `no_expected` trả
+câu cố định, không gọi LLM ("Code của bạn chạy xong test này, không lỗi khi chạy, không quá thời gian, và in ra `0`…"),
+thay cho dòng nội bộ "Phát hiện no_expected. Input tối thiểu: … User='0', brute=''". Trợ giảng (`qa._status`) viết
+"Chưa so được đúng/sai: …" thay cho "Code bị JE".
+
 **Chống chèn chỉ dẫn (prompt injection) ở hỏi đáp.** Mã nguồn, output của bài nộp (nằm trong bằng chứng), hội thoại
 trước và câu hỏi đều do người dùng kiểm soát. `src/llm/guard.py` bọc từng phần giữa `<<<TÊN mã>>>` và
 `<<<HẾT TÊN mã>>>`, với `mã` là 10 ký tự đầu sha256 của chính nội dung; system prompt dặn coi nội dung trong rào là dữ

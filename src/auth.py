@@ -629,6 +629,37 @@ def log_llm_call(email: str | None, provider: str, model: str, purpose: str, tok
         pass
 
 
+# hạn mức token LLM mỗi người mỗi ngày (B14, 05/12/2026): 0 = không giới hạn; Quản trị luôn không giới hạn
+USER_DAILY_TOKENS = 200_000
+
+
+def user_daily_tokens() -> int:
+    raw = os.environ.get("DOANTN_LLM_USER_DAILY_TOKENS")
+    return int(raw) if raw not in (None, "") else USER_DAILY_TOKENS
+
+
+def vn_day_start(now: float | None = None) -> float:
+    """0 giờ hôm nay theo giờ Việt Nam (UTC+7), không phụ thuộc múi giờ của máy chủ."""
+    now = time.time() if now is None else now
+    return now - (now + 7 * 3600) % 86400
+
+
+def llm_quota(email: str | None) -> dict | None:
+    """{used, limit, admin}: token gọi API thật hôm nay của một người (bảng llm_calls, từ 0 giờ Việt Nam) và hạn mức
+    (limit = 0: không giới hạn). Quản trị không giới hạn. Không có email hoặc database lỗi → None (không chặn)."""
+    if not email:
+        return None
+    try:
+        with _db() as con:
+            row = con.execute("SELECT email, role FROM users WHERE email = ?", (email,)).fetchone()
+            used = con.execute("SELECT COALESCE(SUM(tokens), 0) FROM llm_calls WHERE ts >= ? AND email = ?",
+                               (vn_day_start(), email)).fetchone()[0]
+    except db.Error:
+        return None
+    admin = bool(row) and _role(row) == "admin"
+    return {"used": int(used or 0), "limit": 0 if admin else user_daily_tokens(), "admin": admin}
+
+
 def recent_activity(limit: int = 100) -> list[dict]:
     with _db() as con:
         rows = con.execute("SELECT * FROM activity ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
@@ -769,7 +800,15 @@ def overview() -> dict:
         purpose = dict(con.execute("SELECT purpose, SUM(tokens) FROM llm_calls WHERE ts >= ? GROUP BY purpose",
                                    (week,)).fetchall())
         active = con.execute("SELECT COUNT(DISTINCT email) FROM activity WHERE ts >= ?", (day,)).fetchone()[0]
-    return {"users": roles, "active_today": active, "actions_today": act, "tokens_today": tok_day,
+        # token hôm nay của từng người so với hạn mức (B14): ngày tính theo giờ Việt Nam như llm_quota
+        today = con.execute("SELECT email, SUM(tokens) t, COUNT(*) n FROM llm_calls WHERE ts >= ? AND email IS NOT NULL "
+                            "GROUP BY email ORDER BY t DESC", (vn_day_start(now),)).fetchall()
+        roles_of = {r["email"]: _role(r) for r in con.execute("SELECT email, role FROM users").fetchall()}
+    limit = user_daily_tokens()
+    quota = [{"email": r["email"], "tokens": int(r["t"] or 0), "calls": r["n"],
+              "role": roles_of.get(r["email"], "student"),
+              "limit": 0 if roles_of.get(r["email"]) == "admin" else limit} for r in today]
+    return {"user_quota": quota, "user_daily_tokens": limit, "users": roles, "active_today": active, "actions_today": act, "tokens_today": tok_day,
             "tokens_week": tok_week, "top_users": [{"email": r["email"], "tokens": r["t"], "calls": r["n"]} for r in top],
             "tokens_by_purpose": purpose, "providers_today": provider_stats(day)}
 

@@ -236,6 +236,15 @@ class OfflineAnswerTests(OfflineCase):
         ac = make_run(bugs=[], localization={}, icpc={"verdict": "AC", "tests_passed": 12, "tests_total": 12})
         self.assertNotIn("sai?", qa.answer("xin chào", ac, SRC)["answer"])  # code đã AC: không mời hỏi "vì sao sai"
 
+    def test_je_status_does_not_blame_the_code(self):  # B15: JE là chưa có đáp án, không phải "Code bị JE"
+        run = make_run(icpc={"verdict": "JE", "tests_passed": 2, "tests_total": 20},
+                       bugs=[{"input": "1 0\n", "kind": "no_expected", "user": "0", "brute": None}])
+        general = qa.answer("xin chào", run, SRC)["answer"]
+        self.assertTrue(general.startswith("Chưa so được đúng/sai: đúng 2/20 test có đáp án."), general)
+        why = qa.answer("Vì sao chưa có kết quả đúng để so?", run, SRC)["answer"]
+        self.assertIn("chưa đủ bằng chứng để nói code sai", why)
+        self.assertNotIn("Code bị JE", general + why)
+
     def test_evidence_is_json(self):
         json.dumps(qa.answer("tại sao sai", make_run(), SRC)["evidence"], ensure_ascii=False)
 

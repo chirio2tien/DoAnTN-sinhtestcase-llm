@@ -76,6 +76,13 @@ class OracleWhyTests(unittest.TestCase):
             self.assertEqual(o["why"], why)
         self.assertIn("Connection refused", o["why_detail"])
 
+    def test_user_quota_spent(self):  # B14: người nộp hết hạn mức ngày; chi tiết = hạn mức để trang ghi đúng con số
+        exc = RuntimeError("LLM_USER_BUDGET: bạn đã dùng hết 200000 token hôm nay")
+        with mock.patch.object(brute, "_call_llm_for_brute", side_effect=exc), \
+                mock.patch.object(brute, "_have_api", return_value=True):
+            o = self.run_live()
+        self.assertEqual((o["why"], o["why_detail"]), ("llm_user_budget", "200000"))
+
 
 if __name__ == "__main__":
     unittest.main()

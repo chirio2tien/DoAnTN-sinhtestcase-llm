@@ -31,7 +31,11 @@ DOANTN_LLM_DAILY_TOKENS (tùy chọn, server công khai): trần số token gọ
 tiến trình trong <cache>/usage/<ngày>.json (khóa flock). Chạm trần → RuntimeError("LLM_BUDGET"), các module
 dùng nhánh offline như khi mất mạng; câu trả lời có sẵn trong cache vẫn dùng (không tốn token). Lời gọi đang
 chạy song song lúc chạm trần vẫn được tính nên có thể vượt trần vài lời gọi. Trống/0 = không giới hạn và
-không ghi file usage (thực nghiệm không đổi).
+không ghi file usage (thực nghiệm không đổi). Quản trị không bị trần này chặn và token của Quản trị không cộng vào.
+
+DOANTN_LLM_USER_DAILY_TOKENS (mặc định 200000, 0 = không giới hạn): hạn mức mỗi người dùng web mỗi ngày (từ 0 giờ
+giờ Việt Nam), cộng từ bảng llm_calls (src/auth.py llm_quota). Hết → RuntimeError("LLM_USER_BUDGET"), các module dùng
+nhánh offline. Quản trị không giới hạn.
 
 Nhóm máy LLM (web, trang quản trị): <DOANTN_DATA_DIR>/llm.json = {"enabled": [tên bên], "models": {tên: model}}
 bật nhiều bên có key cùng lúc; mỗi lượt gọi chọn bên đang ít lượt chạy nhất (xoay vòng khi bằng nhau), bên lỗi
@@ -485,6 +489,15 @@ def _spend(tokens: int) -> None:
         os.replace(tmp, path)
 
 
+def _quota() -> dict | None:
+    """Hạn mức ngày của người dùng web đang gọi (auth.llm_quota); script / test không gắn người dùng → None."""
+    if not _USER.get():
+        return None
+    from src import auth
+
+    return auth.llm_quota(_USER.get())
+
+
 def _call_api(prov: dict, system: str | None, prompt: str, temperature: float, timeout: float) -> tuple[str, int]:
     from openai import OpenAI
 
@@ -523,6 +536,7 @@ def chat(
     tokens của câu trả lời lấy từ cache là số token lúc sinh ra nó (để số liệu live/replay khớp).
     Chưa cấu hình provider (live) → RuntimeError("NO_API_KEY"); mode off → RuntimeError("LLM_OFF");
     hết ngân sách DOANTN_LLM_DAILY_TOKENS → RuntimeError("LLM_BUDGET");
+    người dùng web hết hạn mức ngày của mình (auth.llm_quota) → RuntimeError("LLM_USER_BUDGET");
     mọi bên LLM vừa lỗi, đang nghỉ → RuntimeError("LLM_COOLDOWN");
     mục đích bị DOANTN_LLM_PURPOSES chặn → RuntimeError("LLM_PURPOSE_OFF") (không ghi pending/stats).
     """
@@ -549,7 +563,10 @@ def chat(
             raise RuntimeError("NO_API_KEY")
         if not prov["model"]:
             raise RuntimeError(f"NO_MODEL: provider {prov['name']} cần DOANTN_MODEL (tên model của bên đó)")
-        budget = daily_budget()
+        quota = _quota()
+        if quota and quota["limit"] and quota["used"] >= quota["limit"]:
+            raise RuntimeError(f"LLM_USER_BUDGET: bạn đã dùng hết {quota['limit']} token hôm nay")
+        budget = 0 if quota and quota["admin"] else daily_budget()  # Quản trị không tính vào trần chung
         if budget and usage_today() >= budget:
             raise RuntimeError(f"LLM_BUDGET: đã dùng hết {budget} token hôm nay")
         text, tokens = _call_pool(system, prompt, temperature, purpose)

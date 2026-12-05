@@ -160,6 +160,11 @@ trên máy chủ cộng chung vào trần này. Đếm nằm trong `.cache/llm/u
 thích và hỏi đáp chuyển sang nhánh tự động như khi mất mạng. Lượt chấm vẫn chạy, câu trả lời đã có trong cache vẫn dùng.
 Các lời gọi đang chạy song song lúc chạm trần vẫn được tính, nên tổng có thể vượt trần vài lời gọi.
 
+`DOANTN_LLM_USER_DAILY_TOKENS` (mặc định 200.000) là hạn mức của mỗi người dùng web mỗi ngày, tính từ 0 giờ giờ Việt Nam
+theo bảng `llm_calls`. Hết hạn mức thì lượt chấm của người đó vẫn chạy nhưng bỏ phần LLM, thường ra JE với lý do "Bạn
+đã dùng hết … token LLM của hôm nay". Tài khoản Quản trị (`DOANTN_ADMIN_EMAILS`) không bị hạn mức này và không bị trần
+chung ở trên chặn, nên buổi demo nên chấm bằng tài khoản Quản trị. Quản lý › Tổng quan có bảng token hôm nay theo người.
+
 `env.example` đặt 200.000 token. Theo số đo ngày 04/12/2026, một lượt chấm thường tốn khoảng 700–3.000 token và một
 vòng "Sinh test khó (LLM)" khoảng 2.500–4.000 token. 200.000 token vì vậy đủ cho khoảng 50–80 vòng sinh test khó, hoặc
 khoảng 65–285 lượt chấm thường, trong một ngày cho cả lớp.

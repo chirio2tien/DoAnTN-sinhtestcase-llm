@@ -935,6 +935,50 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+
+# B14/B15 (05/12/2026): người nộp hết hạn mức token LLM trong ngày → lượt chấm JE. Trang phải nói phần đã kiểm được và
+# lý do (hết 200.000 token), không nói code sai: thẻ "Test chưa so được", không có câu "sai ở test tự sinh", chip không
+# hỏi "Vì sao sai?".
+JE_QUOTA = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const row = (id, v) => ({ id, name: `test-${id}`, verdict: v, stdin: '1 0', stdout: '0', stdin_full: '1 0',
+  stdout_full: '0', expected: v === 'AC' ? '0' : '', expected_full: v === 'AC' ? '0' : '' });
+const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: false, answer_gate: { unlocked: false },
+  oracle: { status: 'unverified', verified: false, why: 'llm_user_budget', why_detail: '200000' },
+  icpc: { verdict: 'JE', tests_passed: 2, tests_total: 20,
+    protocol: Array.from({ length: 20 }, (_, i) => row(i + 1, i < 2 ? 'AC' : 'JE')) },
+  subtasks: { score: 0, score_known: false, subtasks: [
+    { group: 'sample', tests: 2, ok: 2, fail: 0, unchecked: 0, skipped: 0, points: 0, earned: 0, status: 'ok' },
+    { group: 'small', tests: 18, ok: 0, fail: 0, unchecked: 18, skipped: 0, points: 100, earned: 0, status: 'unchecked' }] },
+  bugs: [{ input: '1 0\n', kind: 'no_expected', user: '0', brute: null }], tests: [], explanation: null };
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/run', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ ok: true, run_id: 'r1', result }) }));
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.click('#btn-run');
+  await page.waitForFunction(() => !document.getElementById('panel-results').hidden);
+  const out = await page.evaluate(() => ({
+    title: document.getElementById('verdict-title').textContent,
+    je: document.getElementById('verdict-je').innerText.replace(/\s+/g, ' ').trim(),
+    tab: document.querySelector('[data-tab="cx"]').textContent,
+    cxTitle: document.getElementById('cx-title').textContent,
+    cx: document.getElementById('cx-body').innerText,
+    chips: Array.from(document.querySelectorAll('#chat-chips .chip')).map((c) => c.textContent) }));
+  console.log(JSON.stringify({ ...out, errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
     """Chọn đề CLB rồi tải đề Codeforces: trước đây tải lỗi thì đề CLB vẫn mở và nút Kiểm tra chấm code theo đề CLB,
@@ -993,6 +1037,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.counts_skip.write_text(SKIP_WELCOME + COUNTS_SKIP, encoding="utf-8")
         cls.llm_progress = cls.tmp / "llm_progress.js"
         cls.llm_progress.write_text(SKIP_WELCOME + LLM_PROGRESS, encoding="utf-8")
+        cls.je_quota = cls.tmp / "je_quota.js"
+        cls.je_quota.write_text(SKIP_WELCOME + JE_QUOTA, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -1053,6 +1099,17 @@ class ProblemSwitchTests(unittest.TestCase):
         out = self.switch("", self.counts)
         self.assertEqual(out["title"], "Sai kết quả ở test 1")  # không ghi "trên 5 test" cạnh "0/1 test đúng"
         self.assertEqual(out["stats"][:3], ["0/1test đúng", "5test đã chạy", "4chưa so được"])
+
+    def test_je_from_spent_quota_says_what_was_checked_and_does_not_blame_the_code(self):
+        out = self.switch("", self.je_quota)
+        self.assertEqual(out["title"], "Chưa có kết quả đúng để so")
+        self.assertIn("Đã kiểm được: 20 test chạy xong, không lỗi runtime, không quá thời gian.", out["je"])
+        self.assertIn("Bạn đã dùng hết 200.000 token LLM của hôm nay", out["je"])
+        self.assertEqual((out["tab"], out["cxTitle"]), ("Test chưa so được", "Test chưa so được"))
+        self.assertNotIn("sai ở test tự sinh", out["cx"])
+        self.assertIn("chưa kết luận được output này đúng hay sai", out["cx"])
+        self.assertNotIn("Vì sao sai?", out["chips"])
+        self.assertIn("Vì sao chưa có kết quả?", out["chips"])
 
     def test_demo_problem_states_the_limits_it_is_judged_with(self):
         from src.problem_ingest.ingest import parse_limits

@@ -12,6 +12,19 @@ SRC = ("\r\n#include <iostream>\r\nusing namespace std;\r\n\r\nint main() {\r\n 
        "    if (w % 2 == 0) cout << \"YES\";\r\n    else cout << \"NO\";\r\n}\r\n")
 
 
+class NoExpectedTests(unittest.TestCase):
+    def test_no_expected_is_explained_for_students_without_llm(self):
+        """B15 (05/12/2026): khung Hiểu lỗi của lượt JE từng hiện "Phát hiện no_expected. Input tối thiểu: … User='0',
+        brute=''". Giờ là câu cho sinh viên, không nói code sai, không gọi LLM."""
+        with mock.patch.object(llm, "available", return_value=True), mock.patch.object(llm, "chat") as chat:
+            text = explainer.explain_bug("int main(){}", "1 0\n", "0\n", "", "no_expected")
+        chat.assert_not_called()
+        self.assertTrue(text.startswith("Code của bạn chạy xong test này, không lỗi khi chạy, không quá thời gian, "
+                                        "và in ra `0`."), text)
+        for internal in ("no_expected", "User=", "brute"):
+            self.assertNotIn(internal, text)
+
+
 class ExplainLineTests(unittest.TestCase):
     def prompt(self, **kw):
         with mock.patch.object(llm, "available", return_value=True), \
