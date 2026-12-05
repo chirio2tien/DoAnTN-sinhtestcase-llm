@@ -792,8 +792,8 @@ hai cấu hình khác nhau ở nhiều chỗ. (Harness thực nghiệm đạt c�
 `RuntimeError("LLM_BUDGET")` trước khi gọi mạng; module gọi đi nhánh offline như khi mất mạng (hỏi đáp trả lời tất
 định, dịch đề chuyển sang MyMemory, vòng LLM dừng và giữ phần đã chạy). Câu trả lời đã có trong cache vẫn được dùng
 vì không tốn token. Các lời gọi đang chạy song song lúc chạm trần vẫn được tính, nên tổng có thể vượt trần vài lời
-gọi. Không đặt biến thì không ghi file usage, thực nghiệm không đổi. `/api/health` trả `llm.daily_tokens` và
-`llm.used_today`.
+gọi. Không đặt biến thì không ghi file usage, thực nghiệm không đổi. `/api/admin/health` (chỉ Quản trị) trả
+`llm.daily_tokens` và `llm.used_today`.
 
 **Chống chèn chỉ dẫn (prompt injection) ở hỏi đáp.** Mã nguồn, output của bài nộp (nằm trong bằng chứng), hội thoại
 trước và câu hỏi đều do người dùng kiểm soát. `src/llm/guard.py` bọc từng phần giữa `<<<TÊN mã>>>` và
@@ -842,7 +842,7 @@ Lời dặn của các tính năng hiện cho người dùng (hỏi đáp, giả
 `src/llm/prompts.py`. Bản chạy thật có thể đặt lời dặn riêng trong một file YAML chỉ server đọc
 (`DOANTN_PROMPTS_FILE`, giống `.env`; `prompts.local.yaml` có trong `.gitignore`), tạo bằng
 `python -m src.llm.prompts dump > prompts.local.yaml`. Mục có tên lạ hoặc giá trị không phải chuỗi bị bỏ qua kèm cảnh
-báo; file đổi khi server chạy thì được đọc lại theo mtime. Không API nào trả lời dặn; `/api/health` chỉ báo
+báo; file đổi khi server chạy thì được đọc lại theo mtime. Không API nào trả lời dặn; `/api/admin/health` chỉ báo
 `llm.prompts` = `default` hoặc `file`. Bộ dò chép lời dặn so với đúng bản đang dùng. Mã nguồn công khai thì bản mặc
 định ai cũng đọc được, nên lời dặn không được chứa bí mật; file riêng chỉ để bản triển khai giữ cách diễn đạt của
 mình. Lời dặn `qa.scope` phải giữ mã `NGOÀI_PHẠM_VI`.
@@ -926,7 +926,10 @@ chấm qua `GET /api/run`, không chấm lại, cùng đề, code đang sửa v�
 
 | Phương thức, đường dẫn | Body / tham số | Trả về |
 |---|---|---|
-| `GET /api/health` | — | `{ok, service: "doantn-web", api_version: 2, busy, sandbox: {mode: "docker"\|"local", docker_active, daemon_up, image_present}, tools: {gpp, clangpp, llvm_cov, libclang}, llm: {mode, provider, model, available}}`; trạng thái Docker cache 30 s (`HEALTH_TTL_S`) |
+| `GET /api/health` | — | Công khai, tối thiểu: `{ok, service: "doantn-web", api_version: 2, busy, sandbox: {mode: "docker"\|"jail"\|"local", refused}, judge: {dmoj}, llm: {available}, auth, db_region}`; trạng thái Docker cache 30 s (`HEALTH_TTL_S`) |
+| `GET /api/admin/health` | Quản trị | Thêm `jobs`, `tools`, `sandbox` đủ trường (kể cả `jail_error`), `llm: {mode, provider, model, model_ignored, prompts, daily_tokens, used_today}`, `db`, `keys`: mỗi biến API key `{name, env, set, tail, host, model, enabled, cooldown_s, tokens_today}` (`tail` = 4 ký tự cuối, không trả key) |
+| `POST /api/admin/health` | Quản trị | `{name}` → gọi thử key bằng `GET /models` của bên đó, không tốn token: `{ok, models, ms}` hoặc `{ok: false, error}` (lỗi đã che key) |
+| `GET /api/privacy` | — | Trang chính sách dữ liệu, đọc được trước khi đăng ký: `{llm, providers, db, db_region}` (tên bên LLM nhận dữ liệu, không có model hay token) |
 | `POST /api/ingest/url` | `{url}` | `{ok, problem, via: "url"}`; `problem` gồm `title`, `statement`, `samples[]`, `constraints_yaml`, `source_url`, `rating_hint` |
 | `POST /api/ingest/paste` | `{text}` | `{ok, problem, via: "paste"}` |
 | `POST /api/translate/vi` | `{text}` | `{ok, translated, via}`; `via`: `llm` hoặc `mymemory` |

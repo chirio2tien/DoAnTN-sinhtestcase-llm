@@ -212,7 +212,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_LLM_API_KEY` | trống | Cùng `DOANTN_LLM_BASE_URL`: endpoint tương thích OpenAI bất kỳ; phải đặt `DOANTN_MODEL` |
 | `DOANTN_LLM_BASE_URL` | trống | Không có `DOANTN_LLM_API_KEY`: provider Ollama/model local (ưu tiên cuối), vd `http://localhost:11434/v1`; không cần khóa |
 | `DOANTN_LLM_PROVIDER` | trống (= theo thứ tự ưu tiên) | Chọn hẳn một bên khi có nhiều key: `deepseek`, `openai`, `anthropic`, `gemini`, `openrouter`, `groq`, `custom`, `ollama` |
-| `DOANTN_MODEL` | `deepseek-flash` / `gpt-4o-mini` / `claude-sonnet-5-5` / `deepseek-coder:6.7b` theo provider; replay không có provider: `deepseek-chat` | Tên model — **nằm trong khóa cache**. DeepSeek, OpenAI, Anthropic dùng URL gốc mà tên là model của hãng khác (vd `deepseek-chat` còn sót khi đã đổi sang key OpenAI) thì bị bỏ qua, dùng model mặc định; `/api/health` báo ở `llm.model_ignored`, chú thích nút trạng thái trên web cũng ghi |
+| `DOANTN_MODEL` | `deepseek-flash` / `gpt-4o-mini` / `claude-sonnet-5-5` / `deepseek-coder:6.7b` theo provider; replay không có provider: `deepseek-chat` | Tên model — **nằm trong khóa cache**. DeepSeek, OpenAI, Anthropic dùng URL gốc mà tên là model của hãng khác (vd `deepseek-chat` còn sót khi đã đổi sang key OpenAI) thì bị bỏ qua, dùng model mặc định; Quản lý › Tình trạng máy chủ (`/api/admin/health`, `llm.model_ignored`) báo |
 | `DOANTN_LLM_MODE` | `live` | `live` (cache trước, trượt thì gọi API), `replay` (chỉ cache, trượt → `pending.jsonl`), `off`. Giá trị khác → `ValueError` |
 | `DOANTN_LLM_CACHE` | `<repo>/.cache/llm` | Thư mục cache câu trả lời. **Dùng đường dẫn tuyệt đối** (worker thực nghiệm chạy với thư mục hiện hành là thư mục tạm) |
 | `DOANTN_PROMPTS_FILE` | trống (= lời dặn mặc định trong `src/llm/prompts.py`) | File YAML lời dặn riêng của server cho hỏi đáp, giải thích lỗi, scorer, dịch đề; không commit. Tạo: `python -m src.llm.prompts dump > prompts.local.yaml` |
@@ -898,7 +898,7 @@ hoặc muốn có bản sao lưu do nhà cung cấp lo, chuyển sang Turso, m�
    TURSO_DATABASE_URL=libsql://doantn-<tên-tổ-chức>.turso.io
    TURSO_AUTH_TOKEN=<token>
    ```
-3. Khởi động lại `python scripts/serve_web.py`. Bảng tự tạo ở lần kết nối đầu; `/api/health` trả `"db": "turso"` và tab
+3. Khởi động lại `python scripts/serve_web.py`. Bảng tự tạo ở lần kết nối đầu; `/api/admin/health` trả `"db": "turso"` và tab
    Bài nộp ghi "Dữ liệu lưu trên Turso". Dữ liệu cũ trong `data/doantn.db` không tự chuyển sang.
 
 Máy chủ nói chuyện với Turso qua HTTP (giao thức Hrana, `POST /v2/pipeline`) bằng thư viện chuẩn của Python, không cần
@@ -1189,8 +1189,8 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Quá nhiều lượt … — thử lại sau N giây" (HTTP 429) | Tài khoản (tắt đăng nhập: IP) vượt giới hạn trong 10 phút (mục 5, `DOANTN_RATE_LIMIT`) | Đợi N giây. Tắt đăng nhập, sau reverse proxy mà mọi người cùng bị chặn: đặt `DOANTN_TRUST_PROXY=1` (nếu không, mọi yêu cầu mang IP của proxy) |
 | Web: "Dữ liệu gửi quá lớn" (413), "Code quá dài" (400) | Request > 2 MB, code > 64 KB, đề > 30 000 ký tự | Rút gọn; giới hạn code giống Codeforces |
 | `serve_web.py` thoát với "Từ chối mở …: sandbox Docker không chạy" | `DOANTN_HOST` khác `127.0.0.1` mà Docker hoặc image chưa sẵn sàng | Dựng image (mục 4); chỉ đặt `DOANTN_ALLOW_LOCAL_SANDBOX=1` khi máy chỉ mình bạn dùng |
-| Bấm Kiểm tra nhận "Máy chủ chưa cách ly được code nộp …" | Không có Docker và không dựng được lồng namespace; lý do nằm trong thông báo và ở `/api/health` (`sandbox.jail_error`). Ubuntu 23.10 trở lên chặn user namespace của người dùng thường | Bật Docker (mục 4), hoặc `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`; máy chỉ mình bạn dùng thì đặt `DOANTN_ALLOW_UNSAFE_LOCAL=1` |
-| Tính năng LLM đột ngột trả lời kiểu offline, log có `LLM_BUDGET` | Hết `DOANTN_LLM_DAILY_TOKENS` của ngày | Đợi sang ngày; xem `llm.used_today` ở `/api/health`; tăng trần nếu cần |
+| Bấm Kiểm tra nhận "Máy chủ chưa cách ly được code nộp …" | Không có Docker và không dựng được lồng namespace; lý do nằm trong thông báo và ở Quản lý › Tình trạng máy chủ (`sandbox.jail_error`). Ubuntu 23.10 trở lên chặn user namespace của người dùng thường | Bật Docker (mục 4), hoặc `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`; máy chỉ mình bạn dùng thì đặt `DOANTN_ALLOW_UNSAFE_LOCAL=1` |
+| Tính năng LLM đột ngột trả lời kiểu offline, log có `LLM_BUDGET` | Hết `DOANTN_LLM_DAILY_TOKENS` của ngày | Đợi sang ngày; xem Token hôm nay ở Quản lý › Tình trạng máy chủ; tăng trần nếu cần |
 | Web: "Đang chạy thử một input khác" (HTTP 409) | Một lượt `/api/try` khác đang chạy | Đợi lượt kia xong rồi bấm lại |
 | Web: nút "Sinh test khó (LLM)" mờ, tooltip "Máy chủ chưa cấu hình LLM" | `/api/health` báo `llm.available = false` | Cấu hình provider LLM (mục 5) rồi khởi động lại server |
 | Web: "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)" | Máy chủ không ra được Internet | Bỏ qua verdict Codeforces, hoặc chạy server trên máy có mạng |

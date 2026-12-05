@@ -241,6 +241,46 @@
     } catch (e) { $('llm-note').textContent = e.message; }
   }
 
+  /* ---------- Tình trạng máy chủ: hai tầng (05/12/2026). Công khai là đúng những gì người ngoài đọc ở /api/health;
+     chi tiết và trạng thái key ở /api/admin/health, chỉ Quản trị. Key thêm ở .env của máy chủ, web không ghi key. ---------- */
+  const yes = (b) => (b ? 'có' : 'không');
+  const dl = (rows) => rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join('');
+
+  async function loadServer() {
+    const [pub, d] = await Promise.all([fetch('/api/health').then((r) => r.json()), get('/api/admin/health')]);
+    $('sv-public').innerHTML = dl([['Sandbox', `${pub.sandbox.mode}${pub.sandbox.refused ? ' (từ chối chạy code)' : ''}`],
+      ['DMOJ', yes(pub.judge.dmoj)], ['LLM', pub.llm.available ? 'bật' : 'tắt'], ['Đang bận', yes(pub.busy)],
+      ['Đăng nhập', yes(pub.auth)], ['Vùng dữ liệu', pub.db_region || '—']]);
+    const sb = d.sandbox, t = d.tools, llm = d.llm, j = d.jobs;
+    $('sv-private').innerHTML = dl([
+      ['Docker', `daemon ${yes(sb.daemon_up)}, image ${yes(sb.image_present)}`],
+      ...(sb.jail_error ? [['Lỗi lồng cách ly', sb.jail_error]] : []),
+      ['Worker', `${j.running}/${j.workers} đang chấm, ${j.waiting} chờ (hàng đợi ${j.queue})`],
+      ['Công cụ', `g++ ${yes(t.gpp)}, clang++ ${yes(t.clangpp)}, llvm-cov ${yes(t.llvm_cov)}, libclang ${yes(t.libclang)}`],
+      ['LLM', `${llm.mode}${llm.provider ? `, ${llm.provider} / ${llm.model || 'chưa có model'}` : ''}`],
+      ...(llm.model_ignored ? [['Bỏ qua DOANTN_MODEL', llm.model_ignored]] : []),
+      ['Token hôm nay', llm.daily_tokens ? `${fmt(llm.used_today)} / ${fmt(llm.daily_tokens)}` : 'không đặt trần'],
+      ['Lời dặn LLM', llm.prompts], ['Cơ sở dữ liệu', d.db]]);
+    $('sv-keys').innerHTML = d.keys.map((k) => `<tr data-name="${esc(k.name)}">
+      <th scope="row">${esc(k.name)}${k.host ? `<span class="hint"> ${esc(k.host)}</span>` : ''}</th><td><code>${esc(k.env)}</code></td>
+      <td>${k.set ? (k.tail ? `<code>…${esc(k.tail)}</code>` : 'đã đặt') : '<span class="hint">chưa đặt</span>'}</td>
+      <td>${esc(k.model || '—')}</td>
+      <td>${!k.set ? '—' : k.cooldown_s ? `<span class="badge badge-warning">nghỉ ${k.cooldown_s}s</span>` : k.enabled ? 'đang dùng' : 'không bật'}</td>
+      <td class="num">${k.set ? fmt(k.tokens_today) : '—'}</td>
+      <td>${k.set ? '<button type="button" class="btn btn-ghost btn-sm sv-ping">Gọi thử</button> <span class="sv-ping-out hint" aria-live="polite"></span>' : ''}</td></tr>`).join('');
+  }
+
+  async function pingKey(row) {
+    const out = row.querySelector('.sv-ping-out');
+    out.textContent = 'Đang gọi…';
+    try {
+      const r = (await post('/api/admin/health', { name: row.dataset.name })).result;
+      out.textContent = r.ok ? `được, ${r.models} model (${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`})` : 'lỗi';
+      out.className = `sv-ping-out hint${r.ok ? '' : ' text-danger'}`;
+      out.title = r.error || '';
+    } catch (e) { out.textContent = e.message; }
+  }
+
   /* ---------- Người dùng ---------- */
   function renderUsers() {
     const q = $('usr-q').value.trim().toLowerCase();
@@ -1209,7 +1249,7 @@
   }
 
   /* ---------- tab ---------- */
-  const LOAD = { home: loadHome, student: loadStudent, overview: loadOverview, subs: loadSubs, llm: loadLlm, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
+  const LOAD = { home: loadHome, student: loadStudent, overview: loadOverview, subs: loadSubs, llm: loadLlm, server: loadServer, users: loadUsers, problems: loadProblems, roadmap: loadRoadmap,
     knowledge: loadKnowledge, classes: loadClasses, progress: loadProgress, learning: loadLearning, reports: loadReports,
     activity: loadActivity };
 
@@ -1386,6 +1426,7 @@
     });
     $('adm-filter').addEventListener('submit', (e) => e.preventDefault());
     $('llm-save').addEventListener('click', saveLlm);
+    $('sv-keys').addEventListener('click', (e) => { if (e.target.matches('.sv-ping')) pingKey(e.target.closest('tr')); });
     $('llm-rows').addEventListener('focusin', (e) => { if (e.target.matches('.llm-model')) fillModels(e.target.closest('tr')); });
     $('llm-rows').addEventListener('click', (e) => {
       if (e.target.closest('.llm-test')) testLlm(e.target.closest('tr')).catch((ex) => { $('llm-note').textContent = ex.message; });

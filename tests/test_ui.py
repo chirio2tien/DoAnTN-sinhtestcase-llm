@@ -489,6 +489,41 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 """
 
 
+# 05/12/2026: Quản lý › Tình trạng máy chủ. Khối Công khai là đúng /api/health (không có tên nhà cung cấp); bảng key
+# chỉ có 4 ký tự cuối; Gọi thử dùng POST /api/admin/health (giả qua page.route, không gọi máy LLM nào).
+SERVER_TAB = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/api/admin/health', async (r) => {
+    if (r.request().method() === 'POST') return r.fulfill(json({ ok: true, result: { ok: true, models: 3, ms: 250 } }));
+    const d = await (await r.fetch()).json();
+    d.keys = d.keys.map((k) => (k.name === 'deepseek' ? { ...k, set: true, tail: 'WXYZ', model: 'deepseek-flash',
+      enabled: true, tokens_today: 1234 } : { ...k, set: false, tail: '' }));
+    return r.fulfill(json(d));
+  });
+  await page.goto(base + '/quan-ly');
+  await goTab(page, 'server');
+  await page.waitForSelector('#sv-keys tr .sv-ping');
+  await page.click('tr[data-name="deepseek"] .sv-ping');
+  await page.waitForFunction(() => /được/.test(document.querySelector('tr[data-name="deepseek"] .sv-ping-out').textContent));
+  console.log(JSON.stringify({
+    pub: await page.$$eval('#sv-public dt', (d) => d.map((e) => e.textContent)),
+    pubText: await page.$eval('#sv-public', (e) => e.textContent),
+    priv: await page.$$eval('#sv-private dt', (d) => d.map((e) => e.textContent)),
+    rows: await page.$$eval('#sv-keys tr', (r) => r.length),
+    buttons: await page.$$eval('#sv-keys .sv-ping', (b) => b.length),
+    key: await page.$eval('tr[data-name="deepseek"]', (e) => e.innerText),
+    ping: await page.$eval('tr[data-name="deepseek"] .sv-ping-out', (e) => e.textContent), errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 MULTI = GUESS.replace("const [base] = process.argv.slice(2);", "const [base, mode] = process.argv.slice(2);").replace(
     "  explanation: open ? `Đáp án là ${SECRET}` : null\n});",
     "  explanation: open ? `Đáp án là ${SECRET}` : null, oracle: { verified: true, checker: true },\n"
@@ -924,6 +959,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.stmt_lang.write_text(SKIP_WELCOME + STMT_LANG, encoding="utf-8")
         cls.llm_pick = cls.tmp / "llm_pick.js"
         cls.llm_pick.write_text(SKIP_WELCOME + LLM_PICK, encoding="utf-8")
+        cls.server_tab = cls.tmp / "server_tab.js"
+        cls.server_tab.write_text(SKIP_WELCOME + SERVER_TAB, encoding="utf-8")
         cls.multi = cls.tmp / "multi.js"
         cls.multi.write_text(SKIP_WELCOME + MULTI, encoding="utf-8")
         cls.typed = cls.tmp / "typed.js"
@@ -1055,6 +1092,17 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("deepseek-chatt", out["refused"]["note"])
         self.assertIn("deepseek-reasoner", out["check"])
         self.assertEqual(out["saved"], ["deepseek-reasoner"])
+
+    def test_server_status_tab_shows_both_tiers_and_pings_a_key(self):
+        out = self.switch("", self.server_tab)
+        self.assertEqual(out["pub"], ["Sandbox", "DMOJ", "LLM", "Đang bận", "Đăng nhập", "Vùng dữ liệu"])
+        self.assertNotIn("deepseek", out["pubText"])
+        self.assertIn("Công cụ", out["priv"])
+        self.assertEqual((out["rows"], out["buttons"]), (7, 1))  # 7 biến key, chỉ key đã đặt có nút Gọi thử
+        self.assertIn("…WXYZ", out["key"])
+        self.assertIn("deepseek-flash", out["key"])
+        self.assertEqual(out["ping"], "được, 3 model (250 ms)")
+        self.assertEqual(out["errors"], [])
 
     def test_multi_answer_note_only_for_a_problem_judge(self):
         self.assertNotIn("count('khác chữ", GUESS)

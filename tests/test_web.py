@@ -146,9 +146,14 @@ class HealthTests(unittest.TestCase):
         data = json.loads(body)
         self.assertEqual((data["ok"], data["service"], data["api_version"]), (True, "doantn-web", 2))
         self.assertIsInstance(data["busy"], bool)
+        self.assertEqual(set(data["sandbox"]), {"mode", "refused"})  # chi tiết: /api/admin/health (Quản trị)
+        self.assertFalse(data["sandbox"]["refused"])  # test gọi Handler không qua main(): không chặn
+        self.assertEqual(data["llm"], {"available": False})
+        self.assertIsInstance(data["judge"]["dmoj"], bool)
+        status, data = call("/api/admin/health")  # không bật đăng nhập: máy chạy server (loopback) có quyền quản trị
+        self.assertEqual(status, 200)
         self.assertEqual(set(data["sandbox"]), {"mode", "docker_active", "daemon_up", "image_present", "refused",
                                                 "jail_error"})
-        self.assertFalse(data["sandbox"]["refused"])  # test gọi Handler không qua main(): không chặn
         # docker, hoặc không có Docker: lồng namespace (jail, báo cáo kiểm thử 03/12/2026 L01) / chạy thẳng (local)
         self.assertIn(data["sandbox"]["mode"], ("docker", "jail", "local"))
         from src.sandbox import jail

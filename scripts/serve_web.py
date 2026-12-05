@@ -186,7 +186,7 @@ AUTH_ON = False
 REFUSE_UNSAFE = False
 COOKIE = "doantn_session"
 # endpoint không cần đăng nhập; mọi /api/ khác cần phiên hợp lệ
-PUBLIC_API = {"/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/auth/me",
+PUBLIC_API = {"/api/health", "/api/privacy", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/auth/me",
               "/api/auth/verify", "/api/auth/resend", "/api/auth/reset", "/api/auth/reset/confirm"}
 
 LIMITS = {
@@ -262,12 +262,34 @@ def _dmoj_ready() -> bool:
 
 
 def health() -> dict:
+    """GET /api/health, công khai: chỉ những gì trang chấm và script kiểm cần. Nhà cung cấp, model, token, đường dẫn,
+    công cụ cài trên máy nằm ở admin_health() (chỉ Quản trị)."""
+    full = admin_health()
+    return {"ok": True, "service": full["service"], "api_version": full["api_version"], "busy": full["busy"],
+            "sandbox": {"mode": full["sandbox"]["mode"], "refused": full["sandbox"]["refused"]},
+            "judge": full["judge"], "llm": {"available": full["llm"]["available"]}, "auth": full["auth"],
+            "db_region": full["db_region"]}
+
+
+def admin_health() -> dict:
+    """GET /api/admin/health (Quản trị): đủ chi tiết như /api/health trước 05/12/2026, thêm trạng thái từng API key."""
+    from src.auth import provider_stats
+    from src.llm import client as llm_client
+
+    day = time.mktime(tuple(time.localtime())[:3] + (0, 0, 0, 0, 0, -1))
+    used = provider_stats(day)
+    live = {p["name"]: p for p in llm_client.pool_status()}
+    models = {p["name"]: p["model"] for p in llm_client.all_providers()}
+    keys = [{**k, "model": models.get(k["name"]), "enabled": k["name"] in live,
+             "cooldown_s": (live.get(k["name"]) or {}).get("cooldown_s", 0),
+             "tokens_today": (used.get(k["name"]) or {}).get("tokens", 0)} for k in llm_client.keys_status()]
     return {
         "ok": True,
         "service": "doantn-web",
         "api_version": 2,
         "busy": POOL.status()["full"],
         "jobs": POOL.status(),
+        "keys": keys,
         "sandbox": {**_sandbox_status(), "refused": _sandbox_refusal() is not None,
                     "jail_error": __import__("src.sandbox.jail", fromlist=["why"]).why()},
         "judge": {"dmoj": _dmoj_ready()},  # DMOJ cho verdict chính thức; không có thì chấm bằng máy chấm nội bộ
@@ -522,6 +544,13 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == "/api/auth/me":
             self._json(200, {"ok": True, "auth": AUTH_ON, "user": self._user(), "verify": auth.verify_required()})
+            return
+        if path == "/api/privacy":  # trang chính sách dữ liệu, đọc trước khi đăng ký: code gửi cho bên LLM nào, lưu ở đâu
+            from src.llm import client as llm_client
+
+            on = _llm_status()["available"]
+            self._json(200, {"ok": True, "llm": on, "providers": [p["name"] for p in llm_client.pool()] if on else [],
+                             "db": db.backend(), "db_region": db.region()})
             return
         if path.startswith("/api/admin/"):
             self._handle_admin_get(path, query)
@@ -982,6 +1011,8 @@ class Handler(SimpleHTTPRequestHandler):
                      for p in llm_client.all_providers()]
             self._json(200, {"ok": True, "mode": llm_client.mode(), "providers": provs, "custom": bool(cfg.get("enabled")),
                              "daily_tokens": llm_client.daily_budget() or None, "used_today": llm_client.usage_today()})
+        elif path == "/api/admin/health" and self._admin("system"):  # Tình trạng máy chủ: chỉ Quản trị
+            self._json(200, admin_health())
         elif path == "/api/admin/llm/models" and self._admin("llm"):  # danh sách model của một máy (L21)
             self._json(200, {"ok": True, "models": llm_client.list_models((query.get("name") or [""])[0])})
         elif path == "/api/admin/roadmap" and self._admin("problems"):
@@ -1015,7 +1046,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif path.startswith("/api/admin/") and path not in ("/api/admin/overview", "/api/admin/activity",
                                                               "/api/admin/submissions", "/api/admin/users",
                                                               "/api/admin/llm", "/api/admin/llm/models",
-                                                              "/api/admin/roadmap",
+                                                              "/api/admin/health", "/api/admin/roadmap",
                                                               "/api/admin/knowledge", "/api/admin/classes",
                                                               "/api/admin/progress", "/api/admin/progress.csv",
                                                               "/api/admin/learning", "/api/admin/learning.csv",
@@ -1186,6 +1217,13 @@ class Handler(SimpleHTTPRequestHandler):
             self._log("user", f"{user['email']} → {user['role']}"
                               + (" (khóa)" if user["disabled"] else ""))
             self._json(200, {"ok": True, "user": user})
+        elif path == "/api/admin/health":  # Gọi thử một key: GET /models, không tốn token
+            if not self._admin("system"):
+                return
+            name = str(data.get("name") or "")[:40]
+            result = llm_client.ping(name)
+            self._log("llm", f"gọi thử key {name}: {'được' if result['ok'] else 'lỗi'}")
+            self._json(200, {"ok": True, "result": result})
         elif path == "/api/admin/llm":
             if not self._admin("llm"):
                 return

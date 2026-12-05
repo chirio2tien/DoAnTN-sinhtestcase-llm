@@ -405,6 +405,51 @@ class ServerAuthTests(DataDirCase):
         self.assertEqual(self.call(sv, "/api/auth/logout", {})[0], 200)
         self.assertEqual(self.call(sv, "/api/problems")[0], 401)
 
+    def test_server_health_has_a_public_and_an_admin_tier(self):
+        """05/12/2026: /api/health công khai chỉ còn trạng thái cho trang chấm; nhà cung cấp, model, token và trạng thái
+        từng key ở /api/admin/health, chỉ Quản trị. Không API nào trả nguyên key."""
+        from src.llm import client as llm_client
+
+        key = "sk-test-0123456789abcdefWXYZ"
+        anon, ad, gv, sv = self.client(), self.client(), self.client(), self.client()
+        for c, email in ((ad, "ad@tdmu.edu.vn"), (gv, "gv.b@tdmu.edu.vn"), (sv, "sv@student.tdmu.edu.vn")):
+            self.call(c, "/api/auth/register", {"consent": True, "email": email, "password": "12345678"})
+        self.assertEqual(self.call(gv, "/api/auth/me")[1]["user"]["role"], "staff")
+        with mock.patch.dict(os.environ, {"DEEPSEEK_API_KEY": key, "DOANTN_LLM_DAILY_TOKENS": "200000",
+                                          "DOANTN_MODEL": "", "DOANTN_LLM_PROVIDER": ""}):
+            code, pub = self.call(anon, "/api/health")
+            self.assertEqual(code, 200)
+            self.assertEqual(set(pub), {"ok", "service", "api_version", "busy", "sandbox", "judge", "llm", "auth",
+                                        "db_region"})
+            self.assertEqual(set(pub["sandbox"]), {"mode", "refused"})
+            self.assertEqual(set(pub["llm"]), {"available"})
+            self.assertEqual(self.call(anon, "/api/admin/health")[0], 401)
+            # trang chính sách dữ liệu (đọc trước khi đăng ký) vẫn báo code gửi cho bên nào và lưu ở đâu: chỉ tên bên
+            code, data = self.call(anon, "/api/privacy")
+            self.assertEqual((code, data["llm"], data["providers"], data["db"]), (200, False, [], "sqlite"))
+            with mock.patch.object(self.web, "_llm_status", return_value={"available": True}):
+                self.assertEqual(self.call(anon, "/api/privacy")[1]["providers"], ["deepseek"])
+            for c in (gv, sv):
+                self.assertEqual(self.call(c, "/api/admin/health")[0], 403)
+                self.assertEqual(self.call(c, "/api/admin/health", {"name": "deepseek"})[0], 403)
+            code, full = self.call(ad, "/api/admin/health")
+            self.assertEqual(code, 200)
+            self.assertEqual((full["llm"]["provider"], full["llm"]["daily_tokens"]), ("deepseek", 200000))
+            ds = next(k for k in full["keys"] if k["name"] == "deepseek")
+            self.assertEqual((ds["set"], ds["tail"], ds["env"], ds["model"]), (True, "WXYZ", "DEEPSEEK_API_KEY",
+                                                                             "deepseek-flash"))
+            self.assertFalse(next(k for k in full["keys"] if k["name"] == "openai")["set"])
+            with mock.patch.object(llm_client, "_models", side_effect=RuntimeError(f"401 Incorrect API key {key}")):
+                code, data = self.call(ad, "/api/admin/health", {"name": "deepseek"})
+            self.assertEqual((code, data["result"]["ok"]), (200, False))
+            self.assertIn("***", data["result"]["error"])
+            with mock.patch.object(llm_client, "_models", return_value=["deepseek-flash", "deepseek-pro"]):
+                self.assertEqual(self.call(ad, "/api/admin/health", {"name": "deepseek"})[1]["result"]["models"], 2)
+            self.assertFalse(self.call(ad, "/api/admin/health", {"name": "openai"})[1]["result"]["ok"])
+            bodies = [json.dumps(self.call(c, p)[1]) for c in (anon, ad) for p in
+                      ("/api/health", "/api/privacy", "/api/admin/health", "/api/admin/llm", "/api/admin/overview")]
+        self.assertFalse([b for b in bodies if key in b or key[:-4] in b])
+
     def test_verify_flow_over_http(self):
         sent = []
         with mock.patch.dict(os.environ, {"DOANTN_SMTP_HOST": "smtp.vidu.vn"}), \

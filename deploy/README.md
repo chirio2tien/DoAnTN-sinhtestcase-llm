@@ -129,8 +129,8 @@ Hai việc làm ở tài khoản nhà cung cấp, ngoài máy chủ:
 - Chỉ nạp số dư vừa đủ cho một khoảng thời gian, hoặc đặt hạn mức chi tiêu nếu trang quản lý có mục này. Trần ở máy
   chủ không chặn được việc lộ API key: ai cầm key dùng được ở nơi khác.
 - Tạo key riêng cho máy chủ, không dùng chung với máy phát triển. `.env` để quyền 600. Kiểm key bằng
-  `curl -s https://kiemtest.<tên miền>/api/health`: phần `llm` phải có `available: true`, `daily_tokens: 200000`, và
-  `used_today` tăng sau một lượt có LLM.
+  Quản lý › Hệ thống › Tình trạng máy chủ (chỉ Quản trị): dòng của key hiện 4 ký tự cuối, nút Gọi thử báo "được",
+  Token hôm nay ghi trần 200.000 và tăng sau một lượt có LLM. `/api/health` công khai chỉ còn `llm.available`.
 
 ### Thử tải
 

@@ -58,6 +58,7 @@ import os
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 try:
     import fcntl  # khóa file giữa các tiến trình (worker thực nghiệm --jobs N)
@@ -212,6 +213,25 @@ def _find(name: str) -> dict | None:
     return next((p for p in all_providers() if p["name"] == name), None)
 
 
+def keys_status() -> list[dict]:
+    """Mỗi biến API key trong .env: đã đặt chưa và 4 ký tự cuối (key dài từ 16 ký tự). Không trả key; trang Quản lý ›
+    Tình trạng máy chủ, chỉ Quản trị. Key chỉ thêm ở .env của máy chủ, web không ghi key."""
+    out = []
+    for name, key_var, url_var, url, _ in _PROVIDERS:
+        key = os.environ.get(key_var) or ""
+        base = os.environ.get(url_var) or url or ""
+        out.append({"name": name, "env": key_var, "set": bool(key), "tail": key[-4:] if len(key) >= 16 else "",
+                    "host": urlparse(base).netloc if base else ""})
+    return out
+
+
+def _models(prov: dict, timeout: float) -> list[str]:
+    from openai import OpenAI
+
+    client = OpenAI(api_key=prov["api_key"], base_url=prov["base_url"], timeout=timeout, max_retries=0)
+    return sorted({str(m.id) for m in client.models.list().data if getattr(m, "id", None)})
+
+
 def list_models(name: str, timeout: float = 10.0) -> list[str]:
     """Tên model một máy phục vụ, theo GET /models của chính máy đó (API kiểu OpenAI); không có key hoặc máy không trả
     danh sách: [] (trang quản trị vẫn cho gõ tay). Báo cáo kiểm thử 03/12/2026, L21."""
@@ -219,12 +239,22 @@ def list_models(name: str, timeout: float = 10.0) -> list[str]:
     if prov is None:
         return []
     try:
-        from openai import OpenAI
-
-        client = OpenAI(api_key=prov["api_key"], base_url=prov["base_url"], timeout=timeout, max_retries=0)
-        return sorted({str(m.id) for m in client.models.list().data if getattr(m, "id", None)})
+        return _models(prov, timeout)
     except Exception:  # noqa: BLE001 — mạng, 404, định dạng lạ: chỉ là không có gợi ý
         return []
+
+
+def ping(name: str, timeout: float = 10.0) -> dict:
+    """Gọi thử key bằng GET /models: không sinh chữ nên không tốn token. Lỗi trả nguyên văn nhưng che key."""
+    prov = _find(name)
+    if prov is None:
+        return {"ok": False, "error": "Chưa có key cho máy này trong .env"}
+    start = time.monotonic()
+    try:
+        n = len(_models(prov, timeout))
+    except Exception as exc:  # noqa: BLE001 — sai key, hết hạn, mạng
+        return {"ok": False, "error": str(exc).replace(prov["api_key"], "***")[:300]}
+    return {"ok": True, "models": n, "ms": round((time.monotonic() - start) * 1000)}
 
 
 def test_provider(name: str, model: str, timeout: float = 20.0) -> dict:

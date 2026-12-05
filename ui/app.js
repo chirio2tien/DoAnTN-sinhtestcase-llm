@@ -296,17 +296,13 @@
     // L01 (04/12): máy chủ từ chối chạy code khi không cách ly được (trừ DOANTN_ALLOW_UNSAFE_LOCAL=1)
     const label = sb.refused ? 'Không chấm được: chưa cách ly'
       : { ok: 'Sẵn sàng', fallback: 'Máy chấm dự phòng', unsafe: 'Máy chấm không cách ly' }[judge];
-    const assist = llm.available ? `LLM bật${llm.provider ? ` (${llm.provider})` : ''}` : 'LLM tắt';
+    const assist = llm.available ? 'LLM bật' : 'LLM tắt';
     chip.dataset.state = HEALTH.busy ? 'busy' : judge;
     text.textContent = `${HEALTH.busy ? 'Đang bận' : label} · ${assist}`;
-    $('status-detail').textContent = (sb.refused ? `. Máy chủ không có Docker và không dựng được lồng cách ly${sb.jail_error ? ` (${sb.jail_error})` : ''}, nên tạm không chạy code.`
+    $('status-detail').textContent = (sb.refused ? '. Máy chủ không có Docker và không dựng được lồng cách ly, nên tạm không chạy code.'
       : `. Chạy code ${sandbox}.`) +
       (dmoj ? '' : ' Máy chủ chưa có DMOJ: kết quả là của máy chấm nội bộ, chưa phải verdict chính thức.');
-    const tools = HEALTH.tools || {};
-    const yes = (b) => (b ? 'có' : 'không');
-    chip.title = `Chạy code ${sandbox}${dmoj ? ' · DMOJ: có' : ' · chưa có DMOJ'} · g++: ${yes(tools.gpp)} · clang++: ${yes(tools.clangpp)} · llvm-cov: ${yes(tools.llvm_cov)} · libclang: ${yes(tools.libclang)}` +
-      (llm.model ? ` · model: ${llm.model}` : '') +
-      (llm.model_ignored ? ` · bỏ qua DOANTN_MODEL=${llm.model_ignored} (không phải model của ${llm.provider})` : '');
+    chip.title = `Chạy code ${sandbox}${dmoj ? ' · DMOJ: có' : ' · chưa có DMOJ'}`;
     updateLlmButton();
   }
 

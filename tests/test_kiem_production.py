@@ -28,6 +28,12 @@ class ParseTests(unittest.TestCase):
         for line in ("# DOANTN_ALLOW_UNSAFE_LOCAL=1", "DOANTN_ALLOW_UNSAFE_LOCAL=", "DOANTN_ALLOW_UNSAFE_LOCAL=0"):
             self.assertIsNone(kp.unsafe_flag({}, line))
 
+    def test_health_leaks(self):
+        self.assertEqual(kp.health_leaks({"ok": True, "sandbox": {"mode": "docker", "refused": False},
+                                          "llm": {"available": True}, "judge": {"dmoj": True}}), [])
+        old = {"ok": True, "llm": {"available": True, "provider": "deepseek", "used_today": 5}, "tools": {"gpp": True}}
+        self.assertEqual(kp.health_leaks(old), ["llm.provider", "llm.used_today", "tools"])
+
     def test_cookie_flags(self):
         sc = ["other=1; Path=/", "doantn_session=abc; Path=/; HttpOnly; SameSite=Lax; Max-Age=60; Secure"]
         self.assertEqual(kp.cookie_flags(sc), {"path", "httponly", "samesite", "max-age", "secure"})

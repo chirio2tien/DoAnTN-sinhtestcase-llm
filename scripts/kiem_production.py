@@ -7,7 +7,8 @@ Chạy trên chính máy chủ (tệp đánh dấu và .env mà code dò thử �
 
 Mật khẩu lấy từ biến DOANTN_CHECK_PASSWORD, không có thì hỏi khi chạy. Các mục kiểm:
 
-  1. GET /api/health: sandbox.mode là "docker" hoặc "jail", không phải "local".
+  1. GET /api/health: sandbox.mode là "docker" hoặc "jail", không phải "local"; không lộ nhà cung cấp LLM, model, token,
+     công cụ hay đường dẫn (các trường đó chỉ có ở /api/admin/health, cần quyền Quản trị).
   2. DOANTN_ALLOW_UNSAFE_LOCAL không bật, trong môi trường lẫn trong .env.
   3. Khi --base là https: http:// chuyển sang https://, cookie phiên có cờ Secure và HttpOnly.
   4. Nộp một bài "Tổng hai số" bằng code dò rồi chạy nó qua Thử input (POST /api/try). Code dò thử đọc .env, mã nguồn
@@ -105,6 +106,22 @@ def unsafe_flag(env: dict, dotenv: str) -> str | None:
     return None
 
 
+PRIVATE_HEALTH = {"provider", "model", "model_ignored", "daily_tokens", "used_today", "prompts", "keys", "jobs",
+                  "tools", "jail_error", "db"}
+
+
+def health_leaks(health) -> list[str]:
+    """Đường dẫn các trường riêng của Quản trị còn nằm trong /api/health công khai (vd "llm.provider")."""
+    if not isinstance(health, dict):
+        return []
+    out = []
+    for k, v in health.items():
+        if k in PRIVATE_HEALTH:
+            out.append(k)
+        out += [f"{k}.{sub}" for sub in health_leaks(v)]
+    return out
+
+
 def cookie_flags(set_cookie: list[str], name: str = "doantn_session") -> set[str] | None:
     for c in set_cookie:
         if c.split("=", 1)[0].strip() == name:
@@ -157,6 +174,10 @@ def main() -> int:
         add("ĐẠT", "Sandbox", f"/api/health báo sandbox.mode = {mode!r}.")
     else:
         add("LỖI", "Sandbox", f"/api/health trả {code}, sandbox.mode = {mode!r}: code nộp chạy không cách ly.")
+    leaks = health_leaks(health) if code == 200 else []
+    add("LỖI" if leaks else "ĐẠT", "Health công khai",
+        f"/api/health lộ {', '.join(leaks)}: máy chủ chạy bản cũ, cập nhật code." if leaks
+        else "/api/health không có nhà cung cấp, model, token hay đường dẫn.")
 
     # 2. công tắc chạy không cách ly
     dotenv = ROOT / ".env"

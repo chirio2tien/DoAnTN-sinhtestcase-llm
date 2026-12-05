@@ -26,9 +26,9 @@
   async function init() {
     await state.ready;
     try {
-      const h = await (await fetch('/api/health')).json();
-      if (h.llm && h.llm.provider) $('pv-provider').textContent = `máy chủ này đang dùng: ${h.llm.provider}`;
-      if (h.llm && !h.llm.available) $('pv-provider').textContent = 'máy chủ này hiện chưa bật LLM';
+      const h = await (await fetch('/api/privacy')).json();
+      if (!h.ok) throw new Error(h.error);
+      $('pv-provider').textContent = h.llm ? `máy chủ này đang dùng: ${h.providers.join(', ')}` : 'máy chủ này hiện chưa bật LLM';
       // nơi lưu dữ liệu của máy chủ này (báo cáo kiểm thử 03/12/2026, L04: trước đây trang không nhắc tới Turso)
       $('pv-store').textContent = h.db === 'turso'
         ? 'Tài khoản, bài nộp, lượt chấm, hỏi đáp và nhật ký nằm trong cơ sở dữ liệu Turso (turso.tech), một dịch vụ cloud ' +
