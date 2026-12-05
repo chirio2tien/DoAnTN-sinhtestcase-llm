@@ -112,8 +112,7 @@
           <div id="src-club" class="src-panel" hidden>
             <div class="field pkg-set-row" id="pkg-set-row" hidden><label for="pkg-set">Bộ đề</label>
               <select id="pkg-set"></select></div>
-            <p class="muted small" id="pkg-hint" hidden></p>
-            <div id="pkg-list" class="pkg-list" role="list" aria-describedby="pkg-hint"></div>
+            <div id="pkg-list" class="pkg-list" role="list"></div>
             <div class="action-row">
               <button type="button" id="btn-roadmap" class="btn btn-secondary btn-sm">Lộ trình học</button>
               <button type="button" id="btn-pkg-seed" class="btn btn-secondary btn-sm" hidden>Tạo bộ đề mẫu từ benchmarks</button>
@@ -232,10 +231,9 @@
             đề. Mở "Tùy chọn nâng cao" để điền.</p>
           <p id="constraints-assumed" class="callout callout-warning small" hidden></p>
           <details id="opts-box" class="disclosure">
-            <summary>Tùy chọn nâng cao <span class="hint">· ràng buộc đầu vào, lời giải tham chiếu, cách chấm</span></summary>
+            <summary>Tùy chọn nâng cao</summary>
             <section id="constraints-box" class="opt-sec" aria-labelledby="h-opt-constraints">
               <h3 id="h-opt-constraints" class="sub-title">Ràng buộc đầu vào (YAML)</h3>
-              <p class="hint">Tự lấy từ đề. Bộ sinh test dựa vào đây để tạo input hợp lệ, gồm cả test chạm giới hạn của đề.</p>
               <div class="field">
                 <label for="code-constraints" class="visually-hidden">Ràng buộc đầu vào (YAML)</label>
                 <textarea id="code-constraints" class="code-input" rows="7" spellcheck="false" title="Bộ sinh test dùng để tạo input hợp lệ và test biên"></textarea>
@@ -277,9 +275,8 @@
                   <select id="checker-lang"><option value="cpp">C++</option><option value="python">Python</option></select>
                   <button type="button" id="checker-template" class="btn btn-ghost btn-sm">Chèn khung mẫu</button>
                 </div>
-                <p class="hint">Trình chấm đọc stdin gồm ba phần <code>===INPUT===</code>, <code>===OUTPUT===</code> (của bài nộp),
-                  <code>===ANSWER===</code> (của lời giải đúng); in <code>AC</code> nếu output hợp lệ, ngược lại <code>WA</code> rồi lý do
-                  ở dòng sau. Trình chấm phải chấp nhận chính output của các ví dụ trong đề.</p>
+                <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Định dạng trình chấm</summary>
+                  <div class="info-body">Đọc stdin gồm <code>===INPUT===</code>, <code>===OUTPUT===</code> (của bài nộp), <code>===ANSWER===</code> (của lời giải đúng); in <code>AC</code> hoặc <code>WA</code> rồi lý do ở dòng sau. Phải chấp nhận output của các ví dụ trong đề.</div></details>
                 <label for="checker-code" class="visually-hidden">Code trình chấm</label>
                 <textarea id="checker-code" class="code-input" rows="10" spellcheck="false" wrap="off"
                           placeholder="Bấm Chèn khung mẫu để bắt đầu"></textarea>
@@ -471,8 +468,8 @@
   <dialog id="dlg-report" class="dialog" aria-labelledby="dlg-report-title">
     <div class="dialog-head"><h2 id="dlg-report-title" class="dialog-title">Báo kết quả chấm sai</h2>
       <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
-    <p class="hint">Đáp án của đề không có lời giải chuẩn là do máy tự dựng nên có thể sai. Nếu bạn tin code mình đúng
-      với test ở thẻ Phản ví dụ, viết lý do; giảng viên của lớp sẽ xem test đó, output của bạn và output máy cho là đúng.</p>
+    <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Khi nào nên báo</summary>
+      <div class="info-body">Đề không có lời giải chuẩn thì đáp án do máy tự dựng, có thể sai. Giảng viên của lớp sẽ xem test ở thẻ Phản ví dụ, output của bạn và output máy cho là đúng.</div></details>
     <form id="report-form" autocomplete="off">
       <label for="report-reason">Vì sao bạn cho là kết quả sai?</label>
       <textarea id="report-reason" rows="4" maxlength="500" placeholder="Ví dụ: đề cho phép in bất kỳ đáp án nào thỏa điều kiện, output của mình vẫn thỏa."></textarea>
@@ -484,8 +481,8 @@
   <dialog id="dlg-classes" class="dialog" aria-labelledby="dlg-classes-title">
     <div class="dialog-head"><h2 id="dlg-classes-title" class="dialog-title">Lớp của tôi</h2>
       <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
-    <p class="hint">Nhập mã giảng viên đọc trên lớp. Vào lớp thì giảng viên của lớp xem được bài bạn nộp ở đây để biết bạn
-      đang kẹt ở đâu; lớp không dùng để chấm điểm.</p>
+    <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Giảng viên thấy gì</summary>
+      <div class="info-body">Giảng viên của lớp xem được bài bạn nộp vào đề của lớp để biết bạn đang kẹt ở đâu; lớp không dùng để chấm điểm.</div></details>
     <form id="cl-join" class="cl-join" autocomplete="off">
       <label class="visually-hidden" for="cl-join-code">Mã lớp</label>
       <input id="cl-join-code" type="text" maxlength="12" placeholder="Mã lớp, 6 ký tự" autocapitalize="characters" spellcheck="false">
@@ -498,7 +495,6 @@
   <dialog id="dlg-history" class="dialog history-dialog" aria-labelledby="dlg-history-title">
     <div class="dialog-head"><h2 id="dlg-history-title" class="dialog-title">Bài đã nộp</h2>
       <form method="dialog"><button class="btn btn-ghost btn-sm">Đóng</button></form></div>
-    <p class="hint">50 lần chấm gần nhất. ▲/▼: số test qua so với lần nộp trước của cùng đề.</p>
     <div class="table-scroll"><table class="table history-table">
       <thead><tr><th scope="col">Lúc</th><th scope="col">Đề</th><th scope="col">Kết quả</th><th scope="col" class="num">Điểm</th>
         <th scope="col"><span class="visually-hidden">Mở</span></th></tr></thead>

@@ -1044,8 +1044,6 @@
     }).join('');
     const opts = bank.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}${p.visibility === 'private' ? ' (kho riêng)' : ''}${p.topic ? ` · ${esc(p.topic)}` : ''}</option>`).join('');
     return `<div class="cl-set" data-id="${c.id}"><h3 class="sub-title">Bộ đề lớp (${ed.length})</h3>
-      <p class="hint">Sinh viên lớp thấy các đề này ở trang chấm theo thứ tự dưới đây. Bạn chỉ xem được bài nộp của sinh viên vào
-        các đề này. Hạn để theo dõi tiến độ, quá hạn vẫn nộp được.</p>
       <ol class="cl-probs">${rows || '<li class="hint">Chưa giao đề nào.</li>'}</ol>
       <div class="adm-bar"><label class="visually-hidden" for="cp-add-${c.id}">Thêm đề từ kho</label>
         <select id="cp-add-${c.id}" class="cp-add"><option value="">Thêm đề từ kho…</option>${opts}</select>

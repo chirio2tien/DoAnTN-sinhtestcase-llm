@@ -100,7 +100,6 @@
           <option value="30">30 ngày qua</option><option value="custom">Tự chọn ngày</option></select></label>
       <span id="f-custom" class="adm-bar" hidden><label for="f-from">Từ</label><input id="f-from" type="date">
         <label for="f-to">đến</label><input id="f-to" type="date"></span>
-      <span class="hint adm-filter-note">Chọn một lần, giữ nguyên khi chuyển mục</span>
     </form>
     <p id="adm-desc" class="adm-desc"></p>
 
@@ -119,7 +118,7 @@
             <div id="home-due"></div></section>
           <section class="home-card"><h3 class="home-h"><i data-icon="bug"></i><span id="home-groups-title">Lỗi lớp hay mắc</span></h3>
             <div id="home-groups"></div>
-            <p class="hint">Nhóm lỗi đông nhất nên được nói lại trên lớp.</p></section>
+</section>
         </aside>
       </div>
     </section>
@@ -167,8 +166,9 @@
           <summary id="tf-unit">Bảng số liệu theo giờ</summary>
           <div id="tf-table" class="table-scroll"></div>
         </details>
-        <p class="hint">Chờ = từ lúc máy chủ nhận bài tới lúc có kết quả, chưa tính mạng; gồm xếp hàng (đợi worker rảnh)
-          và chấm (worker làm). Phân vị theo hạng gần nhất, như <code>scripts/load_test.py</code>. Không lưu email.</p>
+        <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Cách tính thời gian chờ</summary>
+          <div class="info-body">Chờ = từ lúc máy chủ nhận bài tới lúc có kết quả, chưa tính mạng; gồm xếp hàng (đợi worker rảnh)
+          và chấm (worker làm). Phân vị theo hạng gần nhất, như <code>scripts/load_test.py</code>. Không lưu email.</div></details>
       </section>
     </section>
 
@@ -180,8 +180,9 @@
           <select id="pg-show"><option value="">Mọi bạn</option><option value="stuck">Bạn đang kẹt</option>
             <option value="idle">Lâu không nộp, chưa nộp</option></select>
           <a id="pg-csv" class="btn btn-secondary btn-sm" href="/api/admin/progress.csv" download><i data-icon="download"></i>Tải CSV</a></span></div>
-      <p class="hint">Dữ liệu theo dõi việc học, không phải bảng điểm: hệ thống tự sinh test nên kết quả có thể sai với một
-        số bài. Bấm một ô để xem chi tiết và mở bài nộp gần nhất của sinh viên trên bài đó.</p>
+      <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Đọc lưới này thế nào</summary>
+        <div class="info-body">Dữ liệu theo dõi việc học, không phải bảng điểm: hệ thống tự sinh test nên kết quả có thể sai với một
+        số bài. Bấm một ô để xem chi tiết và mở bài nộp gần nhất của sinh viên trên bài đó.</div></details>
       <p id="pg-note" class="hint" aria-live="polite"></p>
       <details class="pg-legend" open><summary>Chú thích</summary>
         <span><span class="pg-cell is-ac"><i data-icon="check"></i>2</span> đã AC, sau 2 lần nộp</span>
@@ -236,10 +237,11 @@
     <section class="panel adm-pane" data-pane="learning" data-filter="full" aria-labelledby="lr-title" hidden>
       <div class="pg-top"><h2 id="lr-title" class="pg-title">Hiệu quả học tập</h2><span id="lr-sum" class="hint"></span>
         <span class="pg-tools"><a id="lr-csv" class="btn btn-secondary btn-sm" href="/api/admin/learning.csv" download><i data-icon="download"></i>Tải CSV</a></span></div>
-      <p class="hint">Sinh viên sai rồi có tự sửa được không, và trợ giúp nào đi kèm. Mỗi số đếm cặp sinh viên × bài. Một
+      <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Cách đếm</summary>
+        <div class="info-body">Sinh viên sai rồi có tự sửa được không, và trợ giúp nào đi kèm. Mỗi số đếm cặp sinh viên × bài. Một
         cặp <strong>từng sai</strong> khi có lần nộp WA, TLE, RE hoặc MLE trước lần AC đầu tiên (lỗi biên dịch không tính);
         trợ giúp tính trên các lần nộp trước lần AC đó. Không có nhóm đối chứng nên đây là quan sát, không chứng minh trợ
-        giúp làm sinh viên sửa được bài. CSV có từng cặp để phân tích lại.</p>
+        giúp làm sinh viên sửa được bài. CSV có từng cặp để phân tích lại.</div></details>
       <p id="lr-note" class="hint" aria-live="polite"></p>
       <ul id="lr-tiles" class="lr-kpis"></ul>
       <div class="home-cols">
@@ -247,7 +249,6 @@
           <p class="lr-key"><span><i class="lr-k1"></i>tự sửa được, không xem lời giải</span>
             <span><i class="lr-k2"></i>sửa được sau khi xem lời giải</span><span><i class="lr-k3"></i>chưa sửa được</span></p>
           <div id="lr-bars"></div>
-          <p class="hint">Mỗi dòng đếm cặp sinh viên × bài theo nhóm lỗi của lần sai đầu.</p>
           <details class="disclosure"><summary>Xem bảng số</summary>
             <div class="table-scroll" tabindex="0" role="region" aria-label="Theo nhóm lỗi"><table class="table adm-table">
               <thead><tr><th scope="col">Nhóm lỗi</th><th scope="col" class="num">Cặp từng sai</th><th scope="col" class="num">Đã AC</th>
@@ -260,8 +261,6 @@
             <table class="table adm-table lr-help"><thead><tr><th scope="col">Trợ giúp cao nhất</th><th scope="col" class="num">Cặp từng sai</th>
               <th scope="col" class="num">Đã AC</th></tr></thead><tbody id="lr-help"></tbody></table></section>
           <section class="home-card"><h3 class="home-h"><i data-icon="pen-line"></i>Câu tự giải thích</h3>
-            <p class="hint">Sinh viên AC sau một chuỗi lần sai viết một câu: lần trước sai vì đâu, đã sửa gì. Câu nói sai
-              nguyên nhân là chỗ nên trao đổi lại; bấm Xem để mở bài nộp.</p>
             <div id="lr-refl"></div></section>
         </div>
       </div>
@@ -272,24 +271,25 @@
             <th scope="col" class="num">Có ích</th><th scope="col" class="num">Không</th></tr></thead>
           <tbody id="lr-qa-rows"></tbody></table></div></section>
       <section class="home-card"><h3 class="home-h"><i data-icon="message-square-warning"></i>Câu trả lời bị đánh dấu “Không” gần nhất</h3>
-        <p class="hint">Không kèm tên người hỏi. Câu nào trợ giảng trả lời sai hay khó hiểu thì thêm ghi chú cho lớp ở Nội dung › Kho ghi chú.</p>
         <div id="lr-bad" class="rm-edit-list"></div></section>
     </section>
 
     <section class="panel adm-pane" data-pane="reports" data-filter="class" aria-label="Báo kết quả sai" hidden>
-      <p class="hint">Sinh viên báo test mà họ cho là máy chấm sai. Đọc input, output của sinh viên và output máy cho là
+      <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Kết luận thế nào</summary>
+        <div class="info-body">Sinh viên báo test mà họ cho là máy chấm sai. Đọc input, output của sinh viên và output máy cho là
         đúng rồi kết luận. <strong>Máy chấm sai</strong>: test bị loại khỏi kho test của đề, các lượt nộp sau không gặp lại.
-        <strong>Máy chấm đúng</strong>: sinh viên thấy kết luận và ghi chú của bạn.</p>
+        <strong>Máy chấm đúng</strong>: sinh viên thấy kết luận và ghi chú của bạn.</div></details>
       <p id="rp-counts" class="hint"></p>
       <p id="rp-note" class="hint" aria-live="polite"></p>
       <div id="rp-list" class="rm-edit-list"></div>
     </section>
 
     <section class="panel adm-pane" data-pane="classes" aria-label="Lớp học" hidden>
-      <p class="hint">Tạo lớp rồi đọc mã vào lớp cho sinh viên; sinh viên bấm <strong>Lớp</strong> ở trang chấm và nhập mã.
+      <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Cách dùng lớp</summary>
+        <div class="info-body">Tạo lớp rồi đọc mã vào lớp cho sinh viên; sinh viên bấm <strong>Lớp</strong> ở trang chấm và nhập mã.
         Bấm <strong>Bộ đề lớp</strong> để giao đề từ Kho đề (kho chung và kho riêng của bạn). Bạn chỉ thấy lớp mình tạo và
         bài nộp của sinh viên trong lớp vào các đề đã giao, không thấy bài họ tự luyện ngoài bộ đề; Quản trị thấy mọi lớp.
-        Lớp dùng để theo dõi việc học, không dùng để chấm điểm.</p>
+        Lớp dùng để theo dõi việc học, không dùng để chấm điểm.</div></details>
       <form id="cl-form" class="adm-bar" autocomplete="off">
         <label class="visually-hidden" for="cl-name">Tên lớp mới</label>
         <input id="cl-name" type="text" maxlength="80" placeholder="Tên lớp mới, ví dụ: KTLT K23 nhóm 2">
@@ -346,8 +346,6 @@
       <pre id="dlg-sub-code" class="code-view"></pre>
       <section class="sub-comments" aria-labelledby="dlg-sub-cm-h">
         <h3 id="dlg-sub-cm-h" class="sub-title">Nhận xét cho sinh viên</h3>
-        <p class="hint">Sinh viên đọc nhận xét khi mở bài này ở nút Lịch sử của trang chấm. Nên nêu chỗ cần xem lại hoặc thói
-          quen kiểm tra, không đưa code sửa.</p>
         <ul id="dlg-sub-comments" class="cm-list"></ul>
         <form id="dlg-sub-cm-form" class="adm-form" novalidate>
           <label for="dlg-sub-cm-text" class="visually-hidden">Nhận xét mới</label>
@@ -359,8 +357,9 @@
     </dialog>
 
     <section class="panel adm-pane" data-pane="llm" aria-label="Máy LLM" hidden>
-      <p class="hint">Mỗi bên có API key trong <code>.env</code> của máy chủ là một máy. Bật nhiều máy: mỗi lượt gọi chọn máy
-        đang ít việc nhất, máy lỗi nghỉ 60 giây và lượt đó chuyển sang máy khác. Key không hiện ở đây.</p>
+      <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Nhóm máy hoạt động thế nào</summary>
+        <div class="info-body">Mỗi bên có API key trong <code>.env</code> của máy chủ là một máy. Bật nhiều máy: mỗi lượt gọi chọn máy
+        đang ít việc nhất, máy lỗi nghỉ 60 giây và lượt đó chuyển sang máy khác. Key không hiện ở đây.</div></details>
       <div class="table-scroll"><table class="table adm-table">
         <thead><tr><th scope="col">Bật</th><th scope="col">Máy</th><th scope="col">Model</th><th scope="col" class="num">Đang chạy</th>
           <th scope="col" class="num">Lượt hôm nay</th><th scope="col" class="num">Lỗi</th><th scope="col" class="num">Token</th><th scope="col" class="num">TB</th></tr></thead>
@@ -379,9 +378,10 @@
           <th scope="col"><span class="visually-hidden">Xóa</span></th></tr></thead>
         <tbody id="usr-rows"></tbody>
       </table></div>
-      <p class="hint">Sinh viên: chấm bài, hỏi đáp. Giảng viên: thêm Bộ đề CLB, lộ trình học, bài nộp và thống kê theo đề.
+      <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Quyền của từng vai trò</summary>
+        <div class="info-body">Sinh viên: chấm bài, hỏi đáp. Giảng viên: thêm Bộ đề CLB, lộ trình học, bài nộp và thống kê theo đề.
         Quản trị (một người, đặt bằng <code>DOANTN_ADMIN_EMAILS</code> trên máy chủ): thêm tổng quan hệ thống, nhật ký,
-        người dùng và máy LLM. Quyền Quản trị không cấp được ở đây.</p>
+        người dùng và máy LLM. Quyền Quản trị không cấp được ở đây.</div></details>
     </section>
 
     <section class="panel adm-pane" data-pane="problems" aria-label="Kho đề" hidden>
@@ -416,7 +416,7 @@
             <span class="hint">Chọn nhiều file 1.in/1.out, .inp/.out (Themis) hoặc một file .zip. Output giữ nguyên.</span></div>
           <div class="field"><label for="pb-ref">Lời giải đúng (C++)</label>
             <textarea id="pb-ref" class="code-input" rows="7" spellcheck="false" wrap="off"></textarea>
-            <span class="hint">Bỏ trống được nếu đã có test CLB; có lời giải thì máy sinh thêm test biên, test cận trên.</span></div>
+</div>
 <div class="field"><label for="pb-vis">Đưa vào</label>
             <select id="pb-vis"><option value="private">Kho riêng: chỉ tôi và lớp tôi giao đề</option>
               <option value="public">Kho chung: mọi giảng viên, sinh viên thấy</option></select></div>
@@ -435,15 +435,15 @@
             <textarea id="pb-yaml" class="code-input" rows="5" spellcheck="false"></textarea></details>
           <div class="action-row"><button type="submit" id="pb-add" class="btn btn-primary btn-sm">Thêm vào kho đề</button>
             <span id="pb-note" class="hint" aria-live="polite"></span></div>
-          <p class="hint">Gói đề = ví dụ + test CLB + test máy sinh (khi có lời giải). Máy chấm DMOJ chấm trên toàn bộ gói.</p>
         </form>
       </div>
     </section>
 
     <section class="panel adm-pane" data-pane="roadmap" aria-label="Lộ trình học" hidden>
-      <p class="hint">Mỗi chủ đề gắn vài bài trong Bộ đề CLB theo thứ tự nên làm. Sinh viên mở "Lộ trình học" ở trang chấm,
+      <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Lộ trình hiện với sinh viên thế nào</summary>
+        <div class="info-body">Mỗi chủ đề gắn vài bài trong Bộ đề CLB theo thứ tự nên làm. Sinh viên mở "Lộ trình học" ở trang chấm,
         thấy bài nào mình đã AC và chủ đề đang học. Khi một nhóm lỗi lặp lại ở ít nhất 2 bài trong 30 lần nộp gần nhất của
-        một sinh viên, trang gợi ý chủ đề có đánh dấu nhóm lỗi đó.</p>
+        một sinh viên, trang gợi ý chủ đề có đánh dấu nhóm lỗi đó.</div></details>
       <p id="rm-state" class="hint"></p>
       <div id="rm-topics" class="rm-edit-list"></div>
       <div class="action-row">
@@ -455,12 +455,13 @@
     </section>
 
     <section class="panel adm-pane" data-pane="knowledge" aria-label="Kho ghi chú" hidden>
-      <p class="hint">Trợ giảng hỏi đáp tra kho này trước khi trả lời: mỗi câu hỏi lấy tối đa 2 ghi chú hợp với nhóm lỗi
+      <details class="info-tip"><summary><span aria-hidden="true">ⓘ</span> Trợ giảng dùng kho này thế nào</summary>
+        <div class="info-body">Trợ giảng hỏi đáp tra kho này trước khi trả lời: mỗi câu hỏi lấy tối đa 2 ghi chú hợp với nhóm lỗi
         của bài nộp và từ ngữ trong câu hỏi, đưa vào lời dặn cho LLM, và hiện tên ghi chú dưới câu trả lời. Không có LLM
         thì câu trả lời tự động kèm câu tự kiểm tra của ghi chú đầu. Ghi chú là kiến thức chung, không viết lời giải của
         bài nào. Hai ghi chú bằng điểm thì ghi chú đứng trước được chọn: đặt ghi chú chung của mỗi nhóm lỗi lên trên.
         Kho chung do Quản trị sửa; giảng viên chọn lớp ở ô Kho để viết ghi chú riêng cho lớp mình, sinh viên lớp đó được
-        tra ghi chú của lớp trước kho chung.</p>
+        tra ghi chú của lớp trước kho chung.</div></details>
       <div class="adm-bar"><label for="kb-scope">Kho</label>
         <select id="kb-scope"><option value="">Kho chung</option></select></div>
       <p id="kb-state" class="hint"></p>

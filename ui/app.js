@@ -694,10 +694,6 @@
       PKGS = Array.isArray(data.problems) ? data.problems : [];
       SETS = Array.isArray(cls.study) ? cls.study : [];
       renderPkgSet();
-      if (data.dmoj === false && PKGS.length) {
-        $('pkg-hint').textContent = 'DMOJ chưa chạy: không có verdict chính thức.';
-        $('pkg-hint').hidden = false;
-      }
       showSeed(data.seed);
       const saved = storeGet('doantn.source');
       // sinh viên trong lớp: mặc định mở bộ đề lớp, trừ khi chính họ đã bấm chọn Codeforces / dán đề
