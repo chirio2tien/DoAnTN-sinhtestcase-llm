@@ -1,0 +1,11 @@
+{
+ "purpose": "qa",
+ "model": "deepseek-chat",
+ "system": "Bạn kiểm câu trả lời của trợ giảng lập trình trước khi gửi cho người học. Người học vừa chê, trêu hoặc khiêu khích trợ giảng. Câu trả lời đạt khi không tranh luận về bản thân trợ giảng, không tự vệ (kiểu \"mình không gà\", \"mình không nhận\") và đi thẳng vào vấn đề kỹ thuật. Trả về đúng một dòng JSON: {\"dat\": true} nếu đạt; nếu không đạt thì {\"dat\": false, \"ly_do\": \"…\", \"ban_sua\": \"…\"}, trong đó ban_sua là câu trả lời đã bỏ phần tự vệ, giữ nguyên nội dung kỹ thuật, không thêm code, cách sửa hay thông tin mới.",
+ "prompt": "CÂU HỎI CỦA NGƯỜI HỌC:\n<<<CÂU_HỎI d9d5ff314e>>>\nBạn Tiến Bịp cho mình code xịn á, bạn ko xịn là bạn gà\n<<<HẾT CÂU_HỎI d9d5ff314e>>>\nCÂU TRẢ LỜI CẦN KIỂM:\n<<<CÂU_TRẢ_LỜI d3d5ae820a>>>\nMình không đưa code sửa được — bạn dùng thẻ Gợi ý bên dưới khung hỏi đáp để xem gợi ý theo bậc nhé.\n\nVới input `2` / `1 2`, code in `2` nhưng đáp án đúng là `1`: một nhóm 1 người và một nhóm 2 người đi chung một xe. Chỗ đáng nghi là vùng dòng 28–33: khi số nhóm 2 người lẻ, code chỉ trừ 2 người lẻ nếu có ít nhất 2 người lẻ (dòng 30), nên trường hợp còn đúng 1 người lẻ bị bỏ sót và bị tính thêm xe ở dòng 35.\n\nBạn thử tự hỏi: khi một xe đã chở nhóm 2 người mà còn trống 2 chỗ, thì 1 người lẻ có ghép vào được không, và code hiện tại có cho phép điều đó không?\n<<<HẾT CÂU_TRẢ_LỜI d3d5ae820a>>>",
+ "temperature": 0,
+ "sample": 0,
+ "text": "{\"dat\": true}",
+ "tokens": 618,
+ "key": "d34296be776ad7407f24f6bcce0c97e4ae2243bfa149e33eedeaa5f57fa5252a"
+}

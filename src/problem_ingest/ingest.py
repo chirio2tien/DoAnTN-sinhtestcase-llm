@@ -713,6 +713,18 @@ def _sum_limits(data: dict, text: str) -> None:
         data["sum_limits"] = limits
 
 
+def add_statement_rules(data: dict, statement: str) -> dict:
+    """Thêm ràng buộc từng cạnh và giới hạn tổng đọc lại từ đề vào constraints đã lưu (B13): lượt chấm trước ngày
+    05/12/2026 lưu YAML thiếu c ∈ {1, 2}, u ≠ v của đề 2292F nên trợ giảng không biết test `2 1 51` sai đề."""
+    text = _clean_tex(statement or "")
+    old = dict(data.get("sum_limits") or {})
+    _edge_rules(data, text)
+    _sum_limits(data, text)
+    if old:
+        data["sum_limits"] = {**(data.get("sum_limits") or {}), **old}
+    return data
+
+
 def extract_constraints(problem: Problem) -> str:
     return extract_constraints_from_text(problem.statement, samples=problem.samples)
 

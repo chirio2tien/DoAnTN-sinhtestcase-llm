@@ -87,7 +87,7 @@ class PipelineRoutingTests(unittest.TestCase):
         with patch.object(pipeline, "generate_partitioned_suite", side_effect=inject):
             result = self.run_case()
         self.assertGreaterEqual(result["invalid_tests"]["count"], 1)
-        self.assertEqual(result["invalid_tests"]["examples"][0], {"input": bad, "reason": "a: lớn hơn cận trên"})
+        self.assertEqual(result["invalid_tests"]["examples"][0], {"input": bad, "reason": "a = 10 lớn hơn cận trên 9"})
         self.assertFalse(any(b["input"].strip() == bad.strip() for b in result["bugs"]))
 
     def test_sequential_routing(self):

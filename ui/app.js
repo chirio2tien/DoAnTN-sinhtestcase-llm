@@ -2242,7 +2242,7 @@
     'Có cách nhanh hơn không?': 'Cách nhanh hơn?', 'Thông báo lỗi biên dịch này nghĩa là gì?': 'Lỗi này nghĩa là gì?',
     'Vì sao code chạy chậm?': 'Vì sao chậm?', 'Vì sao chương trình bị lỗi khi chạy?': 'Vì sao lỗi khi chạy?'
   };
-  const INTENT_VI = { why_wrong: 'Vì sao sai', explain_flow: 'Chạy tay', optimize: 'Tối ưu', general: 'Chung', boundary: 'Trường hợp biên', off_topic: 'Ngoài phạm vi', prompt: 'Ngoài phạm vi', code_request: 'Xin code', concept: 'Kiến thức' };
+  const INTENT_VI = { why_wrong: 'Vì sao sai', explain_flow: 'Chạy tay', optimize: 'Tối ưu', general: 'Chung', boundary: 'Trường hợp biên', off_topic: 'Ngoài phạm vi', prompt: 'Ngoài phạm vi', code_request: 'Xin code', concept: 'Kiến thức', invalid_test: 'Test sai đề' };
 
   function chipsFor(r, V) {
     const base = ['Vì sao input này sai?', 'Chạy tay với input này', 'Còn trường hợp biên nào tương tự?', 'Có cách nhanh hơn không?'];
@@ -2288,8 +2288,13 @@
       `<button type="button" class="btn btn-ghost btn-sm" data-open-line="${escapeAttr(n)}">Mở dòng ${escapeHtml(n)}</button>`).join('')}</div>` : '';
     // ghi chú kho kiến thức mà câu trả lời đã tra (src/explainer/knowledge.py)
     const notes = Array.isArray(d.notes) ? d.notes.filter((n) => n && n.title) : [];
-    const refs = notes.length ? `<details class="small chat-refs"><summary>Tham khảo: ${notes.map((n) => escapeHtml(n.title)).join(' · ')}</summary>${
-      notes.map((n) => `<p><strong>${escapeHtml(n.title)}.</strong> ${escapeHtml(n.body || '')}</p>`).join('')}</details>` : '';
+    // B13: phản ví dụ sai ràng buộc của đề → một chip thay cho ghi chú tham khảo (ghi chú off-by-one, mảng nhỏ dẫn
+    // người học đi sửa đoạn code vốn đúng)
+    const tc = d.test_check || {};
+    const refs = tc.hop_le === false
+      ? `<details class="small chat-refs"><summary>Test vi phạm ràng buộc đề</summary>${(tc.vi_pham || []).map((v) => `<p>${escapeHtml(v)}</p>`).join('')}</details>`
+      : notes.length ? `<details class="small chat-refs"><summary>Tham khảo: ${notes.map((n) => escapeHtml(n.title)).join(' · ')}</summary>${
+        notes.map((n) => `<p><strong>${escapeHtml(n.title)}.</strong> ${escapeHtml(n.body || '')}</p>`).join('')}</details>` : '';
     // tài liệu máy chủ tra trên mạng cho câu hỏi kiến thức (src/explainer/web_lookup.py): chỉ nhận đường dẫn http(s)
     const srcs = Array.isArray(d.sources) ? d.sources.filter((x) => x && /^https?:\/\//.test(String(x.url || ''))) : [];
     const srcHtml = srcs.length ? `<p class="small chat-refs">Nguồn tra cứu: ${srcs.map((x) =>

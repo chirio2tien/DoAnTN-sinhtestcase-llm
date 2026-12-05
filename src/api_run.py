@@ -251,7 +251,9 @@ def ask(run_id: str, question: str, notes: list[str] | None = None, trace: bool 
         chat = entry.setdefault("chat", [])
         noted = [{"role": "user", "content": str(n)[:600]} for n in (notes or [])[:3] if str(n).strip()]
         history = chat + noted
-        run = {**entry["result"], "statement": entry.get("statement") or ""}  # lọc câu ngoài lề cần biết đề
+        run = {**entry["result"], "statement": entry.get("statement") or "",  # lọc câu ngoài lề cần biết đề
+               # B13: trợ giảng kiểm phản ví dụ với ràng buộc của đề (qa.check_test); ví dụ của đề luôn hợp lệ
+               "constraints_yaml": entry.get("constraints_yaml") or "", "samples": entry.get("samples") or []}
     library = (extra_notes or []) + _knowledge()
     reply = answer(question, run, entry["source"], history, library=library, trace=trace)  # lỗi → gửi lại notes
     with _RUNS_LOCK:

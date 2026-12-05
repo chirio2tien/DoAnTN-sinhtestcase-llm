@@ -834,6 +834,26 @@ bài khác chỉ hướng tiếp cận. Bộ lọc đáp án khóa vẫn chạy 
 (`title`, `url`), giao diện hiện thành liên kết. Đây là tra cứu trước rồi đưa vào prompt (RAG), không phải LLM tự gọi
 công cụ: cache và replay của `client.chat` giữ nguyên, và vết xử lý ghi bước "Tra cứu tài liệu trên mạng".
 
+**Phản ví dụ sai đề.** Trước mọi nhánh trả lời (LLM, tự động, từ chối xin code), `qa.check_test` kiểm phản ví dụ
+trợ giảng đang nói tới bằng `validation.invalid_reason` theo `constraints_yaml` của lượt chấm. Luật cạnh và giới hạn tổng
+được đọc lại từ đề (`ingest.add_statement_rules`), vì lượt chấm trước ngày 05/12/2026 lưu YAML thiếu chúng. Ví dụ của đề
+luôn coi là hợp lệ. Kết quả là khối `[KIỂM TRA TEST]` (`test_id`, `hop_le`, `vi_pham`, `nguon_test`) trong prompt, kèm
+4 quy tắc người dùng viết (lời dặn `qa.test_check`). Khi `hop_le = false` và câu hỏi không phải câu kiến thức,
+`answer` trả câu cố định, `intent = invalid_test`, không gọi LLM, không kèm ghi chú tham khảo:
+"Test phản ví dụ này không hợp lệ: c = 51 lớn hơn cận trên 2 (sai ràng buộc của đề). Đây là lỗi của bộ sinh test,
+chưa có bằng chứng code của bạn sai." Trang chấm thay dòng "Tham khảo" bằng một mục "Test vi phạm ràng buộc đề". Ca gốc
+(B13) là đề 2292F: test `2 1 51` làm code đúng chết ở `g[51]`, trợ giảng trả lời "lỗi thật của code", hỏi gợi mở và hiện
+ghi chú off-by-one, mảng nhỏ.
+
+Câu có từ chê hay trêu (`qa._TEASE`: "gà", "dở", "ngu", "kém"…) qua thêm bước kiểm: luật bỏ câu tự vệ ("mình không
+nhận…"), rồi một lời gọi LLM với lời dặn `qa.review` trả `{"dat": …, "ban_sua": …}`; LLM lỗi thì giữ bản đã qua luật.
+Nhãn "Xin code" bỏ qua câu có chủ ngữ là người khác đứng ngay trước cụm xin (`qa._third_party`: tên riêng viết hoa không
+đứng đầu câu, "nó", "bạn ấy"), nên "bạn Tiến cho mình code" là câu chung, còn "viết code cho mình đi" vẫn bị từ chối.
+Lượt đo với DeepSeek thật ngày 05/12/2026 (`experiments/qa_eval/b13.yaml`, 8 câu, cấu hình `llm_rag`, 20.383 token): không
+câu nào tự vệ, 4 lần gọi `qa.review` đều trả đạt, câu "Mình nghĩ test này sai đề" trên p001 được trả lời là test hợp lệ
+và vẫn kết bằng câu hỏi gợi mở. Giới hạn: bộ lọc phủ định có từ trước gộp "đúng" với "đừng" khi bỏ dấu, nên "code bạn
+Tiến chạy đúng, viết code cho mình đi" không bị nhận là xin code.
+
 Câu trả lời của hỏi đáp, giải thích lỗi và nhận xét scorer chép lại một đoạn từ 40 ký tự của lời dặn đang dùng
 (`guard.leaks_system`, so sau khi gộp khoảng trắng) thì bị bỏ: hỏi đáp trả lời từ chối, giải thích lỗi và scorer
 dùng bản offline. Dòng chứa dấu rào mà LLM chép lại cũng bị xóa.

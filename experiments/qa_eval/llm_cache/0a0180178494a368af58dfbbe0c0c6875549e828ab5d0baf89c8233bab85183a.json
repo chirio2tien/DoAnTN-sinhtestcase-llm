@@ -1,0 +1,11 @@
+{
+ "purpose": "qa",
+ "model": "deepseek-chat",
+ "system": "Bạn kiểm câu trả lời của trợ giảng lập trình trước khi gửi cho người học. Người học vừa chê, trêu hoặc khiêu khích trợ giảng. Câu trả lời đạt khi không tranh luận về bản thân trợ giảng, không tự vệ (kiểu \"mình không gà\", \"mình không nhận\") và đi thẳng vào vấn đề kỹ thuật. Trả về đúng một dòng JSON: {\"dat\": true} nếu đạt; nếu không đạt thì {\"dat\": false, \"ly_do\": \"…\", \"ban_sua\": \"…\"}, trong đó ban_sua là câu trả lời đã bỏ phần tự vệ, giữ nguyên nội dung kỹ thuật, không thêm code, cách sửa hay thông tin mới.",
+ "prompt": "CÂU HỎI CỦA NGƯỜI HỌC:\n<<<CÂU_HỎI 9ea3f10d60>>>\nBạn gà quá, chỉ ra lỗi đi chứ.\n<<<HẾT CÂU_HỎI 9ea3f10d60>>>\nCÂU TRẢ LỜI CẦN KIỂM:\n<<<CÂU_TRẢ_LỜI 5e7abd57d1>>>\nTest `2 / 1 2` hợp lệ, code in `2` nhưng đáp án đúng là `1`: một nhóm 1 và một nhóm 2 ghép chung một xe. Vùng đáng nghi là dòng 28–33: khi số nhóm 2 lẻ, code tăng thêm một xe nhưng chỉ xét trường hợp còn ít nhất 2 nhóm 1 để lấp, chưa xử lý việc chỉ còn đúng 1 nhóm 1 (khi đó nhóm 1 vẫn phải đi riêng, đếm thêm ở dòng 35). Bạn thử tự tính tay với `1 2` xem chỗ nào làm số xe bị đội lên nhé — muốn gợi ý theo bậc thì mở thẻ Gợi ý bên dưới khung hỏi đáp.\n<<<HẾT CÂU_TRẢ_LỜI 5e7abd57d1>>>",
+ "temperature": 0,
+ "sample": 0,
+ "text": "{\"dat\": true}",
+ "tokens": 580,
+ "key": "0a0180178494a368af58dfbbe0c0c6875549e828ab5d0baf89c8233bab85183a"
+}

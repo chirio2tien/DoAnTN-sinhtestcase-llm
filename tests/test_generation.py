@@ -111,7 +111,7 @@ class SpecEdgeTests(unittest.TestCase):
         from src.generator.validation import invalid_reason
 
         self.assertIsNone(invalid_reason(self.SAMPLE, self.C))
-        self.assertEqual(invalid_reason("1\n2 1\n2 1 51\n", self.C), "c: lớn hơn cận trên")  # test sai trong B12
+        self.assertEqual(invalid_reason("1\n2 1\n2 1 51\n", self.C), "c = 51 lớn hơn cận trên 2")  # test sai trong B12
         self.assertTrue(invalid_reason("1\n2 1\n2 2 1\n", self.C))      # u = v
         big = "2\n" + "\n".join("60000 1\n1 2 1" for _ in range(2)) + "\n"   # tổng n = 120000
         self.assertTrue(invalid_reason(big, self.C))
@@ -124,7 +124,7 @@ class SpecEdgeTests(unittest.TestCase):
                               {"name": "edges", "type": "edge_list", "arity": 3, "count_from": "m",
                                "weight": {"name": "c", "values": [1, 2, 5]}}]}
         self.assertIsNone(invalid_reason("3 2\n1 2 5\n2 3 1\n", c))
-        self.assertIn("không thuộc {1, 2, 5}", invalid_reason("3 1\n1 2 3\n", c))
+        self.assertIn("c = 3 không thuộc {1, 2, 5}", invalid_reason("3 1\n1 2 3\n", c))
 
     def test_generated_suite_obeys_spec(self):
         suite = generate_partitioned_suite(self.C)

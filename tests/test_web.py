@@ -521,7 +521,7 @@ class TryTests(unittest.TestCase):
         self.assertFalse(Path(work).exists())
 
     def test_invalid_input_rejected(self):
-        reasons = {"abc": "Cần một số nguyên", "101": "w: lớn hơn cận trên", "0": "w: nhỏ hơn cận dưới",
+        reasons = {"abc": "Cần một số nguyên", "101": "w = 101 lớn hơn cận trên 100", "0": "w = 0 nhỏ hơn cận dưới 1",
                    "2 3": "Thừa dữ liệu ở cuối input"}  # lý do bằng tiếng Việt cho người học
         for inp, why in reasons.items():
             status, data = self.post("try-1", inp)

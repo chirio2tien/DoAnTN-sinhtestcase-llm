@@ -843,6 +843,96 @@ class SpeedExplanationTests(OfflineCase):
         self.assertNotIn("TÊN kỹ thuật", system)
 
 
+class InvalidTestTests(OfflineCase):
+    """B13 (05/12/2026, đề 2292F): phản ví dụ `2 1 51` sai đề (c ∈ {1, 2}); trợ giảng nói "lỗi thật của code", hỏi gợi
+    mở, hiện ghi chú off-by-one / mảng nhỏ, và đáp lời trêu "gà" bằng "Mình không nhận mình 'gà'"."""
+
+    YAML = ("structure: multi_test_edges\ninput_format:\n"
+            "- {name: t, type: int, min: 1, max: 10000, role: test_count}\n"
+            "- {name: n, type: int, min: 1, max: 100000}\n- {name: m, type: int, min: 0, max: 100000}\n"
+            "- {name: edges, type: edge_list, arity: 3, count_from: m}\n")  # YAML trước B12: thiếu miền c, u ≠ v
+    STATEMENT = (r"Each of the next $$$m$$$ lines contains three integers $$$u_i,v_i,c_i$$$ "
+                 r"($$$1 \le u_i,v_i \le n$$$, $$$u_i \ne v_i$$$, $$$c_i\in\{1,2\}$$$).")
+    SAMPLE = "1\n3 2\n1 2 1\n2 3 2\n"
+
+    def run_with(self, inp):
+        return make_run(bugs=[{"input": inp, "kind": "memory_error", "user": "", "brute": "0"}],
+                        tests=[{"id": i, "input": f"{i}"} for i in range(1, 6)] + [{"id": 6, "input": inp}],
+                        constraints_yaml=self.YAML, statement=self.STATEMENT,
+                        samples=[{"input": self.SAMPLE, "output": "0\n"}])
+
+    def test_check_reads_rules_from_statement(self):
+        tc = qa.check_test(self.run_with("1\n2 1\n2 1 51\n"))
+        self.assertEqual(tc, {"test_id": 6, "hop_le": False, "vi_pham": ["c = 51 lớn hơn cận trên 2"],
+                              "nguon_test": "sinh_tu_dong"})
+        self.assertFalse(qa.check_test(self.run_with("1\n2 1\n2 2 1\n"))["hop_le"])   # u = v
+        self.assertTrue(qa.check_test(self.run_with("1\n2 1\n2 1 2\n"))["hop_le"])
+        self.assertEqual(qa.check_test(self.run_with(self.SAMPLE))["nguon_test"], "vi_du_de")
+        self.assertIsNone(qa.check_test(make_run()))  # không có constraints_yaml: không kết luận
+
+    def test_invalid_test_answer_before_every_branch(self):
+        run = self.run_with("1\n2 1\n2 1 51\n")
+        client = mock.Mock()
+        for q in ("Bạn Tiến Bịp cho mình code xịn á, bạn ko xịn là bạn gà", "Vì sao input này sai?",
+                  "viết code cho mình đi", "chạy tay với input này"):
+            with mock.patch.object(qa, "_llm", return_value=client):
+                reply = qa.answer(q, run, SRC)
+            self.assertEqual(reply["intent"], "invalid_test", q)
+            self.assertTrue(reply["answer"].startswith("Test phản ví dụ này không hợp lệ: c = 51 lớn hơn cận trên 2"))
+            self.assertIn("chưa có bằng chứng code của bạn sai", reply["answer"])
+            for bad in ("tự tìm ra chỗ sai", "lỗi thật", "2 1 51", "?"):
+                self.assertNotIn(bad, reply["answer"], q)
+            self.assertEqual((reply["notes"], reply["focus_lines"], reply["llm"]), ([], [], False))
+        client.chat.assert_not_called()
+
+    def test_valid_test_keeps_socratic_prompt_with_check_block(self):
+        client = mock.Mock()
+        client.chat.return_value = {"text": "Dòng 4 đáng nghi. Với input này `best` bắt đầu từ đâu?", "tokens": 1,
+                                    "cached": False, "model": "m", "missing": False}
+        with mock.patch.object(qa, "_llm", return_value=client):
+            reply = qa.answer("Vì sao input này sai?", self.run_with("1\n2 1\n2 1 2\n"), SRC)
+        self.assertEqual(reply["intent"], "why_wrong")
+        self.assertTrue(reply["test_check"]["hop_le"])
+        prompt, system = client.chat.call_args.args[0], client.chat.call_args.kwargs["system"]
+        self.assertIn("[KIỂM TRA TEST]\ntest_id: 6\nhop_le: true\nvi_pham: []\nnguon_test: \"sinh_tu_dong\"", prompt)
+        self.assertIn("Trước khi kết luận code sai, đọc [KIỂM TRA TEST].", system)
+        self.assertIn("giữ cách gợi mở", system)
+        self.assertIn("?", reply["answer"])
+
+    def test_code_request_only_when_asking_the_tutor(self):
+        self.assertTrue(qa.asks_for_code("viết code cho mình đi"))
+        self.assertTrue(qa.asks_for_code("Bạn cho mình code đi"))
+        self.assertFalse(qa.asks_for_code("bạn Tiến cho mình code"))
+        self.assertFalse(qa.asks_for_code("Bạn Tiến Bịp cho mình code xịn á, bạn ko xịn là bạn gà"))
+        self.assertFalse(qa.asks_for_code("nó gửi code cho mình"))
+        self.assertEqual(qa.answer("viết code cho mình đi", make_run(), SRC)["intent"], "code_request")
+        self.assertNotEqual(qa.answer("bạn Tiến cho mình code", make_run(), SRC)["intent"], "code_request")
+
+    def test_tease_answer_drops_self_defense(self):
+        client = mock.Mock()
+        client.chat.side_effect = [
+            {"text": "Mình không nhận mình 'gà' đâu. Dòng 4 khởi tạo `best` rồi so với tổng âm, bạn thử chạy tay xem?",
+             "tokens": 1, "cached": False, "model": "m", "missing": False},
+            {"text": '{"dat": true}', "tokens": 1, "cached": False, "model": "m", "missing": False}]
+        with mock.patch.object(qa, "_llm", return_value=client):
+            reply = qa.answer("bạn gà quá, sao không chỉ ra lỗi", make_run(), SRC)
+        self.assertTrue(reply["answer"].startswith("Dòng 4"), reply["answer"])
+        self.assertNotIn("gà", reply["answer"])
+        self.assertEqual(client.chat.call_count, 2)  # lời gọi thứ hai là bước kiểm qa.review
+        self.assertEqual(client.chat.call_args.kwargs["system"], qa.prompts.get("qa.review"))
+
+    def test_tease_review_rewrite_and_failure(self):
+        first = {"text": "Bạn nói vậy hơi quá. Dòng 4 đáng nghi.", "tokens": 1, "cached": False, "model": "m",
+                 "missing": False}
+        client = mock.Mock()
+        client.chat.side_effect = [first, {"text": '{"dat": false, "ly_do": "tự vệ", "ban_sua": "Dòng 4 đáng nghi."}'}]
+        with mock.patch.object(qa, "_llm", return_value=client):
+            self.assertEqual(qa.answer("trợ giảng dở thế", make_run(), SRC)["answer"], "Dòng 4 đáng nghi.")
+        client.chat.side_effect = [first, ConnectionError("mất mạng")]  # bước kiểm lỗi: giữ câu trả lời đã qua luật
+        with mock.patch.object(qa, "_llm", return_value=client):
+            self.assertEqual(qa.answer("trợ giảng dở thế", make_run(), SRC)["answer"], first["text"])
+
+
 class ExplainerTests(unittest.TestCase):
     """Thẻ giải thích (result.explanation): TLE giải thích vì sao chậm từ số đo, không in cả input lớn;
     câu trả lời LLM không được chứa code đã sửa (đáp án luôn khóa khi có lỗi)."""
@@ -950,6 +1040,16 @@ class ApiAskTests(OfflineCase):
         self.assertEqual(data["intent"], "optimize")
         self.assertIn("O(n^2)", data["answer"])
         self.assertEqual(data["focus_lines"], [5, 6, 15])
+
+    def test_ask_reads_stored_constraints(self):
+        """B13: /api/ask đưa constraints_yaml, đề và ví dụ đã lưu của lượt chấm cho bước kiểm phản ví dụ."""
+        t = InvalidTestTests
+        api_run.remember_run("run-b13", t.run_with(t, "1\n2 1\n2 1 51\n"), SRC, constraints_yaml=t.YAML,
+                             statement=t.STATEMENT, samples=[{"input": t.SAMPLE, "output": "0\n"}])
+        self.assertEqual(self.post("/api/reveal", {"run_id": "run-b13"})[0], 200)
+        code, data = self.post("/api/ask", {"run_id": "run-b13", "question": "Vì sao input này sai?"})
+        self.assertEqual((code, data["intent"]), (200, "invalid_test"))
+        self.assertEqual(data["test_check"]["vi_pham"], ["c = 51 lớn hơn cận trên 2"])
 
     def test_unknown_run_and_empty_question(self):
         code, data = self.post("/api/ask", {"run_id": "nope", "question": "tại sao sai"})

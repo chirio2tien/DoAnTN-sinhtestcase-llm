@@ -1,0 +1,11 @@
+{
+ "purpose": "qa",
+ "model": "deepseek-chat",
+ "system": "Bạn kiểm câu trả lời của trợ giảng lập trình trước khi gửi cho người học. Người học vừa chê, trêu hoặc khiêu khích trợ giảng. Câu trả lời đạt khi không tranh luận về bản thân trợ giảng, không tự vệ (kiểu \"mình không gà\", \"mình không nhận\") và đi thẳng vào vấn đề kỹ thuật. Trả về đúng một dòng JSON: {\"dat\": true} nếu đạt; nếu không đạt thì {\"dat\": false, \"ly_do\": \"…\", \"ban_sua\": \"…\"}, trong đó ban_sua là câu trả lời đã bỏ phần tự vệ, giữ nguyên nội dung kỹ thuật, không thêm code, cách sửa hay thông tin mới.",
+ "prompt": "CÂU HỎI CỦA NGƯỜI HỌC:\n<<<CÂU_HỎI 4f16507580>>>\nTrợ giảng dở thế, input này sai ở đâu?\n<<<HẾT CÂU_HỎI 4f16507580>>>\nCÂU TRẢ LỜI CẦN KIỂM:\n<<<CÂU_TRẢ_LỜI 7152174a65>>>\nVới input `2` / `1 2`, code in ra `2` nhưng đáp án đúng là `1`: một nhóm 1 người và một nhóm 2 người đi chung một xe 4 chỗ được. Lỗi nằm ở vùng dòng 27–33: khi số nhóm 2 người lẻ, code tăng thêm một xe nhưng chỉ trừ được 2 người lẻ (dòng 30–31), trong khi nhóm 2 người đó còn chỗ trống cho tới 2 người lẻ nữa. Với input này cnt[2] = 1 nên dòng 28 đúng, nhưng ones = 1 không thỏa `ones >= 2` ở dòng 30, nên người lẻ bị tính thêm xe ở dòng 35. Bạn thử tự hỏi: một xe chở nhóm 2 người còn thừa bao nhiêu chỗ, và code đã tận dụng hết chỗ đó chưa?\n<<<HẾT CÂU_TRẢ_LỜI 7152174a65>>>",
+ "temperature": 0,
+ "sample": 0,
+ "text": "{\"dat\": true}",
+ "tokens": 600,
+ "key": "3e19968634b0113171b7f38545ea6ef8b2fa8b8604fcb3ae4ce2147a74717a8f"
+}

@@ -15,6 +15,7 @@ from tests.test_qa import SRC, OfflineCase, make_run
 from tests.test_security import _load_serve_web
 
 STEPS = ["Kiểm phạm vi", "Phân loại ý định", "Vùng code được hỏi", "Tính bằng chứng từ lượt chấm (không gọi LLM)",
+         "Kiểm phản ví dụ với ràng buộc của đề",
          "Tra kho ghi chú (RAG)", "Gọi LLM", "Kiểm câu trả lời"]
 
 

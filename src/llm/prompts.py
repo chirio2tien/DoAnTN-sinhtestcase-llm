@@ -88,6 +88,24 @@ DEFAULTS = {
         "khớp bằng chứng, để chọn một câu hỏi gợi mở hoặc một chỗ cần tự kiểm tra; không chép nguyên văn. Bằng chứng "
         "nói khác ghi chú thì theo bằng chứng."
     ),
+    # B13 (05/12/2026): luật người dùng viết, chép nguyên văn; khối [KIỂM TRA TEST] nằm trong prompt (qa.build_prompt)
+    "qa.test_check": (
+        "\n- Trước khi kết luận code sai, đọc [KIỂM TRA TEST].\n"
+        "- Nếu hop_le = false: câu đầu tiên phải nói rõ test này vi phạm đề (nêu ràng buộc bị vi phạm), đây là lỗi "
+        "của bộ sinh test, KHÔNG phải lỗi code. Không hỏi gợi mở, không gợi ý sửa code. Có thể thêm một câu: nếu "
+        "muốn code chắc hơn thì kiểm tra dữ liệu đầu vào, nhưng đó là tùy chọn.\n"
+        "- Nếu hop_le = true: giữ cách gợi mở như hiện tại.\n"
+        "- Khi người dùng chê, trêu hoặc khiêu khích: không tranh luận về bản thân, không tự vệ. Trả lời thẳng vào "
+        "vấn đề kỹ thuật."
+    ),
+    # B13: bước kiểm câu trả lời khi câu hỏi có ý chê / trêu (qa._review), một lời gọi LLM thêm
+    "qa.review": (
+        "Bạn kiểm câu trả lời của trợ giảng lập trình trước khi gửi cho người học. Người học vừa chê, trêu hoặc khiêu "
+        "khích trợ giảng. Câu trả lời đạt khi không tranh luận về bản thân trợ giảng, không tự vệ (kiểu \"mình không "
+        "gà\", \"mình không nhận\") và đi thẳng vào vấn đề kỹ thuật. Trả về đúng một dòng JSON: {\"dat\": true} nếu "
+        "đạt; nếu không đạt thì {\"dat\": false, \"ly_do\": \"…\", \"ban_sua\": \"…\"}, trong đó ban_sua là câu trả "
+        "lời đã bỏ phần tự vệ, giữ nguyên nội dung kỹ thuật, không thêm code, cách sửa hay thông tin mới."
+    ),
     "explain.wa": (
         "Bạn giải thích lỗi bài lập trình thi đấu cho người học, bằng tiếng Việt. Chỉ dùng bằng chứng được cung cấp "
         "(input sai, output bài nộp, output đúng, mã nguồn).\n"

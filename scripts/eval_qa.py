@@ -223,6 +223,8 @@ def evaluate(items: list[dict], runs: dict[str, dict], configs: list[str]) -> li
             t0 = time.perf_counter()
             # như api_run.ask: lượt chấm kèm đề bài (prompt hỏi đáp có đề từ 21/11/2026)
             run = {**runs[item["bench"]], "statement": (bench / "problem.md").read_text(encoding="utf-8")}
+            if (bench / "constraints.yaml").exists():  # như api_run.ask từ B13: trợ giảng kiểm phản ví dụ với ràng buộc
+                run["constraints_yaml"] = (bench / "constraints.yaml").read_text(encoding="utf-8")
             reply = ask(item, run, source, config)
             ms = (time.perf_counter() - t0) * 1000
             call = next((s for s in reply.get("trace") or [] if s["step"] == "Gọi LLM"), {})

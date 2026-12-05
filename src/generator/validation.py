@@ -22,12 +22,12 @@ def fields(constraints: dict) -> tuple[dict | None, list[dict]]:
 
 def _bound(value: int, field: dict) -> None:
     if "min" in field and value < int(field["min"]):
-        raise InputValidationError(f"{field.get('name')}: nhỏ hơn cận dưới")
+        raise InputValidationError(f"{field.get('name')} = {value} nhỏ hơn cận dưới {field['min']}")
     if "max" in field and value > int(field["max"]):
-        raise InputValidationError(f"{field.get('name')}: lớn hơn cận trên")
+        raise InputValidationError(f"{field.get('name')} = {value} lớn hơn cận trên {field['max']}")
     if field.get("values") is not None and value not in {int(v) for v in field["values"]}:
         # miền rời rạc kiểu c ∈ {1, 2} (B12, đề 2292F: test sinh c = 51)
-        raise InputValidationError(f"{field.get('name')} = {value}: không thuộc {{{', '.join(map(str, field['values']))}}}")
+        raise InputValidationError(f"{field.get('name')} = {value} không thuộc {{{', '.join(map(str, field['values']))}}}")
 
 
 def _size(field: dict, key: str, block: dict, default: str) -> int:
@@ -155,8 +155,9 @@ def parse_input(text: str, constraints: dict) -> list[dict]:
     if next(tokens, None) is not None:
         raise InputValidationError("Thừa dữ liệu ở cuối input")
     for name, limit in constraints.get("sum_limits", {}).items():
-        if sum(b[name] if isinstance(b[name], int) else len(b[name]) for b in blocks) > int(limit):
-            raise InputValidationError(f"Tổng {name} vượt giới hạn")
+        total = sum(b[name] if isinstance(b[name], int) else len(b[name]) for b in blocks)
+        if total > int(limit):
+            raise InputValidationError(f"Tổng {name} = {total} vượt giới hạn {limit}")
     return blocks
 
 

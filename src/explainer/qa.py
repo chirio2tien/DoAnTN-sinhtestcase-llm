@@ -131,9 +131,26 @@ _NEGATED = re.compile(r"(?:\b(?:dung|khong|ko|k|khoi|chua|cam|no|not|dont|don t|
                       r"muon|nen|duoc|cho|give|need|want|show|me))*\s*)$")
 
 
+_THIRD_PERSON = ("nó", "họ", "ấy", "kia", "ta")
+
+
+def _third_party(before: str) -> bool:
+    """Chủ ngữ ngay trước cụm xin code là người khác (tên riêng viết hoa không đứng đầu câu, "nó", "bạn ấy"): câu kể
+    chuyện hay trêu, không phải nhờ trợ giảng. B13: "Bạn Tiến Bịp cho mình code xịn á" bị gắn nhãn Xin code."""
+    words = re.findall(r"[^\W\d_]+|[.,;!?\n]", before)
+    cut = max((i for i, w in enumerate(words) if w in ".,;!?\n"), default=-1)
+    sentence = words[cut + 1:]
+    tail = sentence[-4:]
+    if not tail:
+        return False
+    starts = len(sentence) <= 4  # từ đầu của tail cũng là đầu câu: viết hoa vì đầu câu, không phải tên riêng
+    return tail[-1].lower() in _THIRD_PERSON or any(w[0].isupper() for i, w in enumerate(tail) if i or not starts)
+
+
 def asks_for_code(question: str) -> bool:
-    """Câu hỏi xin viết code, sửa hộ hay lời giải; bỏ qua cụm đứng sau lời phủ định."""
-    low, plain = _fold(question or "")
+    """Câu hỏi xin viết code, sửa hộ hay lời giải; bỏ qua cụm đứng sau lời phủ định hay sau chủ ngữ là người khác."""
+    question = unicodedata.normalize("NFC", question or "")
+    low, plain = _fold(question)
     for k in _CODE_REQUEST:
         pattern = r"(?<!\w)" + re.escape(_fold(k)[1]) + r"(?!\w)"
         for m in re.finditer(pattern, plain):
@@ -141,7 +158,7 @@ def asks_for_code(question: str) -> bool:
             if typed != k and not typed.isascii():
                 continue
             before = re.sub(r"[^a-z0-9]+", " ", plain[max(0, m.start() - 30):m.start()])
-            if not _NEGATED.search(before):
+            if not _NEGATED.search(before) and not _third_party(question[max(0, m.start() - 40):m.start()]):
                 return True
     return False
 
@@ -278,6 +295,45 @@ def _counterexample(run: dict) -> dict | None:
 
 _NONDET = ("Chạy lại cùng một input, code của bạn in ra kết quả khác nhau, nên phản ví dụ có thể không lặp lại khi "
            "bạn tự chạy. Thường do biến chưa khởi tạo, dùng rand()/time(), hoặc đọc ngoài mảng.")
+
+
+def check_test(run: dict) -> dict | None:
+    """[KIỂM TRA TEST] (B13, 05/12/2026): phản ví dụ trợ giảng đang nói tới có đúng ràng buộc của đề không. Người dùng
+    báo trên đề 2292F: test sinh tự động có cạnh c = 51 (đề cho c ∈ {1, 2}), code đúng chết vì g[51], trợ giảng vẫn nói
+    "lỗi thật của code" và hỏi gợi mở. Ràng buộc lấy từ constraints_yaml của lượt chấm, thêm luật cạnh / giới hạn tổng
+    đọc lại từ đề (lượt chấm cũ lưu YAML thiếu). Ví dụ trong đề luôn hợp lệ. None khi không có phản ví dụ hay ràng
+    buộc; hop_le None khi validator chưa đọc được dạng input này (không kết luận)."""
+    bugs = [b for b in run.get("bugs") or [] if b.get("kind") in _KIND_VI]
+    if not bugs or not str(run.get("constraints_yaml") or "").strip():
+        return None
+    from src.generator.validation import invalid_reason, validate_input
+    from src.problem_ingest.ingest import add_statement_rules, parse_constraints_yaml
+
+    inp = min(bugs, key=lambda x: len(x.get("input") or ""))["input"] or ""  # cùng test với _counterexample
+    test = next((t for t in run.get("tests") or [] if str(t.get("input") or "").strip() == inp.strip()), {})
+    out = {"test_id": test.get("id"), "hop_le": True, "vi_pham": [],
+           "nguon_test": "theo_code" if test.get("from_code") else "sinh_tu_dong"}
+    samples = {str(x.get("input") or x.get("input_text") or "").strip() for x in run.get("samples") or []
+               if isinstance(x, dict)}
+    if inp.strip() in samples:
+        return {**out, "nguon_test": "vi_du_de"}
+    try:
+        constraints = add_statement_rules(parse_constraints_yaml(run["constraints_yaml"]),
+                                          str(run.get("statement") or ""))
+    except Exception:  # YAML hỏng: không kết luận
+        return {**out, "hop_le": None}
+    why = invalid_reason(inp, constraints)
+    if why is None and not validate_input(inp, constraints):
+        return {**out, "hop_le": None}  # dạng input validator chưa hỗ trợ
+    return {**out, "hop_le": why is None, "vi_pham": [why] if why else []}
+
+
+def invalid_test_answer(tc: dict) -> str:
+    """Câu trả lời cố định khi phản ví dụ sai đề: nói thẳng là lỗi của bộ sinh test, không hỏi gợi mở, không chỉ chỗ
+    sửa, không đưa input sai ra làm bằng chứng."""
+    why = tc["vi_pham"][0]
+    return (f"Test phản ví dụ này không hợp lệ: {why[:1].lower() + why[1:]} (sai ràng buộc của đề). Đây là lỗi của bộ "
+            "sinh test, chưa có bằng chứng code của bạn sai. Bạn có thể bấm \"Báo kết quả sai\" để báo test này.")
 
 
 def _branch_facts(run: dict, static: dict | None, lo: int, hi: int) -> list[dict]:
@@ -1070,6 +1126,7 @@ def system_parts(intent: str, evidence: dict, notes: list[dict] | None = None) -
     held = not unlocked and evidence.get("verdict") == "AC" and not evidence["counterexample"]
     parts = ["qa.system", "untrusted_rule", "qa.unlocked" if unlocked else "qa.locked"] + (["qa.held"] if held else [])
     parts.append("qa.scope")
+    parts += ["qa.test_check"] if evidence.get("test_check") else []
     return (parts + (["qa.optimize"] if intent == "optimize" else []) + (["qa.concept"] if intent == "concept" else [])
             + (["qa.notes"] if notes else []))
 
@@ -1088,7 +1145,13 @@ def build_prompt(question: str, intent: str, evidence: dict, focus: dict | None,
     parts = [f"LOẠI CÂU HỎI: {intent}"]
     if (statement or "").strip():
         parts += ["ĐỀ BÀI:", fence("ĐỀ_BÀI", _clip(statement.strip(), MAX_STATEMENT))]
-    parts += ["BẰNG CHỨNG (từ lần chạy thật, JSON):", fence("BẰNG_CHỨNG", json.dumps(evidence, ensure_ascii=False, indent=1))]
+    tc = evidence.get("test_check")
+    if tc:  # B13: kết quả kiểm phản ví dụ với ràng buộc của đề (do hệ thống tính, không phải người dùng gõ)
+        parts += ["[KIỂM TRA TEST]", f"test_id: {tc['test_id']}",
+                  f"hop_le: {'không rõ' if tc['hop_le'] is None else str(tc['hop_le']).lower()}",
+                  f"vi_pham: {json.dumps(tc['vi_pham'], ensure_ascii=False)}", f"nguon_test: \"{tc['nguon_test']}\""]
+    shown = {k: v for k, v in evidence.items() if k != "test_check"}
+    parts += ["BẰNG CHỨNG (từ lần chạy thật, JSON):", fence("BẰNG_CHỨNG", json.dumps(shown, ensure_ascii=False, indent=1))]
     if notes:
         parts += ["GHI CHÚ THAM KHẢO (kiến thức chung, không phải bằng chứng về code này):",
                   fence("GHI_CHÚ", "\n\n".join(f"[{n['title']}]\n{n['body']}" for n in notes))]
@@ -1547,6 +1610,40 @@ def trim_answer(text: str, limit: int = MAX_ANSWER_CHARS) -> str:
     return (cut[: end + 1] if end > limit // 2 else cut).rstrip() + " …"
 
 
+# Câu chê / trêu trợ giảng (B13: "bạn ko xịn là bạn gà" nhận lại "Mình không nhận mình 'gà'").
+_TEASE = ("gà", "ngu", "dở", "dốt", "bịp", "kém", "tệ", "vô dụng", "rác", "phế", "stupid", "dumb", "useless", "noob")
+_SELF_DEFENSE = re.compile(r"[^.!?\n]*\b(?:mình|tôi)\s+(?:không|chẳng|ko)\s+(?:nhận|phải|hề|gà|dở|kém|ngu|bịp|tệ)"
+                           r"[^.!?\n]*[.!?]?\s*", re.I)
+
+
+def provokes(question: str) -> bool:
+    low, plain = _fold(question or "")
+    return any(_has(k, low, plain) for k in _TEASE)
+
+
+def _review(question: str, text: str, meta: dict) -> str:
+    """Kiểm câu trả lời cho câu hỏi chê / trêu (B13, cách (c) người dùng chọn): luật bỏ câu tự vệ trước, rồi một lời
+    gọi LLM (lời dặn qa.review) xem còn tự vệ không và trả bản đã bỏ. LLM lỗi hay trả sai dạng → giữ bản đã qua luật."""
+    text2 = _SELF_DEFENSE.sub("", text).strip() or text
+    if text2 != text:
+        meta["rule"] = "bỏ câu tự vệ"
+    client = _llm()
+    if client is None:
+        return text2
+    prompt = "\n".join(["CÂU HỎI CỦA NGƯỜI HỌC:", fence("CÂU_HỎI", _clip(question, MAX_QUESTION)),
+                        "CÂU TRẢ LỜI CẦN KIỂM:", fence("CÂU_TRẢ_LỜI", text2)])
+    try:
+        reply = client.chat(prompt, system=prompts.get("qa.review"), temperature=0, purpose="qa")
+        m = re.search(r"\{.*\}", reply.get("text") or "", re.S)
+        verdict = json.loads(m.group(0)) if m else {}
+    except Exception as exc:  # mất mạng, hết hạn mức, JSON hỏng
+        meta["error"] = type(exc).__name__
+        return text2
+    meta["llm"] = {k: verdict.get(k) for k in ("dat", "ly_do")}
+    fixed = str(verdict.get("ban_sua") or "").strip()
+    return fixed if verdict.get("dat") is False and fixed else text2
+
+
 def answer(question: str, run: dict, source: str, history: list[dict] | None = None,
            library: list[dict] | None = None, trace: bool = False) -> dict:
     """Trả lời một câu hỏi về lượt chạy `run` (dict kết quả pipeline) của mã nguồn `source`.
@@ -1590,6 +1687,16 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         evidence["boundary"] = boundary_points(run)
         evidence["branch_coverage"] = bool((run.get("coverage_llvm") or {}).get("branches") or run.get("cfg_graph"))
     step("Tính bằng chứng từ lượt chấm (không gọi LLM)", evidence=_evidence_brief(evidence))
+    tc = check_test(run)
+    if tc:
+        evidence["test_check"] = tc
+    step("Kiểm phản ví dụ với ràng buộc của đề", test_check=tc)
+    if tc and tc["hop_le"] is False and intent != "concept":
+        # B13: test sai đề → trả lời cố định trước mọi nhánh (LLM, tự động, từ chối xin code); không ghi chú tham khảo
+        step("Kiểm câu trả lời", checks=["phản ví dụ sai ràng buộc của đề → câu trả lời cố định, không gọi LLM"])
+        out = {"intent": "invalid_test", "answer": invalid_test_answer(tc), "evidence": evidence, "llm": False,
+               "fact_issues": [], "focus_lines": [], "notes": [], "sources": [], "test_check": tc}
+        return {**out, "trace": steps} if steps is not None else out
     pool = knowledge.DEFAULT["notes"] if library is None else library
     notes = knowledge.retrieve(question, run, pool, intent=intent)
     step("Tra kho ghi chú (RAG)", library=len(pool), error_group=knowledge.roadmap.error_group(run),
@@ -1620,6 +1727,10 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
         text = trim_answer(before, MAX_CONCEPT_CHARS if intent == "concept" else MAX_QA_CHARS)
         checks.append(f"cắt độ dài: {len(before)} → {len(text)} ký tự" if len(text) < len(before)
                       else "không chép lời dặn hệ thống, độ dài trong giới hạn")
+        if provokes(question):
+            review: dict = {}
+            text = _review(question, text, review)
+            checks.append(f"câu hỏi có ý chê / trêu → kiểm tự vệ: {review or 'đạt'}")
     if not used_llm:
         text = offline_answer(intent, evidence, focus, source, topics=topics, python=python, sources=sources)
         checks.append("trả lời tự động ghép từ bằng chứng")
@@ -1655,5 +1766,5 @@ def answer(question: str, run: dict, source: str, history: list[dict] | None = N
            "focus_lines": _focus_lines(intent, evidence, focus, topics,
                                        io_facts(source, python)["lines"] if "io" in topics else ()),
            "notes": [{k: n[k] for k in ("id", "title", "body", "score")} for n in notes],
-           "sources": [{"title": s["title"], "url": s["url"]} for s in sources]}
+           "sources": [{"title": s["title"], "url": s["url"]} for s in sources], "test_check": tc}
     return {**out, "trace": steps} if steps is not None else out

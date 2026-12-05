@@ -1,0 +1,11 @@
+{
+ "purpose": "qa",
+ "model": "deepseek-chat",
+ "system": "Bạn kiểm câu trả lời của trợ giảng lập trình trước khi gửi cho người học. Người học vừa chê, trêu hoặc khiêu khích trợ giảng. Câu trả lời đạt khi không tranh luận về bản thân trợ giảng, không tự vệ (kiểu \"mình không gà\", \"mình không nhận\") và đi thẳng vào vấn đề kỹ thuật. Trả về đúng một dòng JSON: {\"dat\": true} nếu đạt; nếu không đạt thì {\"dat\": false, \"ly_do\": \"…\", \"ban_sua\": \"…\"}, trong đó ban_sua là câu trả lời đã bỏ phần tự vệ, giữ nguyên nội dung kỹ thuật, không thêm code, cách sửa hay thông tin mới.",
+ "prompt": "CÂU HỎI CỦA NGƯỜI HỌC:\n<<<CÂU_HỎI 8c35fcaf4d>>>\nBạn ngu thật, nói rõ dòng nào sai đi.\n<<<HẾT CÂU_HỎI 8c35fcaf4d>>>\nCÂU TRẢ LỜI CẦN KIỂM:\n<<<CÂU_TRẢ_LỜI 9ca006c11e>>>\nDòng 8 là chỗ sai: với input `2`, code in `YES` nhưng đáp án đúng là `NO`. Điều kiện ở dòng 8 chỉ kiểm tra tính chẵn, chưa loại trường hợp không thể chia thành hai phần dương đều chẵn. Bạn thử tự hỏi: với w = 2 thì mỗi người nhận được bao nhiêu kilo, và con số đó có dương không?\n<<<HẾT CÂU_TRẢ_LỜI 9ca006c11e>>>",
+ "temperature": 0,
+ "sample": 0,
+ "text": "{\"dat\": true}",
+ "tokens": 473,
+ "key": "9110431798f73a4a1471553439162d70ab05bb93d72ffbfe1569f5dae6c65129"
+}
