@@ -112,7 +112,8 @@ class OracleReuseTests(unittest.TestCase):
         real_batch, real_verify, ran = sandbox.batch_run, brute._verify_samples, []
 
         def batch(binary, inputs, *a, **kw):
-            ran.append(Path(binary).name)
+            if not Path(binary).name.startswith("user."):  # có Docker: bản chạy của bài nộp cũng chạy theo lô
+                ran.append(Path(binary).name)
             return real_batch(binary, inputs, *a, **kw)
 
         def verify(*a, **kw):
