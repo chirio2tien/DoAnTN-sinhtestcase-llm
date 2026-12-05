@@ -941,3 +941,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 
 /* Đề đang mở khác đề của lượt chấm đang hiện (báo cáo 04/12, N2): vẫn xem lại được nhưng mờ đi */
 .panel.results.is-stale > :not(.panel-head):not(#results-stale) { opacity: .45; }
+
+/* Quản lý › Máy LLM: hai ô hạn mức token (05/12/2026), đơn vị "token" cùng dòng với ô */
+.lim-row label { display: inline-flex; align-items: center; gap: 0.4em; flex-wrap: wrap; margin-right: 1em; }
+.lim-row input { width: 10em; }

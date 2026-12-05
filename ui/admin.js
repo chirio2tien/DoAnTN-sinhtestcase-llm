@@ -201,6 +201,11 @@
       <td class="num">${p.errors ? `<strong class="text-danger">${fmt(p.errors)}</strong>` : '0'}</td>
       <td class="num">${fmt(p.tokens)}</td><td class="num">${p.avg_ms ? `${(p.avg_ms / 1000).toFixed(1)} s` : '—'}</td></tr>`).join('') ||
       '<tr><td colspan="8" class="hint">Chưa có API key nào trong .env của máy chủ (DEEPSEEK_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY…).</td></tr>';
+    // hạn mức token (05/12/2026): 0 = không giới hạn; Quản trị luôn không giới hạn; tính lại từ 0 giờ giờ Việt Nam
+    const lim = d.limits || {};
+    $('lim-daily').value = lim.daily_tokens ?? 0;
+    $('lim-user').value = lim.user_daily_tokens ?? 0;
+    $('lim-note').textContent = `0 = không giới hạn. Quản trị không bị hai hạn mức này chặn.${(lim.saved || []).length ? '' : ' Đang dùng giá trị mặc định của máy chủ.'}`;
     $('llm-note').textContent = d.mode !== 'live' ? `Chế độ LLM: ${d.mode} (không gọi API thật).`
       : `${d.custom ? 'Theo cấu hình đã lưu' : 'Mặc định: một máy'}${d.daily_tokens ? ` · trần ${fmt(d.daily_tokens)} token/ngày, đã dùng ${fmt(d.used_today)}` : ''}`;
   }
@@ -247,6 +252,16 @@
       await loadLlm();
       $('llm-note').textContent = `Đã lưu: ${enabled.length ? enabled.join(', ') : 'mặc định một máy'}.`;
     } catch (e) { $('llm-note').textContent = e.message; }
+  }
+
+  async function saveLimits() {
+    const num = (id) => ($(id).value.trim() === '' ? null : Number($(id).value)); // ô trống: máy chủ báo lỗi, không hiểu là 0
+    try {
+      const r = await post('/api/admin/llm', { action: 'limits', daily_tokens: num('lim-daily'), user_daily_tokens: num('lim-user') });
+      await loadLlm();
+      $('lim-note').textContent = `Đã lưu: trần chung ${r.limits.daily_tokens ? fmt(r.limits.daily_tokens) : 'không giới hạn'}, ` +
+        `mỗi người ${r.limits.user_daily_tokens ? fmt(r.limits.user_daily_tokens) : 'không giới hạn'} token/ngày. Có hiệu lực ngay.`;
+    } catch (e) { $('lim-note').textContent = e.message; }
   }
 
   /* ---------- Tình trạng máy chủ: hai tầng (05/12/2026). Công khai là đúng những gì người ngoài đọc ở /api/health;
@@ -1443,6 +1458,7 @@
     });
     $('adm-filter').addEventListener('submit', (e) => e.preventDefault());
     $('llm-save').addEventListener('click', saveLlm);
+    $('lim-save').addEventListener('click', saveLimits);
     $('sv-keys').addEventListener('click', (e) => { if (e.target.matches('.sv-ping')) pingKey(e.target.closest('tr')); });
     $('llm-rows').addEventListener('focusin', (e) => { if (e.target.matches('.llm-model')) fillModels(e.target.closest('tr')); });
     $('llm-rows').addEventListener('click', (e) => {

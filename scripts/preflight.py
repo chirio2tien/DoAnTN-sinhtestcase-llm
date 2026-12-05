@@ -113,8 +113,10 @@ def checks(sandbox: dict | None = None, backups: Path | None = None,
     has_llm = any(_env(k) for k in _LLM_KEYS) and _env("DOANTN_LLM_MODE") not in ("off", "replay")
     if not has_llm:
         add(WARN, "LLM", "Không có API key (hoặc LLM tắt): chạy được, giải thích và hỏi đáp dùng nhánh tự động.")
+    elif not _env("DOANTN_LLM_DAILY_TOKENS"):  # máy chủ web tự đặt trần mặc định, Quản trị đổi ở Quản lý › Máy LLM
+        add(OK, "LLM", "Trần mặc định 2.000.000 token mỗi ngày, chỉnh ở Quản lý › Máy LLM.")
     elif not _env("DOANTN_LLM_DAILY_TOKENS").isdigit() or int(_env("DOANTN_LLM_DAILY_TOKENS")) <= 0:
-        add(FAIL, "LLM", "Có API key nhưng chưa đặt DOANTN_LLM_DAILY_TOKENS: không có trần chi phí mỗi ngày.")
+        add(FAIL, "LLM", "DOANTN_LLM_DAILY_TOKENS không phải số dương: không có trần chi phí mỗi ngày.")
     else:
         add(OK, "LLM", f"Trần {int(_env('DOANTN_LLM_DAILY_TOKENS')):,} token mỗi ngày.".replace(",", "."))
 

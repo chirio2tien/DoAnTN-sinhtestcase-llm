@@ -27,6 +27,9 @@ DOANTN_LLM_PURPOSES (tùy chọn, vd "llm_branch" hoặc "llm_branch,qa"): chỉ
 explain, scorer, qa, translate. Trống = mọi mục đích. Thực nghiệm T vs TL đặt "llm_branch" để
 oracle/checker/giải thích giống hệt nhau giữa hai cấu hình.
 
+Hai hạn mức dưới đây chỉnh trong Quản lý › Máy LLM (limits() trong llm.json / bảng settings); giá trị lưu ở đó được
+ưu tiên hơn biến môi trường. Máy chủ web mặc định trần chung 2.000.000 khi chưa đặt gì.
+
 DOANTN_LLM_DAILY_TOKENS (tùy chọn, server công khai): trần số token gọi API thật mỗi ngày, cộng dồn qua mọi
 tiến trình trong <cache>/usage/<ngày>.json (khóa flock). Chạm trần → RuntimeError("LLM_BUDGET"), các module
 dùng nhánh offline như khi mất mạng; câu trả lời có sẵn trong cache vẫn dùng (không tốn token). Lời gọi đang
@@ -176,11 +179,41 @@ def pool_settings() -> dict:
 
 
 def save_pool_settings(enabled: list[str], models: dict[str, str]) -> dict:
-    from src import auth, db
-
     known = {p[0] for p in _PROVIDERS}
     cfg = {"enabled": [n for n in dict.fromkeys(enabled) if n in known],
            "models": {k: str(v).strip()[:100] for k, v in (models or {}).items() if k in known and str(v).strip()}}
+    if limits():  # hạn mức token lưu cùng chỗ, không mất khi Quản trị lưu danh sách máy
+        cfg["limits"] = limits()
+    return _write_pool(cfg)
+
+
+LIMIT_KEYS = ("daily_tokens", "user_daily_tokens")
+MAX_LIMIT = 10**10
+
+
+def limits() -> dict:
+    """Hạn mức token Quản trị lưu ở Quản lý › Máy LLM: {daily_tokens, user_daily_tokens} (0 = không giới hạn).
+    Khóa chưa lưu thì không có trong dict, nơi đọc dùng biến môi trường rồi mặc định."""
+    raw = pool_settings().get("limits")
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in raw.items()
+            if k in LIMIT_KEYS and isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= MAX_LIMIT}
+
+
+def save_limits(daily_tokens, user_daily_tokens) -> dict:
+    """Lưu hai hạn mức (số nguyên 0..MAX_LIMIT, 0 = không giới hạn); có hiệu lực từ lượt gọi LLM kế tiếp."""
+    vals = {}
+    for key, v in (("daily_tokens", daily_tokens), ("user_daily_tokens", user_daily_tokens)):
+        if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= MAX_LIMIT:
+            raise ValueError("Hạn mức token phải là số nguyên từ 0 (không giới hạn) tới 10.000.000.000")
+        vals[key] = v
+    return _write_pool({**pool_settings(), "limits": vals})
+
+
+def _write_pool(cfg: dict) -> dict:
+    from src import auth, db
+
     if db.backend() == "turso":
         auth.set_setting("llm_pool", json.dumps(cfg, ensure_ascii=False))
         return cfg
@@ -463,7 +496,13 @@ def _append_pending(entry: dict) -> None:
 
 
 def daily_budget() -> int:
-    return int(os.environ.get("DOANTN_LLM_DAILY_TOKENS") or 0)
+    """Trần chung mỗi ngày: giá trị lưu ở Quản lý (limits) trước, rồi DOANTN_LLM_DAILY_TOKENS; không có = 0 (không giới
+    hạn). Máy chủ web đặt sẵn DEFAULT_DAILY_TOKENS khi biến môi trường trống (scripts/serve_web.py main)."""
+    saved = limits().get("daily_tokens")
+    return saved if saved is not None else int(os.environ.get("DOANTN_LLM_DAILY_TOKENS") or 0)
+
+
+DEFAULT_DAILY_TOKENS = 2_000_000
 
 
 def _usage_path() -> Path:

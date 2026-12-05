@@ -155,19 +155,27 @@ dựng được sandbox, không đặt trên máy chủ thật.
 
 ### Chi phí LLM
 
-`DOANTN_LLM_DAILY_TOKENS` là trần token gọi API thật trong một ngày của cả máy chủ. Mọi nhà cung cấp LLM cấu hình
-trên máy chủ cộng chung vào trần này. Đếm nằm trong `.cache/llm/usage/<ngày>.json`. Chạm trần thì sinh test khó, giải
-thích và hỏi đáp chuyển sang nhánh tự động như khi mất mạng. Lượt chấm vẫn chạy, câu trả lời đã có trong cache vẫn dùng.
-Các lời gọi đang chạy song song lúc chạm trần vẫn được tính, nên tổng có thể vượt trần vài lời gọi.
+Hai hạn mức token mỗi ngày chỉnh ở Quản lý › Máy LLM › Hạn mức token mỗi ngày (chỉ Quản trị). Bấm "Lưu hạn mức" là
+có hiệu lực từ lượt gọi LLM kế tiếp, không phải khởi động lại. Giá trị lưu cùng cấu hình Máy LLM (`llm.json` trong
+thư mục dữ liệu, hoặc bảng `settings` khi chạy Turso), nên deploy lại không mất. 0 nghĩa là không giới hạn.
 
-`DOANTN_LLM_USER_DAILY_TOKENS` (mặc định 200.000) là hạn mức của mỗi người dùng web mỗi ngày, tính từ 0 giờ giờ Việt Nam
-theo bảng `llm_calls`. Hết hạn mức thì lượt chấm của người đó vẫn chạy nhưng bỏ phần LLM, thường ra JE với lý do "Bạn
-đã dùng hết … token LLM của hôm nay". Tài khoản Quản trị (`DOANTN_ADMIN_EMAILS`) không bị hạn mức này và không bị trần
-chung ở trên chặn, nên buổi demo nên chấm bằng tài khoản Quản trị. Quản lý › Tổng quan có bảng token hôm nay theo người.
+- **Trần chung của máy chủ**, mặc định 2.000.000 token. Mọi nhà cung cấp LLM cộng chung vào trần này, đếm trong
+  `.cache/llm/usage/<ngày>.json`. Chạm trần thì sinh test khó, giải thích và hỏi đáp chuyển sang nhánh tự động như khi
+  mất mạng. Lượt chấm vẫn chạy, câu trả lời đã có trong cache vẫn dùng. Các lời gọi đang chạy song song lúc chạm trần
+  vẫn được tính, nên tổng có thể vượt trần vài lời gọi.
+- **Hạn mức mỗi người**, mặc định 200.000 token, một số chung cho Sinh viên và Giảng viên, tính từ 0 giờ giờ Việt Nam
+  theo bảng `llm_calls`. Hết hạn mức thì lượt chấm của người đó vẫn chạy nhưng bỏ phần LLM, thường ra JE với lý do "Bạn
+  đã dùng hết … token LLM của hôm nay".
 
-`env.example` đặt 200.000 token. Theo số đo ngày 04/12/2026, một lượt chấm thường tốn khoảng 700–3.000 token và một
-vòng "Sinh test khó (LLM)" khoảng 2.500–4.000 token. 200.000 token vì vậy đủ cho khoảng 50–80 vòng sinh test khó, hoặc
-khoảng 65–285 lượt chấm thường, trong một ngày cho cả lớp.
+Tài khoản Quản trị (`DOANTN_ADMIN_EMAILS`) không bị hai hạn mức này chặn, và token của Quản trị không cộng vào trần
+chung, nên buổi demo nên chấm bằng tài khoản Quản trị. Quản lý › Tổng quan có bảng token hôm nay theo người.
+
+Máy chủ cài trước ngày 05/12/2026 có thể còn `DOANTN_LLM_DAILY_TOKENS` hoặc `DOANTN_LLM_USER_DAILY_TOKENS` trong `.env`.
+Hai biến này chỉ dùng khi Quản lý chưa lưu giá trị nào; lần đầu bấm "Lưu hạn mức" thì giá trị trên trang được dùng.
+
+Theo số đo ngày 04/12/2026, một lượt chấm thường tốn khoảng 700–3.000 token và một vòng "Sinh test khó (LLM)" khoảng
+2.500–4.000 token. Trần chung 2.000.000 token vì vậy đủ cho khoảng 500–800 vòng sinh test khó, hoặc khoảng 650–2.850
+lượt chấm thường, trong một ngày cho cả lớp. Hạn mức 200.000 token của một người tương đương 50–80 vòng sinh test khó.
 
 Hai việc làm ở tài khoản nhà cung cấp, ngoài máy chủ:
 
@@ -175,7 +183,7 @@ Hai việc làm ở tài khoản nhà cung cấp, ngoài máy chủ:
   chủ không chặn được việc lộ API key: ai cầm key dùng được ở nơi khác.
 - Tạo key riêng cho máy chủ, không dùng chung với máy phát triển. `.env` để quyền 600. Kiểm key bằng
   Quản lý › Hệ thống › Tình trạng máy chủ (chỉ Quản trị): dòng của key hiện 4 ký tự cuối, nút Gọi thử báo "được",
-  Token hôm nay ghi trần 200.000 và tăng sau một lượt có LLM. `/api/health` công khai chỉ trả `{"ok": true}`.
+  Token hôm nay ghi trần 2.000.000 (hoặc giá trị đã lưu ở Máy LLM) và tăng sau một lượt có LLM. `/api/health` công khai chỉ trả `{"ok": true}`.
 
 ### Thử tải
 

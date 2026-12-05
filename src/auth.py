@@ -634,6 +634,12 @@ USER_DAILY_TOKENS = 200_000
 
 
 def user_daily_tokens() -> int:
+    """Giá trị Quản trị lưu ở Quản lý › Máy LLM, rồi DOANTN_LLM_USER_DAILY_TOKENS, rồi USER_DAILY_TOKENS."""
+    from src.llm import client
+
+    saved = client.limits().get("user_daily_tokens")
+    if saved is not None:
+        return saved
     raw = os.environ.get("DOANTN_LLM_USER_DAILY_TOKENS")
     return int(raw) if raw not in (None, "") else USER_DAILY_TOKENS
 

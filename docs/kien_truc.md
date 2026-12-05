@@ -796,7 +796,11 @@ gọi. Không đặt biến thì không ghi file usage, thực nghiệm không �
 `llm.daily_tokens` và `llm.used_today`.
 
 **Hạn mức token mỗi người** `DOANTN_LLM_USER_DAILY_TOKENS` (mặc định 200.000, 0 = không giới hạn), thêm ngày 05/12/2026
-(B14). Lời gọi API thật có gắn người dùng web (`client.set_user`) hỏi `auth.llm_quota(email)`: tổng cột `tokens` của
+(B14). Cả hạn mức này và trần chung chỉnh được ở Quản lý › Máy LLM (`POST /api/admin/llm` với `action = "limits"`, chỉ
+Quản trị, số nguyên 0..10^10). `client.save_limits` ghi khóa `limits` vào cấu hình Máy LLM (`llm.json` hoặc bảng
+`settings` trên Turso); `client.limits()` đọc lại ở mỗi lời gọi API thật nên giá trị mới có hiệu lực ngay. Thứ tự: giá
+trị đã lưu, rồi biến môi trường, rồi mặc định. Trần chung mặc định 2.000.000 chỉ do `serve_web.main` đặt cho máy chủ web;
+script thực nghiệm không đặt biến thì vẫn không có trần và không ghi file usage. Lời gọi API thật có gắn người dùng web (`client.set_user`) hỏi `auth.llm_quota(email)`: tổng cột `tokens` của
 bảng `llm_calls` của người đó từ 0 giờ giờ Việt Nam (`auth.vn_day_start`, không theo múi giờ máy chủ). Đạt hạn mức thì
 `chat` báo `RuntimeError("LLM_USER_BUDGET")` trước khi gọi mạng, các module đi nhánh offline như với `LLM_BUDGET`. Mỗi
 người có hạn mức riêng; Quản trị không giới hạn, không bị trần chung `DOANTN_LLM_DAILY_TOKENS` chặn và token của Quản

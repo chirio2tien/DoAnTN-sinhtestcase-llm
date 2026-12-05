@@ -217,8 +217,8 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_LLM_CACHE` | `<repo>/.cache/llm` | Thư mục cache câu trả lời. **Dùng đường dẫn tuyệt đối** (worker thực nghiệm chạy với thư mục hiện hành là thư mục tạm) |
 | `DOANTN_PROMPTS_FILE` | trống (= lời dặn mặc định trong `src/llm/prompts.py`) | File YAML lời dặn riêng của server cho hỏi đáp, giải thích lỗi, scorer, dịch đề; không commit. Tạo: `python -m src.llm.prompts dump > prompts.local.yaml` |
 | `DOANTN_WEB_LOOKUP` | `1` | `0` tắt tra cứu tài liệu trên mạng cho câu hỏi kiến thức của trợ giảng (máy không có Internet, thực nghiệm). Cache ở `DOANTN_WEB_CACHE` (mặc định `.cache/web`, giữ 7 ngày) |
-| `DOANTN_LLM_DAILY_TOKENS` | trống (= không giới hạn) | Trần số token gọi API thật mỗi ngày, cộng qua mọi worker. Hết trần → các tính năng LLM chuyển sang nhánh offline đến hết ngày; câu trả lời có sẵn trong cache vẫn dùng |
-| `DOANTN_LLM_USER_DAILY_TOKENS` | 200000 (0 = không giới hạn) | Hạn mức token gọi API thật của mỗi người dùng web mỗi ngày, tính từ 0 giờ giờ Việt Nam. Hết hạn mức → các tính năng LLM của người đó chuyển sang nhánh offline, lượt chấm thường ra JE kèm lý do. Quản trị không giới hạn và không bị trần chung chặn |
+| `DOANTN_LLM_DAILY_TOKENS` | trống (máy chủ web: 2.000.000) | Trần số token gọi API thật mỗi ngày, cộng qua mọi worker. Chỉnh ở Quản lý › Máy LLM; giá trị lưu ở đó được ưu tiên hơn biến này. Hết trần → các tính năng LLM chuyển sang nhánh offline đến hết ngày; câu trả lời có sẵn trong cache vẫn dùng |
+| `DOANTN_LLM_USER_DAILY_TOKENS` | 200000 (0 = không giới hạn) | Hạn mức token gọi API thật của mỗi người dùng web mỗi ngày (Sinh viên và Giảng viên chung một số), tính từ 0 giờ giờ Việt Nam. Chỉnh ở Quản lý › Máy LLM; giá trị lưu ở đó được ưu tiên hơn biến này. Hết hạn mức → các tính năng LLM của người đó chuyển sang nhánh offline, lượt chấm thường ra JE kèm lý do. Quản trị không giới hạn và không bị trần chung chặn |
 | `DOANTN_LLM_PURPOSES` | trống (= mọi mục đích) | Chỉ cho phép các mục đích liệt kê gọi LLM: `llm_branch`, `brute`, `checker`, `explain`, `scorer`, `qa`, `translate` |
 
 Ví dụ đặt biến cho một lệnh:
@@ -940,7 +940,7 @@ python scripts/backup.py restore backups/<file> --yes   # dừng máy chủ trư
 ```
 
 `preflight.py` đọc `.env` và trạng thái máy, không sửa gì. Mục LỖI: không có sandbox Docker, tắt đăng nhập, chưa đặt
-`DOANTN_ADMIN_EMAILS`, có API key LLM mà chưa đặt `DOANTN_LLM_DAILY_TOKENS`, bật `DOANTN_DEBUG`, tắt giới hạn lượt, nghe
+`DOANTN_ADMIN_EMAILS`, có API key LLM mà `DOANTN_LLM_DAILY_TOKENS` không phải số dương (để trống thì máy chủ dùng trần mặc định), bật `DOANTN_DEBUG`, tắt giới hạn lượt, nghe
 trực tiếp trên mạng mà vẫn tin `X-Forwarded-For`, không ghi được thư mục dữ liệu. Mục CẢNH BÁO: chưa có SMTP, nghe
 trên 127.0.0.1 mà chưa bật `DOANTN_TRUST_PROXY`, nghe trực tiếp không HTTPS, đĩa còn dưới 2 GB, bản sao lưu mới nhất
 quá 2 ngày.
@@ -1191,8 +1191,8 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Web: "Dữ liệu gửi quá lớn" (413), "Code quá dài" (400) | Request > 2 MB, code > 64 KB, đề > 30 000 ký tự | Rút gọn; giới hạn code giống Codeforces |
 | `serve_web.py` thoát với "Từ chối mở …: sandbox Docker không chạy" | `DOANTN_HOST` khác `127.0.0.1` mà Docker hoặc image chưa sẵn sàng | Dựng image (mục 4); chỉ đặt `DOANTN_ALLOW_LOCAL_SANDBOX=1` khi máy chỉ mình bạn dùng |
 | Bấm Kiểm tra nhận "Máy chủ chưa cách ly được code nộp …" | Không có Docker và không dựng được lồng namespace; lý do nằm trong thông báo và ở Quản lý › Tình trạng máy chủ (`sandbox.jail_error`). Ubuntu 23.10 trở lên chặn user namespace của người dùng thường | Bật Docker (mục 4), hoặc `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`; máy chỉ mình bạn dùng thì đặt `DOANTN_ALLOW_UNSAFE_LOCAL=1` |
-| Tính năng LLM đột ngột trả lời kiểu offline, log có `LLM_BUDGET` | Hết `DOANTN_LLM_DAILY_TOKENS` của ngày | Đợi sang ngày; xem Token hôm nay ở Quản lý › Tình trạng máy chủ; tăng trần nếu cần |
-| Một sinh viên chấm ra JE, khung kết quả ghi "Bạn đã dùng hết … token LLM của hôm nay" | Người đó hết `DOANTN_LLM_USER_DAILY_TOKENS` của ngày | Dán lời giải tham chiếu, đợi sang 0 giờ, hoặc tăng hạn mức; xem bảng Token LLM hôm nay theo người ở Quản lý › Tổng quan |
+| Tính năng LLM đột ngột trả lời kiểu offline, log có `LLM_BUDGET` | Hết trần token chung của ngày | Đợi sang ngày; xem Token hôm nay ở Quản lý › Tình trạng máy chủ; tăng trần ở Quản lý › Máy LLM nếu cần |
+| Một sinh viên chấm ra JE, khung kết quả ghi "Bạn đã dùng hết … token LLM của hôm nay" | Người đó hết hạn mức token của ngày | Dán lời giải tham chiếu, đợi sang 0 giờ, hoặc tăng hạn mức ở Quản lý › Máy LLM; xem bảng Token LLM hôm nay theo người ở Quản lý › Tổng quan |
 | Web: "Đang chạy thử một input khác" (HTTP 409) | Một lượt `/api/try` khác đang chạy | Đợi lượt kia xong rồi bấm lại |
 | Web: nút "Sinh test khó (LLM)" mờ, tooltip "Máy chủ chưa cấu hình LLM" | `/api/status` báo `llm.available = false` | Cấu hình provider LLM (mục 5) rồi khởi động lại server |
 | Web: "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)" | Máy chủ không ra được Internet | Bỏ qua verdict Codeforces, hoặc chạy server trên máy có mạng |

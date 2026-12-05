@@ -1036,7 +1036,10 @@ class Handler(SimpleHTTPRequestHandler):
                       "cooldown_s": (live.get(p["name"]) or {}).get("cooldown_s", 0), **used.get(p["name"], {})}
                      for p in llm_client.all_providers()]
             self._json(200, {"ok": True, "mode": llm_client.mode(), "providers": provs, "custom": bool(cfg.get("enabled")),
-                             "daily_tokens": llm_client.daily_budget() or None, "used_today": llm_client.usage_today()})
+                             "daily_tokens": llm_client.daily_budget() or None, "used_today": llm_client.usage_today(),
+                             "limits": {"daily_tokens": llm_client.daily_budget(),
+                                        "user_daily_tokens": auth.user_daily_tokens(),
+                                        "saved": sorted(llm_client.limits())}})
         elif path == "/api/admin/health" and self._admin("system"):  # Tình trạng máy chủ: chỉ Quản trị
             self._json(200, admin_health())
         elif path == "/api/admin/llm/models" and self._admin("llm"):  # danh sách model của một máy (L21)
@@ -1257,6 +1260,16 @@ class Handler(SimpleHTTPRequestHandler):
                 result = llm_client.test_provider(str(data.get("name") or ""), str(data.get("model") or "").strip()[:100])
                 self._log("llm", f"thử {data.get('name')} {data.get('model')}: {'được' if result['ok'] else 'lỗi'}"[:120])
                 self._json(200, {"ok": True, "result": result})
+                return
+            if data.get("action") == "limits":  # hạn mức token: trần chung + mỗi người, có hiệu lực ngay
+                try:
+                    cfg = llm_client.save_limits(data.get("daily_tokens"), data.get("user_daily_tokens"))
+                except ValueError as exc:
+                    self._json(400, {"ok": False, "error": str(exc)})
+                    return
+                lim = cfg["limits"]
+                self._log("llm", f"hạn mức: chung {lim['daily_tokens']}, mỗi người {lim['user_daily_tokens']} token/ngày")
+                self._json(200, {"ok": True, "limits": lim})
                 return
             enabled = [str(x) for x in data.get("enabled") or [] if isinstance(x, str)]
             models = data.get("models") if isinstance(data.get("models"), dict) else {}
@@ -1712,6 +1725,11 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main() -> None:
     global POOL, AUTH_ON, REFUSE_UNSAFE
+    # trần token chung mặc định của máy chủ web (Quản trị đổi ở Quản lý › Máy LLM); đặt trước khi tạo worker
+    if not os.environ.get("DOANTN_LLM_DAILY_TOKENS"):
+        from src.llm import client as llm_client
+
+        os.environ["DOANTN_LLM_DAILY_TOKENS"] = str(llm_client.DEFAULT_DAILY_TOKENS)
     AUTH_ON = os.environ.get("DOANTN_AUTH", "1") != "0"
     REFUSE_UNSAFE = os.environ.get("DOANTN_ALLOW_UNSAFE_LOCAL") != "1"
     host = os.environ.get("DOANTN_HOST") or "127.0.0.1"  # 0.0.0.0 khi chạy sau reverse proxy / trong container

@@ -370,6 +370,12 @@
       </table></div>
       <div class="action-row"><button type="button" id="llm-save" class="btn btn-primary btn-sm">Lưu</button>
         <span id="llm-note" class="hint" aria-live="polite"></span></div>
+      <h2 class="sub-title">Hạn mức token mỗi ngày</h2>
+      <div class="action-row lim-row">
+        <label>Trần chung của máy chủ <input type="number" id="lim-daily" min="0" step="1000" inputmode="numeric"> token</label>
+        <label>Mỗi người (Sinh viên, Giảng viên) <input type="number" id="lim-user" min="0" step="1000" inputmode="numeric"> token</label>
+        <button type="button" id="lim-save" class="btn btn-primary btn-sm">Lưu hạn mức</button>
+        <span id="lim-note" class="hint" aria-live="polite"></span></div>
     </section>
 
     <section class="panel adm-pane" data-pane="server" aria-label="Tình trạng máy chủ" hidden>

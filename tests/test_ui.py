@@ -452,13 +452,18 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const saved = [];
+  const saved = [], limits = [];
   await page.route('**/api/admin/llm', (r) => {
     if (r.request().method() === 'GET') {
       return r.fulfill(json({ ok: true, mode: 'live', custom: false, providers: [{ name: 'deepseek', model: 'deepseek-flash',
-        host: 'api.deepseek.com', enabled: true, inflight: 0, cooldown_s: 0, calls: 0, errors: 0, tokens: 0 }] }));
+        host: 'api.deepseek.com', enabled: true, inflight: 0, cooldown_s: 0, calls: 0, errors: 0, tokens: 0 }],
+        limits: { daily_tokens: 2000000, user_daily_tokens: 200000, saved: [] } }));
     }
     const b = r.request().postDataJSON();
+    if (b.action === 'limits') {
+      limits.push(b);
+      return r.fulfill(json({ ok: true, limits: { daily_tokens: b.daily_tokens, user_daily_tokens: b.user_daily_tokens } }));
+    }
     if (b.action === 'test') {
       return r.fulfill(json({ ok: true, result: b.model === 'deepseek-chatt' ? { ok: false, model: b.model, error: 'Model Not Exist' }
         : { ok: true, model: b.model, ms: 420 } }));
@@ -483,7 +488,14 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   const check = await page.$eval('tr[data-name="deepseek"] .llm-check', (e) => e.textContent.trim());
   await page.click('#llm-save');
   await page.waitForFunction(() => /Đã lưu/.test(document.getElementById('llm-note').textContent));
-  console.log(JSON.stringify({ refused, check, saved, errors }));
+  // hạn mức token (05/12/2026): hai ô điền sẵn giá trị đang dùng, Lưu hạn mức gửi số nguyên
+  const shown = [await page.inputValue('#lim-daily'), await page.inputValue('#lim-user')];
+  await page.fill('#lim-daily', '3000000');
+  await page.fill('#lim-user', '500');
+  await page.click('#lim-save');
+  await page.waitForFunction(() => /Đã lưu/.test(document.getElementById('lim-note').textContent));
+  const limNote = await page.$eval('#lim-note', (e) => e.textContent);
+  console.log(JSON.stringify({ refused, check, saved, shown, limits, limNote, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -1149,6 +1161,9 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertIn("deepseek-chatt", out["refused"]["note"])
         self.assertIn("deepseek-reasoner", out["check"])
         self.assertEqual(out["saved"], ["deepseek-reasoner"])
+        self.assertEqual(out["shown"], ["2000000", "200000"])
+        self.assertEqual(out["limits"], [{"action": "limits", "daily_tokens": 3000000, "user_daily_tokens": 500}])
+        self.assertIn("mỗi người 500 token/ngày", out["limNote"])
 
     def test_server_status_tab_shows_both_tiers_and_pings_a_key(self):
         out = self.switch("", self.server_tab)

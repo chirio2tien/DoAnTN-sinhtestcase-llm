@@ -355,6 +355,25 @@ class UserQuotaTests(DataDirCase):
         self.assertEqual(ov, {self.admin: (180, 0, "admin"), self.sv: (60, 100, "student")})
         self.assertEqual(auth.overview()["user_daily_tokens"], 100)
 
+    def test_limits_saved_in_admin_page_win_over_env_and_apply_at_once(self):
+        llm.save_limits(0, 60)  # .env đặt 100; Quản lý đặt 60
+        self.ask(self.sv, "a")
+        with self.assertRaisesRegex(RuntimeError, "LLM_USER_BUDGET: bạn đã dùng hết 60 token hôm nay"):
+            self.ask(self.sv, "b")
+        llm.save_limits(0, 0)  # 0 = không giới hạn, không cần khởi động lại
+        self.assertEqual(self.ask(self.sv, "b")["text"], "ok")
+        llm.save_limits(50, 0)  # trần chung từ Quản lý: .env để trống
+        self.assertEqual(llm.daily_budget(), 50)
+        self.ask(self.sv2, "c")
+        with self.assertRaisesRegex(RuntimeError, "^LLM_BUDGET"):
+            self.ask(self.sv2, "d")
+        self.ask(self.admin, "d")  # Quản trị không bị trần chung chặn
+        llm.save_pool_settings(["deepseek"], {})
+        self.assertEqual(llm.limits(), {"daily_tokens": 50, "user_daily_tokens": 0})  # lưu danh sách máy giữ hạn mức
+        for bad in (-1, "500", 1.5, None, True, 10**11):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                llm.save_limits(bad, 0)
+
     def test_day_starts_at_midnight_vietnam_time(self):
         midnight_vn = 1796403600.0  # 05/12/2026 00:00 giờ Việt Nam = 04/12/2026 17:00 UTC
         self.assertEqual(auth.vn_day_start(midnight_vn + 86399), midnight_vn)
@@ -458,6 +477,16 @@ class ServerAuthTests(DataDirCase):
         lm.assert_called_once_with("deepseek")
         tp.assert_called_once_with("deepseek", "deepseek-chatt")
         self.assertEqual(llm_client.pool_settings()["enabled"], ["openai"])  # thử không lưu gì
+        # hạn mức token chỉnh ở Quản lý › Máy LLM (05/12/2026): chỉ Quản trị, số nguyên ≥ 0
+        limits = {"action": "limits", "daily_tokens": 1000, "user_daily_tokens": 1}
+        self.assertEqual(self.call(sv, "/api/admin/llm", limits)[0], 403)  # Giảng viên không sửa được
+        for bad in (-1, "500", 1.5, None, True):
+            self.assertEqual(self.call(gv, "/api/admin/llm", {**limits, "user_daily_tokens": bad})[0], 400, bad)
+        code, data = self.call(gv, "/api/admin/llm", {**limits, "daily_tokens": 3_000_000, "user_daily_tokens": 500})
+        self.assertEqual((code, data["limits"]), (200, {"daily_tokens": 3_000_000, "user_daily_tokens": 500}))
+        self.assertEqual(self.call(gv, "/api/admin/llm")[1]["limits"],
+                         {"daily_tokens": 3_000_000, "user_daily_tokens": 500, "saved": ["daily_tokens", "user_daily_tokens"]})
+        self.assertEqual(llm_client.pool_settings()["enabled"], ["openai"])  # lưu hạn mức không đổi danh sách máy
         acts = [a["action"] for a in self.call(gv, "/api/admin/activity")[1]["activity"]]
         self.assertTrue({"register", "user", "llm"} <= set(acts))
 

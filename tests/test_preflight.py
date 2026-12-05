@@ -55,7 +55,7 @@ class PreflightTests(unittest.TestCase):
                  ({"DOANTN_HOST": "0.0.0.0", "DOANTN_TRUST_PROXY": ""}, "Mạng", pf.WARN),
                  ({"DOANTN_HOST": "0.0.0.0"}, "Mạng", pf.FAIL),  # nghe trực tiếp mà tin X-Forwarded-For
                  ({"DOANTN_DEBUG": "1"}, "Gỡ lỗi", pf.FAIL), ({"DOANTN_RATE_LIMIT": "0"}, "Giới hạn lượt", pf.FAIL),
-                 ({"DOANTN_LLM_DAILY_TOKENS": ""}, "LLM", pf.FAIL), ({"DOANTN_LLM_DAILY_TOKENS": "0"}, "LLM", pf.FAIL),
+                 ({"DOANTN_LLM_DAILY_TOKENS": ""}, "LLM", pf.OK), ({"DOANTN_LLM_DAILY_TOKENS": "0"}, "LLM", pf.FAIL),
                  ({"DEEPSEEK_API_KEY": ""}, "LLM", pf.WARN), ({"DOANTN_LLM_MODE": "off"}, "LLM", pf.WARN),
                  ({"DOANTN_ALLOW_LOCAL_SANDBOX": "1"}, "Sandbox", pf.FAIL),
                  ({"DOANTN_ALLOW_UNSAFE_LOCAL": "1"}, "Sandbox", pf.FAIL),  # L01: chấm không cách ly khi mất Docker
