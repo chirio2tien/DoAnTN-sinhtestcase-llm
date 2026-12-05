@@ -74,6 +74,22 @@ class PipelineRoutingTests(unittest.TestCase):
         self.assertTrue(all(t["kind"] != "ok" for t in result["stress_tests"]))
         return result
 
+    def test_invalid_generated_test_dropped_before_judging(self):
+        """B12: test sai ràng buộc lọt vào suite (2292F: cạnh c = 51) bị loại trước khi chạy, ghi vào invalid_tests,
+        không thành lỗi của bài. execute() trong run_case cũng khẳng định mọi input được chạy đều hợp lệ."""
+        real = pipeline.generate_partitioned_suite
+        bad = "2\n5 10\n"   # a_i ≤ 9
+
+        def inject(*args, **kwargs):
+            suite = real(*args, **kwargs)
+            return {**suite, "small": suite["small"] + [bad]}
+
+        with patch.object(pipeline, "generate_partitioned_suite", side_effect=inject):
+            result = self.run_case()
+        self.assertGreaterEqual(result["invalid_tests"]["count"], 1)
+        self.assertEqual(result["invalid_tests"]["examples"][0], {"input": bad, "reason": "a: lớn hơn cận trên"})
+        self.assertFalse(any(b["input"].strip() == bad.strip() for b in result["bugs"]))
+
     def test_sequential_routing(self):
         result = self.run_case()
         self.assertEqual(result["bugs"], [])

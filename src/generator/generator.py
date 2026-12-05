@@ -154,16 +154,42 @@ def _rand_grid(item: dict, n: int, m: int, rng: random.Random, pattern: str) -> 
     return rows
 
 
-def _rand_edges(n: int, m: int, arity: int, rng: random.Random) -> list[str]:
-    lines = []
-    for _ in range(m):
+def _edge_weight(el: dict, rng: random.Random | None = None) -> int:
+    """Thành phần thứ ba của cạnh theo spec (weight: {min, max} hoặc {values}); rng None → giá trị nhỏ nhất.
+    Trước B12 (05/12/2026) luôn lấy 1..100, bỏ qua đề: 2292F ghi c ∈ {1, 2} mà test có c = 51."""
+    w = el.get("weight") or {}
+    if w.get("values"):
+        vals = sorted(int(v) for v in w["values"])
+        return rng.choice(vals) if rng else vals[0]
+    lo = int(w.get("min", 1))
+    hi = int(w.get("max", lo + 99))
+    return rng.randint(lo, hi) if rng else lo
+
+
+def _no_self_loops(el: dict) -> bool:
+    return bool(el.get("tree")) or not el.get("allow_self_loops", True)
+
+
+def _rand_edges(n: int, m: int, el: dict, rng: random.Random) -> list[str]:
+    """m cạnh ngẫu nhiên đúng spec: đầu mút 1..n, không tự vòng khi đề cấm (n = 1 thì không có cạnh nào), thành phần
+    thứ ba trong miền của đề."""
+    arity = int(el.get("arity") or 2)
+    if _no_self_loops(el) and n < 2:
+        return []
+    unique = bool(el.get("tree")) or not el.get("allow_multi_edges", True)
+    if unique:  # đề cấm cạnh lặp: không sinh quá số cặp đỉnh có thể có
+        m = min(m, n * (n - 1) // 2 if el.get("directed") is not True else n * (n - 1))
+    lines, pairs = [], set()
+    while len(lines) < m:
         u = rng.randint(1, max(1, n))
         v = rng.randint(1, max(1, n))
-        if arity >= 3:
-            w = rng.randint(1, 100)
-            lines.append(f"{u} {v} {w}")
-        else:
-            lines.append(f"{u} {v}")
+        while _no_self_loops(el) and v == u:
+            v = rng.randint(1, n)
+        key = (u, v) if el.get("directed") else (min(u, v), max(u, v))
+        if unique and key in pairs:
+            continue
+        pairs.add(key)
+        lines.append(f"{u} {v} {_edge_weight(el, rng)}" if arity >= 3 else f"{u} {v}")
     return lines
 
 
@@ -282,11 +308,10 @@ def boundary_cases(constraints: dict, constants: list | None = None) -> list[str
     if kind in ("edges", "multi_test_edges"):
         nvar, mvar = _int_named(constraints, "n"), _int_named(constraints, "m")
         el = _find(constraints, typ="edge_list") or {"arity": 2}
-        arity = int(el.get("arity") or 2)
         n = max(1, _bounds(nvar, None)[0])
         m = max(0, min(_bounds(mvar, None)[0], 5))
-        edges = _rand_edges(n, m, arity, random.Random(1))
-        body = [f"{n} {m}"] + edges
+        edges = _rand_edges(n, m, el, random.Random(1))
+        body = [f"{n} {len(edges)}"] + edges
         if kind == "multi_test_edges":
             out.append(_join(["1"] + body))
         else:
@@ -406,10 +431,9 @@ def special_cases(constraints: dict) -> list[str]:
 
     if kind in ("edges", "multi_test_edges"):
         el = _find(constraints, typ="edge_list") or {"arity": 2}
-        arity = int(el.get("arity") or 2)
         for n, m in ((2, 1), (3, 2), (4, 3)):
-            edges = _rand_edges(n, m, arity, rng)
-            body = [f"{n} {m}"] + edges
+            edges = _rand_edges(n, m, el, rng)
+            body = [f"{n} {len(edges)}"] + edges
             out.append(_join(["1"] + body) if kind == "multi_test_edges" else _join(body))
         return out
 
@@ -441,11 +465,11 @@ def adversarial_cases(constraints: dict, constants: list | None = None) -> list[
             out.append(_join(["1"] + body) if kind == "multi_test_edges" else _join(body))
 
         # Chain: 1-2-3-...-n — phá đệ quy DFS/BFS sâu, quy hoạch cây bậc-2
-        chain = [f"{i} {i + 1}" + (f" {1}" if arity >= 3 else "") for i in range(1, n)]
+        chain = [f"{i} {i + 1}" + (f" {_edge_weight(el)}" if arity >= 3 else "") for i in range(1, n)]
         emit(n, chain)
 
         # Star: đỉnh 1 nối tới mọi đỉnh còn lại — phá giả định cây cân bằng
-        star = [f"1 {i}" + (f" {1}" if arity >= 3 else "") for i in range(2, n + 1)]
+        star = [f"1 {i}" + (f" {_edge_weight(el)}" if arity >= 3 else "") for i in range(2, n + 1)]
         emit(n, star)
 
         # Đồ thị dày gần m_max — worst-case độ phức tạp theo cạnh
@@ -463,7 +487,7 @@ def adversarial_cases(constraints: dict, constants: list | None = None) -> list[
             if key in seen_pairs:
                 continue
             seen_pairs.add(key)
-            dense_edges.append(f"{u} {v}" + (f" {rng.randint(1, 100)}" if arity >= 3 else ""))
+            dense_edges.append(f"{u} {v}" + (f" {_edge_weight(el, rng)}" if arity >= 3 else ""))
         if dense_edges:
             emit(n, dense_edges)
         return out
@@ -665,10 +689,10 @@ def random_case(constraints: dict, params: dict | None = None) -> str:
     if kind in ("edges", "multi_test_edges"):
         nvar, mvar = _int_named(constraints, "n"), _int_named(constraints, "m")
         el = _find(constraints, typ="edge_list") or {"arity": 2}
-        arity = int(el.get("arity") or 2)
         n = max(1, _pick(nvar, rng, pattern, size_bias))
         m = max(0, min(_pick(mvar, rng, pattern, size_bias), int(mvar.get("max", 40))))
-        body = [f"{n} {m}"] + _rand_edges(n, m, arity, rng)
+        edges = _rand_edges(n, m, el, rng)
+        body = [f"{n} {len(edges)}"] + edges
         if kind == "multi_test_edges":
             return _join(["1"] + body)
         return _join(body)

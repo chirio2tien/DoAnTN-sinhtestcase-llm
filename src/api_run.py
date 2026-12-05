@@ -559,24 +559,14 @@ def _judge(entry: dict, text: str, output: str, expected: str) -> tuple[bool | N
 def validate_try_input(text: str, constraints_yaml: str) -> str | None:
     """Lý do input không đúng ràng buộc (theo bộ validator của dự án); None nếu hợp lệ hoặc đề
     không có input_format mà validator hỗ trợ."""
-    from src.generator.validation import InputValidationError, fields, parse_input
+    from src.generator.validation import invalid_reason
     from src.problem_ingest.ingest import parse_constraints_yaml
 
     try:
         constraints = parse_constraints_yaml(constraints_yaml or "")
     except Exception:
         return None
-    if not isinstance(constraints, dict) or not constraints.get("input_format"):
-        return None
-    try:
-        fields(constraints)
-    except (InputValidationError, ValueError, TypeError, KeyError):
-        return None  # dạng input validator chưa hỗ trợ → không chặn
-    try:
-        parse_input(text, constraints)
-    except (ValueError, TypeError, KeyError, OverflowError) as exc:
-        return str(exc) or exc.__class__.__name__
-    return None
+    return invalid_reason(text, constraints)
 
 
 def try_input(entry: dict, text: str, predicted: str | None) -> dict:

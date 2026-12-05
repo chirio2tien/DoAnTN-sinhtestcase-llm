@@ -19,7 +19,7 @@ from src.generator import llm_branch
 from src.generator.generator import next_params, random_case
 from src.generator.suites import (TIER_CAP, _bounded_constraints, _max_constraints, generate_partitioned_suite,
                                   is_small_input, reduce_tier)
-from src.generator.validation import fields, shrink_candidates, validate_input
+from src.generator.validation import fields, invalid_reason, shrink_candidates, validate_input
 from src.llm import client as llm_client
 from src.localize import sbfl
 from src.localize.sanitizer import parse_python_traceback
@@ -801,6 +801,25 @@ def _run(
         small_suite += [t for t in code_tests if is_small_input(t, constraints)]
         large_suite += [t for t in code_tests if not is_small_input(t, constraints)]
         log("generator", f"kho test {bank.key[:8]}: {len(bank_set)} test từng bắt lỗi chạy trước")
+    # B12 (05/12/2026): chốt chặn trước khi chấm. Test sinh tự động (bộ sinh, test theo code, kho test) phải đúng ràng
+    # buộc; test sai đề (2292F: c = 51 làm bài AC chết vì tràn mảng) bị loại và ghi lại, không thành lỗi của bài. Ví dụ
+    # và test chính thức của đề là input đúng theo định nghĩa nên không lọc.
+    invalid: list[dict] = []
+
+    def _gate(tests: list[str]) -> list[str]:
+        ok = []
+        for t in tests:
+            why = None if t.strip() in sample_expected else invalid_reason(t, constraints)
+            if why:
+                invalid.append({"input": t[:300], "reason": why})
+            else:
+                ok.append(t)
+        return ok
+
+    small_suite, large_suite, max_suite = _gate(small_suite), _gate(large_suite), _gate(max_suite)
+    if invalid:
+        result["invalid_tests"] = {"count": len(invalid), "examples": invalid[:3]}
+        log("generator", f"loại {len(invalid)} test sai ràng buộc: {invalid[0]['reason']}")
     # Trình chấm của đề (nhiều đáp án / số thực) thay phép so chuỗi khi phân loại test
     judge = _setup_checker(checker, problem, work, log)
     custom_judge = (checker or {}).get("mode") == "custom"

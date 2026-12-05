@@ -25,6 +25,9 @@ def _bound(value: int, field: dict) -> None:
         raise InputValidationError(f"{field.get('name')}: nhỏ hơn cận dưới")
     if "max" in field and value > int(field["max"]):
         raise InputValidationError(f"{field.get('name')}: lớn hơn cận trên")
+    if field.get("values") is not None and value not in {int(v) for v in field["values"]}:
+        # miền rời rạc kiểu c ∈ {1, 2} (B12, đề 2292F: test sinh c = 51)
+        raise InputValidationError(f"{field.get('name')} = {value}: không thuộc {{{', '.join(map(str, field['values']))}}}")
 
 
 def _size(field: dict, key: str, block: dict, default: str) -> int:
@@ -155,6 +158,22 @@ def parse_input(text: str, constraints: dict) -> list[dict]:
         if sum(b[name] if isinstance(b[name], int) else len(b[name]) for b in blocks) > int(limit):
             raise InputValidationError(f"Tổng {name} vượt giới hạn")
     return blocks
+
+
+def invalid_reason(text: str, constraints: dict) -> str | None:
+    """Lý do input sai ràng buộc (tiếng Việt, vd "c = 51: không thuộc {1, 2}"); None khi hợp lệ hoặc dạng input
+    validator chưa hỗ trợ (không chặn)."""
+    if not isinstance(constraints, dict) or not constraints.get("input_format"):
+        return None
+    try:
+        fields(constraints)
+    except (InputValidationError, ValueError, TypeError, KeyError):
+        return None
+    try:
+        parse_input(text, constraints)
+    except (ValueError, TypeError, KeyError, OverflowError) as exc:
+        return str(exc) or exc.__class__.__name__
+    return None
 
 
 def validate_input(text: str, constraints: dict) -> bool:

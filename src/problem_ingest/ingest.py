@@ -92,6 +92,13 @@ def _clean_tex(text: str) -> str:
     text = re.sub(r"\\le(?:q(?:slant)?)?(?![a-zA-Z])", "≤", text)
     text = re.sub(r"\\ge(?:q(?:slant)?)?(?![a-zA-Z])", "≥", text)
     text = re.sub(r"\\lt(?![a-zA-Z])", "<", text)
+    # B12 (05/12/2026, đề 2292F): "u_i \ne v_i, c_i\in\{1,2\}" còn nguyên trên trang và bước trích không đọc ra u ≠ v,
+    # c ∈ {1, 2}, nên bộ sinh tạo c = 51
+    text = re.sub(r"\\neq?(?![a-zA-Z])", "≠", text)
+    text = re.sub(r"\\notin(?![a-zA-Z])", "∉", text)
+    text = re.sub(r"\\in(?![a-zA-Z])", "∈", text)
+    text = re.sub(r"\\sum(?![a-zA-Z])", "Σ", text)
+    text = re.sub(r"\\(?:ldots|dots|cdots)(?![a-zA-Z])", "…", text)
     text = re.sub(r"\\gt(?![a-zA-Z])", ">", text)
     text = re.sub(r"\$\$\$\\mathtt\{([^}]*)\}\$\$\$", r"\1", text)
     text = re.sub(r"\$\$\$\\mathrm\{([^}]*)\}\$\$\$", r"\1", text)
@@ -623,6 +630,8 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
     data = merge_constraints_with_structure(
         vars_found, statement=text, samples=samples
     )
+    _edge_rules(data, text)
+    _sum_limits(data, text)
     widened = _widen_by_samples(data, samples)
     out = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
     if widened:
@@ -635,6 +644,73 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
     if assumed:
         out = f"{ASSUMED_MARK} {', '.join(assumed)}. Sửa theo đề nếu sai.\n" + out
     return out
+
+
+_SET = re.compile(r"([a-zA-Z]\w*)\s*∈\s*\{([^{}]*)\}")
+
+
+def _base(name: str) -> str:
+    """c_i, c_{i}, ci → c (tên thành phần của cạnh trong đề)."""
+    return re.sub(r"_?\{?i\}?$", "", name) or name
+
+
+def _edge_rules(data: dict, text: str) -> None:
+    """Ràng buộc từng cạnh mà đề viết bằng chữ (B12, 2292F): u ≠ v / không khuyên → allow_self_loops: false; không cạnh
+    lặp → allow_multi_edges: false; cận hoặc miền của thành phần thứ ba (1 ≤ w_i ≤ 10^9, c_i ∈ {1, 2}) → weight.
+    Đầu mút 1..n validator đã kiểm sẵn."""
+    el = next((f for f in data.get("input_format") or [] if isinstance(f, dict) and f.get("type") == "edge_list"), None)
+    if el is None:
+        return
+    # tên các thành phần của cạnh: "three integers u_i, v_i, c_i" / "two integers a and b"; không có thì u, v, w
+    # ("two integers n and m" của dòng kích thước đứng trước thì bỏ qua)
+    m = next((x for x in re.finditer(r"(?:two|three|hai|ba) (?:integers|số nguyên)\s+([a-zA-Z]\w*)\s*(?:,|and|và)\s*"
+                                     r"([a-zA-Z]\w*)(?:\s*(?:,|and|và)\s*([a-zA-Z]\w*))?", text, re.I)
+              if not {_base(x.group(1)), _base(x.group(2))} <= {"n", "m", "t", "k", "q"}), None)
+    ends = {_base(m.group(1)), _base(m.group(2))} if m else {"u", "v"}
+    third = _base(m.group(3)) if m and m.group(3) else None
+    loops = any({_base(x.group(1)), _base(x.group(2))} == ends
+                for x in re.finditer(r"([a-zA-Z]\w*)\s*≠\s*([a-zA-Z]\w*)", text))
+    if loops or re.search(r"self[- ]?loops?\s+(?:are|is)\s+not|no\s+self[- ]?loops?|without\s+self[- ]?loops?"
+                          r"|không có khuyên|không có cạnh nối một đỉnh với chính nó", text, re.I):
+        el["allow_self_loops"] = False
+    if re.search(r"no\s+(?:multiple|parallel|multi)[- ]?edges|(?:multiple|parallel)\s+edges\s+(?:are|is)\s+not"
+                 r"|at most one edge|không có (?:cạnh lặp|hai cạnh)", text, re.I):
+        el["allow_multi_edges"] = False
+    if int(el.get("arity") or 2) < 3:
+        return
+    names = [third] if third else ["w", "c", "d", "l", "x"]
+    for sm in _SET.finditer(text):
+        if _base(sm.group(1)) in names:
+            vals = sorted({int(v) for v in re.findall(r"-?\d+", sm.group(2))})
+            if vals:
+                contiguous = vals == list(range(vals[0], vals[-1] + 1))
+                el["weight"] = {"name": _base(sm.group(1)), **({"min": vals[0], "max": vals[-1]} if contiguous
+                                                                else {"values": vals})}
+                return
+    for m2 in re.finditer(rf"{_LO}\s*(?:≤|<=)\s*([a-zA-Z]\w*)\s*(?:≤|<=)\s*({_NUM})", text):
+        if _base(m2.group(2)) in names:
+            el["weight"] = {"name": _base(m2.group(2)), "min": _parse_lo(m2.group(1)), "max": _parse_hi(m2.group(3))}
+            return
+
+
+def _sum_limits(data: dict, text: str) -> None:
+    """"the sum of n over all test cases does not exceed 2⋅10^5", "Both the sum of n and the sum of m … do not exceed
+    10^5", "Σ n ≤ 10^5" → sum_limits: {n: …} (B12). Chỉ đề nhiều test và biến có trong input_format."""
+    ints = {f.get("name") for f in data.get("input_format") or [] if isinstance(f, dict)}
+    if not any(isinstance(f, dict) and f.get("role") == "test_count" for f in data.get("input_format") or []):
+        return
+    limits = dict(data.get("sum_limits") or {})
+    for sent in re.split(r"(?<=[.!?])\s+|\n", text):
+        if not re.search(r"\bsum\b|Σ|tổng", sent, re.I):
+            continue
+        names = [n for n in re.findall(r"(?:\bsum\s+of\s+(?:the\s+)?(?:values\s+of\s+)?|Σ\s*|tổng\s+(?:các\s+)?)"
+                                       r"([a-zA-Z]\w*)", sent, re.I) if n in ints]
+        hi = re.search(rf"(?:exceed|≤|<=|at most|không vượt quá|không quá)\s*({_NUM})", sent, re.I)
+        if names and hi:
+            for n in names:
+                limits.setdefault(n, _parse_hi(hi.group(1)))
+    if limits:
+        data["sum_limits"] = limits
 
 
 def extract_constraints(problem: Problem) -> str:

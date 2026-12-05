@@ -92,6 +92,49 @@ class ValidationTests(unittest.TestCase):
         self.assertFalse(validate_input("1", {"structure": "raw_lines", "input_format": [{"name": "x"}]}))
 
 
+class SpecEdgeTests(unittest.TestCase):
+    """B12 (05/12/2026, CF 2292F): bộ sinh tạo cạnh "2 1 51" khi đề cho c ∈ {1, 2}, u ≠ v; bài AC bị báo sai vì
+    g[c] tràn mảng. Ràng buộc trích từ đề phải được bộ sinh và validator tôn trọng."""
+
+    C = {"structure": "multi_test_edges", "input_format": [
+        {"name": "t", "type": "int", "min": 1, "max": 10000, "role": "test_count"},
+        {"name": "n", "type": "int", "min": 1, "max": 100000},
+        {"name": "m", "type": "int", "min": 0, "max": 100000},
+        {"name": "edges", "type": "edge_list", "arity": 3, "count_from": "m", "allow_self_loops": False,
+         "weight": {"name": "c", "min": 1, "max": 2}}],
+        "sum_limits": {"n": 100000, "m": 100000}}
+    SAMPLE = ("6\n4 4\n1 2 1\n2 3 2\n3 4 1\n4 1 2\n3 2\n1 2 1\n2 3 1\n6 7\n1 2 1\n2 3 2\n3 1 1\n1 4 2\n4 5 1\n"
+              "5 6 2\n6 4 1\n4 5\n4 1 2\n4 3 1\n3 2 1\n4 3 2\n2 3 1\n4 4\n1 2 1\n1 2 2\n3 4 1\n3 4 2\n8 8\n4 8 1\n"
+              "5 6 1\n1 2 1\n1 7 2\n1 7 1\n2 4 1\n4 8 2\n3 6 2\n")
+
+    def test_sample_valid_and_violations_rejected_with_reason(self):
+        from src.generator.validation import invalid_reason
+
+        self.assertIsNone(invalid_reason(self.SAMPLE, self.C))
+        self.assertEqual(invalid_reason("1\n2 1\n2 1 51\n", self.C), "c: lớn hơn cận trên")  # test sai trong B12
+        self.assertTrue(invalid_reason("1\n2 1\n2 2 1\n", self.C))      # u = v
+        big = "2\n" + "\n".join("60000 1\n1 2 1" for _ in range(2)) + "\n"   # tổng n = 120000
+        self.assertTrue(invalid_reason(big, self.C))
+
+    def test_discrete_values(self):
+        from src.generator.validation import invalid_reason
+
+        c = {"input_format": [{"name": "n", "min": 1, "max": 5},
+                              {"name": "m", "min": 0, "max": 5},
+                              {"name": "edges", "type": "edge_list", "arity": 3, "count_from": "m",
+                               "weight": {"name": "c", "values": [1, 2, 5]}}]}
+        self.assertIsNone(invalid_reason("3 2\n1 2 5\n2 3 1\n", c))
+        self.assertIn("không thuộc {1, 2, 5}", invalid_reason("3 1\n1 2 3\n", c))
+
+    def test_generated_suite_obeys_spec(self):
+        suite = generate_partitioned_suite(self.C)
+        self.assertEqual(suite["rejected"], 0)
+        tests = suite["small"] + suite["large"] + suite["max"] + boundary_cases(self.C) + special_cases(self.C)
+        self.assertTrue(tests)
+        for text in tests:
+            self.assertTrue(validate_input(text, self.C), text[:80])
+
+
 class SuiteTests(unittest.TestCase):
     def test_nested_large_does_not_reach_brute(self):
         c = array_schema(True)

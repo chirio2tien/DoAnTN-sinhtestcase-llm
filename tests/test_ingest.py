@@ -132,6 +132,44 @@ class TexLeqTests(unittest.TestCase):
                 self.assertEqual((fmt[name]["min"], fmt[name]["max"]), (lo, hi), text[:60])
 
 
+class EdgeRulesTests(unittest.TestCase):
+    """B12 (05/12/2026, CF 2292F): đề ghi $$$u_i \\ne v_i$$$, $$$c_i \\in \\{1,2\\}$$$ và giới hạn tổng n, m; bản trích
+    cũ bỏ cả ba nên bộ sinh tạo cạnh "2 1 51" và hiện LaTeX thô trên trang đề."""
+
+    TEXT = (r"The first line contains an integer $$$t$$$ ($$$1 \le t \le 10^4$$$) — the number of test cases. "
+            r"The first line of each test case contains two integers $$$n$$$ and $$$m$$$ ($$$1 \le n \le 10^5$$$, "
+            r"$$$0 \le m \le 10^5$$$). Each of the next $$$m$$$ lines contains three integers $$$u_i,v_i,c_i$$$ "
+            r"($$$1 \le u_i,v_i \le n$$$, $$$u_i \ne v_i$$$, $$$c_i\in\{1,2\}$$$). Parallel edges are allowed. "
+            r"Both the sum of $$$n$$$ and the sum of $$$m$$$ over all test cases do not exceed $$$10^5$$$.")
+    SAMPLES = [{"input": "2\n4 2\n1 2 1\n2 3 2\n3 1\n1 2 1\n"}]  # cạnh 3 số: arity lấy từ ví dụ như đề thật
+
+    def test_clean_tex_relations(self):
+        from src.problem_ingest.ingest import _clean_tex
+
+        self.assertEqual(_clean_tex(r"$$$u_i \ne v_i$$$, $$$c_i\in\{1,2\}$$$"), "u_i ≠ v_i, c_i∈{1,2}")
+        self.assertEqual(_clean_tex(r"$$$a \neq b$$$, $$$x \notin S$$$, $$$\sum n$$$, $$$1, \ldots, n$$$"),
+                         "a ≠ b, x ∉ S, Σ n, 1, …, n")
+        self.assertEqual(_clean_tex(r"$$$\infty$$$ $$$\neg$$$"), r"\infty \neg")  # lệnh dài hơn không bị cắt
+
+    def test_extracts_endpoints_weight_and_sums(self):
+        from src.problem_ingest.ingest import extract_constraints_from_text
+
+        data = yaml.safe_load(extract_constraints_from_text(self.TEXT, samples=self.SAMPLES))
+        edges = next(f for f in data["input_format"] if f.get("type") == "edge_list")
+        self.assertIs(edges["allow_self_loops"], False)
+        self.assertNotIn("allow_multi_edges", edges)  # "Parallel edges are allowed"
+        self.assertEqual(edges["weight"], {"name": "c", "min": 1, "max": 2})
+        self.assertEqual(data["sum_limits"], {"n": 100000, "m": 100000})
+
+    def test_discrete_weight_set(self):
+        from src.problem_ingest.ingest import extract_constraints_from_text
+
+        text = self.TEXT.replace(r"\{1,2\}", r"\{1,2,5\}")
+        data = yaml.safe_load(extract_constraints_from_text(text, samples=self.SAMPLES))
+        edges = next(f for f in data["input_format"] if f.get("type") == "edge_list")
+        self.assertEqual(edges["weight"]["values"], [1, 2, 5])
+
+
 class InferredBoundsTests(unittest.TestCase):
     def test_keeps_statement_bounds(self):
         p = parse_pasted(STATEMENT + f"Examples\nInput\n{SAMPLE_IN}\nOutput\n{SAMPLE_OUT}\n")

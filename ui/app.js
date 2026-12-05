@@ -636,11 +636,23 @@
   /** "n từ 0 đến 10^18 · độ dài s từ 1 đến 100" theo input_format của ô ràng buộc (YAML do máy chủ in ra). */
   function constraintSummary(text) {
     const items = [];
+    const sums = [];
     let cur = null;
+    let sub = null;  // khối lồng: weight của cạnh (B12), sum_limits ở gốc
     (text || '').split('\n').forEach((ln) => {
       const m = /^\s*-\s*name:\s*(\S+)/.exec(ln);
-      if (m) { cur = { name: m[1] }; items.push(cur); return; }
-      const kv = /^\s+(type|min|max|min_len|max_len):\s*(-?[\w.]+)\s*$/.exec(ln);
+      if (m) { cur = { name: m[1] }; items.push(cur); sub = null; return; }
+      if (/^sum_limits:\s*$/.test(ln)) { cur = null; sub = 'sum'; return; }
+      if (/^\S/.test(ln)) { cur = null; sub = null; return; }
+      if (sub === 'sum') { const s2 = /^\s+(\w+):\s*(\d+)\s*$/.exec(ln); if (s2) sums.push(s2); return; }
+      if (cur && /^\s+weight:\s*$/.test(ln)) { cur.weight = { values: [] }; sub = cur.weight; return; }
+      if (sub && cur && sub === cur.weight) {
+        const w = /^\s+(name|min|max):\s*(-?[\w.]+)\s*$/.exec(ln) || /^\s+-\s*()(-?\d+)\s*$/.exec(ln);
+        if (w) { if (w[1]) sub[w[1]] = w[2]; else sub.values.push(w[2]); return; }
+        if (/^\s+values:\s*$/.test(ln)) return;
+        if (/^\s{0,4}\w/.test(ln)) sub = null;
+      }
+      const kv = /^\s+(type|min|max|min_len|max_len|allow_self_loops):\s*(-?[\w.]+)\s*$/.exec(ln);
       if (cur && kv) cur[kv[1]] = kv[2];
     });
     const num = (v) => {
@@ -651,8 +663,15 @@
     };
     return items.map((f) => {
       if (f.type === 'string') return f.max_len != null ? `độ dài ${f.name} từ ${num(f.min_len ?? 1)} đến ${num(f.max_len)}` : null;
+      if (f.type === 'edge_list') {  // B12: miền thành phần thứ ba và u ≠ v hiện ra để người học đối chiếu với đề
+        const w = f.weight || {};
+        const parts = [w.values && w.values.length ? `${w.name || 'w'} ∈ {${w.values.join(', ')}}`
+          : w.min != null && w.max != null ? `${w.name || 'w'} từ ${num(w.min)} đến ${num(w.max)}` : '',
+        f.allow_self_loops === 'false' ? 'u ≠ v' : ''].filter(Boolean);
+        return parts.length ? `cạnh: ${parts.join(', ')}` : null;
+      }
       return f.min != null && f.max != null ? `${f.name} từ ${num(f.min)} đến ${num(f.max)}` : null;
-    }).filter(Boolean).join(' · ');
+    }).concat(sums.map((x) => `tổng ${x[1]} ≤ ${num(x[2])}`)).filter(Boolean).join(' · ');
   }
 
   /** Dòng "Ràng buộc đang dùng" dưới đề: trích sai cận (0 ≤ n đọc thành 1) trước đây chỉ thấy được trong "Tùy chọn nâng
@@ -2203,6 +2222,12 @@
       }
       html += '<div class="io-grid cols-2">' + inCell + ioCell('Bạn in ra', codeBlock(userOut || '(không in gì)')) + '</div>' + sanHtml;
     }
+    // B12: qua hết ví dụ nhưng sai test tự sinh → nhắc người học đối chiếu test với đề (test đã qua bước kiểm ràng buộc)
+    const sample = ((r.subtasks || {}).subtasks || []).find((x) => x.group === 'sample');
+    if (sample && sample.status === 'ok') {
+      html += '<p class="small muted">Code qua hết ví dụ của đề nhưng sai ở test tự sinh này. Test đã qua bước kiểm ' +
+        'ràng buộc ghi ở dòng "Ràng buộc đang dùng" dưới đề; nếu đề còn điều kiện chưa có ở đó, bấm "Báo kết quả sai".</p>';
+    }
     body.innerHTML = html;
   }
 
@@ -2439,6 +2464,14 @@
       'cùng cỡ, cùng kiểu dãy, cùng chạm cận). Ví dụ của đề, test từng bắt lỗi và test do LLM sinh luôn được giữ.</p>';
   }
 
+  /** B12 (05/12/2026): test sinh tự động sai ràng buộc của đề bị loại trước khi chấm, không tính là lỗi của bài. */
+  function invalidNote(inv) {
+    if (!inv || !inv.count) return '';
+    const ex = (inv.examples || [])[0] || {};
+    return `<p class="muted small">Đã loại ${inv.count} test không hợp lệ (sai ràng buộc của đề), không tính là lỗi của bài` +
+      `${ex.reason ? `, ví dụ: ${escapeHtml(ex.reason)}` : ''}.</p>`;
+  }
+
   /** Bảng subtask kiểu olympic: nhóm tăng dần kích thước, được điểm khi đúng cả nhóm. */
   function renderSubtasks(r) {
     const box = $('subtasks');
@@ -2461,7 +2494,7 @@
       `<tbody>${st.subtasks.map(row).join('')}</tbody>` +
       `<tfoot><tr><th scope="row" colspan="5">Tổng${st.zero_reason === 'sample' ? ' (sai ví dụ trong đề: cả lượt 0 điểm)'
         : st.score_known ? '' : ' (nhóm "?" chưa so được đáp án)'}</th><td class="num"><strong>${st.score}/100</strong></td></tr></tfoot></table></div>` +
-      reducedNote(r.generation);
+      reducedNote(r.generation) + invalidNote(r.invalid_tests);
     box.hidden = false;
   }
 
