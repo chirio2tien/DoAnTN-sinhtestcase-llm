@@ -34,6 +34,13 @@ class ParseTests(unittest.TestCase):
         old = {"ok": True, "llm": {"available": True, "provider": "deepseek", "used_today": 5}, "tools": {"gpp": True}}
         self.assertEqual(kp.health_leaks(old), ["llm.provider", "llm.used_today", "tools"])
 
+    def test_header_issues(self):
+        good = {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'", "Server": "doantn"}
+        self.assertEqual(kp.header_issues(good), [])
+        old = {"Server": "SimpleHTTP/0.6 Python/3.11.2"}
+        self.assertEqual(len(kp.header_issues(old)), 3)
+        self.assertEqual(kp.header_issues({**good, "Server": "Caddy"}), [])
+
     def test_cookie_flags(self):
         sc = ["other=1; Path=/", "doantn_session=abc; Path=/; HttpOnly; SameSite=Lax; Max-Age=60; Secure"]
         self.assertEqual(kp.cookie_flags(sc), {"path", "httponly", "samesite", "max-age", "secure"})

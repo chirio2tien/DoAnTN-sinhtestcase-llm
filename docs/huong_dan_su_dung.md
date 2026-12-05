@@ -536,7 +536,7 @@ thước tối đa, nhằm chạm giới hạn thời gian và bộ nhớ; cột
 22 ms; code đúng nhưng treo khi n > 1000 được 70/100 với TLE ở nhóm 4 (`tests/test_subtasks.py`). Gói đề CLB tạo bằng
 `scripts/make_package.py` cũng có thêm các test nhóm 4 trong bộ test chính thức.
 
-Nút "Sinh test khó (LLM)" bị vô hiệu khi `/api/health` báo `llm.available = false`, tooltip ghi "Máy chủ chưa cấu hình
+Nút "Sinh test khó (LLM)" bị vô hiệu khi `/api/status` báo `llm.available = false`, tooltip ghi "Máy chủ chưa cấu hình
 LLM". Cần cấu hình một provider ở mục 5 (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`… hoặc `DOANTN_LLM_BASE_URL`) và
 `DOANTN_LLM_MODE` khác `off`, hoặc dùng `replay` với cache đã có. Dòng ghi chú dưới nút (`result.llm_tests.note`) nêu
 LLM đã làm gì và bao nhiêu test thật sự được so đáp án, ví dụ "LLM chưa tìm ra test sai (5 lời gọi, ~2.900 token). Đã
@@ -722,7 +722,7 @@ thì danh sách đề báo "DMOJ chưa chạy: không có verdict chính thức"
 
 ### 7.8. Đăng nhập, phân quyền và trang Quản lý
 
-Mở web là gặp khung đăng nhập nhỏ; chưa đăng nhập thì mọi API trừ `/api/health` và `/api/auth/*` trả HTTP 401. Chỉ
+Mở web là gặp khung đăng nhập nhỏ; chưa đăng nhập thì mọi API trừ `/api/health`, `/api/privacy` và `/api/auth/*` trả HTTP 401. Chỉ
 đăng ký được bằng email `@student.tdmu.edu.vn` hoặc `@tdmu.edu.vn` (kiểm cả ở trình duyệt lẫn máy chủ). Mật khẩu tối
 thiểu 8 ký tự, băm PBKDF2-SHA256 200.000 vòng với muối riêng; phiên là cookie `HttpOnly`, `SameSite=Lax`, hết hạn sau
 7 ngày, database chỉ giữ bản băm SHA-256 của token phiên. Đăng nhập/đăng ký sai quá 10 lần trong 10 phút với cùng một
@@ -1004,7 +1004,7 @@ như dữ liệu, và bộ lọc chạy sau khi LLM trả lời.
 
 Nhãn "Tự động" cạnh câu trả lời nghĩa là câu trả lời không qua LLM: máy chủ chưa cấu hình LLM, LLM lỗi hoặc hết hạn
 mức trong ngày, người học đã tắt gửi code cho LLM ở trang Dữ liệu của bạn, hoặc câu hỏi xin code khi lời giải còn
-khóa. `/api/health` cho biết máy chủ có LLM không (`llm.available`); `python scripts/kiem_tra_llm.py` gọi thử. Câu trả
+khóa. `/api/status` (cần đăng nhập) cho biết máy chủ có LLM không (`llm.available`); `python scripts/kiem_tra_llm.py` gọi thử. Câu trả
 lời tự động mở đầu bằng câu trả lời thẳng câu hỏi rồi mới tới bằng chứng liên quan, không kèm số đo kỹ thuật (R², số
 mũ, điểm SBFL) hay lời mời hỏi tiếp. Bài đã AC thì không nhắc tới "vì sao sai". Bản trước ngày 20/11/2026 ghép mọi số
 liệu theo một khuôn (góp ý: "rập khuôn, không tự nhiên, lan man"); trên 63 câu của bộ đánh giá, độ dài trung bình giảm
@@ -1192,7 +1192,7 @@ bỏ qua (`skipUnless`) khi máy không có.
 | Bấm Kiểm tra nhận "Máy chủ chưa cách ly được code nộp …" | Không có Docker và không dựng được lồng namespace; lý do nằm trong thông báo và ở Quản lý › Tình trạng máy chủ (`sandbox.jail_error`). Ubuntu 23.10 trở lên chặn user namespace của người dùng thường | Bật Docker (mục 4), hoặc `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`; máy chỉ mình bạn dùng thì đặt `DOANTN_ALLOW_UNSAFE_LOCAL=1` |
 | Tính năng LLM đột ngột trả lời kiểu offline, log có `LLM_BUDGET` | Hết `DOANTN_LLM_DAILY_TOKENS` của ngày | Đợi sang ngày; xem Token hôm nay ở Quản lý › Tình trạng máy chủ; tăng trần nếu cần |
 | Web: "Đang chạy thử một input khác" (HTTP 409) | Một lượt `/api/try` khác đang chạy | Đợi lượt kia xong rồi bấm lại |
-| Web: nút "Sinh test khó (LLM)" mờ, tooltip "Máy chủ chưa cấu hình LLM" | `/api/health` báo `llm.available = false` | Cấu hình provider LLM (mục 5) rồi khởi động lại server |
+| Web: nút "Sinh test khó (LLM)" mờ, tooltip "Máy chủ chưa cấu hình LLM" | `/api/status` báo `llm.available = false` | Cấu hình provider LLM (mục 5) rồi khởi động lại server |
 | Web: "Không kết nối được Codeforces (máy chủ cần mạng tới codeforces.com)" | Máy chủ không ra được Internet | Bỏ qua verdict Codeforces, hoặc chạy server trên máy có mạng |
 | Web: "DMOJ chưa chạy: không có verdict chính thức" | Không tìm thấy `dmoj-cli` | Mục 7.7: `pip install dmoj` trên Linux có `libseccomp-dev`, hoặc đặt `DOANTN_DMOJ_CLI` |
 | Web: "Bộ đề CLB trống" | Kho `packages/` (hoặc `DOANTN_PACKAGES`, trong `.gitignore` nên máy mới clone luôn trống) chưa có gói hợp lệ | Nút "Tạo bộ đề mẫu từ benchmarks" (24 bài, khoảng 10 giây mỗi bài), hoặc `python scripts/make_package.py benchmarks/<bài>` |

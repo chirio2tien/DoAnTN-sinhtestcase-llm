@@ -489,7 +489,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 """
 
 
-# 05/12/2026: Quản lý › Tình trạng máy chủ. Khối Công khai là đúng /api/health (không có tên nhà cung cấp); bảng key
+# 05/12/2026: Quản lý › Tình trạng máy chủ. Khối Công khai là đúng /api/health qua Caddy ({ok}); bảng key
 # chỉ có 4 ký tự cuối; Gọi thử dùng POST /api/admin/health (giả qua page.route, không gọi máy LLM nào).
 SERVER_TAB = r"""
 const { chromium } = require('playwright');
@@ -898,7 +898,7 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route('**/api/health', async (route) => {
+  await page.route('**/api/status', async (route) => {
     try {  // trang hỏi lại health định kỳ: lần hỏi lúc đóng trình duyệt không được làm hỏng script
       const h = await (await route.fetch()).json();
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...h, llm: { ...(h.llm || {}), available: true } }) });
@@ -1095,9 +1095,9 @@ class ProblemSwitchTests(unittest.TestCase):
 
     def test_server_status_tab_shows_both_tiers_and_pings_a_key(self):
         out = self.switch("", self.server_tab)
-        self.assertEqual(out["pub"], ["Sandbox", "DMOJ", "LLM", "Đang bận", "Đăng nhập", "Vùng dữ liệu"])
+        self.assertEqual(out["pub"], ["ok"])  # đúng bản người ngoài thấy qua Caddy (báo cáo 05/12/2026, P1)
         self.assertNotIn("deepseek", out["pubText"])
-        self.assertIn("Công cụ", out["priv"])
+        self.assertTrue({"Sandbox", "DMOJ", "Công cụ"} <= set(out["priv"]))
         self.assertEqual((out["rows"], out["buttons"]), (7, 1))  # 7 biến key, chỉ key đã đặt có nút Gọi thử
         self.assertIn("…WXYZ", out["key"])
         self.assertIn("deepseek-flash", out["key"])

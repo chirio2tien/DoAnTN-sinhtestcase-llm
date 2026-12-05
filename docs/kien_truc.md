@@ -926,7 +926,8 @@ chấm qua `GET /api/run`, không chấm lại, cùng đề, code đang sửa v�
 
 | Phương thức, đường dẫn | Body / tham số | Trả về |
 |---|---|---|
-| `GET /api/health` | — | Công khai, tối thiểu: `{ok, service: "doantn-web", api_version: 2, busy, sandbox: {mode: "docker"\|"jail"\|"local", refused}, judge: {dmoj}, llm: {available}, auth, db_region}`; trạng thái Docker cache 30 s (`HEALTH_TTL_S`) |
+| `GET /api/health` | — | Công khai: `{ok: true}`. Gọi thẳng 127.0.0.1 không có `X-Forwarded-For` (vd `deploy/cap_nhat.sh`; Caddy luôn thêm header này) thì trả như `/api/status` |
+| `GET /api/status` | đăng nhập | Chip trạng thái trang chấm: `{ok, service: "doantn-web", api_version: 2, busy, sandbox: {mode: "docker"\|"jail"\|"local", refused}, judge: {dmoj}, llm: {available}, auth, db_region}`; trạng thái Docker cache 30 s (`HEALTH_TTL_S`) |
 | `GET /api/admin/health` | Quản trị | Thêm `jobs`, `tools`, `sandbox` đủ trường (kể cả `jail_error`), `llm: {mode, provider, model, model_ignored, prompts, daily_tokens, used_today}`, `db`, `keys`: mỗi biến API key `{name, env, set, tail, host, model, enabled, cooldown_s, tokens_today}` (`tail` = 4 ký tự cuối, không trả key) |
 | `POST /api/admin/health` | Quản trị | `{name}` → gọi thử key bằng `GET /models` của bên đó, không tốn token: `{ok, models, ms}` hoặc `{ok: false, error}` (lỗi đã che key) |
 | `GET /api/privacy` | — | Trang chính sách dữ liệu, đọc được trước khi đăng ký: `{llm, providers, db, db_region}` (tên bên LLM nhận dữ liệu, không có model hay token) |

@@ -1039,7 +1039,7 @@ const [base] = process.argv.slice(2);
 
   // /api/health trả về sau trạng thái báo (máy chủ bận): lần cập nhật nút thứ hai từng hiện lại nút "Báo kết quả sai"
   // cạnh kết luận của giảng viên
-  await sv.route('**/api/health', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  await sv.route('**/api/status', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
   await openRun();
   await sv.waitForTimeout(2500);
   const after = await sv.evaluate(() => [document.getElementById('report-state').textContent,
@@ -1073,7 +1073,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
     bugs: [], tests: [], llm_tests: needs ? { requested: false, active: false, note: '', stage: null }
       : { requested: true, active: true, note: 'LLM đọc đề rồi đọc code, chưa tìm ra test sai.', stage: 2 } });
   const payloads = [];
-  await page.route('**/api/health', (r) => r.fulfill(json({ ok: true, llm: { available: true }, sandbox: { mode: 'docker' }, auth: true })));
+  await page.route('**/api/status', (r) => r.fulfill(json({ ok: true, llm: { available: true }, sandbox: { mode: 'docker' }, auth: true })));
   await page.route('**/api/run', (r) => { const p = JSON.parse(r.request().postData()); payloads.push(p);
     r.fulfill(json({ ok: true, run_id: 'nl' + payloads.length, result: result(!p.llm_tests) })); });
   await page.goto(base + '/');

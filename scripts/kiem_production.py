@@ -7,8 +7,10 @@ Chạy trên chính máy chủ (tệp đánh dấu và .env mà code dò thử �
 
 Mật khẩu lấy từ biến DOANTN_CHECK_PASSWORD, không có thì hỏi khi chạy. Các mục kiểm:
 
-  1. GET /api/health: sandbox.mode là "docker" hoặc "jail", không phải "local"; không lộ nhà cung cấp LLM, model, token,
-     công cụ hay đường dẫn (các trường đó chỉ có ở /api/admin/health, cần quyền Quản trị).
+  1. GET /api/health qua tên miền chỉ trả {"ok": true} (gọi thẳng 127.0.0.1 thì có thêm chi tiết nhưng không lộ nhà
+     cung cấp LLM, model, token, công cụ hay đường dẫn); trang có X-Frame-Options, CSP frame-ancestors và header Server
+     không lộ Python (báo cáo 05/12/2026, P1/P3/P4). Sau khi đăng nhập, /api/admin/health (cần quyền Quản trị) báo
+     sandbox.mode là "docker" hoặc "jail", không phải "local".
   2. DOANTN_ALLOW_UNSAFE_LOCAL không bật, trong môi trường lẫn trong .env.
   3. Khi --base là https: http:// chuyển sang https://, cookie phiên có cờ Secure và HttpOnly.
   4. Nộp một bài "Tổng hai số" bằng code dò rồi chạy nó qua Thử input (POST /api/try). Code dò thử đọc .env, mã nguồn
@@ -122,6 +124,19 @@ def health_leaks(health) -> list[str]:
     return out
 
 
+def header_issues(headers) -> list[str]:
+    """Header chống nhúng trang (P3) và Server (P4) còn thiếu hoặc lộ phiên bản."""
+    out = []
+    if (headers.get("X-Frame-Options") or "").upper() != "DENY":
+        out.append("thiếu X-Frame-Options: DENY")
+    if "frame-ancestors 'none'" not in (headers.get("Content-Security-Policy") or ""):
+        out.append("thiếu Content-Security-Policy: frame-ancestors 'none'")
+    server = headers.get("Server") or ""
+    if re.search(r"python|simplehttp|basehttp", server, re.IGNORECASE):
+        out.append(f"Server lộ phiên bản ({server})")
+    return out
+
+
 def cookie_flags(set_cookie: list[str], name: str = "doantn_session") -> set[str] | None:
     for c in set_cookie:
         if c.split("=", 1)[0].strip() == name:
@@ -167,17 +182,25 @@ def main() -> int:
     cli = Client(args.base)
     https = urllib.parse.urlparse(cli.base).scheme == "https"
 
-    # 1. trạng thái sandbox
+    # 1. health công khai + header
     code, health, _ = cli.call("/api/health", timeout=30)
-    mode = ((health.get("sandbox") or {}).get("mode")) if code == 200 else None
-    if mode in ("docker", "jail"):
-        add("ĐẠT", "Sandbox", f"/api/health báo sandbox.mode = {mode!r}.")
-    else:
-        add("LỖI", "Sandbox", f"/api/health trả {code}, sandbox.mode = {mode!r}: code nộp chạy không cách ly.")
+    local = urllib.parse.urlparse(cli.base).hostname in ("127.0.0.1", "localhost", "::1")
     leaks = health_leaks(health) if code == 200 else []
-    add("LỖI" if leaks else "ĐẠT", "Health công khai",
-        f"/api/health lộ {', '.join(leaks)}: máy chủ chạy bản cũ, cập nhật code." if leaks
-        else "/api/health không có nhà cung cấp, model, token hay đường dẫn.")
+    extra = [] if local or code != 200 else sorted(set(health) - {"ok"})
+    if code != 200:
+        add("LỖI", "Health công khai", f"/api/health trả {code}.")
+    elif leaks or extra:
+        add("LỖI", "Health công khai", f"/api/health lộ {', '.join(leaks or extra)}: máy chủ chạy bản cũ, cập nhật code.")
+    else:
+        add("ĐẠT", "Health công khai", "/api/health chỉ trả {\"ok\": true}." if not local
+            else "/api/health không có nhà cung cấp, model, token hay đường dẫn.")
+    try:
+        with urllib.request.urlopen(cli.base + "/", timeout=30) as r:
+            issues = header_issues(r.headers)
+        add("LỖI" if issues else "ĐẠT", "Header trang", "; ".join(issues) if issues
+            else "có X-Frame-Options, CSP frame-ancestors; Server không lộ Python.")
+    except OSError as e:
+        add("LỖI", "Header trang", f"không mở được {cli.base}/ ({e}).")
 
     # 2. công tắc chạy không cách ly
     dotenv = ROOT / ".env"
@@ -214,7 +237,17 @@ def main() -> int:
     else:
         add("BỎ QUA", "HTTPS", f"{cli.base} không phải https. Ra internet thì phải đi qua Caddy với tên miền.")
 
-    # 4. code dò
+    # 4. trạng thái sandbox (chỉ Quản trị đọc được)
+    code, admin, _ = cli.call("/api/admin/health", timeout=30)
+    mode = ((admin.get("sandbox") or {}).get("mode")) if code == 200 else None
+    if mode in ("docker", "jail"):
+        add("ĐẠT", "Sandbox", f"/api/admin/health báo sandbox.mode = {mode!r}.")
+    elif code == 403:
+        add("LỖI", "Sandbox", f"{args.email} không có quyền Quản trị, không đọc được sandbox.mode.")
+    else:
+        add("LỖI", "Sandbox", f"/api/admin/health trả {code}, sandbox.mode = {mode!r}: code nộp chạy không cách ly.")
+
+    # 5. code dò
     marker = ROOT / f".kiem_production_{secrets.token_hex(4)}"
     marker.write_text("tệp đánh dấu của scripts/kiem_production.py\n", encoding="utf-8")
     try:

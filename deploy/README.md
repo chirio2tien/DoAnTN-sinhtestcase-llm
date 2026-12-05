@@ -89,7 +89,9 @@ sudo -u doantn .venv/bin/python scripts/kiem_production.py --base https://kiemte
 
 `kiem_production.py` báo LỖI và thoát mã 1 khi một trong các điều sau xảy ra:
 
-- `/api/health` báo `sandbox.mode` là `local`.
+- `/api/health` qua tên miền trả thêm trường ngoài `ok`, hoặc trang thiếu header `X-Frame-Options` / CSP
+  `frame-ancestors`, hoặc header `Server` lộ phiên bản Python.
+- `/api/admin/health` báo `sandbox.mode` là `local` (vì vậy `--email` phải là tài khoản Quản trị).
 - `DOANTN_ALLOW_UNSAFE_LOCAL=1` có trong môi trường hoặc trong `.env`.
 - Cookie phiên thiếu cờ `Secure` hoặc `HttpOnly`.
 - `http://` không chuyển sang `https://`.
@@ -130,7 +132,7 @@ Hai việc làm ở tài khoản nhà cung cấp, ngoài máy chủ:
   chủ không chặn được việc lộ API key: ai cầm key dùng được ở nơi khác.
 - Tạo key riêng cho máy chủ, không dùng chung với máy phát triển. `.env` để quyền 600. Kiểm key bằng
   Quản lý › Hệ thống › Tình trạng máy chủ (chỉ Quản trị): dòng của key hiện 4 ký tự cuối, nút Gọi thử báo "được",
-  Token hôm nay ghi trần 200.000 và tăng sau một lượt có LLM. `/api/health` công khai chỉ còn `llm.available`.
+  Token hôm nay ghi trần 200.000 và tăng sau một lượt có LLM. `/api/health` công khai chỉ trả `{"ok": true}`.
 
 ### Thử tải
 
@@ -194,7 +196,7 @@ sudo -u doantn git pull                            # 2. kéo mã
 sudo -u doantn .venv/bin/pip install -r requirements.txt
 sudo -u doantn docker build -t doantn-sandbox docker/      # chỉ cần khi docker/Dockerfile đổi
 sudo systemctl restart doantn                      # 3. khởi động lại (lượt đang chấm bị hủy, sinh viên nộp lại)
-curl -s https://<tên miền>/api/health              # 4. kiểm
+curl -s http://127.0.0.1:8765/api/health          # 4. kiểm (gọi thẳng mới có sandbox.mode)
 ```
 
 Bước 4 đủ khi: `/api/health` trả `ok` với `sandbox.mode` là `docker`; trang chủ mở được và đăng nhập được; một bài
@@ -237,7 +239,8 @@ sandbox) cho mỗi lần push và pull request. Push vào `main` mà test qua th
 `/opt/doantn-ban-on-dinh.txt`, sao lưu, chuyển sang SHA đó, dựng lại image khi `docker/` đổi, khởi động lại và chờ
 `/api/health` báo `ok` với `sandbox.mode` là `docker` trong 60 giây. Không đạt thì script tự quay về commit cũ, in 30
 dòng log dịch vụ và báo lỗi, nên lượt chạy trên GitHub có màu đỏ. Bước cuối của workflow gọi
-`https://svtdmu.id.vn/api/health` từ ngoài.
+`https://svtdmu.id.vn/api/health` từ ngoài; từ ngoài chỉ thấy `{"ok": true}`, `sandbox.mode` chỉ đọc được khi gọi thẳng
+127.0.0.1 trên máy chủ.
 
 Máy chủ phải theo dõi `main` (`git checkout -B main origin/main` trong `/opt/doantn`). Cài một lần:
 

@@ -247,12 +247,15 @@
   const dl = (rows) => rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join('');
 
   async function loadServer() {
-    const [pub, d] = await Promise.all([fetch('/api/health').then((r) => r.json()), get('/api/admin/health')]);
-    $('sv-public').innerHTML = dl([['Sandbox', `${pub.sandbox.mode}${pub.sandbox.refused ? ' (từ chối chạy code)' : ''}`],
-      ['DMOJ', yes(pub.judge.dmoj)], ['LLM', pub.llm.available ? 'bật' : 'tắt'], ['Đang bận', yes(pub.busy)],
-      ['Đăng nhập', yes(pub.auth)], ['Vùng dữ liệu', pub.db_region || '—']]);
+    // X-Forwarded-For: máy chủ trả đúng bản người ngoài thấy qua Caddy, kể cả khi trang mở thẳng 127.0.0.1
+    const [pub, d] = await Promise.all([fetch('/api/health', { headers: { 'X-Forwarded-For': '0.0.0.0' } }).then((r) => r.json()),
+      get('/api/admin/health')]);
+    $('sv-public').innerHTML = dl(Object.entries(pub).map(([k, v]) => [k, JSON.stringify(v)]));
     const sb = d.sandbox, t = d.tools, llm = d.llm, j = d.jobs;
     $('sv-private').innerHTML = dl([
+      ['Sandbox', `${sb.mode}${sb.refused ? ' (từ chối chạy code)' : ''}`], ['DMOJ', yes(d.judge.dmoj)],
+      ['LLM bật', yes(llm.available)], ['Đang bận', yes(d.busy)], ['Đăng nhập', yes(d.auth)],
+      ['Vùng dữ liệu', d.db_region || '—'],
       ['Docker', `daemon ${yes(sb.daemon_up)}, image ${yes(sb.image_present)}`],
       ...(sb.jail_error ? [['Lỗi lồng cách ly', sb.jail_error]] : []),
       ['Worker', `${j.running}/${j.workers} đang chấm, ${j.waiting} chờ (hàng đợi ${j.queue})`],

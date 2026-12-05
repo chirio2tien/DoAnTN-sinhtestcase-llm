@@ -262,8 +262,9 @@ def _dmoj_ready() -> bool:
 
 
 def health() -> dict:
-    """GET /api/health, công khai: chỉ những gì trang chấm và script kiểm cần. Nhà cung cấp, model, token, đường dẫn,
-    công cụ cài trên máy nằm ở admin_health() (chỉ Quản trị)."""
+    """Trạng thái cho chip ở trang chấm (GET /api/status, cần đăng nhập) và cho script trên chính máy chủ (GET /api/health
+    gọi thẳng 127.0.0.1). Người ngoài gọi /api/health chỉ nhận {"ok": true} (báo cáo 05/12/2026, P1). Nhà cung cấp,
+    model, token, đường dẫn, công cụ cài trên máy nằm ở admin_health() (chỉ Quản trị)."""
     full = admin_health()
     return {"ok": True, "service": full["service"], "api_version": full["api_version"], "busy": full["busy"],
             "sandbox": {"mode": full["sandbox"]["mode"], "refused": full["sandbox"]["refused"]},
@@ -341,7 +342,13 @@ class Handler(SimpleHTTPRequestHandler):
         # trang chấm tải lại từ đầu, mất kết quả và hỏi đáp.
         api = self.path.split("?", 1)[0].startswith("/api/")
         self.send_header("Cache-Control", "no-store" if api else "no-cache")
+        # không cho trang khác nhúng (nút Xóa lớp, Xóa đề trong khung ẩn để lừa bấm; báo cáo 05/12/2026, P3)
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         super().end_headers()
+
+    def version_string(self) -> str:  # header Server: không lộ SimpleHTTP / phiên bản Python (P4)
+        return "doantn"
 
     def list_directory(self, path):  # thư mục trong ui/ (/features/, /vendor/…): không liệt kê tệp
         self.send_error(404, "Not Found")
@@ -356,6 +363,12 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _direct_local(self) -> bool:
+        """Gọi thẳng cổng máy chủ từ chính máy đó (deploy/cap_nhat.sh, curl khi vận hành), không qua Caddy: Caddy luôn
+        thêm X-Forwarded-For nên yêu cầu từ Internet không bao giờ thỏa."""
+        return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") \
+            and "X-Forwarded-For" not in self.headers
 
     def _ip(self) -> str:
         """IP người gửi; sau reverse proxy (DOANTN_TRUST_PROXY=1) lấy mục cuối X-Forwarded-For — mục proxy tự
@@ -513,7 +526,10 @@ class Handler(SimpleHTTPRequestHandler):
         return SimpleHTTPRequestHandler.do_GET(self)
 
     def _handle_get_api(self, path: str, query: dict) -> None:
-        if path == "/api/health":
+        if path == "/api/health":  # công khai: chỉ {"ok": true}; chi tiết khi gọi thẳng trên máy chủ
+            self._json(200, health() if self._direct_local() else {"ok": True})
+            return
+        if path == "/api/status":  # chip trạng thái ở trang chấm (cần đăng nhập khi bật đăng nhập)
             self._json(200, health())
             return
         if path in ("/api/full", "/api/kit", "/api/run", "/api/report") \

@@ -276,9 +276,16 @@
     const chip = $('status-chip');
     const text = $('status-text');
     try {
-      HEALTH = await api('/api/health');
+      HEALTH = await api('/api/status');
     } catch (e) {
       HEALTH = null;
+      if (e.status === 401) {  // chưa đăng nhập: khung đăng nhập đang hiện, không phải mất kết nối
+        chip.dataset.state = 'busy';
+        text.textContent = 'Chưa đăng nhập';
+        chip.title = '';
+        updateLlmButton();
+        return;
+      }
       chip.dataset.state = 'down';
       text.textContent = 'Mất kết nối máy chủ';
       chip.title = 'Chạy: python scripts/serve_web.py';

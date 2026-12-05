@@ -324,10 +324,10 @@ class ServerAuthTests(DataDirCase):
     def client(self):
         return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def call(self, opener, path, payload=None):
+    def call(self, opener, path, payload=None, headers=None):
         data = None if payload is None else json.dumps(payload).encode()
         req = urllib.request.Request(self.base + path, data=data, method="GET" if data is None else "POST",
-                                     headers={"Content-Type": "application/json"})
+                                     headers={"Content-Type": "application/json", **(headers or {})})
         try:
             with opener.open(req, timeout=30) as r:
                 return r.status, json.loads(r.read())
@@ -417,7 +417,11 @@ class ServerAuthTests(DataDirCase):
         self.assertEqual(self.call(gv, "/api/auth/me")[1]["user"]["role"], "staff")
         with mock.patch.dict(os.environ, {"DEEPSEEK_API_KEY": key, "DOANTN_LLM_DAILY_TOKENS": "200000",
                                           "DOANTN_MODEL": "", "DOANTN_LLM_PROVIDER": ""}):
-            code, pub = self.call(anon, "/api/health")
+            # qua Caddy (có X-Forwarded-For): chỉ {"ok": true} (báo cáo 05/12/2026, P1)
+            self.assertEqual(self.call(anon, "/api/health", headers={"X-Forwarded-For": "203.0.113.7"}),
+                             (200, {"ok": True}))
+            self.assertEqual(self.call(anon, "/api/status")[0], 401)  # chip trạng thái: cần đăng nhập
+            code, pub = self.call(sv, "/api/status")
             self.assertEqual(code, 200)
             self.assertEqual(set(pub), {"ok", "service", "api_version", "busy", "sandbox", "judge", "llm", "auth",
                                         "db_region"})
@@ -447,7 +451,8 @@ class ServerAuthTests(DataDirCase):
                 self.assertEqual(self.call(ad, "/api/admin/health", {"name": "deepseek"})[1]["result"]["models"], 2)
             self.assertFalse(self.call(ad, "/api/admin/health", {"name": "openai"})[1]["result"]["ok"])
             bodies = [json.dumps(self.call(c, p)[1]) for c in (anon, ad) for p in
-                      ("/api/health", "/api/privacy", "/api/admin/health", "/api/admin/llm", "/api/admin/overview")]
+                      ("/api/health", "/api/status", "/api/privacy", "/api/admin/health", "/api/admin/llm",
+                       "/api/admin/overview")]
         self.assertFalse([b for b in bodies if key in b or key[:-4] in b])
 
     def test_verify_flow_over_http(self):

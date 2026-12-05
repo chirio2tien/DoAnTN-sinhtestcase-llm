@@ -173,6 +173,22 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertLess(time.time() - t0, 1.0)
 
+    def test_public_health_is_only_ok_and_pages_cannot_be_framed(self):
+        """Báo cáo 05/12/2026: P1 — qua Caddy (luôn có X-Forwarded-For) /api/health chỉ trả {"ok": true}, chi tiết khi
+        gọi thẳng trên máy chủ (deploy/cap_nhat.sh) hoặc ở /api/status; P3 — không cho nhúng trang; P4 — header Server
+        không lộ SimpleHTTP / Python."""
+        req = urllib.request.Request(web.base + "/api/health", headers={"X-Forwarded-For": "203.0.113.7"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            self.assertEqual(json.loads(resp.read()), {"ok": True})
+        self.assertIn("sandbox", call("/api/health")[1])  # gọi thẳng 127.0.0.1
+        status, data = call("/api/status")
+        self.assertEqual((status, set(data["sandbox"])), (200, {"mode", "refused"}))
+        for path in ("/", "/quan-ly", "/api/health", "/app.js"):
+            _, headers, _ = request(path)
+            self.assertEqual(headers.get("X-Frame-Options"), "DENY", path)
+            self.assertEqual(headers.get("Content-Security-Policy"), "frame-ancestors 'none'", path)
+            self.assertEqual(headers.get("Server"), "doantn", path)
+
     def test_code_is_not_run_when_the_server_cannot_isolate_it(self):
         """Báo cáo kiểm thử 04/12/2026 (L01): không có Docker, không dựng được lồng thì trước đây vẫn chạy code nộp
         thẳng trên máy chủ. Nay main() bật REFUSE_UNSAFE (trừ DOANTN_ALLOW_UNSAFE_LOCAL=1): chấm, Thử input, Xem biến
