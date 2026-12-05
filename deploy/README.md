@@ -78,6 +78,44 @@ sudo systemctl reload caddy
 sudo timedatectl set-timezone Asia/Ho_Chi_Minh  # trần token LLM tính theo ngày của máy chủ
 ```
 
+### Kho đề
+
+Đề nằm trên đĩa máy chủ, trong thư mục `DOANTN_PACKAGES` (mặc định `/opt/doantn/packages`), không nằm trong database.
+Dùng chung database Turso với máy khác không mang đề theo: ngày 05/12/2026 production trả 0 đề ở `/api/problems`
+trong khi máy phát triển cùng database có 7 đề, nên Lộ trình ghi mọi bài "chưa có trong kho". Có hai cách đưa đề lên:
+
+- Quản lý › Kho đề › "Tạo bộ đề mẫu từ benchmarks": máy chủ đóng gói 24 bài trong `benchmarks/` có
+  `reference.cpp`, chạy nền vài phút. Chỉ có các bài này, không có đề tự thêm trên máy khác.
+- Chép kho từ máy đã có đề (giữ đúng mã đề mà Lộ trình và bộ đề lớp đang trỏ tới):
+
+```bash
+rsync -a packages/ <tài khoản>@<máy chủ>:/tmp/packages/                   # trên máy có đề
+sudo rsync -a /tmp/packages/ /opt/doantn/packages/                        # trên máy chủ
+sudo chown -R doantn: /opt/doantn/packages && rm -rf /tmp/packages
+```
+
+Kiểm: tab Bộ đề của trang chấm có đề, Quản lý ghi "Đề trong kho (n)" với n > 0, Lộ trình không còn bài "chưa có trong
+kho". Không cần khởi động lại dịch vụ.
+
+### Database riêng cho máy phát triển
+
+Máy phát triển đặt cùng `TURSO_DATABASE_URL` với production thì lượt chấm thử trên máy đó hiện trong Lịch sử và số liệu
+Hiệu quả học tập của production, và xóa dữ liệu thử ở máy dev là xóa trên production. Máy chủ ghi tên máy
+(`socket.gethostname()`) vào bảng `settings` mỗi lần khởi động và mỗi lần mở Quản lý › Hệ thống › Tình trạng máy chủ.
+Khi một máy khác ghi trong 7 ngày gần đây, ba chỗ báo: dòng CẢNH BÁO khi `serve_web.py` khởi động, mục "Database dùng
+chung" của `preflight.py`, khung vàng đầu trang Tình trạng máy chủ.
+
+Cho máy phát triển một database riêng, hoặc bỏ hai biến `TURSO_*` trong `.env` của máy đó để dùng SQLite tại chỗ:
+
+```bash
+turso db create doantn-dev
+turso db show doantn-dev --url          # → TURSO_DATABASE_URL trong .env của máy phát triển
+turso db tokens create doantn-dev       # → TURSO_AUTH_TOKEN
+```
+
+Tên máy cũ còn trong `settings` 7 ngày rồi thôi được báo. Các lượt chấm thử đã lẫn vào production cần dọn riêng: sao
+lưu, liệt kê, người quản trị duyệt danh sách rồi mới xóa.
+
 ### Kiểm cách ly và HTTPS
 
 Chạy trên chính máy chủ, với một tài khoản đã đăng nhập được (nên dùng tài khoản Quản trị):

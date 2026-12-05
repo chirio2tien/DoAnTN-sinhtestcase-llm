@@ -264,6 +264,12 @@
       ...(llm.model_ignored ? [['Bỏ qua DOANTN_MODEL', llm.model_ignored]] : []),
       ['Token hôm nay', llm.daily_tokens ? `${fmt(llm.used_today)} / ${fmt(llm.daily_tokens)}` : 'không đặt trần'],
       ['Lời dặn LLM', llm.prompts], ['Cơ sở dữ liệu', d.db]]);
+    // P6 (05/12/2026): máy khác (thường là máy phát triển) cũng ghi vào database này
+    const other = Object.entries(d.db_shared || {});
+    $('sv-shared').hidden = !other.length;
+    $('sv-shared').textContent = other.length ? `Database này còn được máy ${other.map(([h, ts]) =>
+      `${h} (lần cuối ${new Date(ts * 1000).toLocaleString('vi-VN')})`).join(', ')} dùng. Lượt chấm thử trên máy đó lẫn vào ` +
+      'dữ liệu thật; cho máy phát triển một database riêng (deploy/README.md).' : '';
     $('sv-keys').innerHTML = d.keys.map((k) => `<tr data-name="${esc(k.name)}">
       <th scope="row">${esc(k.name)}${k.host ? `<span class="hint"> ${esc(k.host)}</span>` : ''}</th><td><code>${esc(k.env)}</code></td>
       <td>${k.set ? (k.tail ? `<code>…${esc(k.tail)}</code>` : 'đã đặt') : '<span class="hint">chưa đặt</span>'}</td>

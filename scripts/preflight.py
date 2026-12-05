@@ -30,9 +30,9 @@ def _env(name: str) -> str:
 
 
 def checks(sandbox: dict | None = None, backups: Path | None = None,
-           system: str | None = None) -> list[tuple[str, str, str]]:
+           system: str | None = None, db_hosts: dict | None = None) -> list[tuple[str, str, str]]:
     """[(mức, tên mục, giải thích)]. sandbox: {docker_active, image_present} (mặc định hỏi Docker thật); system: tên hệ
-    điều hành (mặc định platform.system())."""
+    điều hành (mặc định platform.system()); db_hosts: {tên máy: lần cuối} (mặc định đọc trong database)."""
     import platform
 
     out: list[tuple[str, str, str]] = []
@@ -128,6 +128,21 @@ def checks(sandbox: dict | None = None, backups: Path | None = None,
         probe = data if data.exists() else data.parent
         ok = os.access(probe, os.W_OK)
         add(OK if ok else FAIL, "Database", f"SQLite tại {data}." if ok else f"Không ghi được vào {probe}.")
+    # P6 (05/12/2026): máy phát triển ghi chung database với production. Không mở database SQLite chưa có (không
+    # tạo thư mục dữ liệu chỉ vì kiểm cấu hình).
+    if db_hosts is None and (db.backend() == "turso" or data.exists()):
+        from src import auth
+        try:
+            db_hosts = auth.db_hosts()
+        except db.Error:
+            db_hosts = None
+    if db_hosts:
+        from src.auth import SHARED_DB_DAYS, shared_db_hosts
+        other = shared_db_hosts(db_hosts)
+        add(WARN if other else OK, "Database dùng chung",
+            f"Máy {', '.join(sorted(other))} cũng ghi vào database này trong {SHARED_DB_DAYS} ngày qua: lượt chấm thử "
+            "trên máy đó lẫn vào dữ liệu thật. Cho máy phát triển một database riêng (deploy/README.md)." if other
+            else "Không máy nào khác ghi vào database này gần đây.")
     free = shutil.disk_usage(data if data.exists() else ROOT).free / 2 ** 30
     add(OK if free >= 2 else WARN, "Đĩa", f"Còn {free:.1f} GB trống" + ("." if free >= 2 else ": dưới 2 GB."))
 

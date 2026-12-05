@@ -99,6 +99,21 @@ class PreflightTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(pf.main(args), 1)
 
+    def test_database_shared_with_another_machine_is_a_warning(self):
+        """P6 (05/12/2026): máy phát triển ghi chung database với production."""
+        import socket
+        import time
+        me, now = socket.gethostname(), time.time()
+        def row(hosts):
+            env = self.good
+            with mock.patch.dict(os.environ, env, clear=True):
+                rows = pf.checks(sandbox=GOOD_SANDBOX, backups=self.tmp / "backups", system="Linux", db_hosts=hosts)
+            return next(r for r in rows if r[1] == "Database dùng chung")
+        self.assertEqual(row({me: now})[0], pf.OK)
+        self.assertEqual(row({me: now, "may-dev": now - 3600})[0], pf.WARN)
+        self.assertIn("may-dev", row({me: now, "may-dev": now - 3600})[2])
+        self.assertEqual(row({me: now, "may-cu": now - 30 * 86400})[0], pf.OK)
+
     def test_does_not_create_the_data_dir(self):
         self.run_checks()
         self.assertFalse((self.tmp / "data").exists())

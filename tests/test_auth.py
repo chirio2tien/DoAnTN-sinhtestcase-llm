@@ -443,6 +443,12 @@ class ServerAuthTests(DataDirCase):
             self.assertEqual((ds["set"], ds["tail"], ds["env"], ds["model"]), (True, "WXYZ", "DEEPSEEK_API_KEY",
                                                                              "deepseek-flash"))
             self.assertFalse(next(k for k in full["keys"] if k["name"] == "openai")["set"])
+            # P6 (05/12/2026): máy khác ghi vào cùng database gần đây thì trang báo; máy này tự ghi tên mình
+            self.assertEqual(full["db_shared"], {})
+            auth.note_db_host("may-dev", time.time() - 3600)
+            self.assertEqual(list(self.call(ad, "/api/admin/health")[1]["db_shared"]), ["may-dev"])
+            self.assertIn(__import__("socket").gethostname(), auth.db_hosts())
+            self.assertEqual(auth.shared_db_hosts({"may-cu": time.time() - 30 * 86400}), {})
             with mock.patch.object(llm_client, "_models", side_effect=RuntimeError(f"401 Incorrect API key {key}")):
                 code, data = self.call(ad, "/api/admin/health", {"name": "deepseek"})
             self.assertEqual((code, data["result"]["ok"]), (200, False))

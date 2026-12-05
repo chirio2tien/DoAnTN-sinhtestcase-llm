@@ -23,6 +23,7 @@ import re
 import json
 import secrets
 import smtplib
+import socket
 import ssl
 from email.message import EmailMessage
 import threading
@@ -899,3 +900,30 @@ def set_setting(key: str, value: str) -> None:
     with _LOCK, _db() as con:
         con.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                     (key, value))
+
+
+# Máy chủ nào đang dùng database này (báo cáo 05/12/2026, P6: máy phát triển và production cùng một database Turso,
+# lượt chấm thử trên máy dev hiện trong Lịch sử của production). serve_web ghi tên máy khi khởi động và mỗi lần Quản
+# trị mở Tình trạng máy chủ; preflight và trang đó cảnh báo khi máy khác cũng ghi trong SHARED_DB_DAYS ngày.
+SHARED_DB_DAYS = 7
+
+
+def db_hosts() -> dict[str, float]:
+    """{tên máy: lần cuối ghi}."""
+    try:
+        hosts = json.loads(get_setting("db_hosts") or "{}")
+    except ValueError:
+        return {}
+    return hosts if isinstance(hosts, dict) else {}
+
+
+def note_db_host(host: str | None = None, now: float | None = None) -> dict[str, float]:
+    hosts = {**db_hosts(), host or socket.gethostname(): now or time.time()}
+    set_setting("db_hosts", json.dumps(hosts))
+    return hosts
+
+
+def shared_db_hosts(hosts: dict[str, float], me: str | None = None, now: float | None = None) -> dict[str, float]:
+    """Máy khác máy này đã dùng database trong SHARED_DB_DAYS ngày qua."""
+    me, now = me or socket.gethostname(), now or time.time()
+    return {h: t for h, t in hosts.items() if h != me and now - float(t) < SHARED_DB_DAYS * 86400}

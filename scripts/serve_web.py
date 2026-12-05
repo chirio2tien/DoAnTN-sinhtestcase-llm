@@ -304,7 +304,17 @@ def admin_health() -> dict:
         "auth": AUTH_ON,
         "db": db.backend(),
         "db_region": db.region(),  # trang Dữ liệu của tôi: vùng đặt cơ sở dữ liệu Turso, không lộ tên database
+        "db_shared": _db_shared(),
     }
+
+
+def _db_shared() -> dict:
+    """Máy khác cũng ghi vào database này gần đây (P6). Lỗi database thì bỏ qua, trang vẫn hiện phần còn lại."""
+    from src import auth
+    try:
+        return auth.shared_db_hosts(auth.note_db_host())
+    except db.Error:
+        return {}
 
 
 class BodyTooLarge(Exception):
@@ -1714,6 +1724,10 @@ def main() -> None:
                  "nếu chấp nhận rủi ro.")
     POOL = jobs.JobPool.from_env()
     POOL.warm()
+    shared = _db_shared()
+    if shared:
+        print(f"CẢNH BÁO: database này còn được máy {', '.join(shared)} dùng gần đây. Máy phát triển nên dùng "
+              "database riêng (deploy/README.md, mục Database riêng cho máy phát triển).")
     httpd = ThreadingHTTPServer((host, port), Handler)
     st = POOL.status()
     print(f"DoAnTN web+pipeline: http://{host}:{port}/ · {st['workers']} worker ({st['mode']}), "
