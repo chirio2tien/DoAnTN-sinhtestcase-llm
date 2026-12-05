@@ -1171,7 +1171,7 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual(t["llm"], ["lộ lỗi sau vòng LLM (thêm 19 test)", ""])
 
     def test_status_chip_names_the_judge_in_use(self):
-        """Không có Docker / DMOJ: chấm vàng "Máy chấm dự phòng" (lồng namespace) hoặc đỏ (chạy thẳng), không phải
+        """Không có Docker / DMOJ: chấm vàng "Máy chấm nội bộ" (lồng namespace) hoặc đỏ (chạy thẳng), không phải
         "Sẵn sàng" chấm xanh như trước (báo cáo kiểm thử 03/12/2026, L01)."""
         out = self.switch("status", self.status)
         chip = out["chip"]
@@ -1182,7 +1182,7 @@ class ProblemSwitchTests(unittest.TestCase):
             self.assertIn("không cách ly", chip["text"])
         else:
             self.assertEqual(chip["state"], "fallback")
-            self.assertIn("Máy chấm dự phòng", chip["text"])
+            self.assertIn("Máy chấm nội bộ", chip["text"])
             self.assertNotIn("Sẵn sàng", chip["text"])
         if not out["dmoj"]:
             self.assertIn("chưa có DMOJ", chip["detail"] + chip["title"])

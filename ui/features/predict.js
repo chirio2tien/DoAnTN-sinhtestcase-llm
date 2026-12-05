@@ -274,7 +274,7 @@
     renderOutcome(true);
     Tram.emit('prediction', { correct: null, skipped: true, kind: S.mode.kind, run_id: S.run_id });
     Tram.reveal();
-    Tram.announce('Đã hiện kết quả đúng.');
+    Tram.announce('Đã bỏ qua phần đoán, ô Kết quả đúng đã mở.');
   }
 
   function renderOutcome(focus) {
@@ -283,7 +283,7 @@
     const g = S.outcome || {};
     let html;
     if (g.skipped || g.external) {
-      html = `<p class="f-predict-result small muted" tabindex="-1">${g.external ? 'Đã hiện kết quả đúng' : 'Đã bỏ qua phần đoán'}</p>`;
+      html = `<p class="f-predict-result small muted" tabindex="-1">${g.external ? 'Bạn đã mở ô Kết quả đúng nên phần đoán được bỏ qua' : 'Đã bỏ qua phần đoán'}</p>`;
     } else {
       html = `<div class="callout callout-${g.tone} f-predict-result" tabindex="-1">` +
         `<h4 class="f-predict-title"><span aria-hidden="true">${g.correct ? '✓' : '!'}</span> ${esc(g.head)}</h4>${g.html}</div>` +

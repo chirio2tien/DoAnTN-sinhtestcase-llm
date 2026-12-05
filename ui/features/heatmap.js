@@ -206,9 +206,9 @@
     if (rec.sbflNote) {
       if (rec.tied) parts.push(`<span class="badge badge-warning">${Tram.term('đồng hạng', 'đồng hạng')} ×${esc(model.L.tie_size)}</span>`);
       else if (rec.top) parts.push('<span class="badge badge-warning">cao nhất</span>');
-      parts.push(`<span class="badge" title="Điểm Ochiai">${esc(fmtScore(rec.score))}</span>`);
-      if (rec.spec) {
-        parts.push(`<span class="f-heatmap-spec" title="Số test sai / số test đúng chạy qua dòng này">✗ ${esc(rec.spec.ef)}/${esc(model.failed)} · ✓ ${esc(rec.spec.ep)}/${esc(model.passed)}</span>`);
+      parts.push(`<span class="badge" title="Điểm nghi ngờ (Ochiai), từ 0 tới 1">${esc(fmtScore(rec.score))}</span>`);
+      if (rec.spec) {  // bằng lời thay cho "✗ a/b · ✓ c/d" (báo cáo 05/12/2026, P8)
+        parts.push(`<span class="f-heatmap-spec">chạy qua dòng này: ${esc(rec.spec.ef)}/${esc(model.failed)} test sai, ${esc(rec.spec.ep)}/${esc(model.passed)} test đúng</span>`);
       }
     }
     if (rec.hits) {
@@ -262,13 +262,14 @@
     if (model.noPass) out.push(noPassHtml(model, L.output_check));
     if (model.sbfl && !model.noPass) {
       const tieN = Number(L.tie_size) || 0;
-      let txt = `<span class="muted">${Tram.term('Ochiai', 'Ochiai')} · ✗ ${esc(model.failed)} · ✓ ${esc(model.passed)} test</span> `;
+      // công thức Ochiai nằm trong ô giải thích của nút ⓘ (glossary sbfl), không nằm trên dòng chữ
+      let txt = `<span class="muted">${esc(model.failed)} test sai, ${esc(model.passed)} test đúng ${Tram.term('Ochiai', 'ⓘ')}</span> `;
       if (tieN > 1) {
         const shown = model.tie;
         const hid = model.tieTrivial;
         txt += `<strong>${esc(tieN)} dòng ${Tram.term('đồng hạng', 'đồng hạng')}</strong>, chưa tách được dòng lỗi` +
           (shown.length ? `: ${lineButtons(shown)}` : '') +
-          (hid.length ? ` <span class="muted">(+${esc(hid.length)} dòng tầm thường${showTrivial ? '' : ' ẩn'})</span>` : '');
+          (hid.length ? ` <span class="muted">(+${esc(hid.length)} dòng ít nghi ngờ${showTrivial ? '' : ', đang ẩn'})</span>` : '');
       } else {
         const top = L.ranking_full[0];
         txt += `Nghi ngờ nhất: ${lineButtons([top[0]])} <span class="muted">(chưa chắc chắn)</span>`;
@@ -300,10 +301,10 @@
      Ochiai cho mọi dòng chạy qua cùng điểm. Nói thẳng điều đó, rồi dựa vào output (localization.output_check). */
   function noPassHtml(model, oc) {
     const why = Number(model.passed)
-      ? `<p><strong>${esc(model.L.tie_size)} dòng ${Tram.term('đồng hạng', 'đồng hạng')}</strong> (✗ ${esc(model.failed)} · ✓ ` +
-        `${esc(model.passed)}): test đúng cũng chạy qua các dòng mà test sai chạy, nên ${Tram.term('Ochiai', 'Ochiai')} không ` +
+      ? `<p><strong>${esc(model.L.tie_size)} dòng ${Tram.term('đồng hạng', 'đồng hạng')}</strong> (${esc(model.failed)} test sai, ` +
+        `${esc(model.passed)} test đúng): test đúng cũng chạy qua các dòng mà test sai chạy, nên ${Tram.term('Ochiai', 'Ochiai')} không ` +
         'tách được dòng nào. Xem output trước.</p>'
-      : `<p><strong>Mọi test đều sai</strong> (✗ ${esc(model.failed)} · ✓ 0): không có test đúng để so, nên ` +
+      : `<p><strong>Mọi test đều sai</strong> (${esc(model.failed)} test sai, không test nào đúng): không có test đúng để so, nên ` +
         `${Tram.term('Ochiai', 'Ochiai')} cho mọi dòng chạy qua cùng điểm. Xếp hạng dòng không chỉ ra được chỗ sai; xem output trước.</p>`;
     const parts = [why];
     const where = (list) => list.map((x) => `${lineButtons([x.line])}${x.branch ? ` (khi điều kiện ${esc(x.branch)})` : ''}`).join(', ');
@@ -345,8 +346,8 @@
 
   function legendHtml(model) {
     const items = [];
-    if (model.sbfl) items.push('<li title="Nền đỏ đậm, vạch trái dày: điểm Ochiai cao"><span class="f-heatmap-key f-heatmap-key-heat" aria-hidden="true"></span>Ochiai cao</li>',
-      '<li title="Số test sai / số test đúng chạy qua dòng"><span class="f-heatmap-spec">✗ a/b · ✓ c/d</span></li>');
+    // mỗi dòng đã ghi "chạy qua dòng này: … test sai, … test đúng" bằng lời, chú giải không cần ký hiệu ✗/✓ (P8)
+    if (model.sbfl) items.push('<li title="Nền đỏ đậm, vạch trái dày: điểm nghi ngờ (Ochiai) cao"><span class="f-heatmap-key f-heatmap-key-heat" aria-hidden="true"></span>nghi ngờ cao</li>');
     if (model.tle) items.push('<li title="Nền vàng, thang log"><span class="f-heatmap-key f-heatmap-key-hot" aria-hidden="true"></span>chạy nhiều</li>');
     if (model.sanitizer) items.push('<li title="Nơi sanitizer dừng chương trình"><span class="f-heatmap-key f-heatmap-key-crash" aria-hidden="true"></span>chỗ dừng</li>');
     if (model.branches) items.push('<li title="Đo bằng llvm-cov trên mọi lần chạy của bộ test, kể cả test lớn, nên khác số test của Ochiai"><b>thỏa</b> / <b>không thỏa</b>: số lần điều kiện được thỏa hay không (mọi lần chạy, kể cả test lớn)</li>');
@@ -397,7 +398,7 @@
       return;
     }
     const toggle = (model.tieTrivial.length || model.hiddenScored)
-      ? `<label class="check f-heatmap-toggle" title="Ngoặc, khai báo, return 0…"><input type="checkbox" data-f-heatmap-trivial${showTrivial ? ' checked' : ''}> <span>Hiện dòng tầm thường</span></label>`
+      ? `<label class="check f-heatmap-toggle" title="Ngoặc, khai báo, return 0…"><input type="checkbox" data-f-heatmap-trivial${showTrivial ? ' checked' : ''}> <span>Hiện cả các dòng ít nghi ngờ</span></label>`
       : '';
     slot.innerHTML = `<div class="f-heatmap">` +
       summaryHtml(model, lines, result) +
@@ -472,7 +473,7 @@
       if (lastCtx) render(lastCtx);
       const box = slot.querySelector('[data-f-heatmap-trivial]');
       if (box) box.focus();
-      Tram.announce(showTrivial ? 'Đã hiện cả dòng tầm thường.' : 'Đã ẩn dòng tầm thường.');
+      Tram.announce(showTrivial ? 'Đã hiện cả các dòng ít nghi ngờ.' : 'Đã ẩn các dòng ít nghi ngờ.');
     });
   }
 

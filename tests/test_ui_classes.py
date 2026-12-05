@@ -1810,7 +1810,7 @@ class ClassUiTests(unittest.TestCase):
         self.assertFalse(out["cfgButton"])
         self.assertGreater(out["clusters"], 0)
         self.assertTrue(out["drawn"])
-        self.assertIn("Mỗi chấm là một test", out["note"])
+        self.assertIn("Mỗi điểm tròn là một test", out["note"])
         self.assertNotIn("vòng lặp", out["legend"])  # chú giải CFG (khối, điều kiện, vòng lặp) đã bỏ
         self.assertIn("Test #", out["panel"])
         # mỗi đường đi nói nó làm gì (góp ý 19/11/2026): phía rẽ ở điều kiện / vòng lặp, hoặc dòng chạy thêm / bỏ qua

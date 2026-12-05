@@ -761,6 +761,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   text-overflow: ellipsis;
 }
 .history-dialog { width: min(760px, calc(100vw - 32px)); max-width: none; }
+/* Bài đã nộp: cột Lúc và nút Mở code không xuống dòng ở cửa sổ 1150 px khi có xu hướng, nhận xét (báo cáo 05/12, P7) */
+#dlg-history { width: min(980px, calc(100vw - 32px)); }
+.history-table td:first-child, .history-table td:last-child { white-space: nowrap; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .dialog-head .dialog-title { margin: 0; }
 .history-table, .sub-table { font-size: var(--fs-sm); }

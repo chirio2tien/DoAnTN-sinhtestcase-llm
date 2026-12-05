@@ -302,13 +302,13 @@
     const judge = sb.mode === 'local' ? 'unsafe' : sb.mode === 'docker' && dmoj ? 'ok' : 'fallback';
     // L01 (04/12): máy chủ từ chối chạy code khi không cách ly được (trừ DOANTN_ALLOW_UNSAFE_LOCAL=1)
     const label = sb.refused ? 'Không chấm được: chưa cách ly'
-      : { ok: 'Sẵn sàng', fallback: 'Máy chấm dự phòng', unsafe: 'Máy chấm không cách ly' }[judge];
+      : { ok: 'Sẵn sàng', fallback: 'Máy chấm nội bộ', unsafe: 'Máy chấm không cách ly' }[judge];
     const assist = llm.available ? 'LLM bật' : 'LLM tắt';
     chip.dataset.state = HEALTH.busy ? 'busy' : judge;
     text.textContent = `${HEALTH.busy ? 'Đang bận' : label} · ${assist}`;
     $('status-detail').textContent = (sb.refused ? '. Máy chủ không có Docker và không dựng được lồng cách ly, nên tạm không chạy code.'
       : `. Chạy code ${sandbox}.`) +
-      (dmoj ? '' : ' Máy chủ chưa có DMOJ: kết quả là của máy chấm nội bộ, chưa phải verdict chính thức.');
+      (dmoj ? '' : ' Máy chủ chưa có DMOJ: kết quả của máy chấm nội bộ, chưa đối chiếu với máy chấm DMOJ.');
     chip.title = `Chạy code ${sandbox}${dmoj ? ' · DMOJ: có' : ' · chưa có DMOJ'}`;
     updateLlmButton();
   }
@@ -2165,7 +2165,7 @@
         html += `<p class="small muted">Chấm bằng: ${escapeHtml(r.checker.label)}${revealed && b0.checker_reason ? ` — lý do sai: ${escapeHtml(b0.checker_reason)}` : ''}.</p>`;
       }
       if (diff) {
-        html += `<p class="small muted">Khác từ dòng ${diff.line + 1}, từ thứ ${diff.tok + 1}</p>`;
+        html += `<p class="small muted">Khác ngay từ dòng ${diff.line + 1}, từ thứ ${diff.tok + 1}</p>`;
       }
       if ((r.nondeterministic || []).length) {
         // orchestrator._changed: chạy lại cùng input ra output khác → phản ví dụ có thể không lặp lại khi tự chạy
@@ -2970,8 +2970,9 @@
         const why = M.sus.why === 'sanitizer' ? 'sanitizer báo lỗi ở đây'
           : M.sus.why === 'tle' ? 'chạy nhiều nhất trên input quá giờ'
           : M.sus.why === 'output' ? 'số giá trị in thừa / in sai khớp số lần chạy dòng này (xem tab Dòng nghi ngờ)'
-          : `Ochiai cao nhất${loc.tie_size > 1 ? ` · đồng hạng ${loc.tie_size} dòng, chưa chắc là dòng lỗi`
-            : ((loc.ranking || [])[0] || {}).branch != null ? ' · tách khỏi các dòng cùng điểm nhờ một nhánh của dòng này' : ''}`;
+          : `dòng bị nghi ngờ nhất${loc.tie_size > 1 ? ` · ${loc.tie_size} dòng cùng mức nghi ngờ, chưa chắc là dòng lỗi`
+            : ((loc.ranking || [])[0] || {}).branch != null
+              ? ' · nhiều dòng cùng điểm, dòng này đứng đầu vì test sai đi vào một nhánh của nó (if, vòng lặp) nhiều hơn test đúng' : ''}`;
         html += `<p class="small tg-sus"><strong>Nghi ngờ:</strong> ${escapeHtml(why)}</p>`;
       }
       if (n.kind !== 'entry' && n.kind !== 'exit') html += codeBlock(codeLines(n.start, n.end ?? n.start), 'wrap');
@@ -3095,7 +3096,7 @@
     } else {
       note = '';
     }
-    note = `Mỗi chấm là một test${M.mode === 'verdict' ? '' : '; nét nối = các test đi cùng một đường trong code'}. ${note}`.trim();
+    note = `Mỗi điểm tròn là một test${M.mode === 'verdict' ? '' : '; nét nối = các test đi cùng một đường trong code'}. ${note}`.trim();
     $('cfg-note').textContent = note;
     tgLegend();
   }
