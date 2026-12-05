@@ -51,25 +51,36 @@
       </a>
       <div class="header-tools">
         <div id="user-box" class="user-box" hidden></div>
+      </div>
+    </div>
+    <!-- Thiết kế lại 05/12/2026 theo trang Quản lý: hàng trên là tài khoản, hàng này là điều hướng (trái) và trạng thái,
+         cài đặt hiển thị (phải); biểu tượng Lucide (ui/vendor/lucide). -->
+    <nav class="top-nav" aria-label="Điều hướng">
+      <div class="top-nav-links">
+        <button type="button" class="nav-btn" id="btn-classes" data-auth-only hidden><i data-icon="school"></i>Lớp</button>
+        <button type="button" class="nav-btn" id="btn-roadmap-top" data-auth-only hidden><i data-icon="route"></i>Lộ trình</button>
+        <button type="button" class="nav-btn" id="btn-history" data-auth-only hidden><i data-icon="history"></i>Lịch sử</button>
+        <button type="button" class="nav-btn" id="btn-welcome" hidden><i data-icon="circle-help"></i>Hướng dẫn</button>
+        <button type="button" class="nav-btn" id="btn-glossary" hidden><i data-icon="book-a"></i>Thuật ngữ</button>
+      </div>
+      <div class="top-nav-tools">
         <p id="status-chip" class="status-chip" data-state="checking">
           <span class="status-dot" aria-hidden="true"></span>
           <span id="status-text">Đang kiểm tra máy chủ…</span>
           <span id="status-detail" class="visually-hidden"></span>
         </p>
-        <button type="button" id="btn-welcome" class="btn btn-ghost btn-sm" hidden>Hướng dẫn</button>
-        <button type="button" id="btn-glossary" class="btn btn-ghost btn-sm" hidden>Thuật ngữ</button>
-        <button type="button" id="btn-present" class="btn btn-ghost btn-sm" aria-pressed="false" aria-label="Chế độ trình bày">Trình bày</button>
-        <fieldset id="theme-toggle" class="segmented segmented-sm">
+        <button type="button" id="btn-present" class="nav-btn nav-icon" aria-pressed="false" aria-label="Chế độ trình bày" title="Chế độ trình bày: chữ lớn hơn"><i data-icon="presentation"></i></button>
+        <fieldset id="theme-toggle" class="segmented segmented-sm segmented-icons">
           <legend class="visually-hidden">Giao diện</legend>
           <input type="radio" name="theme" id="theme-light" value="light">
-          <label for="theme-light">Sáng</label>
+          <label for="theme-light" title="Sáng"><i data-icon="sun"></i><span class="visually-hidden">Sáng</span></label>
           <input type="radio" name="theme" id="theme-dark" value="dark">
-          <label for="theme-dark">Tối</label>
+          <label for="theme-dark" title="Tối"><i data-icon="moon"></i><span class="visually-hidden">Tối</span></label>
           <input type="radio" name="theme" id="theme-system" value="system">
-          <label for="theme-system" title="Theo hệ thống">Tự động</label>
+          <label for="theme-system" title="Tự động theo hệ thống"><i data-icon="monitor"></i><span class="visually-hidden">Tự động</span></label>
         </fieldset>
       </div>
-    </div>
+    </nav>
   </header>
 
   <nav class="steps-wrap" aria-label="Các bước">
@@ -501,6 +512,7 @@
     <div id="roadmap-body"></div>
   </dialog>
 
+  <script src="vendor/lucide/icons.js"></script>
   <script src="auth.js"></script>
   <script src="app.js"></script>
   <script src="welcome.js"></script>

@@ -1387,6 +1387,59 @@ const [base] = process.argv.slice(2);
 """
 
 
+# Đầu trang chấm thiết kế lại 05/12/2026 theo trang Quản lý: hàng tài khoản (có biểu tượng) tách khỏi hàng điều hướng;
+# bộ đề lớp chỉ tô đỏ bài chưa nộp mà đã quá hạn. /api/classes giả lập ba bài: chưa nộp quá hạn, đã nộp quá hạn, còn hạn.
+HEADER_NAV = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const out = {};
+  for (const width of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 860 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const now = Date.now() / 1000;
+    const study = [{ id: 7, name: 'Thử hạn', solved: 0, next: null, problems: [
+      { id: 'dem_o_tuong', title: 'Chưa nộp quá hạn', status: 'new', due: now - 86400 },
+      { id: 'b2', title: 'Đã nộp quá hạn', status: 'tried', due: now - 86400 },
+      { id: 'b3', title: 'Còn hạn', status: 'new', due: now + 86400 }] }];
+    await page.route('**/api/classes', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ ok: true, study, classes: [] }) }));
+    await page.goto(base + '/');
+    await page.evaluate(async (w) => fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ consent: true, email: `dau.trang${w}@student.tdmu.edu.vn`, password: '12345678' }) }), width);
+    await page.goto(base + '/');
+    await page.waitForSelector('#btn-history:not([hidden])');
+    await page.waitForSelector('#pkg-list .pkg-item');
+    out[width] = await page.evaluate(() => {
+      const box = document.getElementById('user-box');
+      const nav = document.querySelector('.top-nav');
+      const vis = (id) => { const b = document.getElementById(id); return !!b && !b.hidden && b.getClientRects().length > 0; };
+      return {
+        account: [...box.querySelectorAll('a, button')].map((b) => b.textContent.trim()),
+        accountIcons: box.querySelectorAll('svg.ic').length,
+        navInBox: !!box.querySelector('#btn-classes, #btn-history, #btn-roadmap-top'),
+        navVisible: ['btn-classes', 'btn-roadmap-top', 'btn-history'].map(vis),
+        navInNav: ['btn-classes', 'btn-roadmap-top', 'btn-history', 'btn-welcome', 'btn-glossary', 'status-chip', 'theme-toggle']
+          .every((id) => nav.contains(document.getElementById(id))),
+        navIcons: nav.querySelectorAll('svg.ic').length,
+        themeNames: [...document.querySelectorAll('#theme-toggle label')].map((l) => l.textContent.trim()),
+        metas: [...document.querySelectorAll('#pkg-list .pkg-item')].map((b) => {
+          const m = b.querySelector('.pkg-meta');
+          return [m.classList.contains('is-late'), m.textContent];
+        }),
+        wide: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    out[width].errors = errors;
+    await page.close();
+  }
+  console.log(JSON.stringify(out));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 # Kho đề: Quản trị sửa thông tin đề có sẵn (chủ đề, độ khó, kho); giảng viên khác thấy "chỉ người đăng sửa"; lọc
 # "Kho riêng của tôi". In JSON.
 BANK = r"""
@@ -1482,6 +1535,8 @@ class ClassUiTests(unittest.TestCase):
         cls.subs_wide.write_text(SKIP_WELCOME + SUBS_WIDE, encoding="utf-8")
         cls.todo_load.write_text(SKIP_WELCOME + TODO_LOAD, encoding="utf-8")
         cls.history_cf.write_text(SKIP_WELCOME + HISTORY_CF, encoding="utf-8")
+        cls.header_nav = cls.tmp / "header_nav.js"
+        cls.header_nav.write_text(SKIP_WELCOME + HEADER_NAV, encoding="utf-8")
         cls.history_same = cls.tmp / "history_same.js"
         cls.history_same.write_text(SKIP_WELCOME + HISTORY_SAME, encoding="utf-8")
         pkg = cls.tmp / "packages" / "dem_o_tuong"
@@ -1514,6 +1569,29 @@ class ClassUiTests(unittest.TestCase):
         cls.server.terminate()
         cls.server.wait(30)
         shutil.rmtree(cls.tmp, True)
+
+    def test_header_groups_account_and_navigation_and_only_unsubmitted_overdue_is_red(self):
+        """Góp ý 05/12/2026: đầu trang chấm rối (13 nút cùng kiểu, hai hàng). Nay hàng trên chỉ có tài khoản, hàng điều
+        hướng có biểu tượng; bộ đề chỉ tô đỏ bài chưa nộp mà đã quá hạn."""
+        r = subprocess.run([NODE, str(self.header_nav), self.base], cwd=ROOT, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        for width, o in out.items():
+            with self.subTest(width=width):
+                self.assertEqual(o["errors"], [])
+                self.assertEqual(o["account"], ["Dữ liệu của tôi", "Đăng xuất"])
+                self.assertEqual(o["accountIcons"], 2)
+                self.assertFalse(o["navInBox"])
+                self.assertEqual(o["navVisible"], [True, True, True])
+                self.assertTrue(o["navInNav"])
+                self.assertGreaterEqual(o["navIcons"], 8)  # 5 nút điều hướng (2 nút ẩn vẫn có hình), Trình bày, 3 nút giao diện
+                self.assertEqual(o["themeNames"], ["Sáng", "Tối", "Tự động"])  # tên cho trình đọc màn hình
+                late = [m[0] for m in o["metas"]]
+                self.assertEqual(late, [True, False, False])
+                self.assertIn("(đã qua)", o["metas"][1][1])  # đã nộp quá hạn: vẫn ghi, chỉ không tô đỏ
+                self.assertNotIn("(đã qua)", o["metas"][2][1])
+                self.assertLessEqual(o["wide"], 0)
 
     def test_problem_bank_tab(self):
         from unittest import mock

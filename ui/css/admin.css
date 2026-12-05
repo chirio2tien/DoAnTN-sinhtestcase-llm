@@ -1,7 +1,6 @@
 /* Trang quản lý (admin.html): gọn, mỗi lúc một tab */
 .admin-page { gap: var(--space-4); }
 /* Menu nhóm (thiết kế lại 29/11/2026): trắng, xám, một màu chủ đạo; biểu tượng Lucide nét mảnh (ui/vendor/lucide) */
-.ic { width: 18px; height: 18px; flex: none; }
 .ic-caret { width: 14px; height: 14px; opacity: 0.6; }
 .adm-nav { position: relative; }
 .adm-nav-list { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }

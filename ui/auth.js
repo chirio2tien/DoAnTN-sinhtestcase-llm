@@ -185,10 +185,16 @@
     setTimeout(() => dlg.querySelector('#auth-email').focus(), 0);
   }
 
+  // Biểu tượng Lucide (ui/vendor/lucide/icons.js); trang không nạp bộ biểu tượng thì chỉ còn chữ
+  const icon = (name) => (window.DoanIcon ? window.DoanIcon(name) : '');
+  const paintIcons = (root) => root.querySelectorAll('i[data-icon]').forEach((i) => { i.outerHTML = icon(i.dataset.icon); });
+
   function renderUserBox() {
     const box = document.getElementById('user-box');
     if (!box) return;
     const u = state.user;
+    // nút chỉ dùng được khi đã đăng nhập (Lớp, Lộ trình, Lịch sử trên hàng điều hướng của trang chấm)
+    document.querySelectorAll('[data-auth-only]').forEach((b) => { b.hidden = !(state.auth && u); });
     if (!state.auth || !u) { box.hidden = true; box.innerHTML = ''; return; }
     const manage = u.perms.includes('stats') || u.perms.includes('problems');
     const here = /((admin|privacy)\.html|\/quan-ly)$/.test(window.location.pathname);  // trang không phải trang chấm
@@ -196,10 +202,10 @@
     // @tdmu.edu.vn chưa xác minh email: là Sinh viên tới khi Quản trị duyệt (src/auth.py trust_staff_email)
     const wait = u.staff_request ? ' <span class="badge badge-warning" title="Email chưa xác minh nên tài khoản đang là Sinh viên. Quản trị duyệt xong thì có quyền Giảng viên.">chờ duyệt Giảng viên</span>' : '';
     box.innerHTML = `<span class="user-chip" title="${esc(u.email)}"><span class="user-role">${esc(ROLE_VI[u.role] || u.role)}</span>${esc(u.name || u.email.split('@')[0])}${wait}</span>` +
-      (manage && !here ? '<a class="btn btn-ghost btn-sm" href="quan-ly">Quản lý</a>' : '') +
-      (privacy ? '' : '<a class="btn btn-ghost btn-sm" href="privacy.html">Dữ liệu của tôi</a>') +
-      (here ? '<a class="btn btn-ghost btn-sm" href="./">Trang chấm</a>' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-classes">Lớp</button><button type="button" class="btn btn-ghost btn-sm" id="btn-roadmap-top">Lộ trình</button><button type="button" class="btn btn-ghost btn-sm" id="btn-history">Lịch sử</button>') +
-      '<button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Đăng xuất</button>';
+      (manage && !here ? `<a class="btn btn-ghost btn-sm btn-ic" href="quan-ly" title="Quản lý">${icon('layout-dashboard')}<span class="btn-text">Quản lý</span></a>` : '') +
+      (privacy ? '' : `<a class="btn btn-ghost btn-sm btn-ic" href="privacy.html" title="Dữ liệu của tôi">${icon('shield-check')}<span class="btn-text">Dữ liệu của tôi</span></a>`) +
+      (here ? `<a class="btn btn-ghost btn-sm btn-ic" href="./" title="Trang chấm">${icon('house')}<span class="btn-text">Trang chấm</span></a>` : '') +
+      `<button type="button" class="btn btn-ghost btn-sm btn-ic" id="btn-logout" title="Đăng xuất">${icon('log-out')}<span class="btn-text">Đăng xuất</span></button>`;
     box.hidden = false;
     box.querySelector('#btn-logout').addEventListener('click', async () => {
       await post('/api/auth/logout').catch(() => {});
@@ -217,6 +223,8 @@
     } catch (e) {
       state.auth = false; // máy chủ cũ / mất kết nối: trang tự báo lỗi như trước
     }
+    const header = document.querySelector('.site-header');
+    if (header) paintIcons(header);
     renderUserBox();
     // nút thêm/tạo đề trên trang chấm chỉ cho Giảng viên, Quản trị
     document.documentElement.classList.toggle('no-problems-perm', state.auth && !(state.user && state.user.perms.includes('problems')));

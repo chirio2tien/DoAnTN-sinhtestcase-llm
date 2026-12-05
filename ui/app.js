@@ -726,8 +726,9 @@
     const now = Date.now() / 1000;
     if (set) {
       list.innerHTML = set.problems.map((p, i) => {
-        const late = p.due && p.due < now && p.status !== 'ac';
-        const meta = [SET_STATUS[p.status] || '', p.due ? `hạn ${dayVi(p.due)}${late ? ' (đã qua)' : ''}` : ''].filter(Boolean).join(' · ');
+        const past = p.due && p.due < now && p.status !== 'ac';
+        const late = past && p.status === 'new';  // chỉ tô đỏ bài chưa nộp mà đã quá hạn (góp ý 05/12/2026)
+        const meta = [SET_STATUS[p.status] || '', p.due ? `hạn ${dayVi(p.due)}${past ? ' (đã qua)' : ''}` : ''].filter(Boolean).join(' · ');
         return `<div role="listitem"><button type="button" class="pkg-item" aria-pressed="false" data-pkg="${escapeAttr(p.id)}" data-status="${escapeAttr(p.status)}">` +
           `<span class="pkg-title">${i + 1}. ${escapeHtml(p.title)}${p.id === set.next ? ' <span class="badge badge-info">làm tiếp</span>' : ''}</span>` +
           `<span class="pkg-meta${late ? ' is-late' : ''}">${escapeHtml(meta)}</span>` +
@@ -968,7 +969,8 @@
     if (!btn || !st || !st.auth || !st.user) return;
     let n = 0;
     try { n = (await api('/api/comments/unseen')).count || 0; } catch (e) { return; }
-    btn.innerHTML = `Lịch sử${n ? ` <span class="badge badge-warning">${n}</span>` : ''}`;
+    const ic = window.DoanIcon ? window.DoanIcon('history') : '';
+    btn.innerHTML = `${ic}Lịch sử${n ? ` <span class="badge badge-warning">${n}</span>` : ''}`;
     btn.setAttribute('aria-label', n ? `Lịch sử, ${n} nhận xét mới của giảng viên` : 'Lịch sử');
   }
 

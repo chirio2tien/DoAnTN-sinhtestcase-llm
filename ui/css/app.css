@@ -102,6 +102,31 @@ img { max-width: 100%; }
 .brand-sub { font-size: var(--fs-sm); color: var(--muted); }
 .header-tools { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; justify-content: flex-end; }
 
+/* Biểu tượng Lucide (ui/vendor/lucide), dùng chung trang chấm và trang Quản lý */
+.ic { width: 18px; height: 18px; flex: none; }
+.btn-ic { display: inline-flex; align-items: center; gap: 6px; }
+.btn-ic .ic { width: 16px; height: 16px; }
+/* Hàng điều hướng trang chấm (thiết kế lại 05/12/2026), cùng kiểu menu trang Quản lý (.adm-top) */
+.top-nav {
+  position: relative; max-width: 1360px; margin: 0 auto; padding: 0 var(--space-5) var(--space-2);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); flex-wrap: wrap;
+}
+.top-nav-links, .top-nav-tools { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.top-nav-tools { gap: var(--space-2); flex-wrap: wrap; }
+.nav-btn {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-3);
+  border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text);
+  font: 600 var(--fs-md) var(--font-sans); white-space: nowrap; cursor: pointer;
+}
+.nav-btn[hidden] { display: none; }
+.nav-btn:hover, .nav-btn[aria-pressed="true"] { background: var(--surface-2); }
+.nav-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.nav-btn .ic { color: var(--muted); }
+.nav-icon { width: 40px; padding: 0; justify-content: center; }
+.segmented-icons { flex-wrap: nowrap; flex: none; }
+.segmented-icons label { padding: 2px 8px; }
+.segmented-icons .ic { width: 16px; height: 16px; }
+
 .status-chip {
   display: inline-flex; align-items: center; gap: var(--space-2);
   margin: 0;
@@ -764,6 +789,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   .brand-title { font-size: var(--fs-lg); }
   .brand-sub { font-size: var(--fs-xs); }
   .header-tools { justify-content: flex-start; width: 100%; }
+  .top-nav { padding: 0 var(--space-4) var(--space-2); }
+  .top-nav-links { width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .nav-btn { min-height: 36px; padding: 0 var(--space-2); font-size: var(--fs-sm); }
+  .top-nav-links { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+  .top-nav-tools { flex-wrap: nowrap; width: 100%; }
+  .top-nav-tools .status-chip { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .user-box .btn-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .user-box .btn-ic { min-width: 0; padding: 0 10px; gap: 0; }
+  .user-box { flex-wrap: nowrap; }
+  .user-box .user-chip { min-width: 0; }
   .header-orbits { width: 90%; }
   .steps-wrap { padding: var(--space-3) var(--space-2) 0; }
   .step a { font-size: var(--fs-xs); }
