@@ -253,8 +253,9 @@ class RunPythonTests(unittest.TestCase):
         self.assertEqual(info["exprs"], ["s", "a[i]", "i"])  # a[i] cả cụm, không lấy riêng a
         self.assertEqual(out["hits"], [["0", "3", "0"], ["3", "1", "1"], ["4", "4", "2"], ["8", "2", "3"]])
         self.assertEqual(self.watch(6, "s")[1]["hits"], [["10"]])  # câu lệnh hai dòng: một lần
-        info, out = self.watch(8)  # vòng lặp một dòng: đúng 4 lần, trước thân
-        self.assertEqual((info["mode"], [h[0] for h in out["hits"]]), ("loop", ["3", "1", "4", "2"]))
+        if sys.version_info >= (3, 11):  # dưới 3.11 harness chỉ có sự kiện dòng, không tách được thân cùng dòng
+            info, out = self.watch(8)  # vòng lặp một dòng: đúng 4 lần, trước thân
+            self.assertEqual((info["mode"], [h[0] for h in out["hits"]]), ("loop", ["3", "1", "4", "2"]))
         info, out = self.watch(9)  # hàm có docstring: câu lệnh đầu là dòng 11
         self.assertEqual((info["at"], out["hits"]), (11, [["3", "0"], ["2", "2"], ["1", "4"], ["0", "6"]]))
         self.assertEqual(self.watch(5, "a[i+1], zz")[1]["hits"][3], ["<lỗi IndexError>", "<chưa có>"])

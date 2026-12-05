@@ -256,6 +256,7 @@ def _start_session(work_dir: Path) -> str:
         "--label", f"doantn.host={socket.gethostname()}", "--label", f"doantn.pid={os.getpid()}",
         "--network=none",
         f"--memory={MEMORY}",
+        f"--memory-swap={MEMORY}",  # bằng --memory: không cho dùng swap; mặc định Docker cho thêm swap bằng MEMORY
         f"--cpus={CPUS}",
         f"--pids-limit={PIDS}",
         "--cap-drop", "ALL",

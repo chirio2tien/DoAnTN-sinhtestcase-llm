@@ -229,6 +229,38 @@ Bản ngày 17/11/2026 cần thêm hai việc:
   thành Giảng viên trước bản này (vd tài khoản thử `giangvien.test@tdmu.edu.vn`) giữ nguyên vai trò: Quản trị rà lại
   danh sách và hạ những tài khoản không phải giảng viên thật về Sinh viên.
 
+### Tự cập nhật bằng GitHub Actions
+
+`.github/workflows/ci-cd.yml` chạy toàn bộ test (`python -m unittest discover -s tests`, Python 3.10, Docker và image
+sandbox) cho mỗi lần push và pull request. Push vào `main` mà test qua thì Actions SSH vào máy chủ và chạy
+`deploy/cap_nhat.sh <SHA vừa test>`. Script làm đúng các bước 0–4 ở trên: ghi commit đang chạy vào
+`/opt/doantn-ban-on-dinh.txt`, sao lưu, chuyển sang SHA đó, dựng lại image khi `docker/` đổi, khởi động lại và chờ
+`/api/health` báo `ok` với `sandbox.mode` là `docker` trong 60 giây. Không đạt thì script tự quay về commit cũ, in 30
+dòng log dịch vụ và báo lỗi, nên lượt chạy trên GitHub có màu đỏ. Bước cuối của workflow gọi
+`https://svtdmu.id.vn/api/health` từ ngoài.
+
+Máy chủ phải theo dõi `main` (`git checkout -B main origin/main` trong `/opt/doantn`). Cài một lần:
+
+```bash
+# Trên máy chủ: script nằm ngoài repo để một commit mới không tự đổi được lệnh chạy bằng root
+sudo install -m 755 /opt/doantn/deploy/cap_nhat.sh /usr/local/sbin/doantn-cap-nhat
+
+# Trên máy có gh: khóa riêng cho Actions, chỉ chạy được script trên
+ssh-keygen -t ed25519 -N "" -C github-actions-deploy -f gha_deploy
+echo "command=\"/usr/local/sbin/doantn-cap-nhat\",restrict $(cat gha_deploy.pub)" | ssh root@<máy chủ> 'cat >> ~/.ssh/authorized_keys'
+ssh-keyscan -p <cổng SSH> <IP máy chủ> > kh
+gh secret set DEPLOY_SSH_KEY < gha_deploy
+gh secret set DEPLOY_KNOWN_HOSTS < kh
+gh secret set DEPLOY_HOST --body <IP máy chủ>
+gh secret set DEPLOY_PORT --body <cổng SSH>
+rm gha_deploy
+```
+
+Với khóa này, lệnh SSH nào khác SHA 40 ký tự đều bị từ chối ("Cần SHA đủ 40 ký tự"); khóa lộ thì người cầm chỉ cập
+nhật được máy chủ sang một commit trong 50 commit gần nhất của `main`. Khi sửa `deploy/cap_nhat.sh` phải chạy lại lệnh `install` ở trên.
+Tắt tự cập nhật: xóa dòng `github-actions-deploy` trong `/root/.ssh/authorized_keys`. Cách cập nhật bằng tay ở trên vẫn
+dùng được, chạy tay script: `sudo doantn-cap-nhat <SHA>`.
+
 ## Sao lưu và khôi phục
 
 Một bản sao lưu là một file `backups/doantn-YYYYmmdd-HHMMSS.tar.gz` chứa mọi bảng của database, Bộ đề CLB, kho test và

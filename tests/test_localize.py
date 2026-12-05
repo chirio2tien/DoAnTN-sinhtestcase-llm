@@ -660,6 +660,7 @@ class DockerIsolationTests(unittest.TestCase):
         self.assertIn("noexec", hc["Tmpfs"]["/tmp"])
         if sandbox.MEMORY == "512m":
             self.assertEqual(hc["Memory"], 512 * 1024 * 1024)
+            self.assertEqual(hc["MemorySwap"], 512 * 1024 * 1024)  # không cộng thêm swap của máy chủ
 
     def test_asan_build_of_a_correct_program_never_crashes(self):
         """Người dùng báo ASan crash ngẫu nhiên khoảng 27% số lần chạy, cả với code đúng: clang 14–17 với kernel đặt

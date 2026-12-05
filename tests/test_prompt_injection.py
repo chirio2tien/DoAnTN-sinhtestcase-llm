@@ -393,11 +393,12 @@ class TranslateOutputTests(unittest.TestCase):
         RuntimeError → vẫn dịch bằng MyMemory như khi chưa có LLM, không báo lỗi thô cho người dùng."""
         import json
 
-        import httpx
         import openai
 
-        errors = (openai.APIConnectionError(request=httpx.Request("POST", "http://127.0.0.1/v1")),
-                  json.JSONDecodeError("Expecting value", "<html>", 0))
+        # openai 3.x không còn kéo theo httpx: dựng lỗi mà không gọi __init__ (đòi đối tượng request của httpx)
+        conn = openai.APIConnectionError.__new__(openai.APIConnectionError)
+        Exception.__init__(conn, "Connection error.")
+        errors = (conn, json.JSONDecodeError("Expecting value", "<html>", 0))
         for exc in errors:
             with mock.patch.object(llm, "available", return_value=True), \
                     mock.patch.object(llm, "chat", side_effect=exc), \
