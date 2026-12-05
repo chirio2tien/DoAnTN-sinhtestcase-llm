@@ -23,9 +23,21 @@ sum_limits:
 hằng số nguyên. `sum_limits` kiểm tra tổng biến số hoặc tổng độ dài trường qua các test.
 Trường `int_array` hỗ trợ `distinct: true`, `sorted: true`, `permutation: true`
 (hoán vị 1..n). Trường `edge_list` hỗ trợ `allow_self_loops`, `allow_multi_edges`,
-`directed`, `connected`, `tree`, `weight: {min: 1, max: 100}`.
+`directed`, `connected`, `tree`, `weight: {min: 1, max: 100}` hoặc miền rời rạc
+`weight: {values: [1, 2, 5]}`.
 `connected` kiểm tra liên thông vô hướng (liên thông yếu nếu directed).
 Không tự giả định đồ thị cấm khuyên/cạnh trùng khi chưa khai báo.
+
+Với đề tải về, `extract_constraints_from_text` (`src/problem_ingest/ingest.py`) điền các khóa
+này từ câu chữ của đề: `u_i ≠ v_i` hoặc "no self-loops" thành `allow_self_loops: false`,
+`c_i ∈ {1,2}` hoặc `1 ≤ w_i ≤ 10^9` thành `weight`, "the sum of n over all test cases does
+not exceed 10^5" thành `sum_limits` (chỉ với đề nhiều test). Trước ngày 05/12/2026 đề 2292F
+thiếu cả ba khóa, bộ sinh tạo cạnh `2 1 51` và bài đúng bị báo lỗi bộ nhớ vì truy cập `g[51]`.
+
+`orchestrator._run` kiểm lại mọi test tự sinh (bộ sinh, test theo hằng số trong code, kho
+test) bằng `invalid_reason` ngay trước khi chấm. Test sai ràng buộc bị loại và ghi vào
+`result["invalid_tests"]` (số lượng, tối đa 3 ví dụ kèm lý do); trang chấm ghi "Đã loại k test
+không hợp lệ" dưới bảng subtask. Ví dụ và test chính thức của đề không qua bước này.
 
 Generator hiện vẫn dựa vào các mẫu cấu trúc có sẵn; validator có thể loại những mẫu
 không đáp ứng quan hệ bổ sung. Chưa bảo đảm sinh đủ ca cho mọi schema có ràng buộc phức tạp.
