@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from unittest import mock
 
-from src import auth
+from src import auth, db
 from src.llm import client as llm
 from tests.test_security import _load_serve_web
 
@@ -426,7 +426,7 @@ class ServerAuthTests(DataDirCase):
             self.assertEqual(self.call(anon, "/api/admin/health")[0], 401)
             # trang chính sách dữ liệu (đọc trước khi đăng ký) vẫn báo code gửi cho bên nào và lưu ở đâu: chỉ tên bên
             code, data = self.call(anon, "/api/privacy")
-            self.assertEqual((code, data["llm"], data["providers"], data["db"]), (200, False, [], "sqlite"))
+            self.assertEqual((code, data["llm"], data["providers"], data["db"]), (200, False, [], db.backend()))
             with mock.patch.object(self.web, "_llm_status", return_value={"available": True}):
                 self.assertEqual(self.call(anon, "/api/privacy")[1]["providers"], ["deepseek"])
             for c in (gv, sv):
