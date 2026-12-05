@@ -102,6 +102,30 @@ class OracleReuseTests(unittest.TestCase):
         self.assertTrue(third["oracle"]["reused"])
         self.assertEqual(api_run.result_summary(third)["verdict"], "WA")  # bản chép vẫn chạy và bắt w = 2
 
+    def test_saved_vote_is_not_run_again(self):
+        """05/12/2026: lượt dùng lại lời giải đã lưu vẫn chạy mọi lời giải trên mọi test để bỏ phiếu lại và chạy lại ví
+        dụ. Kết quả bỏ phiếu lưu cùng lời giải: lượt sau không chạy các lời giải đã lưu, kết quả như cũ."""
+        from src.solver import brute
+        self.run_web()
+        second = self.run_web()  # lượt dùng lại đầu tiên: bỏ phiếu một lần rồi lưu
+        self.assertTrue(self.bank().oracle().get("vote"))
+        real_batch, real_verify, ran = sandbox.batch_run, brute._verify_samples, []
+
+        def batch(binary, inputs, *a, **kw):
+            ran.append(Path(binary).name)
+            return real_batch(binary, inputs, *a, **kw)
+
+        def verify(*a, **kw):
+            ran.append("verify")
+            return real_verify(*a, **kw)
+        with mock.patch("src.solver.brute.sandbox.batch_run", side_effect=batch), \
+                mock.patch("src.solver.brute._verify_samples", side_effect=verify):
+            third = self.run_web()
+        self.assertEqual(ran, [])
+        self.assertTrue(third["oracle"]["reused"])
+        self.assertEqual(third["oracle"]["consensus"], second["oracle"]["consensus"])
+        self.assertEqual(api_run.result_summary(third)["verdict"], "WA")
+
     def test_consensus_build_keeps_binaries_for_the_next_run(self):
         from src.solver import brute
         problem = orchestrator.load_from_benchmark_dir(P001)

@@ -565,9 +565,16 @@ Lượt chấm trên web còn tiết kiệm theo hai cách, cả hai không đ�
 - **Dừng sớm** (`fail_fast`): ví dụ hoặc test nhỏ đã ra test sai thì bỏ test lớn, đo biên, vòng guided và đo độ phức
   tạp (giữ đo độ phức tạp khi lỗi là TLE); test lớn dừng ở test sai đầu tiên. Đo trên máy 4 CPU: p001 5,8 → 2,5 s,
   p006 5,7 → 3,2 s, p019 (TLE) 53 → 21,5 s; bài AC không bỏ bước nào. Các bước đã bỏ ghi ở `result.fail_fast.skipped`.
-- **Kho test theo đề** (`src/testbank.py`, khóa = đề + ví dụ + ràng buộc, không phụ thuộc code): test từng làm một
+- **Kho test theo đề** (`src/testbank.py`, không phụ thuộc code): khóa gồm đề, ví dụ, ràng buộc và cách so output.
+  Đề bỏ khác biệt khoảng trắng, hoa thường, `$` và dấu gạch ngược của LaTeX; ràng buộc YAML được đọc rồi ghi lại theo
+  thứ tự khóa cố định. Câu chữ của đề phải nằm trong khóa: 4A ("w tách được thành hai số chẵn dương") và đề "w chia hết
+  cho 4" có cùng w ≤ 100, cùng output YES/NO, cùng ví dụ `8` → `YES`, nhưng `6` ra YES ở đề đầu và NO ở đề sau.
+  Test từng làm một
   bài nộp trước sai chạy ngay sau ví dụ (đồ thị kiểm thử ghi nguồn "test từng bắt lỗi bài nộp trước"); đáp án oracle
-  đã tính (theo từng oracle) và output bộ sinh LLM được dùng lại, không chạy lại. Số liệu ở `result.test_bank`.
+  đã tính (theo từng oracle) và output bộ sinh LLM được dùng lại, không chạy lại, kể cả khi chạy test theo lô trên Docker.
+  Bộ test sinh từ ràng buộc lưu ở `<khóa>.suite.json` (đổi mã bộ sinh thì sinh lại); lời giải LLM đã lưu giữ cả kết
+  quả bỏ phiếu, nên lượt nộp lại không chạy lại các lời giải. Đo 05/12/2026 (LLM tắt, không Docker): p008 nộp lại
+  5,34 → 3,98 s, bước sinh test 1,65 → 0,02 s. Số liệu ở `result.test_bank`.
   Kho nằm trên máy chủ ở `.cache/testbank/` (đổi bằng `DOANTN_TESTBANK_DIR`), mỗi đề một file `<khóa>.json`, giữ nguyên
   văn tối đa 20 input (mỗi input ≤ 64 KB). Khóa khác nhau nên test của đề này không chạy cho đề khác: thấy input của
   bài khác đứng ngay sau ví dụ (vd lưới `1 1` / `.` khi nộp 231A) nghĩa là lượt đó đã chấm bài khác, xem dòng "Đề: …"

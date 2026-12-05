@@ -66,6 +66,23 @@ LLM_STATEMENT_ONLY = ("gen", "spec")  # prompt chỉ có đề, không có code 
 BIG_ORACLE_MISSES = 3  # hụt từng ấy lần liền (quá giờ / không đủ đa số) thì thôi hỏi ở lượt này
 # Python: đo dòng nóng của test TLE bằng settrace (chậm ~10–15×) trên input đã thu nhỏ còn ≤ TLE_PROBE_S
 PY_PROFILE_TIMEOUT_S = 20.0
+SUITE_CODE_KEYS = 50  # số bộ hằng số trong code (test theo code) nhớ cho mỗi đề
+_GEN_FILES = ("suites.py", "generator.py", "validation.py")
+_gen_version: list[str] = []
+
+
+def _sha1(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+
+def _suite_tag(constraints: dict, subtasks: bool) -> str:
+    """Nhãn bộ test đã lưu của đề: ràng buộc đã phân tích + chế độ subtask + mã nguồn bộ sinh. Đổi bộ sinh (bản mới
+    lên production) thì nhãn đổi, lượt sau sinh lại thay vì chấm trên bộ test cũ."""
+    if not _gen_version:
+        folder = Path(__file__).resolve().parent / "generator"
+        _gen_version.append(hashlib.sha1(b"".join((folder / f).read_bytes() for f in _GEN_FILES)).hexdigest())
+    raw = json.dumps([constraints, bool(subtasks), _gen_version[0]], sort_keys=True, default=str)
+    return _sha1(raw)[:16]
 
 
 def _report_dir() -> Path:
@@ -721,20 +738,37 @@ def _run(
     lap("static")
 
     code_tests: list[str] = []  # test sinh từ hằng số trong code nộp, ngoài bộ test cố định của đề (L08)
+    bank = testbank.Bank(testbank.problem_key(getattr(problem, "statement", ""), problem.samples,
+                                              problem.constraints_yaml, checker)) if test_bank else None
+    # bộ test đã sinh ở lượt trước của cùng đề (kho test): không sinh, không rút gọn lại
+    suite_tag = _suite_tag(constraints, subtasks) if bank is not None and gen_mode != "random" else ""
+    saved_suite = bank.suite(suite_tag) if suite_tag else None
+    code_key = hashlib.sha1(json.dumps(constants, sort_keys=True, default=str).encode("utf-8")).hexdigest()
     if gen_mode == "random":
         partition = _random_partition(constraints, seed)
     elif test_bank:
         # Web: bộ test của đề sinh chỉ từ đề (seed cố định) để mọi bài nộp cùng đề chấm trên một bộ, so được với nhau
         # (báo cáo kiểm thử 03/12/2026, L08: 2232B ra 25 … 55 test). Hằng số trong code (vd 37 → test 36, 37, 38) chỉ
         # thêm test, chạy như thường nhưng ghi nhãn "code" và không vào số đếm so sánh (result["suite"])
-        partition = generate_partitioned_suite(constraints, None, n_random=12)
-        with_code = generate_partitioned_suite(constraints, constants, n_random=12)
-        base = {t.strip() for k in ("small", "large", "max") for t in partition.get(k) or []}
-        code_tests = [t for k in ("small", "large") for t in with_code[k] if t.strip() not in base]
+        if saved_suite:
+            partition, base = saved_suite["partition"], set(saved_suite["base"])
+        else:
+            partition = generate_partitioned_suite(constraints, None, n_random=12)
+            base = {_sha1(t.strip()) for k in ("small", "large", "max") for t in partition.get(k) or []}
+        code_tests = (saved_suite or {}).get("code", {}).get(code_key)
+        if code_tests is None:
+            with_code = generate_partitioned_suite(constraints, constants, n_random=12)
+            code_tests = [t for k in ("small", "large") for t in with_code[k] if _sha1(t.strip()) not in base]
     else:
         partition = generate_partitioned_suite(constraints, constants, n_random=12)
-    result["generation"] = {"small": len(partition["small"]), "large": len(partition["large"]), "rejected": partition["rejected"]}
-    if subtasks:
+    if saved_suite:
+        result["generation"] = deepcopy(saved_suite["generation"])
+        if subtasks:
+            code_tests = code_tests[:TIER_CAP["small"]]
+    else:
+        result["generation"] = {"small": len(partition["small"]), "large": len(partition["large"]),
+                                "rejected": partition["rejected"]}
+    if subtasks and not saved_suite:
         result["generation"]["max"] = len(partition.get("max") or [])
         # Web (chấm theo subtask): mỗi nhóm bỏ test na ná, giữ một test mỗi dạng, vừa đủ (suites.reduce_tier; góp ý
         # 19/11/2026). Thực nghiệm (subtasks=False) giữ bộ đủ để số liệu không đổi.
@@ -743,7 +777,14 @@ def _run(
         partition = {**partition, **reduced}
         # test theo code nhắm đúng giá trị trong code (37 → 36, 37, 38): không gộp theo dạng, chỉ giới hạn số lượng
         code_tests = code_tests[:TIER_CAP["small"]]
-    log("generator", f"{gen_mode} {result['generation']}")
+    if suite_tag and test_bank:
+        codes = {**(saved_suite or {}).get("code", {}), code_key: code_tests}
+        if not saved_suite:
+            bank.put_suite({"tag": suite_tag, "partition": partition, "generation": result["generation"],
+                            "base": sorted(base), "code": codes})
+        elif code_key not in saved_suite.get("code", {}):
+            bank.put_suite({**saved_suite, "code": dict(list(codes.items())[-SUITE_CODE_KEYS:])})
+    log("generator", f"{gen_mode} {result['generation']}" + (" (bộ test đã lưu của đề)" if saved_suite else ""))
     lap("generation")
 
     # Sample đề = ground-truth Expected (ưu tiên hơn brute khi trùng stdin)
@@ -780,10 +821,8 @@ def _run(
     large_suite = list(dict.fromkeys(off["large"] + [t for t in partition["large"] if t.strip() not in sample_expected]))
     max_suite = list(dict.fromkeys(off["max"] + [t for t in partition.get("max") or []
                                                  if t.strip() not in sample_expected])) if subtasks else []
-    bank, bank_set = None, set()
-    if test_bank:
-        bank = testbank.Bank(testbank.problem_key(getattr(problem, "statement", ""), problem.samples,
-                                                  problem.constraints_yaml))
+    bank_set = set()
+    if bank is not None:
         killers = [k for k in bank.killers() if validate_input(k, constraints)]
         # Test từng làm bài nộp trước sai: chạy ngay sau ví dụ (rẻ, hay bắt lại lỗi phổ biến); test sinh lại trùng
         # test từng bắt lỗi (kể cả test lớn, chỉ lưu hash) cũng lên đầu nhóm của nó. Test giá trị lớn vào nhóm lớn:
@@ -849,7 +888,9 @@ def _run(
                                                                                       work_dir=str(work))
             if bank and oracle.verified and oracle.source == "llm" and oracle.runtime == "cpp":
                 bank.put_oracle({"runtime": "cpp", "codes": oracle.voter_codes or [oracle.code],
-                                 "checker": oracle.checker_code})
+                                 "checker": oracle.checker_code, "vote": oracle.vote})
+        elif oracle.vote and oracle.vote != (bank.oracle() or {}).get("vote"):
+            bank.put_oracle({**bank.oracle(), "vote": oracle.vote})  # lượt sau không chạy lại các lời giải để bỏ phiếu
     result["oracle"] = {
         "verified": oracle.verified,
         # verified | unverified (có ứng viên nhưng chưa khớp sample) | none (không có oracle nào)
@@ -1229,14 +1270,25 @@ def _run(
     if can_batch:
         user_outs = _batch_user(tests_to_run)
         # bản tham chiếu đủ nhanh cho mọi test (như _safe_brute); brute tự sinh chỉ chạy input nhỏ
-        brute_inputs = [t for t in tests_to_run if t.strip() not in sample_expected
+        # đáp án đã nhớ trong kho test (như _safe_brute): lượt nộp lại không chạy lại lời giải trên các test này
+        oid = testbank.oracle_id(oracle.code, oracle.runtime) if bank else None
+        known = {}
+        for t in tests_to_run if bank else []:
+            got = None if t.strip() in sample_expected else bank.answer(oid, t)
+            if got is not None:
+                known[t] = got
+        brute_inputs = [t for t in tests_to_run if t.strip() not in sample_expected and t not in known
                         and (oracle_mode == "reference" or is_small_input(t, constraints))]
         brute_map = dict(zip(brute_inputs, sandbox.batch_run(oracle.binary_path, brute_inputs))) if brute_inputs else {}
         brute_outs = [brute_map.get(t, {"timed_out": False, "exit_code": 0, "stdout": None}) for t in tests_to_run]
         for inp, ur, br in zip(tests_to_run, user_outs, brute_outs):
             total_runs += 1
-            if not (br.get('timed_out') or br.get('exit_code', 1) != 0):
+            if inp in known:
+                exp = known[inp]
+            elif not (br.get('timed_out') or br.get('exit_code', 1) != 0):
                 exp = _resolve_expected(inp, br.get('stdout'))
+                if bank and inp in brute_map and exp is not None:
+                    bank.put_answer(oid, inp, exp)
             else:
                 exp = _resolve_expected(inp, None)
             if ur['timed_out'] or ur.get('asan_report') or ur['exit_code'] != 0:

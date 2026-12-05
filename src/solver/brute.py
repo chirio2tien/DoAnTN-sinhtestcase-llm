@@ -46,6 +46,9 @@ class BruteForceResult:
     # mã nguồn để lưu vào kho test theo đề (testbank.Bank.put_oracle) và dựng lại lượt sau không cần LLM (reuse_oracle)
     voter_codes: list = field(default_factory=list)
     checker_code: str = ""
+    # kết quả bỏ phiếu trên bộ test lúc dựng (_consensus_result): lưu cùng lời giải trong kho test, lượt sau dùng lại
+    # thay vì chạy lại mọi lời giải trên mọi test
+    vote: dict = field(default_factory=dict)
 
 
 def _why_llm(exc: Exception | None) -> tuple[str, str]:
@@ -789,28 +792,46 @@ def _compile_saved(src: Path, code: str, work: Path) -> str:
     return binary
 
 
-def _consensus_result(good: list[tuple[str, str, str]], tests: list[str], match, how: str) -> BruteForceResult:
+def _vote_key(good: list, tests: list[str]) -> str:
+    """Khóa của một lần bỏ phiếu: tập lời giải (không theo thứ tự) + bộ test."""
+    codes = sorted(hashlib.sha1(g[0].encode("utf-8")).hexdigest() for g in good)
+    return hashlib.sha1("\0".join(codes + ["--"] + tests).encode("utf-8")).hexdigest()
+
+
+def _consensus_result(good: list[tuple[str, str, str]], tests: list[str], match, how: str,
+                      vote: dict | None = None) -> BruteForceResult:
     """good = (code, binary, kiểu prompt) của các lời giải đã qua ví dụ → bỏ phiếu trên tests, chọn bản khớp đa số
-    nhiều nhất làm oracle chính."""
+    nhiều nhất làm oracle chính. vote: kết quả bỏ phiếu đã lưu (BruteForceResult.vote); cùng lời giải và bộ test thì
+    dùng lại, không chạy lại các lời giải."""
     tests = list(dict.fromkeys(t if t.endswith("\n") else t + "\n" for t in tests))[:CONSENSUS_MAX_TESTS]
     for code, binary, _ in good:  # lượt sau dùng lại lời giải đã lưu thì không phải biên dịch lại
         _keep_binary(code, binary)
-    outputs = []
-    for _, binary, _ in good:
-        runs = sandbox.batch_run(binary, tests) if tests else []
-        outputs.append([None if (r.get("timed_out") or r.get("exit_code", 1) != 0) else (r.get("stdout") or "")
-                        for r in runs])
-    answers, disputed, agree = _vote(outputs, tests, match) if len(good) > 1 else ({}, set(), [0])
-    multi_answer = False  # đề có vẻ nhiều đáp án đúng: không bỏ phiếu theo chuỗi, kể cả cho input mới (voters rỗng)
-    note = f"oracle đồng thuận: {len(good)} lời giải LLM qua ví dụ ({how})"
-    if len(good) > 1 and tests and len(disputed) * 2 > len(tests):
-        # các bản khác nhau ở quá nửa số test: thường là đề nhiều đáp án đúng → không bỏ phiếu theo chuỗi
-        note += f"; khác nhau ở {len(disputed)}/{len(tests)} test (có thể đề nhiều đáp án) → dùng một bản"
-        answers, disputed = {}, set()
-        multi_answer = True
-    elif len(good) > 1:
-        note += f"; {len(answers)}/{len(tests)} test có đáp án đa số, {len(disputed)} test không đủ đa số (bỏ)"
-    best = max(range(len(good)), key=lambda i: agree[i])
+    key = _vote_key(good, tests)
+    shas = [hashlib.sha1(g[0].encode("utf-8")).hexdigest() for g in good]
+    if vote and vote.get("key") == key:
+        answers, disputed, multi_answer = dict(vote["answers"]), set(vote["disputed"]), bool(vote["multi"])
+        best = shas.index(vote["best"]) if vote.get("best") in shas else 0
+        note = vote["note"].replace("{how}", how)
+    else:
+        outputs = []
+        for _, binary, _ in good:
+            runs = sandbox.batch_run(binary, tests) if tests else []
+            outputs.append([None if (r.get("timed_out") or r.get("exit_code", 1) != 0) else (r.get("stdout") or "")
+                            for r in runs])
+        answers, disputed, agree = _vote(outputs, tests, match) if len(good) > 1 else ({}, set(), [0])
+        multi_answer = False  # đề có vẻ nhiều đáp án đúng: không bỏ phiếu theo chuỗi, kể cả cho input mới (voters rỗng)
+        note = f"oracle đồng thuận: {len(good)} lời giải LLM qua ví dụ ({{how}})"
+        if len(good) > 1 and tests and len(disputed) * 2 > len(tests):
+            # các bản khác nhau ở quá nửa số test: thường là đề nhiều đáp án → không bỏ phiếu theo chuỗi
+            note += f"; khác nhau ở {len(disputed)}/{len(tests)} test (có thể đề nhiều đáp án) → dùng một bản"
+            answers, disputed = {}, set()
+            multi_answer = True
+        elif len(good) > 1:
+            note += f"; {len(answers)}/{len(tests)} test có đáp án đa số, {len(disputed)} test không đủ đa số (bỏ)"
+        best = max(range(len(good)), key=lambda i: agree[i])
+        vote = {"key": key, "answers": answers, "disputed": sorted(disputed), "multi": multi_answer, "note": note,
+                "best": shas[best]}
+        note = note.replace("{how}", how)
     code, binary, _ = good[best]
     return BruteForceResult(
         code=code, language="cpp", verified=True, attempts=0, binary_path=binary, note=note, runtime="cpp",
@@ -819,6 +840,7 @@ def _consensus_result(good: list[tuple[str, str, str]], tests: list[str], match,
                    "agreed": len(answers), "disputed": len(disputed), "kinds": [g[2] for g in good]},
         voters=[g[1] for g in good] if len(good) > 1 and not multi_answer else [],
         voter_codes=[code] + [g[0] for i, g in enumerate(good) if i != best],
+        vote=vote,
     )
 
 
@@ -832,6 +854,7 @@ def reuse_oracle(problem: Problem, tests: list[str], saved: dict | None,
     work = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="brute_"))
     work.mkdir(parents=True, exist_ok=True)
     match = getattr(problem, "output_match", None)
+    vote = (saved or {}).get("vote") or None
     good = []
     for i, code in enumerate(codes):
         src = work / f"saved_{i + 1}.cpp"
@@ -840,11 +863,12 @@ def reuse_oracle(problem: Problem, tests: list[str], saved: dict | None,
             binary = _compile_saved(src, code, work)
         except Exception:
             continue
-        if _verify_samples(binary, problem.samples, match=match):
+        # đã có kết quả bỏ phiếu: các lời giải này đã qua đúng các ví dụ này (ví dụ nằm trong khóa kho test)
+        if vote or _verify_samples(binary, problem.samples, match=match):
             good.append((code, binary, "đã lưu"))
     if not good:
         return None
-    result = _consensus_result(good, tests, match, "đã lưu từ lượt trước, không gọi LLM")
+    result = _consensus_result(good, tests, match, "đã lưu từ lượt trước, không gọi LLM", vote=vote)
     checker = saved.get("checker") or ""
     if checker and not getattr(problem, "user_checker", False):
         src = work / "saved_checker.cpp"

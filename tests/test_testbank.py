@@ -24,6 +24,19 @@ class BankTests(unittest.TestCase):
         self.assertEqual(a, testbank.problem_key("Đề", [{"input": "1", "output": "2"}], "input_format: []\n"))
         self.assertNotEqual(a, testbank.problem_key("Đề khác", [SampleTest("1", "2")], "input_format: []"))
 
+    def test_key_ignores_layout_but_not_meaning(self):
+        """Khóa 05/12/2026: dán lại cùng đề (khác khoảng trắng, hoa thường, $ của LaTeX, thứ tự khóa YAML) vẫn trúng
+        kho; hai đề trùng ví dụ và ràng buộc mà cách tính khác (4A và "chia hết cho 4") hay đổi cách so output thì
+        không dùng chung đáp án."""
+        cons = "structure: single_int\ninput_format:\n- name: w\n  type: int\n  min: 1\n  max: 100\n"
+        same = "input_format:\n- {max: 100, min: 1, name: w, type: int}\nstructure: single_int\n"
+        ex = [SampleTest("8\n", "YES\n")]
+        a = testbank.problem_key("Cho $w$. Có tách w thành hai số chẵn dương?", ex, cons)
+        self.assertEqual(a, testbank.problem_key("cho  w.\nCÓ tách $w$ thành hai số chẵn dương?\n", ex, same))
+        self.assertNotEqual(a, testbank.problem_key("Cho $w$. w có chia hết cho 4?", ex, cons))
+        self.assertNotEqual(a, testbank.problem_key("Cho $w$. Có tách w thành hai số chẵn dương?", ex, cons,
+                                                    {"mode": "float", "eps": 1e-6}))
+
     def test_killers_first_answers_per_oracle_and_gen_reuse(self):
         bank = testbank.Bank("k", self.dir)
         big = "1\n" + "a" * (testbank.MAX_INPUT_BYTES + 10) + "\n"
@@ -85,6 +98,47 @@ class PipelineBankTests(unittest.TestCase):
             self.assertEqual(key(second), key(first))
         srcs = [p["src"] for p in second["test_paths"] if not p["ok"]]
         self.assertIn("bank", srcs)  # đồ thị test gắn nhãn test từng bắt lỗi
+
+    def test_resubmit_reuses_saved_suite_and_answers(self):
+        """Lượt nộp lại cùng đề: không sinh lại bộ test (kể cả test theo hằng số của cùng code), và nhánh chạy theo lô
+        trên Docker không chạy lại lời giải trên test đã có đáp án; kết quả như lượt đầu."""
+        from src import orchestrator as pipeline
+        from src.sandbox import runner
+
+        tmp = Path(tempfile.mkdtemp(prefix="doantn_bank_suite_"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        env = {"DOANTN_TESTBANK_DIR": str(tmp / "bank"), "DOANTN_USE_DOCKER": "0", "DOANTN_LLM_MODE": "off",
+               "DOANTN_ORACLE": "reference", "DOANTN_GEN_MODE": "traditional", "DOANTN_SEED": "0"}
+        calls = {"gen": 0, "batch": []}
+        real_gen, real_run = pipeline.generate_partitioned_suite, runner.run_with_input
+
+        def gen(*a, **kw):
+            calls["gen"] += 1
+            return real_gen(*a, **kw)
+
+        def batch(binary, inputs, timeout_s=2.0):  # như Docker: một lô, chạy từng test trên máy
+            calls["batch"].append((Path(binary).stem, len(inputs)))
+            return [real_run(binary, t, timeout_s=timeout_s) for t in inputs]
+
+        runs = []
+        with patch.dict(os.environ, env), patch.object(runner, "USE_DOCKER", False), \
+                patch.object(pipeline, "PROJECT_ROOT", tmp), patch.object(pipeline, "generate_partitioned_suite", gen), \
+                patch.object(runner, "docker_status", lambda: {"active": True}), \
+                patch.object(runner, "batch_run", batch), contextlib.redirect_stdout(io.StringIO()):
+            for _ in range(2):
+                calls["gen"], calls["batch"] = 0, []
+                runs.append((pipeline.run_pipeline(str(ROOT / "benchmarks" / "p006_taxi"), test_paths=True,
+                                                   fail_fast=True, test_bank=True, subtasks=True),
+                             calls["gen"], list(calls["batch"])))
+        (first, gen1, batch1), (second, gen2, batch2) = runs
+        self.assertEqual(gen1, 2)  # bộ test của đề + test theo hằng số trong code
+        self.assertEqual(gen2, 0)
+        self.assertTrue(any(stem != "user" and n for stem, n in batch1))  # lượt đầu: lời giải chạy theo lô
+        self.assertEqual([(s, n) for s, n in batch2 if s != "user" and n], [])  # lượt sau: đáp án đã nhớ
+        self.assertEqual(second["generation"], first["generation"])
+        for key in (lambda r: r["icpc"]["verdict"], lambda r: r["suite"]["version"],
+                    lambda r: sorted(b["input"] for b in r["bugs"])):
+            self.assertEqual(key(second), key(first))
 
     def test_rejected_input_is_not_run_again(self):
         """Giảng viên xác nhận hệ thống chấm sai trên một test (src/reports.py): lượt nộp sau không gặp lại test đó,
