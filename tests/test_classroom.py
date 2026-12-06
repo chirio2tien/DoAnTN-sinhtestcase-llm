@@ -302,10 +302,10 @@ class ClassServerTests(DataDirCase):
     def test_management_page_is_at_quan_ly(self):
         """Góp ý 17/11/2026: nút ghi "Quản lý" mà địa chỉ là admin.html. /quan-ly mở trang Quản lý, admin.html vẫn mở."""
         import http.client
-        import urllib.request
 
+        ad = self.login("ad@tdmu.edu.vn")  # sinh viên, người chưa đăng nhập: về trang chấm (test_auth)
         for path in ("/quan-ly", "/admin.html"):
-            with urllib.request.urlopen(self.base + path) as r:
+            with ad.open(self.base + path) as r:
                 self.assertIn("<title>Quản lý", r.read().decode("utf-8"))
         con = http.client.HTTPConnection(self.base.split("//")[1])
         con.request("GET", "/quan-ly/")

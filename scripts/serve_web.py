@@ -522,6 +522,14 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path in ("/", ""):
             self.path = "/index.html"
+        elif path in ("/quan-ly", "/admin.html") and not self._may("stats"):
+            # báo cáo 06/12/2026: sinh viên, tài khoản chờ duyệt Giảng viên, người chưa đăng nhập không nhận trang Quản lý
+            # (trước đây nhận cả khung trang, chỉ dữ liệu bị 403) → về trang chấm
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         elif path == "/quan-ly/":  # đường dẫn tương đối của trang (css/, admin.js) cần URL không có dấu / cuối
             self.send_response(301)
             self.send_header("Location", "/quan-ly")

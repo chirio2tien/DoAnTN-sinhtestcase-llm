@@ -429,6 +429,27 @@ class ServerAuthTests(DataDirCase):
             code, data = self.call(ad, "/api/admin/users", {"email": "giangvien.test@tdmu.edu.vn", "role": "staff"})
             self.assertEqual((code, data["user"]["role"], data["user"]["staff_request"]), (200, "staff", False))
             self.assertEqual(self.call(fake, "/api/admin/roadmap")[0], 200)
+            self.assertEqual(self.page(fake, "/quan-ly"), "/quan-ly")
+
+    def page(self, opener, path):
+        """Mở trang, trả đường dẫn cuối cùng sau chuyển hướng (urllib tự theo 302)."""
+        with opener.open(self.base + path, timeout=30) as r:
+            return r.geturl()[len(self.base):]
+
+    def test_management_page_only_for_staff(self):
+        """Báo cáo 06/12/2026: sinh viên, tài khoản chờ duyệt Giảng viên, người chưa đăng nhập mở /quan-ly hay admin.html
+        trước đây vẫn nhận khung trang Quản lý (chỉ dữ liệu bị 403). Nay máy chủ chuyển họ về trang chấm."""
+        with mock.patch.dict(os.environ, {"DOANTN_TRUST_TDMU_EMAIL": ""}):
+            ad, fake, sv, anon = self.client(), self.client(), self.client(), self.client()
+            self.call(ad, "/api/auth/register", {"consent": True, "email": "ad@tdmu.edu.vn", "password": "12345678"})
+            self.call(fake, "/api/auth/register", {"consent": True, "email": "gv.cho@tdmu.edu.vn", "password": "12345678"})
+            self.call(sv, "/api/auth/register", {"consent": True, "email": "sv@student.tdmu.edu.vn", "password": "12345678"})
+            for who in (fake, sv, anon):
+                for path in ("/quan-ly", "/admin.html"):
+                    self.assertEqual(self.page(who, path), "/", path)
+            self.assertEqual(self.page(ad, "/quan-ly"), "/quan-ly")
+            with ad.open(self.base + "/admin.html", timeout=30) as r:
+                self.assertIn("<title>Quản lý", r.read().decode("utf-8"))
 
     def test_login_required_and_permissions(self):
         anon, sv, gv = self.client(), self.client(), self.client()

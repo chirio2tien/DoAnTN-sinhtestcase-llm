@@ -56,6 +56,25 @@ class SecretEnvTests(unittest.TestCase):
             r = runner.run_with_input(binary, "", timeout_s=5)
         self.assertEqual(r["stdout"], "none")
 
+    def test_safe_env_keeps_only_allowed_vars(self):
+        # báo cáo 06/12/2026: biến không có tên dáng bí mật vẫn lộ thông tin máy chủ (email Quản trị, địa chỉ database)
+        env = {"PATH": "/bin", "LANG": "C.UTF-8", "DOANTN_ADMIN_EMAILS": "qt@tdmu.edu.vn", "HOME": "/home/doantn",
+               "TURSO_DATABASE_URL": "libsql://x.turso.io", "DOANTN_SMTP_USER": "a@b.c", "HOSTNAME": "vm"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(runner.safe_env(), {"PATH": "/bin", "LANG": "C.UTF-8", "PYTHONIOENCODING": "utf-8"})
+
+    @unittest.skipUnless(shutil.which("g++"), "cần g++")
+    def test_local_cpp_submission_cannot_read_server_config(self):
+        src = '#include <cstdio>\n#include <cstdlib>\nint main(){const char*k=getenv("DOANTN_ADMIN_EMAILS");' \
+              'puts(k?k:"none");}\n'
+        with mock.patch.dict(os.environ, {"DOANTN_ADMIN_EMAILS": "qt@tdmu.edu.vn"}), \
+                mock.patch.object(runner, "_docker_available", return_value=False), \
+                tempfile.TemporaryDirectory() as d:
+            (Path(d) / "user.cpp").write_text(src, encoding="utf-8")
+            binary = runner.compile_program(str(Path(d) / "user.cpp"))
+            r = runner.run_with_input(binary, "", timeout_s=5)
+        self.assertEqual(r["stdout"], "none")
+
 
 class UrlTests(unittest.TestCase):
     def test_only_codeforces_hosts(self):

@@ -52,6 +52,10 @@ PY_INTERPRETERS = {"python": "python3", "pypy": "pypy3"}
 
 _SESSION: dict | None = None
 _SECRET_VAR = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH", re.I)
+# Biến chương trình không tin cậy được nhận (safe_env): tìm lệnh, ngôn ngữ, thư mục tạm; trên Windows Python cần
+# SYSTEMROOT để khởi động.
+_SAFE_VARS = {"PATH", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "TEMP", "TMP",
+              "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT"}
 # Ai chạy gì trong container. Container chạy bằng uid:gid của tiến trình máy chủ (chủ thư mục làm việc): biên dịch, gộp
 # coverage và chạy chương trình riêng tư (lời giải chuẩn của gói CLB, chỉ chủ đọc được: 0700). Mọi chương trình còn lại
 # — code nộp, code LLM viết (lời giải brute, bộ sinh, trình chấm), trình chấm người dùng tự viết — chạy bằng nobody: đọc
@@ -1021,12 +1025,13 @@ def _symbolizer() -> str | None:
 
 
 def safe_env(**extra: str) -> dict:
-    """Môi trường cho chương trình không tin cậy chạy NGOÀI Docker (code nộp, oracle/bộ sinh do LLM viết): bỏ
-    biến có dáng bí mật (DEEPSEEK_API_KEY, OPENAI_API_KEY…) — nếu không, code nộp chỉ cần getenv rồi in ra là
-    API key hiện trên trang kết quả. Chương trình Python đọc ghi UTF-8 như runner (Windows mặc định cp1252: trình chấm
-    tự viết in lý do tiếng Việt thì lỗi charmap)."""
-    return {**{k: v for k, v in os.environ.items() if not _SECRET_VAR.search(k)}, "PYTHONIOENCODING": "utf-8",
-            **extra}
+    """Môi trường cho chương trình không tin cậy chạy NGOÀI Docker (code nộp, oracle/bộ sinh do LLM viết): chỉ các
+    biến trong _SAFE_VARS — code nộp getenv rồi in ra là giá trị hiện trên trang kết quả. Trước 06/12/2026 hàm chép
+    cả os.environ trừ biến có dáng bí mật (DEEPSEEK_API_KEY…), nên vẫn lộ DOANTN_ADMIN_EMAILS, TURSO_DATABASE_URL,
+    HOME. Chương trình Python đọc ghi UTF-8 như runner (Windows mặc định cp1252: trình chấm tự viết in lý do tiếng Việt
+    thì lỗi charmap)."""
+    return {**{k: v for k, v in os.environ.items() if k.upper() in _SAFE_VARS and not _SECRET_VAR.search(k)},
+            "PYTHONIOENCODING": "utf-8", **extra}
 
 
 def _sanitizer_env() -> dict:
