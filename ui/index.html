@@ -13,6 +13,10 @@
       try { t = localStorage.getItem('doantn.theme') || 'system'; } catch (e) { /* storage bị chặn */ }
       if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
       else document.documentElement.setAttribute('data-theme', 'system');
+      /* bố cục: tabs (thanh ngang) | scroll (cuộn dọc); tài khoản có lựa chọn riêng thì auth.js đổi lại */
+      var l = null;
+      try { l = localStorage.getItem('doantn.layout'); } catch (e) { /* storage bị chặn */ }
+      document.documentElement.setAttribute('data-layout', l === 'scroll' ? 'scroll' : 'tabs');
     })();
   </script>
   <link rel="stylesheet" href="vendor/fonts/fonts.css">
@@ -27,6 +31,7 @@
   <link rel="stylesheet" href="features/try.css">
   <link rel="stylesheet" href="features/history.css">
   <link rel="stylesheet" href="features/glossary.css">
+  <link rel="stylesheet" href="css/layout.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Bỏ qua tới nội dung chính</a>
@@ -79,6 +84,13 @@
           <input type="radio" name="theme" id="theme-system" value="system">
           <label for="theme-system" title="Tự động theo hệ thống"><i data-icon="monitor"></i><span class="visually-hidden">Tự động</span></label>
         </fieldset>
+        <fieldset id="layout-toggle" class="segmented segmented-sm segmented-icons">
+          <legend class="visually-hidden">Bố cục trang</legend>
+          <input type="radio" name="layout" id="layout-tabs" value="tabs">
+          <label for="layout-tabs" title="Thanh ngang: mỗi lúc một phần"><i data-icon="panel-top"></i><span class="visually-hidden">Thanh ngang</span></label>
+          <input type="radio" name="layout" id="layout-scroll" value="scroll">
+          <label for="layout-scroll" title="Cuộn dọc: mọi phần trên một trang"><i data-icon="rows-3"></i><span class="visually-hidden">Cuộn dọc</span></label>
+        </fieldset>
       </div>
     </nav>
   </header>
@@ -101,7 +113,7 @@
       </div>
       <div class="panel-cols">
         <div class="panel-col">
-          <fieldset class="segmented source-switch" id="source-switch">
+          <fieldset class="segmented source-switch" id="source-switch" data-lt="load">
             <legend class="visually-hidden">Nguồn đề</legend>
             <input type="radio" name="src" id="src-club-radio" value="club">
             <label for="src-club-radio">Bộ đề</label>
@@ -109,7 +121,7 @@
             <label for="src-cf-radio">Codeforces / dán đề</label>
           </fieldset>
 
-          <div id="src-club" class="src-panel" hidden>
+          <div id="src-club" class="src-panel" data-lt="load" hidden>
             <div class="field pkg-set-row" id="pkg-set-row" hidden><label for="pkg-set">Bộ đề</label>
               <select id="pkg-set"></select></div>
             <div id="pkg-list" class="pkg-list" role="list"></div>
@@ -120,7 +132,7 @@
             <p class="muted small" id="pkg-seed-status" aria-live="polite" hidden></p>
           </div>
 
-          <div id="src-cf" class="src-panel">
+          <div id="src-cf" class="src-panel" data-lt="load">
             <div class="field">
               <label for="cf-url">Link Codeforces</label>
               <div class="input-row">
@@ -144,10 +156,10 @@
             </div>
           </div>
 
-          <p id="ingest-status" class="status-line" role="status" aria-live="polite"></p>
-          <div id="ingest-error" class="callout callout-danger" role="alert" hidden></div>
+          <p id="ingest-status" class="status-line" role="status" aria-live="polite" data-lt="load"></p>
+          <div id="ingest-error" class="callout callout-danger" role="alert" data-lt="load" hidden></div>
 
-          <div id="problem-view" hidden>
+          <div id="problem-view" data-lt="stmt" hidden>
             <div class="problem-summary">
               <h3 id="problem-title" class="problem-title"></h3>
               <p id="problem-meta" class="muted small"></p>
@@ -166,7 +178,7 @@
             </details>
           </div>
         </div>
-        <div class="panel-col panel-col-side">
+        <div class="panel-col panel-col-side" data-lt="samples">
           <p id="problem-side-empty" class="panel-empty">Chưa có đề</p>
           <div id="problem-side" hidden>
             <div class="samples-wrap">
@@ -189,7 +201,7 @@
         <h2 id="h-code" class="panel-title"><span class="panel-num" aria-hidden="true">02</span>Bài làm của bạn</h2>
       </div>
       <div class="panel-cols panel-cols-code">
-        <div class="panel-col">
+        <div class="panel-col" data-lt="code">
           <fieldset class="segmented lang-switch" id="lang-switch">
             <legend class="visually-hidden">Ngôn ngữ lập trình</legend>
             <input type="radio" name="lang" id="lang-cpp" value="cpp" checked>
@@ -231,7 +243,7 @@
           <p id="constraints-warn" class="callout callout-warning small" hidden>Chưa có ràng buộc đầu vào: chỉ chấm ví dụ trong
             đề. Mở "Tùy chọn nâng cao" để điền.</p>
           <p id="constraints-assumed" class="callout callout-warning small" hidden></p>
-          <details id="opts-box" class="disclosure">
+          <details id="opts-box" class="disclosure" data-lt="opts">
             <summary>Tùy chọn nâng cao</summary>
             <section id="constraints-box" class="opt-sec" aria-labelledby="h-opt-constraints">
               <h3 id="h-opt-constraints" class="sub-title">Ràng buộc đầu vào (YAML)</h3>
@@ -512,6 +524,7 @@
   <script src="vendor/lucide/icons.js"></script>
   <script src="auth.js"></script>
   <script src="app.js"></script>
+  <script src="layout.js"></script>
   <script src="welcome.js"></script>
   <script src="features/predict.js" defer></script>
   <script src="features/hints.js" defer></script>

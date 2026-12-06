@@ -844,7 +844,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if data.get("consent") is not True:
                     self._json(400, {"ok": False, "error": "Hãy đọc trang Dữ liệu của bạn và đánh dấu đồng ý"})
                     return
-                user = auth.register(email, password, str(data.get("name") or ""), consent=True)
+                user = auth.register(email, password, str(data.get("name") or ""), consent=True,
+                                     layout=data.get("layout") if data.get("layout") in auth.LAYOUTS else None)
                 if not user["verified"]:
                     auth.log_activity(user["email"], "register")
                     self._json(200, {"ok": True, "need_verify": True, "email": user["email"]})
@@ -1150,6 +1151,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self._json(200, {"ok": True, "user": auth.set_welcome(me["email"], version)})
         elif path == "/api/me/settings":
+            if "layout" in data and "llm_private" not in data:  # nút đổi giao diện ở đầu trang
+                if data["layout"] not in auth.LAYOUTS:
+                    self._json(400, {"ok": False, "error": f"layout phải là một trong {', '.join(auth.LAYOUTS)}"})
+                    return
+                self._json(200, {"ok": True, "user": auth.set_layout(me["email"], data["layout"])})
+                return
             if not isinstance(data.get("llm_private"), bool):
                 self._json(400, {"ok": False, "error": "llm_private phải là true hoặc false"})
                 return

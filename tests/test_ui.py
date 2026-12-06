@@ -20,13 +20,18 @@ NODE = shutil.which("node")
 
 # Đầu chung cho các script kiểm chức năng khác: thông báo hướng dẫn người mới (ui/welcome.js) là hộp modal hiện ngay khi
 # vào trang chấm lần đầu, nên trang nào mở ra cũng đóng nó như người dùng bấm "Tự khám phá"; goTab mở một mục của trang
-# Quản lý. Test của chính thông báo (WELCOME) không dùng đầu này.
+# Quản lý. Test của chính thông báo (WELCOME) không dùng đầu này. Trang mở ra dùng bố cục cuộn dọc (doantn.layout),
+# trừ khi script tự chọn khác.
 SKIP_WELCOME = r"""
 const __pw = require('playwright');
-const __skip = () => document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
-  const d = document.getElementById('dlg-welcome');
-  if (d && d.open) d.close();
-}).observe(document.body, { childList: true }));
+const __skip = () => {
+  // các test này viết cho bố cục cuộn dọc; bố cục thanh ngang (mặc định từ 06/12/2026) kiểm ở tests/test_layout.py
+  try { if (!localStorage.getItem('doantn.layout')) localStorage.setItem('doantn.layout', 'scroll'); } catch (e) { /* about:blank */ }
+  document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
+    const d = document.getElementById('dlg-welcome');
+    if (d && d.open) d.close();
+  }).observe(document.body, { childList: true }));
+};
 const __launch = __pw.chromium.launch.bind(__pw.chromium);
 __pw.chromium.launch = async (...a) => {
   const b = await __launch(...a);

@@ -122,9 +122,15 @@ _MIGRATIONS = ("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0
                "ALTER TABLE users ADD COLUMN staff_request REAL",
                # lần cuối dùng trang khi đã đăng nhập (L22: last_login chỉ đổi khi đăng nhập lại, phiên kéo dài nhiều ngày)
                "ALTER TABLE users ADD COLUMN last_seen REAL",
+               # giao diện trang chấm và trang Quản lý: tabs (thanh ngang hai hàng) | scroll (cuộn dọc, menu thả xuống)
+               "ALTER TABLE users ADD COLUMN layout TEXT",
                # phiên của bản cũ lưu nguyên token (không phải sha256 hex 64 ký tự): xóa, người dùng đăng nhập lại
                "DELETE FROM sessions WHERE length(token) <> 64")
 CODE_TTL_S = 15 * 60
+# Giao diện (06/12/2026): tabs = thanh ngang hai hàng, scroll = cuộn dọc như trước. Chọn khi đăng ký; tài khoản chưa
+# chọn dùng giao diện mới (DEFAULT_LAYOUT, trang tự áp dụng: ui/auth.js).
+LAYOUTS = ("tabs", "scroll")
+DEFAULT_LAYOUT = "tabs"
 CODE_RESEND_S = 60
 CODE_TRIES = 5
 
@@ -277,7 +283,9 @@ def _public(row) -> dict:
             "last_seen": _col(row, "last_seen"),
             "disabled": bool(row["disabled"]), "verified": bool(row["verified"]),
             "consent": bool(_col(row, "consent")), "llm_private": bool(_col(row, "llm_private")),
-            "welcome": int(_col(row, "welcome") or 0), "staff_request": bool(_col(row, "staff_request"))}
+            "welcome": int(_col(row, "welcome") or 0), "staff_request": bool(_col(row, "staff_request")),
+            # None = chưa chọn: trang dùng lựa chọn lưu trên trình duyệt, không có thì DEFAULT_LAYOUT
+            "layout": _col(row, "layout") if _col(row, "layout") in LAYOUTS else None}
 
 
 def _col(row, name: str):
@@ -288,7 +296,7 @@ def _col(row, name: str):
         return None
 
 
-def register(email: str, password: str, name: str = "", consent: bool = False) -> dict:
+def register(email: str, password: str, name: str = "", consent: bool = False, layout: str | None = None) -> dict:
     """Tạo tài khoản. Bật xác minh (SMTP): tài khoản chưa dùng được tới khi nhập mã gửi tới email (verify_email);
     email đã đăng ký mà chưa xác minh thì đăng ký lại được (ghi đè mật khẩu, gửi mã mới) — người giữ hộp thư thật
     luôn lấy lại được email của mình."""
@@ -313,6 +321,8 @@ def register(email: str, password: str, name: str = "", consent: bool = False) -
                 con.execute("UPDATE users SET staff_request = ? WHERE email = ?", (time.time(), email))
         if consent:
             con.execute("UPDATE users SET consent = ? WHERE email = ?", (time.time(), email))
+        if layout in LAYOUTS and not (old and old[0]):
+            con.execute("UPDATE users SET layout = ? WHERE email = ?", (layout, email))
         user = _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
     if old and old[0]:  # đã xác minh: không đổi gì, báo cho chủ hộp thư
         _notify_registered(email)
@@ -565,6 +575,15 @@ def set_llm_private(email: str, private: bool) -> dict:
     """private = True: không gửi code của người này cho LLM (hỏi đáp, giải thích, nhận xét, test LLM đọc code)."""
     with _LOCK, _db() as con:
         con.execute("UPDATE users SET llm_private = ? WHERE email = ?", (1 if private else 0, email))
+        return _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
+
+
+def set_layout(email: str, layout: str) -> dict:
+    """Giao diện người này chọn (LAYOUTS), dùng ở mọi máy đăng nhập."""
+    if layout not in LAYOUTS:
+        raise AuthError(f"layout phải là một trong {', '.join(LAYOUTS)}")
+    with _LOCK, _db() as con:
+        con.execute("UPDATE users SET layout = ? WHERE email = ?", (layout, email))
         return _public(con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
 
 

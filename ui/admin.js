@@ -1370,7 +1370,32 @@
     });
   }
 
+  /* Bố cục thanh ngang (06/12/2026, html[data-layout="tabs"], chọn ở đầu trang hoặc khi đăng ký): bấm nhóm thì mở mục
+     con lần trước của nhóm đó (chưa có thì mục đầu), các mục con hiện ở hàng #adm-subnav thay cho menu thả xuống. */
+  const tabsLayout = () => document.documentElement.dataset.layout !== 'scroll';
+  const lastInGroup = {};
+
+  function pickGroup(group) {
+    const items = Array.from(group.querySelectorAll('.adm-menu li:not([hidden]) [data-tab]'));
+    const keep = items.find((b) => b.dataset.tab === lastInGroup[group.dataset.group]) || items[0];
+    if (keep) show(keep.dataset.tab);
+  }
+
+  function renderSubnav(navTab) {
+    const bar = $('adm-subnav');
+    const group = document.querySelector(`#adm-nav .adm-group:has([data-tab="${navTab}"])`);
+    const items = group && tabsLayout() ? Array.from(group.querySelectorAll('.adm-menu li:not([hidden]) [data-tab]')) : [];
+    if (group) lastInGroup[group.dataset.group] = navTab;
+    bar.innerHTML = items.map((b) => {
+      const on = b.dataset.tab === navTab;
+      return `<button type="button" role="tab" data-sub-tab="${b.dataset.tab}" aria-selected="${on}" tabindex="${on ? 0 : -1}"` +
+        ` title="${esc(b.querySelector('small') ? b.querySelector('small').textContent : '')}">${esc(b.querySelector('b').textContent)}</button>`;
+    }).join('');
+    bar.hidden = !items.length;
+  }
+
   function toggleMenu(top) {
+    if (tabsLayout()) { closeMenus(); pickGroup(top.closest('.adm-group')); return; }
     const open = top.getAttribute('aria-expanded') !== 'true';
     closeMenus();
     if (!open) return;
@@ -1391,6 +1416,7 @@
       g.classList.toggle('is-current', !!g.querySelector(`[data-tab="${navTab}"]`));
     });
     closeMenus();
+    renderSubnav(navTab);
     document.querySelectorAll('.adm-pane').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
     syncFilter();
     try { localStorage.setItem('doantn.adminTab', navTab); } catch (e) { /* storage bị chặn */ }
@@ -1420,7 +1446,22 @@
     let saved = null;
     try { saved = localStorage.getItem('doantn.adminTab'); } catch (e) { /* storage bị chặn */ }
     restoreFilter();
+    $('adm-subnav').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sub-tab]');
+      if (b) show(b.dataset.subTab);
+    });
+    $('adm-subnav').addEventListener('keydown', (e) => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      const btns = Array.from($('adm-subnav').querySelectorAll('[data-sub-tab]'));
+      const i = btns.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      show(btns[(i + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length].dataset.subTab);
+      $('adm-subnav').querySelector('[aria-selected="true"]').focus();
+    });
+    document.addEventListener('doantn:layout', () => { closeMenus(); if (S.tab) renderSubnav(S.tab === 'student' ? 'progress' : S.tab); });
     $('adm-nav').addEventListener('click', (e) => {
+      if (e.target.closest('#adm-subnav')) return;
       const top = e.target.closest('.adm-top[aria-controls]');
       if (top) { toggleMenu(top); return; }
       const b = e.target.closest('[data-tab]');

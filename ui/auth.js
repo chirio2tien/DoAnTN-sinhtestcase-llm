@@ -53,6 +53,25 @@
     }).join('');
   }
 
+  /* Bố cục trang chấm và trang Quản lý (06/12/2026): 'tabs' = thanh ngang hai hàng, 'scroll' = cuộn dọc như trước.
+     Đã đăng nhập: theo tài khoản (chọn khi đăng ký hoặc bằng nút ở đầu trang). Tài khoản chưa chọn, hoặc máy chủ không
+     bật đăng nhập: theo trình duyệt (localStorage). Chưa có gì: 'tabs'. Thẻ <script> trong <head> đặt sẵn data-layout từ
+     localStorage để trang không nháy bố cục cũ trước khi biết tài khoản. */
+  const LAYOUTS = ['tabs', 'scroll'];
+  const layout = () => (document.documentElement.dataset.layout === 'scroll' ? 'scroll' : 'tabs');
+
+  function setLayout(value, { save = false } = {}) {
+    const v = LAYOUTS.includes(value) ? value : 'tabs';
+    try { localStorage.setItem('doantn.layout', v); } catch (e) { /* storage bị chặn */ }
+    const changed = document.documentElement.dataset.layout !== v;
+    document.documentElement.dataset.layout = v;
+    document.querySelectorAll('input[name="layout"]').forEach((r) => { r.checked = r.value === v; });
+    if (save && state.auth && state.user) {
+      post('/api/me/settings', { layout: v }).then((d) => { state.user = d.user; }).catch(() => { /* lần sau chọn lại */ });
+    }
+    if (changed) document.dispatchEvent(new CustomEvent('doantn:layout', { detail: v }));
+  }
+
   function domainOk(email) {
     const m = /^[^@\s]+@([^@\s]+)$/.exec(String(email || '').trim().toLowerCase());
     return !!m && DOMAINS.includes(m[1]);
@@ -91,6 +110,16 @@
           <label for="auth-password" id="auth-password-label">Mật khẩu</label>
           <input id="auth-password" type="password" autocomplete="current-password" required minlength="8">
         </div>
+        <fieldset class="auth-layout" id="auth-layout-field" hidden>
+          <legend>Giao diện trang chấm</legend>
+          <label class="lay-card"><input type="radio" name="auth-layout" value="tabs">
+            <span class="lay-prev lay-prev-tabs" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span>Thanh ngang</span></label>
+          <label class="lay-card"><input type="radio" name="auth-layout" value="scroll">
+            <span class="lay-prev lay-prev-scroll" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span>Cuộn dọc</span></label>
+          <p class="hint">Đổi lại được bằng nút ở đầu trang.</p>
+        </fieldset>
         <label class="auth-consent small" id="auth-consent-field" hidden>
           <input type="checkbox" id="auth-consent">
           <span>Tôi đã đọc <a href="privacy.html" target="_blank" rel="noopener">Dữ liệu của bạn</a>: hệ thống lưu bài nộp
@@ -118,6 +147,8 @@
       q('.auth-mode').hidden = !(m === 'login' || m === 'register');
       q('#auth-name-field').hidden = m !== 'register';
       q('#auth-consent-field').hidden = m !== 'register';
+      q('#auth-layout-field').hidden = m !== 'register';
+      if (m === 'register') q(`input[name="auth-layout"][value="${layout()}"]`).checked = true;
       q('#auth-email-field').hidden = code;
       q('#auth-code-field').hidden = !code;
       q('#auth-password-field').hidden = m === 'verify' || m === 'reset';
@@ -163,8 +194,10 @@
           return;
         }
         const path = { login: 'login', register: 'register', verify: 'verify', reset2: 'reset/confirm' }[mode];
+        const lay = mode === 'register' ? q('input[name="auth-layout"]:checked').value : undefined;
         const data = await post(`/api/auth/${path}`, { email: email(), password, code, name: q('#auth-name').value,
-          consent: mode === 'register' && q('#auth-consent').checked });
+          consent: mode === 'register' && q('#auth-consent').checked, layout: lay });
+        if (lay) setLayout(lay);
         if (data.need_verify) { setMode('verify', mailInfo(data.email || email())); return; }
         window.location.reload();
       } catch (ex) {
@@ -225,6 +258,11 @@
     }
     const header = document.querySelector('.site-header');
     if (header) paintIcons(header);
+    if (state.user && LAYOUTS.includes(state.user.layout)) setLayout(state.user.layout);
+    document.querySelectorAll('input[name="layout"]').forEach((r) => { r.checked = r.value === layout(); });
+    document.querySelectorAll('input[name="layout"]').forEach((r) => {
+      r.addEventListener('change', () => { if (r.checked) setLayout(r.value, { save: true }); });
+    });
     renderUserBox();
     // nút thêm/tạo đề trên trang chấm chỉ cho Giảng viên, Quản trị
     document.documentElement.classList.toggle('no-problems-perm', state.auth && !(state.user && state.user.perms.includes('problems')));
@@ -264,5 +302,5 @@
     ? new Promise((r) => document.addEventListener('DOMContentLoaded', () => init().then(r)))
     : init();
 
-  window.DoanAuth = { state, show, ROLE_VI, esc, post, when, subRows };
+  window.DoanAuth = { state, show, ROLE_VI, esc, post, when, subRows, layout, setLayout };
 })();

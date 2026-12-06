@@ -314,6 +314,21 @@ dọc. Sau lượt chấm, [04] Kết quả chỉ hiện thẻ kết luận và 
 chục thẻ. Với code mẫu 4A, chiều cao trang sau lượt chấm giảm từ 5267 px (các thẻ xếp dọc) xuống 1983 px (đo bằng
 Playwright, khung 1440 × 900).
 
+Từ 06/12/2026 trang chấm có hai bố cục, đổi bằng cặp nút cạnh bộ chọn Sáng / Tối: "Thanh ngang" (mặc định) và "Cuộn
+dọc" (bố cục kể trên). Thanh ngang dính ở đầu trang, gồm hai hàng. Hàng trên là ba phần 01 Đề bài, 02 Bài làm, 03 Kết
+quả (dấu ✓ khi đã có đề, đã chấm; mã kết quả như `WA` cạnh Kết quả), tên đề đang chấm và nút Kiểm tra. Hàng dưới là mục
+con của phần đang chọn: Tải đề, Nội dung đề, Ví dụ; Code, Tùy chọn nâng cao (chỉ Giảng viên, Quản trị); bảy tab của Kết
+quả. Mỗi lúc chỉ hiện một mục con. Cạnh ô code có khung "Đề tóm tắt" (tên đề, giới hạn, ràng buộc, tối đa ba ví dụ, link
+"Xem đề đầy đủ"). Tải đề xong trang tự sang Bài làm, chấm xong tự sang Kết quả. Trên điện thoại (rộng tới 640 px) nút
+Kiểm tra cố định ở đáy màn hình. Với đề mẫu 4A ở khung 1440 × 900, trang sau lượt chấm cao 1096 px ở bố cục thanh ngang
+và 2087 px ở bố cục cuộn dọc (đo bằng Playwright).
+
+Lựa chọn bố cục chọn ngay ở form đăng ký ("Giao diện trang chấm", hai hình thu nhỏ) và lưu theo tài khoản (cột
+`users.layout`, `POST /api/me/settings {"layout": "tabs" | "scroll"}`), nên đăng nhập ở máy khác vẫn giữ. Tài khoản tạo
+trước khi có lựa chọn này, hoặc máy chủ tắt đăng nhập, dùng lựa chọn lưu trong trình duyệt; chưa có thì dùng thanh
+ngang. Trang Quản lý dùng chung lựa chọn đó (mục 7.8). Mã: `ui/layout.js`, `ui/css/layout.css`; test:
+`tests/test_layout.py`.
+
 ### 7.2. [01] Đề bài
 
 Chọn nguồn đề bằng công tắc trên cùng:
@@ -792,7 +807,13 @@ viên.
 Nút **Quản lý** trên header (Giảng viên trở lên) mở trang Quản lý ở địa chỉ `/quan-ly` (`admin.html` vẫn mở được cho
 link cũ). Dưới hàng tab có một dòng nói tab đang mở dùng để làm gì. Giảng viên thấy các tab Bài nộp, Tiến độ, Hiệu
 quả, Báo sai, Lớp học, Bộ đề CLB, Lộ trình học, Kho ghi chú; Quản trị thấy thêm Tổng quan, Nhật ký, Máy LLM, Người
-dùng:
+dùng.
+
+Các mục gom vào bốn nhóm: Việc cần làm; Lớp học (Tiến độ, Bài nộp, Báo kết quả sai, Hiệu quả học tập, Quản lý lớp); Nội
+dung (Kho đề, Lộ trình học, Kho ghi chú); Hệ thống (Tổng quan, Tình trạng máy chủ, Máy LLM, Người dùng, Nhật ký). Ở bố
+cục thanh ngang (mục 7.1) bấm tên nhóm thì mở mục con lần trước của nhóm đó, chưa mở lần nào thì mục đầu, và các mục con
+hiện thành một hàng ngay dưới. Ở bố cục cuộn dọc, bấm tên nhóm mở menu thả xuống như trước. Cặp nút đổi bố cục nằm ở góc
+phải đầu trang và lưu vào cùng tài khoản với trang chấm. Từng mục:
 
 - **Tổng quan**: chọn **Khoảng** (hôm nay, 7 ngày, 30 ngày, hoặc Tùy chọn với Từ ngày / đến ngày) và **Vai trò** (mọi
   người, Sinh viên, Giảng viên, Quản trị). Theo lựa chọn đó: người dùng mới, người hoạt động, lượt chấm, câu hỏi và

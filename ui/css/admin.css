@@ -39,6 +39,21 @@
   .adm-group { position: static; }
   .adm-menu { left: 0; right: 0; min-width: 0; }
 }
+/* Bố cục thanh ngang (06/12/2026): không mở menu, mục con của nhóm đang chọn nằm ở hàng dưới (admin.js renderSubnav) */
+.adm-subnav {
+  display: flex; gap: 4px; margin-top: var(--space-2); padding: 6px; overflow-x: auto; scrollbar-width: thin;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-pill);
+}
+.adm-subnav[hidden], html:not([data-layout="tabs"]) .adm-subnav { display: none; }
+html[data-layout="tabs"] .adm-menu, html[data-layout="tabs"] .adm-top .ic-caret { display: none !important; }
+.adm-subnav button {
+  flex: none; padding: 7px 14px; border: 0; border-radius: var(--radius-pill); background: none; cursor: pointer;
+  color: var(--muted); font: 600 var(--fs-sm) var(--font-sans); white-space: nowrap;
+}
+.adm-subnav button:hover { color: var(--text); background: var(--surface); }
+.adm-subnav button[aria-selected="true"] { background: var(--primary); color: var(--on-primary); }
+.adm-subnav button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+html[data-layout="tabs"] .adm-group.is-current > .adm-top { background: var(--primary-bg, var(--surface-3)); color: var(--primary); }
 /* Thanh lọc dùng chung */
 .adm-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .adm-filter[hidden], .adm-filter [hidden] { display: none; }

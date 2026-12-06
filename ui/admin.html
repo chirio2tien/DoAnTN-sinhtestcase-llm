@@ -10,6 +10,10 @@
       var t = 'system';
       try { t = localStorage.getItem('doantn.theme') || 'system'; } catch (e) { /* storage bị chặn */ }
       document.documentElement.setAttribute('data-theme', t === 'light' || t === 'dark' ? t : 'system');
+      /* bố cục: tabs (thanh nhóm + hàng mục con) | scroll (menu thả xuống); tài khoản có lựa chọn riêng thì auth.js đổi lại */
+      var l = null;
+      try { l = localStorage.getItem('doantn.layout'); } catch (e) { /* storage bị chặn */ }
+      document.documentElement.setAttribute('data-layout', l === 'scroll' ? 'scroll' : 'tabs');
     })();
   </script>
   <link rel="stylesheet" href="vendor/fonts/fonts.css">
@@ -17,6 +21,7 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/motion.css">
   <link rel="stylesheet" href="css/admin.css">
+  <link rel="stylesheet" href="css/layout.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Bỏ qua tới nội dung chính</a>
@@ -31,6 +36,13 @@
         </span>
       </a>
       <div class="header-tools">
+        <fieldset id="layout-toggle" class="segmented segmented-sm segmented-icons">
+          <legend class="visually-hidden">Bố cục trang</legend>
+          <input type="radio" name="layout" id="layout-tabs" value="tabs">
+          <label for="layout-tabs" title="Thanh ngang: nhóm ở trên, mục con ở hàng dưới"><i data-icon="panel-top"></i><span class="visually-hidden">Thanh ngang</span></label>
+          <input type="radio" name="layout" id="layout-scroll" value="scroll">
+          <label for="layout-scroll" title="Menu thả xuống như trước"><i data-icon="rows-3"></i><span class="visually-hidden">Cuộn dọc</span></label>
+        </fieldset>
         <div id="user-box" class="user-box" hidden></div>
       </div>
     </div>
@@ -39,7 +51,9 @@
   <main id="main" class="page admin-page" tabindex="-1">
     <p id="adm-denied" class="callout callout-warning" hidden></p>
     <!-- 12 mục gom thành 4 nhóm (thiết kế lại 29/11/2026): bấm tên nhóm mới mở menu (mẫu disclosure của W3C APG),
-         Esc hoặc bấm ra ngoài để đóng. Mục không có quyền bị ẩn; nhóm không còn mục nào cũng ẩn. -->
+         Esc hoặc bấm ra ngoài để đóng. Mục không có quyền bị ẩn; nhóm không còn mục nào cũng ẩn.
+         Bố cục thanh ngang (06/12/2026, html[data-layout="tabs"]): bấm nhóm thì mục con hiện ở hàng #adm-subnav bên dưới,
+         không mở menu. -->
     <nav class="adm-nav" id="adm-nav" aria-label="Mục quản lý">
       <ul class="adm-nav-list">
         <li class="adm-group" data-group="home">
@@ -91,6 +105,7 @@
           </ul>
         </li>
       </ul>
+      <div class="adm-subnav" id="adm-subnav" role="tablist" aria-label="Mục con" hidden></div>
     </nav>
 
     <!-- Thanh lọc dùng chung cho các mục có data-filter: chọn lớp và khoảng thời gian một lần, giữ khi đổi mục. -->
