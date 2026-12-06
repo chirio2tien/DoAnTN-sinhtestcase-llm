@@ -162,11 +162,6 @@
     return data;
   }
 
-  function featureActive(name) {
-    const f = features[name];
-    return !!(f && typeof f.onResult === 'function');
-  }
-
   const LANG_NAMES = { cpp: 'C++', python: 'Python', pypy: 'PyPy' };
   // Python: "<module>" = phần code ngoài mọi hàm, không thêm ()
   const fnLabel = (name) => (name === '<module>' ? 'ngoài hàm' : `${name}()`);
@@ -685,12 +680,6 @@
     return !!(st.user && ['staff', 'admin'].includes(st.user.role));
   }
 
-  /** Đã đăng nhập với vai trò Giảng viên hoặc Quản trị (tắt đăng nhập thì không: người dùng một mình vẫn đoán trước). */
-  function isStaff() {
-    const st = (window.DoanAuth && window.DoanAuth.state) || {};
-    return !!(st.auth && st.user && ['staff', 'admin'].includes(st.user.role));
-  }
-
   function applyTuneAccess() {
     $('opts-box').hidden = !canTune();
     updateConstraintsWarn();
@@ -1124,7 +1113,7 @@
       else d = null;  // lượt chấm cũ không lưu đề: không đoán đề
     }
     if (d) {
-      onRunDone({ ...d, submission_id: s.id }, { code: s.code, language: s.language }, { revealed: !d.result.withheld, replay: true });
+      onRunDone({ ...d, submission_id: s.id }, { code: s.code, language: s.language }, { replay: true });
       if (chat.length) {
         $('chat-box').innerHTML = chatTranscript(chat, { live: true });
         $('chat-box').scrollTop = $('chat-box').scrollHeight;
@@ -1843,23 +1832,6 @@
     if (!o) return 'none';
     if (o.status) return o.status;
     return o.verified ? 'verified' : 'unverified';
-  }
-
-  /** Lượt chấm có thứ để người học tự đoán trước khi xem (khớp modeFor của ui/features/predict.js):
-      output đúng (WA), loại lỗi sanitizer (RE) hoặc thời gian chạy ở n lớn nhất (TLE). */
-  function hasPredictable(r) {
-    const b0 = (r.bugs || [])[0];
-    if (!b0) return false;
-    if (b0.kind === 'logic_mismatch') return str(b0.brute) !== '' || !!b0.expected_hidden;
-    if (b0.kind === 'tle') {
-      const cx = r.complexity || {};
-      return cx.predicted_seconds != null && cx.max_n != null;
-    }
-    if (['memory_error', 'undefined_behavior', 'runtime_error'].includes(b0.kind)) {
-      const san = sanitizerOf(r);
-      return !!(san && san.kind);
-    }
-    return false;
   }
 
   function compileStderr(r) {
@@ -3698,7 +3670,6 @@
     note.textContent = stale ? `Kết quả của đề ${lr.title || 'trước'}, bấm Kiểm tra để chấm đề đang mở.` : '';
   }
 
-  // opts.revealed: lượt chấm mở lại từ Lịch sử mà người học đã đoán xong từ trước (máy chủ không còn giữ kết quả đúng)
   function onRunDone(data, payload, opts = {}) {
     const result = data.result || {};
     clearSlots();
@@ -3715,11 +3686,7 @@
     };
     Tram.state.lastRun = lastRun;
     if (payload.package) refreshSets();  // trạng thái bộ đề lớp (đã AC, đề làm tiếp)
-    // Giảng viên / Quản trị không phải đoán trước (L15): họ xem để hướng dẫn, không phải để tự tìm lỗi
-    Tram.state.revealed = !!opts.revealed || !(featureActive('predict') && hasPredictable(result)) || isStaff();
-    // không có gì để đoán mà máy chủ vẫn giữ kết quả đúng của test sai: hiện bản đang ẩn rồi lấy về ngay
-    const fetchNow = Tram.state.revealed && !!result.withheld;
-    if (fetchNow) Tram.state.revealed = false;
+    Tram.state.revealed = true;  // 06/12/2026: bỏ bước đoán, kết quả đúng của test sai hiện ngay, hỏi trợ giảng được ngay
     CHAT_NOTES = [];
     pendingQuestions = [];
     $('chat-box').innerHTML = '';
@@ -3743,7 +3710,6 @@
     // replay: mở lại lượt chấm cũ (Lịch sử, quay lại trang), không phải lần nộp mới (báo cáo 04/12, N1)
     Tram.emit('result', { result, run_id: data.run_id, source: payload.code, language: payload.language, problemKey: lastRun.problemKey,
       submission_id: data.submission_id || null, replay: !!opts.replay });
-    if (fetchNow) reveal();
     showReflect(data.reflect);
 
     if (opts.quiet) return;  // dựng lại sau khi quay lại trang: giữ chỗ cuộn, không báo "đã chấm xong"
@@ -3787,7 +3753,7 @@
     setLanguage(['cpp', 'python', 'pypy'].includes(s.language) ? s.language : 'cpp');
     $('code-buggy').value = s.editor ?? s.code ?? '';
     onEditorInput();
-    onRunDone(d, { code: s.code, language: s.language }, { revealed: !d.result.withheld, quiet: true, replay: true });
+    onRunDone(d, { code: s.code, language: s.language }, { quiet: true, replay: true });
     if (s.chat) $('chat-box').innerHTML = s.chat;
     if (s.scroll) window.scrollTo(0, s.scroll);
   }

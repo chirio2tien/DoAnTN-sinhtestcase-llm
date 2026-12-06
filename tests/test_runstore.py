@@ -66,17 +66,13 @@ class RunStoreTests(StoreCase):
         self.assertIs(api_run.get_run("keep-1"), entry)  # nạp một lần, sau đó dùng bản trong RAM
 
     def test_state_is_restored(self):
-        """Đã đoán xong, đã mở lời giải, hội thoại hỏi đáp: giữ qua lần khởi động lại."""
+        """Đã mở lời giải, hội thoại hỏi đáp: giữ qua lần khởi động lại."""
         api_run.remember_run("st-1", _run("st-1"), SRC, owner=A)
-        self.assertTrue(api_run.awaiting_guess("st-1"))
         _forget_ram()
-        self.assertTrue(api_run.awaiting_guess("st-1"))  # chưa đoán thì nạp lại vẫn chưa đoán
-        api_run.reveal_run("st-1")
         api_run.ask("st-1", "tại sao sai", ["Giả thuyết: best = 0"])
         api_run.mark_hint_unlocked("st-1")
         _forget_ram()
         entry = api_run.get_run("st-1")
-        self.assertFalse(api_run.awaiting_guess("st-1"))
         self.assertTrue(entry["result"]["answer_gate"]["unlocked"])
         self.assertEqual([m["role"] for m in entry["chat"]], ["user", "user", "assistant"])
         self.assertIn("Giả thuyết", entry["chat"][0]["content"])
@@ -92,8 +88,7 @@ class RunStoreTests(StoreCase):
         self.assertEqual(json.dumps(api_run.web_view(entry["result"]), sort_keys=True, default=str),
                          json.dumps(before, sort_keys=True, default=str))
         self.assertEqual(evidence_hints(entry["result"], SRC), hints_before)
-        self.assertIsNone(api_run.full_text("v-1", "bugs.0.brute"))  # chưa đoán: không lộ kết quả đúng
-        api_run.reveal_run("v-1")
+        self.assertEqual(api_run.full_text("v-1", "bugs.0.brute"), make_run()["bugs"][0]["brute"])  # không còn bước đoán
         self.assertEqual(api_run.full_text("v-1", "bugs.0.input"), make_run()["bugs"][0]["input"])
 
     def test_owner_check(self):
@@ -196,14 +191,12 @@ class RunStoreServerTests(StoreCase):
         with api_run._RUNS_LOCK:
             self.assertNotIn(first, api_run._RUNS)
         self.assertEqual(json.loads(auth.recent_submissions(A, 1)[0]["summary"])["run_id"], ids[-1])
-        # chủ lượt: đoán xong rồi hỏi được; mở lại kết quả
-        self.assertEqual(self.call(a, "/api/ask", {"run_id": first, "question": "tại sao sai"})[0], 409)
-        self.assertEqual(self.call(a, "/api/reveal", {"run_id": first})[0], 200)
+        # chủ lượt: hỏi được ngay (06/12/2026 bỏ bước đoán); mở lại kết quả
         code, data = self.call(a, "/api/ask", {"run_id": first, "question": "tại sao sai"})
         self.assertEqual((code, data["intent"]), (200, "why_wrong"))
         _forget_ram()  # máy chủ khởi động lại
         code, data = self.call(a, f"/api/run?run_id={first}")
-        self.assertEqual((code, data["result"]["withheld"], "code" in data["result"].get("oracle", {})), (200, False, False))
+        self.assertEqual((code, "code" in data["result"].get("oracle", {})), (200, False))
         self.assertEqual(self.call(a, "/api/hint", {"run_id": first, "level": 1})[0], 200)
         # người khác và người chưa đăng nhập: 404 như lượt không tồn tại
         for path, payload in (("/api/ask", {"run_id": first, "question": "tại sao sai"}), ("/api/reveal", {"run_id": first}),

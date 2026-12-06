@@ -226,8 +226,8 @@ Trang chạy được khi ngắt mạng: font, three.js và logo nằm trong `ui
    `https://codeforces.com/problemset/problem/4/A` rồi bấm "Tải đề". Mở "Ràng buộc đầu vào (YAML)" để chỉ schema
    `w` từ 1 tới 100 mà bộ sinh test dùng.
 2. **[02] Bài làm:** bấm "Kiểm tra". Chip trạng thái ở header ghi `LLM tắt`; lượt web mặc định không chạy vòng LLM.
-3. **[04] Kết quả, thẻ Phản ví dụ:** verdict sai kết quả, input `2`, output của bài là `YES`, ô kết quả đúng bị che.
-   Trong khung "Đoán trước khi xem" gõ `NO` rồi bấm "Kiểm tra": trang so dự đoán rồi mới mở kết quả đúng ở mọi thẻ.
+3. **[04] Kết quả, thẻ Phản ví dụ:** verdict sai kết quả, input `2`, output của bài là `YES`, kết quả đúng `NO` hiện
+   ngay; hỏi trợ giảng được ngay, không qua bước đoán (bỏ ngày 06/12/2026).
 4. **Dòng nghi ngờ:** SBFL (Ochiai) xếp dòng 8 trong một nhóm đồng hạng; thẻ hiện cả nhóm, không gọi một dòng là "dòng
    lỗi".
 5. **[03] Đồ thị kiểm thử:** CFG 3D của `main`, các test gom cụm theo đường đi (`result.test_paths`). Chỉ cụm có test

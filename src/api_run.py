@@ -322,54 +322,6 @@ def _cut(value, path: str, cut: list[dict], limit: int = TRUNC_LIMIT):
     return value
 
 
-def _hides_expected(result: dict) -> bool:
-    """Có test sai kèm kết quả đúng mà đáp án chưa mở: trang ghi "Đoán trước để xem", nên JSON gửi trình duyệt cũng
-    không được chứa kết quả đó (F12 → Network đọc được; với Bộ đề CLB đó là output chính thức của câu lạc bộ)."""
-    if (result.get("answer_gate") or {}).get("unlocked"):
-        return False
-    return any(str(b.get("brute") or "") for b in result.get("bugs") or [] if isinstance(b, dict))
-
-
-def _without_expected(view: dict) -> None:
-    """Bỏ kết quả đúng của test sai (và lời giải thích, vốn nhắc lại nó) khỏi view; bản đầy đủ mở bằng /api/reveal.
-    Test đúng giữ nguyên: kết quả đúng của nó trùng output của chính bài nộp."""
-    def hide(row: dict, *keys: str) -> dict:
-        return {**row, **{k: None for k in keys if k in row}, "expected_hidden": True}
-
-    def bad(row) -> bool:
-        return isinstance(row, dict) and not row.get("ok") and row.get("kind") != "ok" and bool(row.get("brute"))
-
-    def first_fail(judge):
-        if isinstance(judge, dict) and isinstance(judge.get("first_fail"), dict):
-            return {**judge, "first_fail": hide(judge["first_fail"], "brute")}
-        return judge
-
-    for key in ("tests", "stress_tests"):
-        if isinstance(view.get(key), list):
-            view[key] = [hide(t, "brute") if bad(t) else t for t in view[key]]
-    if isinstance(view.get("bugs"), list):
-        view["bugs"] = [hide(b, "brute", "checker_reason") if isinstance(b, dict) else b for b in view["bugs"]]
-    if isinstance(view.get("icpc"), dict):
-        icpc = dict(view["icpc"])
-        if "judge" in icpc:
-            icpc["judge"] = first_fail(icpc["judge"])
-        if isinstance(icpc.get("protocol"), list):
-            icpc = {**icpc, "protocol": [
-                hide(p, "expected", "expected_full")
-                if isinstance(p, dict) and str(p.get("verdict") or "").upper() not in ("AC", "JE") else p
-                for p in icpc["protocol"]]}
-        view["icpc"] = icpc
-    if isinstance(view.get("judge"), dict):
-        view["judge"] = first_fail(view["judge"])
-    if isinstance(view.get("scorecard"), dict) and "judge" in view["scorecard"]:
-        view["scorecard"] = {**view["scorecard"], "judge": first_fail(view["scorecard"]["judge"])}
-    if "explanation" in view:
-        view["explanation"] = None
-    oc = (view.get("localization") or {}).get("output_check") if isinstance(view.get("localization"), dict) else None
-    if isinstance(oc, dict) and "example" in oc:  # ví dụ có kết quả đúng của test sai: chỉ hiện sau khi đoán / mở
-        view["localization"] = {**view["localization"], "output_check": {k: v for k, v in oc.items() if k != "example"}}
-
-
 def result_summary(result: dict) -> dict:
     """Một kết quả cho mọi màn hình của lượt chấm (báo cáo kiểm thử 03/12/2026, L02: cùng lượt mà trang kết quả ghi
     18/20, Lịch sử và Bài nộp 12/14, Nhật ký PARTIAL hay TLE). → {verdict, passed, total, run}.
@@ -400,10 +352,10 @@ def result_summary(result: dict) -> dict:
             "run": icpc.get("tests_total")}
 
 
-def web_view(result: dict, revealed: bool = False) -> dict:
-    """JSON gửi trình duyệt: bỏ code oracle + answer_gate.solution, cắt chuỗi dài (result.truncated); người học chưa
-    đoán xong (revealed False) thì bỏ cả kết quả đúng của test sai (withheld). Không sửa result gốc (bản đầy đủ ở
-    _RUNS cho /api/ask, /api/full, /api/hint, /api/try)."""
+def web_view(result: dict) -> dict:
+    """JSON gửi trình duyệt: bỏ code oracle + answer_gate.solution, cắt chuỗi dài (result.truncated). Kết quả đúng của
+    test sai gửi ngay: từ 06/12/2026 không còn bước đoán trước khi xem và trước khi hỏi trợ giảng (người dùng yêu cầu).
+    Không sửa result gốc (bản đầy đủ ở _RUNS cho /api/ask, /api/full, /api/hint, /api/try)."""
     view = dict(result)
     oracle = {k: v for k, v in (result.get("oracle") or {}).items() if k != "code"}
     view["oracle"] = oracle
@@ -412,9 +364,6 @@ def web_view(result: dict, revealed: bool = False) -> dict:
     gate["solution_source"] = solution_source(oracle)
     gate["solution_locked"] = solution_locked(result)
     view["answer_gate"] = gate
-    view["withheld"] = not revealed and _hides_expected(result)
-    if view["withheld"]:
-        _without_expected(view)
     cut: list[dict] = []
     for key in TRUNC_KEYS:
         if key in view:
@@ -432,8 +381,6 @@ def full_text(run_id: str, path: str) -> str | None:
     if entry is None:
         return None
     node = dict(entry["result"])
-    if not entry.get("revealed") and _hides_expected(node):
-        _without_expected(node)
     for part in parts:
         if isinstance(node, dict) and part in node:
             node = node[part]
@@ -444,13 +391,6 @@ def full_text(run_id: str, path: str) -> str | None:
     return node if isinstance(node, str) else None
 
 
-def awaiting_guess(run_id: str) -> bool:
-    """Lượt còn giữ kết quả đúng của test sai (chưa /api/reveal): hỏi đáp phải chờ, vì câu trả lời và evidence của nó
-    nhắc lại kết quả đúng của phản ví dụ."""
-    entry = get_run(run_id)
-    return entry is not None and not entry.get("revealed") and _hides_expected(entry["result"])
-
-
 def reveal_run(run_id: str) -> dict | None:
     """Người học đã đoán xong hoặc bỏ qua: bản gửi trình duyệt có kết quả đúng, /api/full cũng trả các trường đó."""
     entry = get_run(run_id)
@@ -458,7 +398,7 @@ def reveal_run(run_id: str) -> dict | None:
         return None
     entry["revealed"] = True
     _save_state(entry)
-    return web_view(entry["result"], revealed=True)
+    return web_view(entry["result"])
 
 
 # ---------------------------------------------------------------- /api/try

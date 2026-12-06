@@ -46,7 +46,6 @@ flowchart LR
     subgraph HT[Học và tìm lỗi]
         UC03([UC03 Nạp đề])
         UC04([UC04 Nộp bài và chấm])
-        UC05([UC05 Đoán output phản ví dụ])
         UC06([UC06 Sinh test khó bằng LLM])
         UC07([UC07 Xin gợi ý, xem lời giải])
         UC08([UC08 Hỏi trợ giảng])
@@ -76,7 +75,6 @@ flowchart LR
     GV --> UC15 & UC16 & UC17 & UC18 & UC19 & UC20
     QT --> UC21 & UC22 & UC23
 
-    UC04 -. include .-> UC05
     UC06 -. extend .-> UC04
     UC11 -. extend .-> UC04
     UC17 -. include .-> UC11
@@ -94,7 +92,7 @@ danh sách và quan hệ ở đây.
 | UC02 | Quản lý dữ liệu của tôi: tắt gửi code cho LLM, tải về, xóa tài khoản | Sinh viên | `/api/me/*` | `src/auth.py`, `ui/privacy.html` |
 | UC03 | Nạp đề: link Codeforces, dán đề, chọn đề Bộ đề CLB, dịch đề | Sinh viên | `/api/ingest/*`, `/api/problem`, `/api/translate/vi` | `src/problem_ingest/` |
 | UC04 | Nộp bài và chấm (C++, Python, PyPy 3) | Sinh viên | `POST /api/run` | `src/api_run.py`, `src/orchestrator.py` |
-| UC05 | Đoán output đúng của phản ví dụ trước khi xem | Sinh viên | `POST /api/reveal` | `ui/features/predict.js` |
+| UC05 | (Đã bỏ ngày 06/12/2026) Đoán output đúng của phản ví dụ trước khi xem: nay kết quả đúng hiện ngay | | | |
 | UC06 | Sinh test khó bằng LLM | Sinh viên | `POST /api/run` (`llm_tests`) | `src/generator/llm_branch.py` |
 | UC07 | Xin gợi ý 4 bậc, xem lời giải tham chiếu | Sinh viên | `POST /api/hint` | `src/answer_gate/hints.py` |
 | UC08 | Hỏi trợ giảng về lượt chấm | Sinh viên | `POST /api/ask` | `src/explainer/qa.py`, `src/explainer/knowledge.py` |
@@ -140,8 +138,7 @@ Luồng chính:
    và đo độ phủ để tìm lỗi bộ nhớ, lỗi hành vi không xác định và dòng nghi lỗi.
 6. Gặp test sai đầu tiên: hệ thống thu nhỏ input, định vị dòng nghi lỗi (dòng sanitizer báo, hoặc SBFL Ochiai), rồi bỏ
    qua các bước tốn thời gian còn lại.
-7. Hệ thống hiện kết luận, phản ví dụ, dòng nghi lỗi, đồ thị kiểm thử. Kết quả đúng của phản ví dụ được giữ lại cho
-   UC05.
+7. Hệ thống hiện kết luận, phản ví dụ kèm kết quả đúng, dòng nghi lỗi, đồ thị kiểm thử.
 
 Luồng thay thế:
 
@@ -186,7 +183,7 @@ Luồng thay thế:
 |---|---|
 | Tác nhân | Sinh viên (Giảng viên nhận thêm vết xử lý, UC20) |
 | Mục đích | Hiểu vì sao code sai mà không nhận lời giải |
-| Tiền điều kiện | Có lượt chấm của chính mình trong 7 ngày; đã đoán xong output phản ví dụ (UC05) |
+| Tiền điều kiện | Có lượt chấm của chính mình trong 7 ngày |
 | Hậu điều kiện | Câu trả lời và câu hỏi vào hội thoại của lượt chấm |
 
 Luồng chính:
@@ -225,8 +222,7 @@ Luồng chính:
 
 Luồng thay thế:
 
-- 1a. Chưa đoán xong output phản ví dụ: từ chối, yêu cầu đoán hoặc bấm Bỏ qua trước.
-- 1b. Quá 5 báo cáo trong 10 phút: từ chối tạm thời.
+- 1a. Quá 5 báo cáo trong 10 phút: từ chối tạm thời.
 - 4a. Input dài hơn 64 KB hoặc lượt chấm không dùng kho test: lưu kết luận, không có gì để gỡ.
 
 ### UC16. Xem tiến độ lớp
@@ -254,7 +250,7 @@ Luồng thay thế:
 
 ## 5. Ràng buộc chung
 
-- Không lộ lời giải khi sinh viên đang sửa: kết quả đúng của phản ví dụ chỉ gửi sau khi đoán xong (UC05); lời giải
+- Không lộ lời giải khi sinh viên đang sửa: lời giải
   tham chiếu chỉ mở qua gợi ý bậc cuối, hoặc khi AC với test đủ tin (UC04, 7a).
 - Code người nộp và code LLM viết chỉ chạy trong sandbox Docker trên Linux (`scripts/preflight.py` báo lỗi nếu khác).
 - Mọi tính năng dùng LLM có nhánh chạy được khi không có LLM.

@@ -181,8 +181,6 @@ class ReportServerTests(BankCase):
         bank.save()
         self.entry("r1", owner=a["email"])
         body = {"run_id": "r1", "reason": "Đáp án phải là 0 mới đúng"}
-        self.assertEqual(self.call(sa, "/api/report", body)[0], 409)  # chưa đoán xong: chưa thấy kết quả đúng
-        self.call(sa, "/api/reveal", {"run_id": "r1"})
         self.assertEqual(self.call(sb, "/api/report", body)[0], 404)  # lượt chấm của người khác
         self.assertEqual(self.call(sa, "/api/report", {"run_id": "r1", "reason": "ab"})[0], 400)
         code, data = self.call(sa, "/api/report", body)

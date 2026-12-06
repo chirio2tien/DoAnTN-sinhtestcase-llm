@@ -580,7 +580,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # đề đã lưu cùng lượt chấm: mở lại được cả đề Codeforces / dán tay (không có trong kho đề)
                 problem = {k: entry.get(k) for k in ("title", "statement", "samples", "constraints_yaml")}
                 self._json(200, {"ok": True, "run_id": run_id, "problem": problem if problem["samples"] else None,
-                                 "result": api_run.web_view(entry["result"], revealed=bool(entry.get("revealed")))})
+                                 "result": api_run.web_view(entry["result"])})
             return
         if path == "/api/auth/me":
             self._json(200, {"ok": True, "auth": AUTH_ON, "user": self._user(), "verify": auth.verify_required()})
@@ -1190,9 +1190,6 @@ class Handler(SimpleHTTPRequestHandler):
         if entry is None:
             self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
             return
-        if api_run.awaiting_guess(run_id):
-            self._json(409, {"ok": False, "error": "Ghi dự đoán hoặc bấm Bỏ qua để xem kết quả đúng trước khi báo sai."})
-            return
         if self._limited("report"):
             return
         try:
@@ -1772,10 +1769,6 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if len(question) > MAX_QUESTION:
             self._json(400, {"ok": False, "error": f"Câu hỏi quá dài (tối đa {MAX_QUESTION} ký tự)"})
-            return
-        if api_run.awaiting_guess(str(data.get("run_id") or "")):
-            self._json(409, {"ok": False, "error": "Ghi dự đoán hoặc bấm Bỏ qua trước khi hỏi: câu trả lời có thể nhắc "
-                                                   "kết quả đúng."})
             return
         if self._limited("ask"):
             return

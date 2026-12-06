@@ -243,50 +243,49 @@ const [base, mode, cf] = process.argv.slice(2);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
-# Đoán trước rồi mới xem: lượt chấm (giả lập) giữ kết quả đúng ở máy chủ. In JSON: trang trước khi đoán có chứa kết
-# quả đúng không (DOM + dữ liệu JS), số lần gọi /api/reveal, nhận xét sau khi đoán, ô "Kết quả đúng" sau đó.
+# Không còn bước đoán (06/12/2026): bài sai thì ô "Kết quả đúng" hiện ngay, hỏi trợ giảng được ngay. In JSON: còn ô
+# đoán không, kết quả đúng có hiện không, số lần gọi /api/reveal và /api/ask, câu trả lời, đề ghi trên thẻ kết quả.
 GUESS = r"""
 const { chromium } = require('playwright');
 const [base] = process.argv.slice(2);
 const SECRET = '424242';
-const test = (ok, extra) => ({ id: 1, input: '5\n', ok: false, kind: 'logic_mismatch', user: '17', ...extra });
-const result = (open) => ({
-  problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld: !open, answer_gate: { unlocked: false },
+const result = {
+  problem: 'Đếm ô tường', package: 'dem_o_tuong', answer_gate: { unlocked: false },
   icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1,
     protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '5', stdout: '17', stdin_full: '5', stdout_full: '17',
-      expected: open ? SECRET : null, expected_full: open ? SECRET : null, expected_hidden: !open }] },
-  bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: open ? SECRET : null, expected_hidden: !open, line: 1 }],
-  tests: [test(false, { brute: open ? SECRET : null, expected_hidden: !open })],
-  explanation: open ? `Đáp án là ${SECRET}` : null
-});
+      expected: SECRET, expected_full: SECRET }] },
+  bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: SECRET, line: 1 }],
+  tests: [{ id: 1, input: '5\n', ok: false, kind: 'logic_mismatch', user: '17', brute: SECRET }],
+  explanation: `Đáp án là ${SECRET}`
+};
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   let reveals = 0;
-  await page.route('**/api/run', (route) => route.fulfill({ status: 200, contentType: 'application/json',
-    body: JSON.stringify({ ok: true, run_id: 'r1', result: result(false) }) }));
-  await page.route('**/api/reveal', (route) => { reveals++; route.fulfill({ status: 200, contentType: 'application/json',
-    body: JSON.stringify({ ok: true, result: result(true) }) }); });
+  let asks = 0;
+  const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route('**/api/run', (route) => route.fulfill(json({ ok: true, run_id: 'r1', result })));
+  await page.route('**/api/reveal', (route) => { reveals++; route.fulfill(json({ ok: true, result })); });
+  await page.route('**/api/ask', (route) => { asks++; route.fulfill(json({ ok: true, intent: 'why_wrong',
+    answer: 'Xem lại dòng 1.', llm: false, evidence: { verdict: 'WA' }, focus_lines: [] })); });
   await page.goto(base + '/');
   await page.click('label[for="src-club-radio"]');
   await page.click('[data-pkg="dem_o_tuong"]');
   await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
   await page.fill('#code-buggy', 'int main() { return 0; }\n');
   await page.click('#btn-run');
-  await page.waitForSelector('#f-predict-out');
+  await page.waitForSelector('#panel-results:not([hidden])');
   const judged = await page.evaluate(() => { const el = document.getElementById('verdict-problem');
     return el && !el.hidden ? el.innerText : null; });
-  const before = await page.evaluate((s) => document.documentElement.outerHTML.includes(s) ||
-    JSON.stringify(window.Tram.state.lastRun.result).includes(s), SECRET);
-  const revealsBefore = reveals;
-  await page.fill('#f-predict-out', SECRET);
-  await page.click('.f-predict button[type="submit"]');
-  await page.waitForSelector('.f-predict-result');
-  const verdict = await page.evaluate(() => document.querySelector('.f-predict-result').innerText);
+  const form = !!(await page.$('#f-predict-out'));
   const shown = await page.evaluate((s) => document.getElementById('cx-card').innerText.includes(s), SECRET);
-  console.log(JSON.stringify({ before, reveals_before: revealsBefore, reveals, verdict, shown, judged, errors }));
+  await page.evaluate(() => { document.getElementById('chat-text').value = 'tại sao sai';
+    document.getElementById('chat-form').requestSubmit(); });
+  await page.waitForFunction(() => document.getElementById('chat-box').textContent.includes('Xem lại dòng 1.'));
+  const chat = await page.evaluate(() => document.getElementById('chat-box').textContent);
+  console.log(JSON.stringify({ form, shown, reveals, asks, guess_note: chat.includes('Đoán trước'), judged, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -337,7 +336,7 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
   await page.waitForFunction(() => document.getElementById('run-step').textContent.includes('trong hàng'));
   const queued = await page.evaluate(() => document.getElementById('run-step').textContent);
   held.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, run_id: 'r1', result }) });
-  await page.waitForSelector('#f-predict-out');
+  await page.waitForSelector('#panel-results:not([hidden])');
   console.log(JSON.stringify({ sent: payloads.length, waiting, queued, error_shown: errorShown,
     same_id: new Set(payloads.map((p) => p.progress_id)).size === 1, errors }));
   await browser.close();
@@ -548,18 +547,6 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
-MULTI = GUESS.replace("const [base] = process.argv.slice(2);", "const [base, mode] = process.argv.slice(2);").replace(
-    "  explanation: open ? `Đáp án là ${SECRET}` : null\n});",
-    "  explanation: open ? `Đáp án là ${SECRET}` : null, oracle: { verified: true, checker: true },\n"
-    "  checker: mode === 'judge' ? { mode: 'unordered', label: 'các dòng theo thứ tự tùy ý' } : null\n});",
-).replace(
-    "  console.log(JSON.stringify({ before, reveals_before: revealsBefore, reveals, verdict, shown, judged, errors }));",
-    "  const text = await page.evaluate(() => document.body.innerText);\n"
-    "  const count = (s) => text.split(s).length - 1;\n"
-    "  console.log(JSON.stringify({ confirmed: count('bộ kiểm tra đã xác nhận output sai'),\n"
-    "    differ: count('khác chữ chưa chắc sai'), errors }));",
-)
-
 # Lộ trình học: giảng viên lưu lộ trình (POST /api/admin/roadmap; tắt đăng nhập thì máy chính được quyền), sinh viên mở
 # "Lộ trình học" ở tab Bộ đề CLB rồi bấm một bài. In JSON: chữ trong hộp thoại, đề đang mở sau khi bấm.
 ROADMAP = r"""
@@ -603,10 +590,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
     icpc: { verdict: 'WA', tests_passed: 0, tests_total: 1, protocol: [{ id: 1, name: 'test-1', verdict: 'WA', stdin: '5',
       stdout: '17', stdin_full: '5', stdout_full: '17', expected: '4', expected_full: '4' }] },
     bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: '4', line: 1 }], tests: [] };
-  const hidden = { ...result, withheld: true, icpc: { ...result.icpc, protocol: [{ ...result.icpc.protocol[0], expected: null,
-    expected_full: null, expected_hidden: true }] }, bugs: [{ ...result.bugs[0], brute: null, expected_hidden: true }] };
-  await page.route('**/api/run', (r) => r.fulfill(json({ ok: true, run_id: 'r1', result: hidden })));
-  await page.route('**/api/reveal', (r) => r.fulfill(json({ ok: true, result })));
+  await page.route('**/api/run', (r) => r.fulfill(json({ ok: true, run_id: 'r1', result })));
   await page.route('**/api/ask', (r) => r.fulfill(json({ ok: true, intent: 'why_wrong', answer: 'Dòng 1 sai.', llm: false,
     evidence: { verdict: 'WA' }, focus_lines: [], notes: [{ id: 'x', title: '<img src=x onerror=alert(1)>Biên', body: 'Nội dung <b>ghi chú</b>.' }],
     trace: [{ step: 'Phân loại ý định', ms: 1.2, intent: 'why_wrong' },
@@ -618,10 +602,7 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
   await page.fill('#code-buggy', 'int main() { return 0; }\n');
   await page.click('#btn-run');
-  await page.waitForSelector('#f-predict-out');
-  await page.fill('#f-predict-out', '4');
-  await page.click('.f-predict button[type="submit"]');
-  await page.waitForSelector('.f-predict-result');
+  await page.waitForSelector('#panel-results:not([hidden])');
   await page.evaluate(() => { document.getElementById('chat-text').value = 'tại sao sai';
     document.getElementById('chat-form').requestSubmit(); });
   await page.waitForSelector('.chat-refs summary', { state: 'attached' });
@@ -1074,8 +1055,6 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.llm_pick.write_text(SKIP_WELCOME + LLM_PICK, encoding="utf-8")
         cls.server_tab = cls.tmp / "server_tab.js"
         cls.server_tab.write_text(SKIP_WELCOME + SERVER_TAB, encoding="utf-8")
-        cls.multi = cls.tmp / "multi.js"
-        cls.multi.write_text(SKIP_WELCOME + MULTI, encoding="utf-8")
         cls.typed = cls.tmp / "typed.js"
         cls.typed.write_text(SKIP_WELCOME + TYPED, encoding="utf-8")
         cls.roadmap = cls.tmp / "roadmap.js"
@@ -1244,12 +1223,6 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual(out["ping"], "được, 3 model (250 ms)")
         self.assertEqual(out["errors"], [])
 
-    def test_multi_answer_note_only_for_a_problem_judge(self):
-        self.assertNotIn("count('khác chữ", GUESS)
-        self.assertIn("count('khác chữ", MULTI)
-        self.assertEqual(self.switch("llm", self.multi), {"confirmed": 0, "differ": 0, "errors": []})
-        self.assertEqual(self.switch("judge", self.multi), {"confirmed": 0, "differ": 1, "errors": []})
-
     def test_failed_codeforces_load_does_not_judge_the_old_club_problem(self):
         out = self.switch("fail")
         self.assertIn("Codeforces", out["after"]["error"])
@@ -1265,12 +1238,10 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertNotIn("package", out["payload"])
         self.assertEqual(out["payload"]["problem"]["title"], "231A — Team")
 
-    def test_expected_output_arrives_only_after_the_guess(self):
+    def test_wrong_answer_shows_expected_and_answers_questions_without_guessing(self):
         out = self.switch("guess", self.guess)
-        self.assertFalse(out["before"])  # F12 (DOM, dữ liệu JS) chưa thấy kết quả đúng khi còn "Đoán trước để xem"
-        self.assertEqual((out["reveals_before"], out["reveals"]), (0, 1))
-        self.assertIn("Bạn đoán đúng", out["verdict"])  # chấm câu đoán bằng kết quả lấy về sau khi đoán
-        self.assertTrue(out["shown"])
+        self.assertEqual((out["form"], out["shown"], out["reveals"], out["asks"], out["guess_note"], out["errors"]),
+                         (False, True, 0, 1, False, []))
 
     def test_run_clicked_while_a_problem_loads_waits_for_it(self):
         out = self.switch("load", self.race)

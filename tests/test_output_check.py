@@ -93,10 +93,8 @@ class EndToEndTests(unittest.TestCase):
         self.assertLessEqual(len(oc["suspects"]), 2)  # thay cho cả nhóm đồng hạng
         self.assertGreater(loc["tie_size"], 2)
         self.assertTrue(oc["example"]["extra"])
-        view = api_run.web_view(result)  # chưa đoán: ví dụ (có kết quả đúng) không gửi trình duyệt
-        self.assertTrue(view["withheld"])
-        self.assertNotIn("example", view["localization"]["output_check"])
-        self.assertIn("example", api_run.web_view(result, revealed=True)["localization"]["output_check"])
+        # 06/12/2026 bỏ bước đoán: ví dụ (có kết quả đúng) gửi trình duyệt ngay
+        self.assertIn("example", api_run.web_view(result)["localization"]["output_check"])
 
 
 CF2232B = Path(__file__).resolve().parent / "fixtures" / "cf2232b"

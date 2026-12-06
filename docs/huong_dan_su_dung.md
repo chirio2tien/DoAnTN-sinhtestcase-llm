@@ -628,8 +628,8 @@ Mọi input LLM đề xuất vẫn qua validator và được chấm bằng orac
 
 Server không gửi lời giải xuống trình duyệt trong `/api/run`: mã oracle và `answer_gate.solution` bị bỏ khỏi kết quả
 (`src/api_run.py`, `web_view`). Lời giải chỉ tới trình duyệt qua `/api/hint` với `want_solution`, sau hộp xác nhận.
-Kết quả đúng của các test sai cũng ở lại máy chủ cho tới khi người học ghi dự đoán hoặc bấm Bỏ qua (`POST
-/api/reveal`), nên mở F12 → Network không thấy được thứ trang đang che bằng "Đoán trước để xem". Mã giao diện (HTML,
+Kết quả đúng của các test sai thì gửi ngay cùng kết quả chấm: từ 06/12/2026 trang không còn bước "Đoán trước để xem",
+bài sai là thấy ngay kết quả đúng và hỏi trợ giảng được ngay. Mã giao diện (HTML,
 CSS, JavaScript trong `ui/`) thì trình duyệt nào cũng phải tải về nên luôn xem được bằng F12; trong đó không có khóa
 API, lời giải hay test ẩn nào.
 
@@ -640,7 +640,6 @@ Tám tính năng nằm trong `ui/features/*.js`, mỗi tệp tự gắn vào m�
 
 | Tính năng | Tệp | Cách dùng |
 |---|---|---|
-| Đoán trước rồi xem | `predict.js` | Trong thẻ Phản ví dụ, trước khi xem kết quả đúng: lỗi sai kết quả thì gõ output đúng cho phản ví dụ; lỗi khi chạy có sanitizer (với Python: traceback `IndexError`, `ZeroDivisionError`, `RecursionError`) thì chọn loại lỗi (chỉ số ngoài mảng, tràn số, chia 0, đệ quy sâu, khác); TLE thì đoán thời gian chạy ở n lớn nhất. Bấm "Kiểm tra" để so, hoặc "Bỏ qua". Tới lúc đó trang che kết quả đúng ở mọi thẻ, chỗ sanitizer dừng và dòng nóng TLE; câu hỏi gửi trợ giảng được giữ lại và trả lời sau khi mở |
 | Gợi ý theo bậc | `hints.js` | Bấm "Gợi ý 1/4" … "Gợi ý 4/4"; bốn bậc là Hiểu kết luận, Vùng nghi ngờ, Cơ chế, Câu hỏi gợi mở (lượt AC: Hiểu kết luận, Phạm vi đã kiểm tra, Giới hạn của kiểm thử, So sánh với lời giải tham chiếu). Từ bậc 2 phải viết giả thuyết "Mình nghĩ lỗi là…" dài ít nhất 15 ký tự. Sau bậc 4 có nút "Xem lời giải…", mở qua hộp xác nhận; chưa có lời giải đã kiểm chứng, hoặc đề trong Bộ đề CLB mà lượt này chưa AC (mục 7.7), thì nút thành "Mở khóa hỏi đáp…" |
 | Dòng nghi ngờ | `heatmap.js` | Tô code theo điểm Ochiai, hiện cả nhóm dòng đồng hạng thay vì chọn một dòng, kèm dòng sanitizer, dòng nóng TLE và số lần mỗi điều kiện đúng/sai; nút "Hỏi" gửi câu hỏi về một dòng cho trợ giảng, nút "Xem giá trị" mở phần Xem giá trị biến với dòng đó |
 | Biên trong code | `boundary.js` | Liệt kê các phép so sánh và phép chia đã đo biên (`result.boundary.details`), xếp mỗi điểm vào một trong bốn nhóm: đã chạm, chỉ lệch 1, chưa chạm, chưa chạy tới; mỗi điểm kèm gợi ý thiết kế test (vd "Thử thêm lệch 1 về mỗi phía"), không kết luận dòng đó có lỗi |
