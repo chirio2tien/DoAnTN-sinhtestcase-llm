@@ -580,6 +580,21 @@ Lượt chấm trên web còn tiết kiệm theo hai cách, cả hai không đ�
   bài khác đứng ngay sau ví dụ (vd lưới `1 1` / `.` khi nộp 231A) nghĩa là lượt đó đã chấm bài khác, xem dòng "Đề: …"
   trên thẻ kết quả. Xóa thư mục (`rm -rf .cache/testbank`; PowerShell: `Remove-Item -Recurse -Force .cache\testbank`)
   chỉ bỏ các test và đáp án đã lưu; kho đầy lại từ các lượt nộp sau.
+- **Chuẩn bị đề khi tải đề** (`POST /api/prepare`, `api_run.prepare_live`): vừa tải đề (link Codeforces, dán tay, kho
+  đề, ví dụ mẫu), trang chấm hỏi máy chủ đề này đã có trong kho test chưa. Đã có bộ test, lời giải tham chiếu và đáp án
+  thì dòng dưới tên đề hiện "Test đã sẵn sàng" ngay. Chưa có thì khi người học bắt đầu gõ code, hoặc sau 20 giây ở
+  trang, máy chủ chạy pipeline tới hết bước oracle trong nền (dòng trạng thái: "Đang chuẩn bị test…"): sinh bộ test,
+  viết lời giải bằng LLM nếu kho chưa có (token tính cho người tải đề), tính đáp án cho test nhỏ và bỏ phiếu cho test
+  lớn. Nhiều người tải cùng đề thì chỉ chuẩn bị một lần; bấm Kiểm tra khi đề đang chuẩn bị thì lượt chấm chờ bước đó
+  xong (tối đa 180 s) thay vì tự làm lại. Mỗi lần chuẩn bị giữ một worker, nên cùng lúc chỉ chuẩn bị tối đa nửa số
+  worker. Ràng buộc, lời giải tham chiếu dán tay và kiểu chấm đổi thì đó là mục khác trong kho, trang hỏi lại.
+  Sau khi chuẩn bị, lượt Kiểm tra không gọi LLM, không sinh lại bộ test và không chạy lời giải trên bộ test của đề
+  (`tests/test_prepare.py`). Phần còn lại vẫn theo từng bài nộp: test theo hằng số trong code, các bản thu nhỏ của test
+  sai đầu tiên, biên dịch và chạy bài nộp. Đo 05/12/2026 trên máy chủ cục bộ (LLM tắt nên oracle là lời giải tham
+  chiếu, không Docker), lượt Kiểm tra đầu tiên của đề: p008 code sai 6,51 → 5,62 s, code đúng 8,84 → 7,75 s (bước
+  chuẩn bị mất 3,3–3,5 s, chạy trước); p001 không đổi (2,9–3,2 s) vì bộ test của p001 sinh gần như tức thì. Phần lớn
+  thời gian được dời đi là bước LLM viết lời giải (40–60 s mỗi đề Codeforces mới trên production); số này chưa đo lại
+  sau thay đổi vì máy đo không gọi LLM.
 
 Ghi chú dưới nút cho biết bậc đã chạy, loại nào tìm ra test sai, số lời gọi và token (`result.llm_tests.stage`, `note`).
 Mọi input LLM đề xuất vẫn qua validator và được chấm bằng oracle; LLM không quyết định đáp án.

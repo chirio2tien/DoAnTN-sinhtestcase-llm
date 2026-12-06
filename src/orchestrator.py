@@ -85,6 +85,45 @@ def _suite_tag(constraints: dict, subtasks: bool) -> str:
     return _sha1(raw)[:16]
 
 
+def ready_mode(reference_source: str | None) -> str:
+    """Cách lấy đáp án mà bước chuẩn bị đề đánh dấu (testbank.Bank.mark_ready): lời giải LLM đã lưu hoặc đúng lời giải
+    tham chiếu này."""
+    return "ref:" + _sha1(reference_source)[:16] if (reference_source or "").strip() else "auto"
+
+
+def _prepare_answers(oracle, bank, small: list[str], big: list[str], sample_expected: dict, constraints: dict,
+                     reference: bool, match) -> dict:
+    """Bước chuẩn bị đề (prepare_only): tính trước đáp án oracle cho bộ test cố định của đề như lượt chấm sẽ tính
+    (nhánh chạy theo lô cho test nhỏ, _safe_brute cho test lớn) rồi lưu vào kho test; lượt chấm sau chỉ đọc lại."""
+    oid = testbank.oracle_id(oracle.code, oracle.runtime)
+    todo = [t for t in dict.fromkeys(small + big) if t.strip() not in sample_expected and bank.answer(oid, t) is None]
+    direct = [t for t in todo if reference or is_small_input(t, constraints)]
+    disputed = set(getattr(oracle, "disputed", None) or ())
+    answers = getattr(oracle, "answers", None) or {}
+    stored = 0
+    for t, br in zip(direct, sandbox.batch_run(oracle.binary_path, direct) if direct else []):
+        if br.get("timed_out") or br.get("exit_code", 1) != 0 or t.strip() in disputed:
+            continue
+        exp = answers.get(t.strip(), br.get("stdout"))
+        if exp is not None:
+            bank.put_answer(oid, t, exp)
+            stored += 1
+    # test lớn hơn ngưỡng "nhỏ" khi oracle là lời giải LLM: đáp án đa số của các lời giải (như _big_oracle_ok)
+    left, misses, slow = BIG_ORACLE_MAX_S, 0, set()
+    for t in [t for t in todo if t not in direct] if len(getattr(oracle, "voters", None) or []) >= 2 else []:
+        if left <= 0 or misses >= BIG_ORACLE_MISSES:
+            break
+        t_vote = time.time()
+        exp = vote_answer(oracle, t, match=match, timeout_s=CONTEST_TL_S, slow=slow)
+        left -= time.time() - t_vote
+        misses = 0 if exp is not None else misses + 1
+        if exp is not None:
+            bank.put_answer(oid, t, exp)
+            stored += 1
+    bank.save()
+    return {"tests": len(todo), "answers": stored}
+
+
 def _report_dir() -> Path:
     """Thư mục báo cáo <benchmark>_last.json/.md: DOANTN_REPORT_DIR (thực nghiệm chạy song song,
     không ghi vào repo) hoặc <repo>/experiments/results."""
@@ -559,8 +598,11 @@ def run_pipeline(
     branch_sbfl: bool = False,
     progress=None,
     save_report: bool = True,
+    prepare_only: bool = False,
 ) -> dict:
-    """save_report=False (web): không ghi báo cáo <tên>_last.json/.md ra experiments/results. Mỗi lượt chấm web có thư
+    """prepare_only (web, POST /api/prepare): chỉ chuẩn bị đề, dừng sau bước oracle: bộ test, lời giải tham chiếu, đáp
+    án vào kho test (cần test_bank). Lượt Kiểm tra sau đó của cùng đề chỉ còn biên dịch và chạy bài nộp.
+    save_report=False (web): không ghi báo cáo <tên>_last.json/.md ra experiments/results. Mỗi lượt chấm web có thư
     mục tạm riêng nên cũng có một cặp báo cáo riêng, chứa code người nộp, không ai dọn: máy thử ngày 21/11/2026 có 2.532
     file, 2,1 GB, trong khi trang chính sách dữ liệu hứa lượt chấm chỉ giữ 7 ngày.
     progress (web): hàm progress(giai_đoạn) gọi khi xong mỗi giai đoạn của result["timing"] (trang chấm hiện bước
@@ -650,7 +692,7 @@ def run_pipeline(
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
             checker=checker, subtasks=subtasks, consensus=consensus, official_tests=official_tests,
             reference_private=reference_private, print_summary=print_summary, branch_sbfl=branch_sbfl,
-            progress=progress, save_report=save_report,
+            progress=progress, save_report=save_report, prepare_only=prepare_only,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -664,6 +706,7 @@ def _run(
     checker: dict | None = None, subtasks: bool = False, consensus: bool = False,
     official_tests: list[tuple[str, str]] | None = None, reference_private: bool = False,
     print_summary: bool = True, branch_sbfl: bool = False, progress=None, save_report: bool = True,
+    prepare_only: bool = False,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -918,6 +961,18 @@ def _run(
             "CẢNH BÁO: oracle chưa verify — Expected chỉ có ở sample; test sinh thiếu Expected sẽ JE (không AC giả)",
         )
     lap("oracle")
+    if prepare_only:
+        if bank is not None and suite_tag and oracle.verified and oracle.binary_path \
+                and getattr(oracle, "runtime", "cpp") == "cpp":
+            result["prepared"] = _prepare_answers(oracle, bank, small_suite, large_suite + max_suite, sample_expected,
+                                                  constraints, oracle_mode == "reference",
+                                                  getattr(problem, "output_match", None))
+            bank.mark_ready(ready_mode(reference_source), suite_tag)
+        lap("answers")
+        timing["total"] = round(time.time() - t0, 3)
+        result["timing"] = timing
+        result["llm_stats"] = llm_client.stats()
+        return result
 
     py_tracer = None
     if language == "python":
@@ -1002,7 +1057,6 @@ def _run(
     # không có coverage nên cũng không có vòng LLM bù nhánh. Vòng LLM (prompt/ngữ cảnh libclang) chỉ cho C++:
     # Python có coverage pytrace thì chạy vòng guided như C++ khi tắt LLM
     llm_wanted = llm_on  # người dùng xin test LLM và máy chủ có LLM, chưa xét ngôn ngữ / coverage
-    from src.llm import client as llm_client
 
     if llm_on and llm_client.private():
         # người nộp tắt gửi code cho LLM: chỉ các loại đọc đề (gen, spec), không chạy loại đọc code

@@ -54,6 +54,12 @@ BUSY_MSG = "Đang chạy thử một input khác — đợi xong rồi thử l�
 _PENDING: dict[str, float] = {}
 _PENDING_LOCK = threading.Lock()
 _RECENT_S: list[float] = []  # thời gian chấm (timing.total) của tối đa 20 lượt gần nhất
+# Chuẩn bị đề khi trang chấm vừa tải đề (POST /api/prepare): khóa kho test của đề → Event đặt khi chuẩn bị xong. Nhiều
+# người tải cùng đề chỉ chuẩn bị một lần; lượt Kiểm tra của đề đang chuẩn bị chờ xong (tối đa PREP_WAIT_S) rồi dùng lại
+# kết quả thay vì tự làm lại. Mỗi lần chuẩn bị giữ một worker nên chỉ cho tối đa nửa số worker chuẩn bị cùng lúc.
+_PREP: dict[str, threading.Event] = {}
+_PREP_LOCK = threading.Lock()
+PREP_WAIT_S = 180.0
 
 
 def _day_range(start: str, end: str) -> tuple[float | None, float | None]:
@@ -731,6 +737,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/run":
                 self._handle_run(data)
                 return
+            if path == "/api/prepare":
+                self._handle_prepare(data)
+                return
             if path == "/api/hint":
                 self._handle_hint(data)
                 return
@@ -1386,6 +1395,85 @@ class Handler(SimpleHTTPRequestHandler):
         else:
             self._json(404, {"ok": False, "error": f"Unknown endpoint {path}"})
 
+    def _prep_args(self, data: dict) -> dict | None:
+        """Đề của yêu cầu /api/prepare, /api/run như compute_live nhận; None khi gói không có hoặc không được xem."""
+        package = data.get("package") or None
+        if package is not None and (api_run.load_package(package) is None
+                                    or not problemset.can_view(self._user(), str(package))):
+            return None
+        prob = data.get("problem") or {}
+        return {"title": prob.get("title") or "Live", "statement": prob.get("statement") or "",
+                "samples": prob.get("samples") or [], "constraints_yaml": prob.get("constraints_yaml") or "",
+                "package": package, "reference": None if package else (data.get("reference") or None),
+                "checker": data.get("checker") or None}
+
+    def _handle_prepare(self, data: dict) -> None:
+        """Trang chấm vừa tải đề: state = ready (bộ test, lời giải tham chiếu, đáp án đã có trong kho test: Kiểm tra chỉ
+        còn biên dịch và chạy) | preparing | idle. start=true (người học bắt đầu gõ code hoặc ở trang 20 giây) → chuẩn
+        bị trong nền bằng api_run.prepare_live; token LLM tính cho người tải đề."""
+        args = self._prep_args(data)
+        if args is None:
+            self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
+            return
+        if len(args["statement"]) > STATEMENT_MAX_CHARS:
+            self._json(400, {"ok": False, "error": f"Đề quá dài (tối đa {STATEMENT_MAX_CHARS} ký tự)"})
+            return
+        try:
+            state = api_run.prepare_state(**args)
+        except ValueError:  # cấu hình trình chấm sai: lượt Kiểm tra sẽ báo lỗi
+            state = None
+        if state is None:
+            self._json(200, {"ok": True, "state": "idle"})
+            return
+        if state["ready"]:
+            self._json(200, {"ok": True, "state": "ready"})
+            return
+        key = state["key"]
+        with _PREP_LOCK:
+            if key in _PREP:
+                self._json(200, {"ok": True, "state": "preparing"})
+                return
+            busy = len(_PREP) >= max(1, POOL.status()["workers"] // 2)
+            if data.get("start") is not True or busy or _sandbox_refusal():
+                self._json(200, {"ok": True, "state": "idle"})
+                return
+            done = _PREP[key] = threading.Event()
+        email, private = self._email(), bool((self._user() or {}).get("llm_private"))
+        title = args["title"] if not args["package"] else args["package"]
+
+        def work() -> None:
+            t0 = time.time()
+            try:
+                out = POOL.run(api_run.prepare_live, user=email, llm_private=private, **args)
+                tokens = spent_tokens(out.get("llm_stats"))
+                detail = f"{title[:80]} · {(out.get('prepared') or {}).get('answers', 0)} đáp án"
+            # máy đầy, lỗi LLM…: trang chấm hỏi lại sau, Kiểm tra vẫn tự làm đủ các bước
+            except Exception as exc:  # noqa: BLE001
+                tokens, detail = 0, f"{title[:80]} · lỗi: {str(exc)[:120]}"
+            finally:
+                with _PREP_LOCK:
+                    _PREP.pop(key, None)
+                done.set()
+            self._log("prepare", detail, tokens, round((time.time() - t0) * 1000))
+
+        threading.Thread(target=work, daemon=True, name=f"prepare-{key[:8]}").start()
+        self._json(200, {"ok": True, "state": "preparing"})
+
+    def _wait_prepare(self, data: dict) -> None:
+        """Đề của lượt Kiểm tra đang được chuẩn bị: chờ xong để không gọi LLM, sinh test, chạy oracle hai lần."""
+        with _PREP_LOCK:
+            if not _PREP:
+                return
+        try:
+            args = self._prep_args(data)
+            state = api_run.prepare_state(**args) if args else None
+        except ValueError:
+            return
+        with _PREP_LOCK:
+            done = _PREP.get(state["key"]) if state else None
+        if done is not None:
+            done.wait(PREP_WAIT_S)
+
     def _handle_run(self, data: dict) -> None:
         """Nộp bài. Trường `hint` của request bị bỏ qua: gợi ý/lời giải chỉ qua /api/hint.
         package: id bài trong bộ đề (đề + ràng buộc + lời giải chuẩn lấy từ gói, chấm DMOJ trước);
@@ -1426,6 +1514,7 @@ class Handler(SimpleHTTPRequestHandler):
             with _PENDING_LOCK:
                 _PENDING[progress_id] = time.time()
         try:
+            self._wait_prepare(data)
             result, memo = POOL.run(
                 api_run.compute_live,
                 title=prob.get("title") or "Live",

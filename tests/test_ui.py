@@ -990,6 +990,51 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Chuẩn bị đề khi tải đề (05/12/2026). /api/prepare bị chặn trong trình duyệt: lần đầu đề chưa chuẩn bị, bắt đầu gõ code
+# thì xin chuẩn bị, máy chủ báo đang chuẩn bị rồi xong; mở lại cùng đề thì báo sẵn sàng ngay. In JSON: dòng trạng thái
+# ở từng bước và cờ start của các yêu cầu đã gửi.
+PREP = r"""
+const { chromium } = require('playwright');
+const [base] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const starts = [];
+  let done = false;
+  await page.route('**/api/prepare', (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    starts.push(!!body.start);
+    const state = done ? 'ready' : body.start ? 'preparing' : 'idle';
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, state }) });
+  });
+  const line = () => page.evaluate(() => {
+    const el = document.getElementById('problem-prep');
+    return el.hidden ? '' : el.innerText;
+  });
+  await page.goto(base + '/');
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
+  await page.waitForTimeout(500);
+  const loaded = await line();
+  await page.fill('#code-buggy', 'int main() { return 0; }\n');
+  await page.waitForFunction(() => document.getElementById('problem-prep').innerText === 'Đang chuẩn bị test…');
+  const typing = await line();
+  done = true;
+  await page.waitForFunction(() => document.getElementById('problem-prep').innerText === 'Test đã sẵn sàng');
+  const ready = await line();
+  const before = starts.length;
+  await page.reload();
+  await page.click('label[for="src-club-radio"]');
+  await page.click('[data-pkg="dem_o_tuong"]');
+  await page.waitForFunction(() => document.getElementById('problem-prep').innerText === 'Test đã sẵn sàng');
+  console.log(JSON.stringify({ loaded, typing, ready, starts: starts.slice(0, before), again: await line(), errors }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
 
 @unittest.skipUnless(_have_playwright(), "cần node + playwright (Chromium)")
 class ProblemSwitchTests(unittest.TestCase):
@@ -1051,6 +1096,8 @@ class ProblemSwitchTests(unittest.TestCase):
         cls.llm_progress.write_text(SKIP_WELCOME + LLM_PROGRESS, encoding="utf-8")
         cls.je_quota = cls.tmp / "je_quota.js"
         cls.je_quota.write_text(SKIP_WELCOME + JE_QUOTA, encoding="utf-8")
+        cls.prep = cls.tmp / "prep.js"
+        cls.prep.write_text(SKIP_WELCOME + PREP, encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -1111,6 +1158,15 @@ class ProblemSwitchTests(unittest.TestCase):
         out = self.switch("", self.counts)
         self.assertEqual(out["title"], "Sai kết quả ở test 1")  # không ghi "trên 5 test" cạnh "0/1 test đúng"
         self.assertEqual(out["stats"][:3], ["0/1test đúng", "5test đã chạy", "4chưa so được"])
+
+    def test_problem_is_prepared_once_code_typing_starts_and_known_at_once_next_time(self):
+        out = self.switch("", self.prep)
+        self.assertEqual(out["loaded"], "")  # chưa chuẩn bị, chưa gõ code: không xin máy chủ làm gì
+        self.assertEqual((out["typing"], out["ready"], out["again"]),
+                         ("Đang chuẩn bị test…", "Test đã sẵn sàng", "Test đã sẵn sàng"))
+        first = out["starts"].index(True)
+        self.assertNotIn(True, out["starts"][:first])
+        self.assertGreaterEqual(first, 1)  # hỏi trạng thái ngay khi tải đề, trước khi xin chuẩn bị
 
     def test_je_from_spent_quota_says_what_was_checked_and_does_not_blame_the_code(self):
         out = self.switch("", self.je_quota)

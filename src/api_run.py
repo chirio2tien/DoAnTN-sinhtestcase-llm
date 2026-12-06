@@ -696,6 +696,10 @@ def watch_input(entry: dict, text: str, line: int, exprs_text: str) -> dict:
 
 
 def _write_problem_md(path: Path, title: str, statement: str, samples: list[dict]) -> None:
+    path.write_text(_problem_md(title, statement, samples), encoding="utf-8")
+
+
+def _problem_md(title: str, statement: str, samples: list[dict]) -> str:
     lines = [f"# {title}", "", statement.strip(), ""]
     for i, s in enumerate(samples, 1):
         inp = (s.get("input") or s.get("input_text") or "").rstrip("\n")
@@ -710,7 +714,60 @@ def _write_problem_md(path: Path, title: str, statement: str, samples: list[dict
         lines.append(out)
         lines.append("```")
         lines.append("")
-    path.write_text("\n".join(lines), encoding="utf-8")
+    return "\n".join(lines)
+
+
+def _sample_objs(samples: list[dict] | None) -> list:
+    from src.problem_ingest.ingest import SampleTest
+
+    out = []
+    for s in samples or []:
+        inp = (s.get("input") or s.get("input_text") or "").replace("\r\n", "\n")
+        out_text = (s.get("output") or s.get("output_text") or "").replace("\r\n", "\n")
+        if inp.strip() or out_text.strip():
+            out.append(SampleTest(inp, out_text))
+    return out
+
+
+PREP_CODE = "int main(){}\n"  # bước chuẩn bị đề chưa có bài nộp: pipeline dừng sau oracle nên code này không chạy
+
+
+def prepare_state(*, title: str = "", statement: str = "", samples: list[dict] | None = None,
+                  constraints_yaml: str = "", package: str | None = None, reference: str | None = None,
+                  checker: dict | None = None) -> dict | None:
+    """Đề này đã chuẩn bị xong chưa (trang chấm hỏi ngay khi tải đề, POST /api/prepare). Khóa kho test và nhãn bộ test
+    tính đúng như compute_live → run_pipeline sẽ tính; None khi đề chưa đủ để chấm (thiếu ví dụ, gói không có)."""
+    from src import testbank
+    from src.oracle import checkers
+    from src.orchestrator import _suite_tag, ready_mode
+    from src.problem_ingest.ingest import parse_constraints_yaml, parse_pasted
+
+    if package:
+        prob = load_package(package)
+        if prob is None:
+            return None
+        title, statement, samples = prob["title"], prob["statement"], prob["samples"]
+        constraints_yaml = prob["constraints_yaml"]
+        ref = _package_path(package) / "reference.cpp"
+        reference = ref.read_text(encoding="utf-8") if ref.is_file() else None
+    sample_objs = _sample_objs(samples)
+    if not sample_objs:
+        return None
+    checker = checkers.normalize_spec(checker)
+    problem = parse_pasted(_problem_md(title or "Live problem", statement or "",
+                                       [{"input": s.input_text, "output": s.output_text} for s in sample_objs]))
+    cy = constraints_yaml.strip() + "\n" if constraints_yaml else "input_format: []\n"  # như constraints.yaml tạm
+    key = testbank.problem_key(problem.statement, sample_objs, cy, checker)
+    tag, mode = _suite_tag(parse_constraints_yaml(cy), True), ready_mode(reference)
+    return {"key": key, "tag": tag, "mode": mode, "ready": testbank.Bank(key).is_ready(mode, tag)}
+
+
+def prepare_live(*, user: str | None = None, llm_private: bool = False, **problem) -> dict:
+    """Chuẩn bị đề khi trang chấm vừa tải đề (chạy trong worker, src/jobs.py): sinh bộ test, dựng lời giải tham chiếu
+    (gọi LLM nếu kho chưa có, token tính cho người tải đề), tính đáp án, lưu vào kho test. Không chấm bài nào."""
+    result, _ = compute_live(code=PREP_CODE, user=user, llm_private=llm_private, prepare_only=True, **problem)
+    return {"prepared": result.get("prepared"), "oracle": bool((result.get("oracle") or {}).get("verified")),
+            "seconds": (result.get("timing") or {}).get("total"), "llm_stats": result.get("llm_stats") or {}}
 
 
 # ---------------------------------------------------------------- bộ đề (gói DMOJ do make_package.py tạo)
@@ -1194,6 +1251,7 @@ def compute_live(
     user: str | None = None,
     llm_private: bool = False,
     progress_id: str | None = None,
+    prepare_only: bool = False,
 ) -> tuple[dict, dict]:
     """Materialize temp benchmark → gọi run_pipeline → (result, memo); memo = tham số remember_run (oracle, ràng
     buộc…). Không đụng _RUNS nên chạy được trong tiến trình worker (src/jobs.py); run_pipeline_live = compute_live
@@ -1206,14 +1264,14 @@ def compute_live(
     không đổi biến môi trường vì server chạy nhiều luồng).
     user: email người nộp (web có đăng nhập) → lượt gọi LLM của lượt chấm ghi tên người này (src/auth.py).
     llm_private: người nộp tắt gửi code cho LLM → chỉ các lời gọi chỉ có đề (lời giải tham chiếu, test đọc đề).
-    progress_id: id tiến độ do trang chấm sinh → ghi các giai đoạn đã xong (read_progress); máy chủ xóa khi xong."""
+    progress_id: id tiến độ do trang chấm sinh → ghi các giai đoạn đã xong (read_progress); máy chủ xóa khi xong.
+    prepare_only: chỉ chuẩn bị đề (prepare_live): không chấm DMOJ, run_pipeline dừng sau bước oracle."""
     from src.llm import client as llm_client
 
     started_at = time.time()  # worker bắt đầu: máy chủ tách thời gian chờ hàng (src/traffic.py)
     llm_client.set_user(user)
     llm_client.set_private(llm_private)
     from src.generator import llm_branch
-    from src.problem_ingest.ingest import SampleTest
     from src.sandbox import py_fallback
     from src.sandbox import runner as sandbox
 
@@ -1237,19 +1295,14 @@ def compute_live(
         constraints_yaml = prob["constraints_yaml"]
         ref = _package_path(package) / "reference.cpp"
         reference = ref.read_text(encoding="utf-8") if ref.is_file() else None
-        dmoj_result = judge_package(package, code, lang)
+        dmoj_result = None if prepare_only else judge_package(package, code, lang)
         if progress:
             progress("dmoj")
         official = package_tests(package, (dmoj_result or {}).get("first_fail"))
     if not samples:
         raise ValueError("Chưa có ví dụ — hãy tải hoặc dán đề trước")
 
-    sample_objs = []
-    for s in samples:
-        inp = (s.get("input") or s.get("input_text") or "").replace("\r\n", "\n")
-        out = (s.get("output") or s.get("output_text") or "").replace("\r\n", "\n")
-        if inp.strip() or out.strip():
-            sample_objs.append(SampleTest(inp, out))
+    sample_objs = _sample_objs(samples)
     if not sample_objs:
         raise ValueError("Sample rỗng — tải lại đề CF")
 
@@ -1293,7 +1346,10 @@ def compute_live(
                 branch_sbfl=True,  # SBFL theo nhánh: tách dòng `if (…) a; else b;` mà mọi test đều chạy qua
                 progress=progress,  # trang chấm hiện bước đang làm trong lúc chờ
                 save_report=False,  # báo cáo *_last.json chứa code người nộp: không ghi ra experiments/results
+                prepare_only=prepare_only,
             )
+        if prepare_only:
+            return result, {}
         if lang == "pypy":
             if result.get("submission"):
                 result["submission"]["runtime"] = "pypy"

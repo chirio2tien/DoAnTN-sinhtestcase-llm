@@ -475,8 +475,70 @@
       setIngestOk(`<span class="badge badge-success">OK</span> Đã tải đề · ${escapeHtml(viaLabel)}`);
     }
     setStep(Tram.state.lastRun ? 4 : 2);
-    detectChecker(prob);
+    resetPrep();
+    detectChecker(prob).finally(() => { if (Tram.state.problem === prob) askPrep(); }); // kiểu chấm đổi khóa kho test
     Tram.emit('problem', prob);
+  }
+
+  /* Chuẩn bị đề khi tải đề (POST /api/prepare, 05/12/2026): đề đã có bộ test, lời giải tham chiếu và đáp án trong kho
+     test thì báo ngay "Test đã sẵn sàng"; chưa có thì máy chủ chuẩn bị trong nền khi người học bắt đầu gõ code hoặc ở
+     trang 20 giây, để Kiểm tra chỉ còn biên dịch và chạy bài nộp. Ràng buộc, lời giải tham chiếu, kiểu chấm khác nhau
+     là các mục khác nhau trong kho test: đổi thì hỏi lại. */
+  const PREP_START_MS = 20000;
+  const PREP_POLL_MS = 3000;
+  const prep = { key: '', started: false, timer: 0, poll: 0, idle: 0 };
+
+  function prepPayload() {
+    const prob = Tram.state.problem;
+    if (!prob || !prob.samples.length) return null;
+    const body = { problem: { title: prob.title, statement: prob.statement, samples: prob.samples,
+      constraints_yaml: $('code-constraints').value } };
+    if (prob.package_id) body.package = prob.package_id;
+    const ref = $('code-reference').value;
+    if (!prob.package_id && !isBlank(ref)) body.reference = ref;
+    const checker = checkerSpec();
+    if (checker) body.checker = checker;
+    return body;
+  }
+
+  function showPrep(state) {
+    const el = $('problem-prep');
+    el.hidden = state !== 'ready' && state !== 'preparing';
+    el.innerHTML = state === 'ready' ? '<span class="badge badge-success">Test đã sẵn sàng</span>' : 'Đang chuẩn bị test…';
+  }
+
+  async function askPrep() {
+    clearTimeout(prep.poll);
+    const body = prepPayload();
+    if (!body) { showPrep(''); return; }
+    const key = JSON.stringify(body);
+    if (key !== prep.key) { prep.key = key; prep.idle = 0; }
+    let state = 'idle';
+    try {
+      state = (await api('/api/prepare', { ...body, start: prep.started })).state;
+    } catch (e) { /* máy chủ cũ hoặc lỗi: Kiểm tra vẫn tự làm đủ các bước */ }
+    if (key !== prep.key) return; // đề hoặc tùy chọn vừa đổi: lượt hỏi mới lo
+    showPrep(state);
+    // đang chuẩn bị: hỏi lại tới khi xong; đã xin chuẩn bị mà máy đang bận (idle): thử lại vài lần
+    if (state === 'preparing' || (state === 'idle' && prep.started && ++prep.idle <= 10)) {
+      prep.poll = setTimeout(askPrep, PREP_POLL_MS);
+    }
+  }
+
+  function startPrep() {
+    clearTimeout(prep.timer);
+    if (prep.started || !Tram.state.problem) return;
+    prep.started = true;
+    askPrep();
+  }
+
+  function resetPrep() {
+    clearTimeout(prep.timer);
+    clearTimeout(prep.poll);
+    prep.started = false;
+    prep.key = '';
+    showPrep('');
+    if (Tram.state.problem) prep.timer = setTimeout(startPrep, PREP_START_MS);
   }
 
   /** Tải đề khác không được: đóng đề đang mở. Giữ lại thì nút Kiểm tra chấm code theo đề cũ (vd đề CLB) trong khi
@@ -487,6 +549,7 @@
     Tram.state.problem = null;
     clearResults();
     renderProblem();
+    resetPrep();
     document.querySelectorAll('.pkg-item').forEach((b) => b.setAttribute('aria-pressed', 'false'));
     setStep(1);
     return `Đề “${p.title}” đang mở đã được đóng để không chấm nhầm đề.`;
@@ -1217,6 +1280,9 @@
       if (Tram.state.problem) Tram.state.problem.constraints_yaml = $('code-constraints').value;
       updateConstraintsWarn();
     });
+    $('code-buggy').addEventListener('input', startPrep); // bắt đầu gõ code: chuẩn bị đề trong nền
+    ['code-constraints', 'code-reference', 'checker-mode', 'checker-eps', 'checker-code', 'checker-lang'].forEach((id) =>
+      $(id).addEventListener('change', () => { if (Tram.state.problem) askPrep(); }));
     initStatementTabs();
   }
 

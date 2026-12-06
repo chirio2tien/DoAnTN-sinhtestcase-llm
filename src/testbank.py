@@ -100,7 +100,8 @@ class Bank:
             data = {}
         return {"killers": list(data.get("killers") or []), "killer_keys": list(data.get("killer_keys") or []),
                 "answers": dict(data.get("answers") or {}), "gen": dict(data.get("gen") or {}),
-                "rejected": list(data.get("rejected") or []), "oracle": data.get("oracle") or None}
+                "rejected": list(data.get("rejected") or []), "oracle": data.get("oracle") or None,
+                "ready": dict(data.get("ready") or {})}
 
     def is_rejected(self, text: str) -> bool:
         return _sha(text.strip()) in self.data["rejected"]
@@ -185,6 +186,18 @@ class Bank:
     def put_gen(self, code: str, stdout: str) -> None:
         if len(stdout.encode("utf-8")) <= MAX_INPUT_BYTES:
             self.new_gen[_sha(code)] = stdout
+
+    def is_ready(self, mode: str, tag: str) -> bool:
+        """Đề đã chuẩn bị xong cho cách lấy đáp án `mode` ("auto" = lời giải LLM đã lưu, "ref:<hash>" = lời giải tham
+        chiếu): bộ test nhãn `tag` đã lưu, đáp án đã tính. Lời giải LLM bị bỏ (reject) thì phải chuẩn bị lại."""
+        return bool(tag) and self.data["ready"].get(mode) == tag and (mode != "auto" or bool(self.data["oracle"]))
+
+    def mark_ready(self, mode: str, tag: str) -> None:
+        with self._locked():
+            data = self._read()
+            data["ready"][mode] = tag
+            self._write(data)
+        self.data["ready"] = data["ready"]
 
     def suite(self, tag: str) -> dict | None:
         """Bộ test đã sinh của đề (put_suite), chỉ khi cùng nhãn phiên bản bộ sinh."""
