@@ -937,7 +937,7 @@
     });
     $('cl-mine').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-leave]');
-      if (!b || !window.confirm(`Rời lớp “${b.dataset.name}”?`)) return;
+      if (!b || !(await DoanUI.confirm('', { title: `Rời lớp “${b.dataset.name}”?`, ok: 'Rời lớp', danger: true }))) return;
       try {
         await api('/api/classes/leave', { id: Number(b.dataset.leave) });
         await loadMyClasses();
@@ -1658,7 +1658,8 @@
         return;
       }
       const ta = $('checker-code');
-      if (!isBlank(ta.value) && !window.confirm('Thay code trình chấm đang có bằng khung mẫu?')) return;
+      if (!isBlank(ta.value) && !(await DoanUI.confirm('Code trình chấm đang có sẽ bị thay bằng khung mẫu.',
+        { title: 'Dùng khung mẫu?', ok: 'Thay bằng khung mẫu' }))) return;
       ta.value = CHECKER_TEMPLATES[$('checker-lang').value] || '';
       ta.focus();
     });

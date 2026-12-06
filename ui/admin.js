@@ -342,7 +342,7 @@
     try {
       await post('/api/admin/users', { email: row.dataset.email, ...patch });
       await loadUsers();
-    } catch (e) { alert(e.message); await loadUsers(); }
+    } catch (e) { DoanUI.alert(e.message); await loadUsers(); }
   }
 
   /* ---------- Kho đề (src/problemset.py): kho chung + kho riêng của từng giảng viên ---------- */
@@ -511,7 +511,7 @@
 
   async function saveRoadmap(reset) {
     const note = $('rm-note');
-    if (reset && !confirm('Bỏ lộ trình đang soạn và dùng lộ trình mặc định?')) return;
+    if (reset && !(await DoanUI.confirm('Lộ trình đang soạn sẽ bị bỏ.', { title: 'Dùng lộ trình mặc định?', ok: 'Dùng mặc định', danger: true }))) return;
     if (!reset) rmCollect();
     try {
       const out = await post('/api/admin/roadmap', reset ? { reset: true } : { topics: S.rm.topics });
@@ -599,7 +599,7 @@
 
   async function saveKnowledge(reset) {
     const note = $('kb-note');
-    if (reset && !confirm('Bỏ kho đang sửa và dùng kho ghi chú mặc định?')) return;
+    if (reset && !(await DoanUI.confirm('Kho ghi chú đang sửa sẽ bị bỏ.', { title: 'Dùng kho ghi chú mặc định?', ok: 'Dùng mặc định', danger: true }))) return;
     if (!reset) kbCollect();
     try {
       const body = reset ? { reset: true } : { notes: S.kb.notes };
@@ -1185,17 +1185,20 @@
       }
       const body = { action: act, id };
       if (act === 'rename') {
-        const name = window.prompt('Tên mới của lớp', cls.name);
+        const name = await DoanUI.prompt('Tên mới của lớp', cls.name, { ok: 'Đổi tên' });
         if (name === null) return;
         body.name = name;
       } else if (act === 'new_code') {
-        if (!window.confirm(`Đổi mã vào lớp “${cls.name}”? Mã cũ ${cls.code} sẽ hết hiệu lực; sinh viên đã vào lớp không bị ảnh hưởng.`)) return;
+        if (!(await DoanUI.confirm(`Mã cũ ${cls.code} sẽ hết hiệu lực; sinh viên đã vào lớp không bị ảnh hưởng.`,
+          { title: `Đổi mã vào lớp “${cls.name}”?`, ok: 'Đổi mã' }))) return;
       } else if (act === 'remove') {
-        if (!window.confirm(`Xóa ${b.dataset.email} khỏi lớp “${cls.name}”?`)) return;
+        if (!(await DoanUI.confirm(`${b.dataset.email} sẽ không còn trong lớp “${cls.name}”.`,
+          { title: 'Xóa sinh viên khỏi lớp?', ok: 'Xóa khỏi lớp', danger: true }))) return;
         body.email = b.dataset.email;
       } else if (act === 'delete') {
-        if (!window.confirm(`Xóa hẳn lớp “${cls.name}”? Danh sách ${cls.members} sinh viên và bộ đề lớp bị xóa, mã vào lớp hết hiệu lực. ` +
-          'Bài nộp của sinh viên vẫn giữ trong lịch sử của họ. Không hoàn tác được.')) return;
+        if (!(await DoanUI.confirm(`Danh sách ${cls.members} sinh viên và bộ đề lớp bị xóa, mã vào lớp hết hiệu lực. ` +
+          'Bài nộp của sinh viên vẫn giữ trong lịch sử của họ. Không hoàn tác được.',
+          { title: `Xóa hẳn lớp “${cls.name}”?`, ok: 'Xóa lớp', danger: true }))) return;
         delete S.clEdit[id];
         delete S.clOpen[id];
       }
@@ -1508,7 +1511,7 @@
     $('sub-q').addEventListener('input', renderSubs);
     $('sub-rows').addEventListener('click', (e) => {
       const row = e.target.closest('tr[data-sid]');
-      if (row && e.target.closest('.sub-open')) showSub(row.dataset.sid).catch((ex) => alert(ex.message));
+      if (row && e.target.closest('.sub-open')) showSub(row.dataset.sid).catch((ex) => DoanUI.alert(ex.message));
     });
     $('usr-q').addEventListener('input', renderUsers);
     $('usr-rows').addEventListener('click', (e) => {
@@ -1519,11 +1522,12 @@
       const b = e.target.closest('.usr-del');
       if (!b) return;
       const email = b.closest('tr').dataset.email;
-      if (!window.confirm(`Xóa tài khoản ${email} và mọi dữ liệu của người này (bài nộp, lượt chấm, lớp đã vào, báo cáo, nhật ký)? Không hoàn tác được.`)) return;
+      if (!(await DoanUI.confirm(`Mọi dữ liệu của ${email} (bài nộp, lượt chấm, lớp đã vào, báo cáo, nhật ký) bị xóa. Không hoàn tác được.`,
+        { title: 'Xóa tài khoản?', ok: 'Xóa tài khoản', danger: true }))) return;
       try {
         await post('/api/admin/users', { email, delete: true });
         await loadUsers();
-      } catch (ex) { alert(ex.message); }
+      } catch (ex) { DoanUI.alert(ex.message); }
     });
     $('usr-rows').addEventListener('change', (e) => {
       const row = e.target.closest('tr[data-email]');
@@ -1554,8 +1558,9 @@
       } catch (ex) { /* không đọc được lộ trình: vẫn hỏi như cũ */ }
       const inRoadmap = topics.length ? ` Đề đang nằm trong lộ trình học (chủ đề ${topics.join(', ')}): sinh viên sẽ thấy ` +
         'bài mờ "chưa có trong kho" tới khi đề được thêm lại hoặc lộ trình được sửa.' : '';
-      if (!confirm(`Xóa đề ${row.dataset.id} khỏi kho? Lớp đang được giao đề này cũng mất đề.${inRoadmap}`)) return;
-      try { await post('/api/admin/problems/delete', { id: row.dataset.id }); } catch (ex) { alert(ex.message); }
+      if (!(await DoanUI.confirm(`Lớp đang được giao đề này cũng mất đề.${inRoadmap}`,
+        { title: `Xóa đề ${row.dataset.id} khỏi kho?`, ok: 'Xóa đề', danger: true }))) return;
+      try { await post('/api/admin/problems/delete', { id: row.dataset.id }); } catch (ex) { DoanUI.alert(ex.message); }
       loadProblems();
     });
     $('pb-seed').addEventListener('click', async () => {
@@ -1615,7 +1620,7 @@
     });
     $('dlg-sub-comments').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-cm-del]');
-      if (!b || !window.confirm('Xóa nhận xét này?')) return;
+      if (!b || !(await DoanUI.confirm('Sinh viên sẽ không còn thấy nhận xét này.', { title: 'Xóa nhận xét?', ok: 'Xóa', danger: true }))) return;
       try {
         await post('/api/admin/comments', { id: Number(b.dataset.cmDel), delete: true });
         renderComments((await get(`/api/submission?id=${encodeURIComponent(S.subId)}`)).comments || []);

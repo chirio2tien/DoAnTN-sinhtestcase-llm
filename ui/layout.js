@@ -203,6 +203,12 @@
       reveal(this);
       return scroll.apply(this, args);
     };
+    // focus() bằng code cũng vậy: nút "Sửa" ràng buộc đặt con trỏ vào ô ràng buộc ở mục Tùy chọn nâng cao đang ẩn
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (...args) {
+      reveal(this);
+      return focus.apply(this, args);
+    };
     Tram.on('problem', () => { S.sub.de = 'stmt'; go('code', 'code'); });  // quay lại Đề bài thì thấy nội dung đề
     Tram.on('result', () => go('kq'));
     Tram.on('reset', refreshSoon);

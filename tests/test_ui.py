@@ -47,6 +47,13 @@ const goTab = async (p, t) => {
   if (!(await item.isVisible())) await p.click(`#adm-nav .adm-group:has([data-tab="${t}"]) > .adm-top`);
   await item.click();
 };
+// Hộp xác nhận tự vẽ (ui/controls.js, 06/12/2026) thay window.confirm/prompt: bấm nút trong hộp như người dùng; trả chữ trong hộp.
+const uiDialog = async (p, button = 'ok') => {
+  await p.waitForSelector('.ui-dialog[open]');
+  const text = await p.$eval('.ui-dialog[open]', (d) => d.textContent);
+  await p.click(`.ui-dialog[open] .ui-dialog-${button}`);
+  return text;
+};
 """
 
 
@@ -643,8 +650,8 @@ const json = (body) => ({ status: 200, contentType: 'application/json', body: JS
   await page.waitForFunction(() => /Đã lưu|lỗi|cần/.test(document.getElementById('kb-note').textContent));
   const note = await page.evaluate(() => document.getElementById('kb-note').textContent);
   const saved = await page.evaluate(async () => (await (await fetch('/api/admin/knowledge')).json()));
-  page.on('dialog', (d) => d.accept());
   await page.click('#kb-reset');
+  await uiDialog(page);
   await page.waitForFunction(() => /mặc định/.test(document.getElementById('kb-note').textContent));
   const after = await page.evaluate(async () => (await (await fetch('/api/admin/knowledge')).json()).custom);
   console.log(JSON.stringify({ refs, trace, json_shown, count, wide, note, after, errors,
