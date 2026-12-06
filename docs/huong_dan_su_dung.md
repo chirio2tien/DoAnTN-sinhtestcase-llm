@@ -329,6 +329,18 @@ trước khi có lựa chọn này, hoặc máy chủ tắt đăng nhập, dùng
 ngang. Trang Quản lý dùng chung lựa chọn đó (mục 7.8). Mã: `ui/layout.js`, `ui/css/layout.css`; test:
 `tests/test_layout.py`.
 
+Cũng từ 06/12/2026, hộp xác nhận, danh sách chọn và ô ngày ở cả hai trang do trang tự vẽ theo màu sáng, tối của trang,
+thay cho đồ của trình duyệt: hộp "svtdmu.id.vn says" (16 chỗ, như đổi tên lớp, xóa lớp, xóa đề, rời lớp), danh sách xổ
+xuống lệch khỏi viên lọc "Lớp" và ô ngày kiểu mm/dd/yyyy. Hộp xác nhận xóa có nút đỏ, con trỏ đứng sẵn ở Hủy, Esc là
+Hủy. Danh sách chọn mở ngay dưới nút, dòng đang chọn có dấu ✓, dùng được ↑ ↓, Enter, Esc và gõ chữ đầu. Ô ngày hiện
+`dd/mm/yyyy`, gõ tay `7/5/2030` cũng nhận; ngày không có thật như 31/02 làm viền đỏ và giữ ngày cũ. Nút lịch mở bảng
+tháng bắt đầu từ thứ Hai, có Hôm nay và Xóa; trong bảng, phím mũi tên đi từng ngày, PageUp/PageDown đi từng tháng. Giá
+trị gửi máy chủ vẫn là `yyyy-mm-dd`, vì thẻ `<select>` và `<input type="date">` gốc vẫn nằm trong trang (ẩn) và đồng
+bộ hai chiều với phần tự vẽ. Ở bố cục thanh ngang, nút "Sửa" cạnh dòng ràng buộc của đề (và nút "Thêm ràng buộc đầu
+vào", "Dán lời giải tham chiếu" trong kết quả) giờ chuyển sang Bài làm › Tùy chọn nâng cao rồi đặt con trỏ vào ô cần
+sửa; trước đó bấm vào không thấy gì vì ô nằm ở phần đang ẩn. Mã: `ui/controls.js`, `ui/css/controls.css`; test:
+`tests/test_controls.py`.
+
 ### 7.2. [01] Đề bài
 
 Chọn nguồn đề bằng công tắc trên cùng:

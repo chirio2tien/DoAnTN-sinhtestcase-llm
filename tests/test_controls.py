@@ -164,6 +164,7 @@ const [base, admin] = process.argv.slice(2);
   out.tplKept = await page.$eval('#checker-code', (t) => t.value);
   await page.click('#checker-template');
   await uiDialog(page);
+  await page.waitForFunction(() => document.getElementById('checker-code').value !== '// code của tôi');
   out.tplReplaced = await page.$eval('#checker-code', (t) => t.value !== '// code của tôi' && t.value.length > 20);
   out.native = native;
   console.log(JSON.stringify(out));
