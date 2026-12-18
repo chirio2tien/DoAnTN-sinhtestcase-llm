@@ -3,6 +3,7 @@
 Bộ benchmark dùng để so sánh các cách sinh test (R, T, TL và các đối thủ như stress test, fuzzing, LLM sinh thẳng).
 Đề lấy từ Olympic Tin học Sinh viên Việt Nam 2024–2026, ICPC Việt Nam và một số bài ICPC khu vực trên Codeforces Gym.
 Bộ 24 bài cũ trong `benchmarks/` giữ nguyên để số liệu Chương 4 của báo cáo vẫn tái lập được.
+Cách thêm bài để đủ 100 bài (tập phát triển 10 bài, tập kiểm 90 bài): [HUONG_DAN_MO_RONG.md](HUONG_DAN_MO_RONG.md).
 
 ## Cấu trúc một bài
 
