@@ -121,6 +121,36 @@ class LLMTests(unittest.TestCase):
         self.assertGreater(out["stats"]["valid"], 0)
 
 
+    def test_chatbot_one_call_and_parse(self):
+        prompts = []
+        answer = ("KET_LUAN: SAI\nDONG_LOI: 7\n```input\n4 4\n```\n```input\n500 1\n```\n"
+                  "Code sửa:\n```cpp\nint main() { return 0; }\n```")
+
+        def ask(p):
+            prompts.append(p)
+            return {"text": answer, "tokens": 80}
+
+        out = competitors.chatbot_partition("Cho n, a.", CONS, DIV0, ask)
+        self.assertEqual(len(prompts), 1)
+        self.assertIn("Cho n, a.", prompts[0])
+        self.assertIn("  7|     printf", prompts[0])  # code đánh số dòng
+        self.assertEqual(out["small"], ["4 4\n"])  # 500 1 vượt n ≤ 100
+        st = out["stats"]
+        self.assertEqual((st["claims_wrong"], st["bug_line"], st["gives_code"]), (True, 7, True))
+        self.assertEqual((st["proposed"], st["valid"], st["tokens"]), (2, 1, 80))
+        self.assertEqual(competitors.parse_chatbot("**KET_LUAN:** DUNG\nDONG_LOI: 0"),
+                         {"claims_wrong": False, "bug_line": None, "gives_code": False})
+        self.assertIsNone(competitors.parse_chatbot("không theo mẫu")["claims_wrong"])
+
+    def test_chatbot_row_columns(self):
+        run = {"config": "CB", "meta": {"type": "logic", "bug_lines": [7]},
+               "result": {"generation": {"stats": {"proposed": 2, "valid": 1, "tokens": 80, "claims_wrong": True,
+                                                   "bug_line": 7, "gives_code": False}}}}
+        row = exp_worker.row_from_run(run)
+        self.assertEqual((row["cb_claims_wrong"], row["cb_line"], row["cb_line_ok"], row["cb_gives_code"]),
+                         ("1", "7", "1", "0"))
+
+
 @unittest.skipUnless(_has_libfuzzer(), "clang++ không có libFuzzer")
 class FuzzTests(unittest.TestCase):
     def test_finds_division_by_zero_input(self):
@@ -155,6 +185,13 @@ class WorkerConfigTests(unittest.TestCase):
         self.assertEqual(env["DOANTN_LLM_BRANCH"], "0")
         self.assertEqual((env["DOANTN_VALIDATOR"], env["DOANTN_MAX_TIER"]), ("1", "1"))
         self.assertEqual(exp_worker.worker_env({"config": "ST", "llm_mode": "live"})["DOANTN_LLM_MODE"], "off")
+        self.assertEqual(exp_worker.worker_env({"config": "CB", "llm_mode": "live"})["DOANTN_GEN_MODE"], "chatbot")
+        self.assertEqual(exp_worker.split_config("TL-full"), ("TL", ["branch", "boundary", "perf", "spec", "hunt", "gen"]))
+        self.assertEqual(exp_worker.split_config("TL-gen+hunt"), ("TL", ["hunt", "gen"]))
+        env = exp_worker.worker_env({"config": "TL-full", "llm_mode": "live", "gen_stress": 100})
+        self.assertEqual((env["DOANTN_LLM_OBJECTIVES"], env["DOANTN_GEN_STRESS"]),
+                         ("branch,boundary,perf,spec,hunt,gen", "100"))
+        self.assertEqual(exp_worker.worker_env({"config": "TL", "llm_mode": "live"})["DOANTN_GEN_STRESS"], "0")
         self.assertEqual(set(exp_worker.GEN_LLM.values()), set(competitors.LLM_PURPOSES.values()))
 
     def test_plan_seeds(self):

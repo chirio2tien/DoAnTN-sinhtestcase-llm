@@ -484,6 +484,32 @@ class ObjectiveTests(unittest.TestCase):
         self.assertIn("Pruefer", prompts[0])
         self.assertNotIn("cin >> n", prompts[0])  # chỉ đọc đề: prompt giống nhau với mọi bài nộp → trúng cache
 
+    def test_gen_stress_adds_small_runs(self):
+        """gen_stress: bộ sinh chạy thêm KIND="small" với seed 101, 102, … ngay sau tám lần small đầu."""
+        import contextlib
+        import io
+
+        def run_gen(code):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                exec(code, {})
+            return {"stdout": buf.getvalue(), "error": None}
+
+        program = "print(SEED - 60 if SEED > 100 else SEED)\n"  # GEN_PLAN in 1..8; seed 101.. in 41..
+
+        def ask(prompt):
+            if "You write a test generator" in prompt:
+                return {"text": f"```gen\n{program}```", "tokens": 9}
+            return {"text": "", "tokens": 0}
+
+        self.assertEqual(llm_branch.gen_plan(0), llm_branch.GEN_PLAN)
+        self.assertEqual(llm_branch.gen_plan(2)[8:10], (("small", 101), ("small", 102)))
+        for stress, found in ((0, False), (3, True)):
+            out, ran, _ = self.setup(kinds={"42": "logic_mismatch"}, ask=ask, objectives=["gen"], run_gen=run_gen,
+                                     gen_stress=stress)
+            self.assertEqual(out["objectives"]["gen"]["found_bug"], found)
+        self.assertEqual(ran[-1], ("gen", "42\n"))  # dừng ở test sai đầu tiên
+
     def test_gen_ignores_seed_and_kind_the_program_sets_itself(self):
         """Báo cáo kiểm thử 04/12/2026 (B07): DeepSeek viết `SEED = 0` / `KIND = "small"` ở đầu bộ sinh, đè giá trị
         của GEN_PLAN; 20 lần chạy in cùng một test, trùng test đã có, nên vòng gen không thêm được test nào."""

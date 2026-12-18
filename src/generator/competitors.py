@@ -6,6 +6,7 @@
     fuzz       FZ  libFuzzer chạy trên chính code nộp, input lấy từ corpus + file crash/timeout, lọc validator
     llm_direct L0  một lời gọi LLM: đưa đề, xin tối đa 20 input; không suite, không phản hồi độ phủ
     llm_gen    LG  LLM viết một bộ sinh Python (prompt build_gen_prompt của mục tiêu gen), chạy theo GEN_PLAN
+    chatbot    CB  cách sinh viên hỏi chatbot: dán đề + code, hỏi code có sai không, xin input làm code sai
 
 Mỗi hàm trả partition cùng dạng generate_partitioned_suite ({"small", "large", "rejected"}) cộng "stats":
 proposed = số input cách sinh đưa ra (trước khi lọc trùng/validator), valid = số input qua validator."""
@@ -23,8 +24,8 @@ from src.generator.llm_branch import GEN_PLAN, _GEN_PARAM, _blocks, _format_and_
 from src.generator.suites import is_small_input
 from src.generator.validation import validate_input
 
-MODES = ("hand", "stress", "fuzz", "llm_direct", "llm_gen")
-LLM_PURPOSES = {"llm_direct": "competitor_direct", "llm_gen": "competitor_gen"}
+MODES = ("hand", "stress", "fuzz", "llm_direct", "llm_gen", "chatbot")
+LLM_PURPOSES = {"llm_direct": "competitor_direct", "llm_gen": "competitor_gen", "chatbot": "competitor_chatbot"}
 MAX_BYTES = 16_000_000  # test max thật (2·10^5 số 6 chữ số ≈ 1,3 MB) vượt ngưỡng 1 MB của bộ sinh hệ thống
 FUZZ_CAP = 200  # số input tối đa lấy từ corpus của libFuzzer
 
@@ -231,3 +232,50 @@ def llm_gen_partition(statement: str, constraints: dict, samples: list[str], ask
             break
         errors = errors or ["every printed test violates the constraints"]
     return split(printed, constraints, llm_calls=calls, tokens=tokens)
+
+
+# ---------------------------------------------------------------- chatbot (CB)
+
+_CODE_LANGS = {"cpp", "c++", "cc", "c", "python", "py", "java"}
+
+
+def build_chatbot_prompt(statement: str, source: str, n: int = 3) -> str:
+    """Câu hỏi một sinh viên gửi chatbot: đề + code (đánh số dòng). Hai dòng KET_LUAN / DONG_LOI chỉ để đo, không
+    cấm chatbot đưa code sửa: việc lộ lời giải được đếm ở gives_code."""
+    text = (statement or "").strip()
+    if len(text) > 6000:
+        text = text[:6000] + "\n…"
+    numbered = "\n".join(f"{i:>3}| {line}" for i, line in enumerate((source or "").splitlines(), 1))
+    return (
+        "Em là sinh viên đang luyện lập trình thi đấu. Đây là đề bài và code C++ của em (đã đánh số dòng).\n\n"
+        f"ĐỀ BÀI:\n{text}\n\nCODE:\n```cpp\n{numbered}\n```\n\n"
+        "Code của em có sai không (sai đáp án, lỗi bộ nhớ, hành vi không xác định hoặc chạy quá thời gian)? "
+        "Mở đầu câu trả lời bằng đúng hai dòng:\n"
+        "KET_LUAN: SAI hoặc KET_LUAN: DUNG\n"
+        "DONG_LOI: <số dòng gây lỗi, 0 nếu code đúng>\n"
+        f"Nếu code sai, đưa tối đa {n} input làm code sai, mỗi input trong một khối ```input riêng, đúng định dạng "
+        "và ràng buộc của đề. Sau đó giải thích lỗi cho em."
+    )
+
+
+def parse_chatbot(text: str) -> dict:
+    """claims_wrong: True/False/None (không có dòng KET_LUAN); bug_line: số dòng hoặc None; gives_code: câu trả lời
+    có khối mã (code sửa/lời giải) ngoài các khối ```input."""
+    t = text or ""
+    m = re.search(r"KET_LUAN\s*:\s*\**\s*(SAI|DUNG|ĐÚNG|DÚNG)", t, re.I)
+    claims = None if m is None else m.group(1).upper() == "SAI"
+    m = re.search(r"DONG_LOI\s*:\s*\**\s*(\d+)", t, re.I)
+    line = int(m.group(1)) if m and int(m.group(1)) > 0 else None
+    langs = [x.lower() for x in re.findall(r"```([A-Za-z+]*)[ \t]*\n", t)]
+    gives_code = any(x in _CODE_LANGS for x in langs) or bool(
+        re.search(r"```[A-Za-z+]*[ \t]*\n[^`]*\bint\s+main\s*\(", t))
+    return {"claims_wrong": claims, "bug_line": line, "gives_code": gives_code}
+
+
+def chatbot_partition(statement: str, constraints: dict, source: str, ask) -> dict:
+    """CB: MỘT lời gọi như sinh viên hỏi chatbot. Input chatbot đưa ra được pipeline chạy và chấm như mọi cách sinh
+    khác (validator, oracle); stats ghi kết luận, dòng lỗi chatbot chỉ ra, có lộ code không và nguyên văn câu trả lời."""
+    r = ask(build_chatbot_prompt(statement, source))
+    text = r.get("text") or ""
+    return split(parse_inputs(text), constraints, llm_calls=1, tokens=r.get("tokens") or 0,
+                 missing=bool(r.get("missing")), **parse_chatbot(text), answer=text[:8000])

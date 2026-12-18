@@ -12,7 +12,7 @@ lượt TL/RL còn thiếu câu trả lời LLM sau khi import ở chế độ r
 trong <out>/runs thành <out>/runs.csv (một dòng / lượt, cột: exp_worker.COLUMNS).
 
 R, RL chạy với từng seed của --seeds; T, TL chỉ seed 0. --kmax nhiều giá trị = quét K_max cho TL;
-RL dùng giá trị đầu tiên. --objectives: mỗi tập loại mục tiêu LLM (all | branch | boundary | perf | spec |
+RL dùng giá trị đầu tiên. --objectives: mỗi tập loại mục tiêu LLM (all | full | branch | boundary | perf | spec | gen | hunt |
 ghép bằng +, vd branch+boundary) cho một biến thể TL/RL, tên cấu hình TL-<tập> (TL-all, TL-branch…). Xem experiments/README.md cho định nghĩa chỉ số và quy trình replay LLM.
 """
 
@@ -80,6 +80,7 @@ def execute(run: dict, out: Path, args) -> dict:
     path = out / "runs" / f"{rid}.json"
     cfg = {"config": run["config"], "seed": run["seed"], "kmax": run["kmax"],
            "llm_mode": args.llm_mode, "use_docker": "1" if args.docker else "0", "oracle": args.oracle,
+           "gen_stress": args.gen_stress,
            # tuyệt đối: worker chạy trong thư mục tạm của lượt, đường dẫn tương đối sẽ ghi cache vào đó rồi mất theo
            "llm_cache": str(Path(args.llm_cache).resolve()) if args.llm_cache else None}
     log = out / "logs" / f"{rid}.log"
@@ -143,8 +144,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4], help="seed cho R/RL/ST/FZ")
     ap.add_argument("--kmax", nargs="+", type=int, default=[3], help="K_max; nhiều giá trị = quét cho TL")
     ap.add_argument("--objectives", nargs="+", default=["all"],
-                    help="tập loại mục tiêu LLM cho TL/RL: all | branch | boundary | perf | spec | ghép bằng + "
-                         "(vd branch+boundary); mỗi tập một biến thể TL-<tập>")
+                    help="tập loại mục tiêu LLM cho TL/RL: all | full (all + gen + hunt) | branch | boundary | perf | "
+                         "spec | gen | hunt | ghép bằng + (vd branch+boundary); mỗi tập một biến thể TL-<tập>")
+    ap.add_argument("--gen-stress", type=int, default=0,
+                    help="DOANTN_GEN_STRESS: số lần chạy thêm KIND=small cho bộ sinh của loại gen khi suite thuật toán "
+                         "ít input hợp lệ (orchestrator.GEN_STRESS_BELOW)")
     ap.add_argument("--jobs", type=int, default=2, help="số lượt song song (TLE nhạy với tải CPU)")
     ap.add_argument("--timeout", type=float, default=600, help="giới hạn giây cho mỗi lượt")
     ap.add_argument("--llm-mode", default="replay", choices=["live", "replay", "off"],
@@ -173,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     (out / "runs").mkdir(parents=True, exist_ok=True)
     (out / "logs").mkdir(parents=True, exist_ok=True)
     if args.llm_mode == "off" and set(args.configs) & {*exp_worker.LLM_CONFIGS, *exp_worker.GEN_LLM}:
-        print("CẢNH BÁO: --llm-mode off → TL/RL không gọi được LLM (trùng T/R), L0/LG không sinh được test.")
+        print("CẢNH BÁO: --llm-mode off → TL/RL không gọi được LLM (trùng T/R), L0/LG/CB không sinh được test.")
 
     plan = plan_runs(benchmarks, args.configs, args.seeds, args.kmax, args.objectives)
     todo = []

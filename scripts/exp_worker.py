@@ -12,9 +12,10 @@ Cấu hình (biến độc lập của thực nghiệm):
     TL = traditional + LLM bù khoảng trống (K_max vòng / mục tiêu)
     RL = random + LLM bù khoảng trống
 Đối chứng (src/generator/competitors.py, vòng LLM tắt): H = test tay (<bài>/tests/*.in), ST = stress test
-200 input nhỏ, FZ = libFuzzer trên code nộp, L0 = một lời gọi LLM xin input, LG = LLM viết bộ sinh.
+200 input nhỏ, FZ = libFuzzer trên code nộp, L0 = một lời gọi LLM xin input, LG = LLM viết bộ sinh,
+CB = sinh viên dán đề + code vào chatbot, xin input làm code sai.
 TL/RL có hậu tố loại mục tiêu LLM: TL-all (branch, boundary, perf, spec), TL-branch, TL-boundary,
-TL-branch+boundary… → DOANTN_LLM_OBJECTIVES (không hậu tố = all).
+TL-branch+boundary… → DOANTN_LLM_OBJECTIVES (không hậu tố = all). TL-full = all + gen + hunt (sáu loại của web).
 Mọi cấu hình: oracle = reference.cpp (DOANTN_ORACLE=reference), ASan/UBSan + coverage bật; độ phủ biên
 đo cho mọi cấu hình.
 
@@ -45,7 +46,7 @@ sys.path.insert(0, str(ROOT))
 
 import yaml  # noqa: E402
 
-from src.generator.llm_branch import OBJECTIVES  # noqa: E402
+from src.generator.llm_branch import OBJECTIVES, STAGED  # noqa: E402
 from src.localize import sbfl  # noqa: E402
 
 CONFIGS = {  # tên gốc → (DOANTN_GEN_MODE, bật LLM bù khoảng trống)
@@ -59,10 +60,12 @@ CONFIGS = {  # tên gốc → (DOANTN_GEN_MODE, bật LLM bù khoảng trống)
     "FZ": ("fuzz", False),
     "L0": ("llm_direct", False),
     "LG": ("llm_gen", False),
+    "CB": ("chatbot", False),
 }
 LLM_CONFIGS = tuple(c for c, (_, llm) in CONFIGS.items() if llm)
-GEN_LLM = {"L0": "competitor_direct", "LG": "competitor_gen"}  # cách sinh gọi LLM (không phải vòng bù khoảng trống)
+GEN_LLM = {"L0": "competitor_direct", "LG": "competitor_gen", "CB": "competitor_chatbot"}  # cách sinh gọi LLM (không phải vòng bù khoảng trống)
 SEEDED = ("R", "RL", "ST", "FZ")  # cách sinh ngẫu nhiên: chạy với mọi seed
+ALL_OBJECTIVES = (*OBJECTIVES, "hunt", "gen")  # thứ tự chạy của fill_gaps khi không theo bậc
 # Loại lỗi trong bug.yaml → kind pipeline phải báo thì mới tính là phát hiện đúng lỗi cài sẵn
 EXPECTED_KIND = {"logic": "logic_mismatch", "memory": "memory_error", "ub": "undefined_behavior", "tle": "tle"}
 # UBSan (-fsanitize=bounds) bắt tràn chỉ số mảng tĩnh/trên stack TRƯỚC ASan → pipeline phân loại
@@ -79,8 +82,9 @@ COLUMNS = [
     "branch_cov_before_llm", "branch_cov_final",
     "boundary_points", "boundary_percent_after_suite", "boundary_percent_final", "boundary_near_percent",
     "gen_proposed", "gen_valid", "gen_tokens",
+    "cb_claims_wrong", "cb_line", "cb_line_ok", "cb_gives_code",
     "llm_targets", "llm_covered", "llm_calls", "llm_tokens", "llm_missing", "context_reduction",
-    *[f"llm_{o}_{m}" for o in OBJECTIVES for m in ("targets", "achieved", "calls", "tokens")],
+    *[f"llm_{o}_{m}" for o in ALL_OBJECTIVES for m in ("targets", "achieved", "calls", "tokens")],
     "found_by_objective",
     "loc_method", "loc_line_ok", "loc_best_rank", "loc_worst_rank",
     *[f"loc_hit{k}_{case}" for k in HIT_K for case in ("best", "worst")],
@@ -100,11 +104,14 @@ def split_config(name: str) -> tuple[str, list[str]]:
         if suffix:
             raise ValueError(f"{base} không dùng LLM — không có hậu tố mục tiêu: {name!r}")
         return base, []
-    wanted = [x for x in suffix.split("+") if x] if suffix and suffix != "all" else list(OBJECTIVES)
-    unknown = set(wanted) - set(OBJECTIVES)
+    if suffix == "full":  # cả sáu loại của web (STAGED: thêm gen, hunt), chạy hết không dừng ở test sai đầu
+        wanted = list(STAGED)
+    else:
+        wanted = [x for x in suffix.split("+") if x] if suffix and suffix != "all" else list(OBJECTIVES)
+    unknown = set(wanted) - set(ALL_OBJECTIVES)
     if unknown:
-        raise ValueError(f"loại mục tiêu không hợp lệ {sorted(unknown)} trong {name!r} (chọn trong {OBJECTIVES})")
-    return base, [o for o in OBJECTIVES if o in wanted]
+        raise ValueError(f"loại mục tiêu không hợp lệ {sorted(unknown)} trong {name!r} (chọn trong {ALL_OBJECTIVES})")
+    return base, [o for o in ALL_OBJECTIVES if o in wanted]
 
 
 def is_llm(name: str) -> bool:
@@ -139,6 +146,7 @@ def worker_env(cfg: dict) -> dict:
         # validator.py của bài lọc input (ràng buộc constraints.yaml không diễn đạt được); nhóm test cận trên như web
         "DOANTN_VALIDATOR": "1",
         "DOANTN_MAX_TIER": "1",
+        "DOANTN_GEN_STRESS": str(int(cfg.get("gen_stress") or 0)),
     }
     if cfg.get("llm_cache"):
         env["DOANTN_LLM_CACHE"] = str(cfg["llm_cache"])
@@ -309,6 +317,11 @@ def row_from_run(run: dict) -> dict:
 
     gs = (res.get("generation") or {}).get("stats") or {}
     row.update(gen_proposed=_v(gs.get("proposed")), gen_valid=_v(gs.get("valid")), gen_tokens=_v(gs.get("tokens")))
+    if "claims_wrong" in gs:  # CB: kết luận / dòng lỗi chatbot tự nêu, có đưa code không
+        row.update(cb_claims_wrong=_b(gs["claims_wrong"]),
+                   cb_line=_v(gs.get("bug_line")),
+                   cb_line_ok=_b(gs.get("bug_line") in bug_lines) if gs.get("bug_line") and bug_lines else "",
+                   cb_gives_code=_b(gs.get("gives_code")))
     fill = res.get("llm_branch")
     row.update(n_tests_small=str(sum(1 for t in tests if t.get("src") == "small")),
                n_tests_large=str(len(stress)),
@@ -325,7 +338,7 @@ def row_from_run(run: dict) -> dict:
             for m in ("targets", "achieved", "calls", "tokens"):
                 row[f"llm_{o}_{m}"] = _v(stats.get(m))
         # loại mục tiêu có input LLM lộ lỗi (bất kỳ loại lỗi nào), theo thứ tự chạy
-        row["found_by_objective"] = ";".join(o for o in OBJECTIVES if (objs.get(o) or {}).get("found_bug"))
+        row["found_by_objective"] = ";".join(o for o in ALL_OBJECTIVES if (objs.get(o) or {}).get("found_bug"))
 
     bd = res.get("boundary") or {}
     row.update(boundary_points=_v(bd.get("points")), boundary_percent_after_suite=_v(bd.get("percent_before")),

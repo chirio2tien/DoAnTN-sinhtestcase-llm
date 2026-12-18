@@ -594,11 +594,18 @@ def fill_spec(statement, constraints, samples, try_input, ask=None, k: int = 1, 
                  try_input=try_input, ask=ask, k_max=k, seen=set() if seen is None else seen, max_inputs=5)
 
 
+def gen_plan(stress_small: int = 0) -> tuple:
+    """GEN_PLAN, chèn thêm `stress_small` lần KIND="small" (seed 101, 102, …) ngay sau tám lần small đầu: vòng stress
+    test bằng chính bộ sinh hiểu cấu trúc đề. Thêm lần chạy chỉ tốn thời gian sandbox, không tốn token."""
+    return (*GEN_PLAN[:8], *(("small", 100 + i) for i in range(1, stress_small + 1)), *GEN_PLAN[8:])
+
+
 def fill_gen(statement, constraints, samples, run_gen, try_input, ask=None, k: int = 1,
-             seen: set | None = None) -> dict:
+             seen: set | None = None, stress_small: int = 0) -> dict:
     """Mục tiêu gen (loại 0, một mục tiêu / bài): LLM viết MỘT bộ sinh Python tham số KIND/SEED từ đề (không
-    đọc code); chạy theo GEN_PLAN trong sandbox (run_gen) → input qua validator → chấm. Đạt = lộ lỗi bất kỳ.
-    Prompt chỉ phụ thuộc đề nên lời gọi LLM trúng cache với mọi bài nộp sau của cùng đề."""
+    đọc code); chạy theo gen_plan(stress_small) trong sandbox (run_gen) → input qua validator → chấm. Đạt = lộ lỗi
+    bất kỳ. Prompt chỉ phụ thuộc đề nên lời gọi LLM trúng cache với mọi bài nộp sau của cùng đề."""
+    plan = gen_plan(stress_small)
     ask = ask or call_llm
     programs: list[str] = []
     errors: list[str] = []  # lỗi khi chạy bộ sinh (theo từng KIND)
@@ -614,7 +621,7 @@ def fill_gen(statement, constraints, samples, run_gen, try_input, ask=None, k: i
         for code in _blocks(text, "gen")[:1]:
             code = _GEN_PARAM.sub("", code)
             programs.append(code)
-            for kind, seed in GEN_PLAN:
+            for kind, seed in plan:
                 r = run_gen(f"SEED = {seed}\nKIND = {kind!r}\n{code}")
                 if r.get("stdout"):
                     out.append(r["stdout"] if r["stdout"].endswith("\n") else r["stdout"] + "\n")
@@ -626,7 +633,7 @@ def fill_gen(statement, constraints, samples, run_gen, try_input, ask=None, k: i
     def loop():
         return _loop("gen", [{}], constraints, prompt=prompt, propose=propose,
                      achieved=lambda target, results: any(_failed(r) for _, r in results),
-                     try_input=try_input, ask=ask, k_max=k, seen=seen, max_inputs=len(GEN_PLAN), stop_on_fail=True)
+                     try_input=try_input, ask=ask, k_max=k, seen=seen, max_inputs=len(plan), stop_on_fail=True)
 
     out = loop()
     last = out["rounds"][-1] if out["rounds"] else {}
@@ -719,7 +726,8 @@ def _skipped(note: str) -> dict:
 
 def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OBJECTIVES, tracker=None,
               hot=None, run_gen=None, statement="", skip=None, ask=None, k_max: int = 3, spec_k: int = 1,
-              max_targets: int = 8, existing=(), stop_on_bug: bool = False, prefetch: bool = False) -> dict:
+              max_targets: int = 8, existing=(), stop_on_bug: bool = False, prefetch: bool = False,
+              gen_stress: int = 0) -> dict:
     """Chạy các loại mục tiêu theo thứ tự OBJECTIVES (chỉ loại có trong `objectives`), mỗi loại trên
     khoảng trống còn lại sau các loại trước.
     stop_on_bug (web, theo bậc): chạy đúng thứ tự `objectives` (vd STAGED) và bỏ các loại sau khi một loại
@@ -733,6 +741,7 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
     prefetch (web): gửi trước cùng lúc lời hỏi lượt 1 của các loại trong PREFETCH sẽ chạy, rồi chạy các loại theo thứ tự
     như cũ; kết quả giống hệt chạy tuần tự, chỉ đỡ thời gian chờ LLM. Loại không tới lượt (đã tìm ra test sai) thì lời
     hỏi đã gửi bị bỏ: tốn token (ghi ở prefetch_unused) nhưng câu trả lời vẫn vào cache cho bài nộp sau cùng đề.
+    gen_stress: số lần chạy thêm KIND="small" cho bộ sinh của loại gen (gen_plan), 0 = đúng GEN_PLAN.
     → cùng dạng fill_uncovered (cộng dồn qua các loại; percent_before/after = độ phủ nhánh trước/sau toàn
     bộ vòng LLM) + objectives: {loại: {targets, achieved, calls, tokens, added_inputs (số input),
     found_bug, dropped_targets, context_reduction, note, error}}."""
@@ -786,7 +795,8 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
         elif name == "perf":
             out = fill_perf(source, constraints, samples, hot, run_gen, run, ask=ask, k_max=k_max, seen=seen)
         elif name == "gen":
-            out = fill_gen(statement, constraints, samples, run_gen, run, ask=ask, k=spec_k, seen=seen)
+            out = fill_gen(statement, constraints, samples, run_gen, run, ask=ask, k=spec_k, seen=seen,
+                           stress_small=gen_stress)
         elif name == "hunt":
             out = fill_hunt(statement, source, constraints, samples, run, ask=ask, k=k_max, seen=seen)
         else:

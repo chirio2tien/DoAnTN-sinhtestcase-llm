@@ -64,6 +64,7 @@ BIG_ORACLE_MAX_S = 120.0  # trần quỹ (lượt đầu của một đề; đá
 LLM_NO_COVERAGE = ("gen", "spec", "hunt")
 LLM_STATEMENT_ONLY = ("gen", "spec")  # prompt chỉ có đề, không có code nộp  # loại mục tiêu LLM không cần đo độ phủ nhánh (đọc đề / đọc code)
 BIG_ORACLE_MISSES = 3  # hụt từng ấy lần liền (quá giờ / không đủ đa số) thì thôi hỏi ở lượt này
+GEN_STRESS_BELOW = 10  # suite thuật toán ít hơn ngần này input hợp lệ → bộ sinh loại gen chạy thêm DOANTN_GEN_STRESS lần small
 # Python: đo dòng nóng của test TLE bằng settrace (chậm ~10–15×) trên input đã thu nhỏ còn ≤ TLE_PROBE_S
 PY_PROFILE_TIMEOUT_S = 20.0
 SUITE_CODE_KEYS = 50  # số bộ hằng số trong code (test theo code) nhớ cho mỗi đề
@@ -174,7 +175,7 @@ def _random_partition(constraints: dict, seed: int, n_small: int = 12, n_large: 
 
 def _competitor_partition(mode: str, root: Path, problem, constraints: dict, source: str, seed: int,
                           work: Path) -> dict:
-    """Cách sinh đối chứng của thực nghiệm so sánh (H, ST, FZ, L0, LG — src/generator/competitors.py)."""
+    """Cách sinh đối chứng của thực nghiệm so sánh (H, ST, FZ, L0, LG, CB — src/generator/competitors.py)."""
     samples = [(s.input_text or "").replace("\r\n", "\n") for s in problem.samples or []]
     samples = [t if t.endswith("\n") else t + "\n" for t in samples if t.strip()]
     statement = getattr(problem, "statement", "")
@@ -190,6 +191,8 @@ def _competitor_partition(mode: str, root: Path, problem, constraints: dict, sou
     def ask(prompt: str) -> dict:
         return llm_client.chat(prompt, temperature=0.4, purpose=competitors.LLM_PURPOSES[mode])
 
+    if mode == "chatbot":
+        return competitors.chatbot_partition(statement, constraints, source, ask)
     if mode == "llm_direct":
         return competitors.llm_direct_partition(statement, constraints, samples, ask)
     return competitors.llm_gen_partition(statement, constraints, samples, ask,
@@ -1755,6 +1758,11 @@ def _run(
                                     work, clang)
                 except Exception as exc:
                     log("generator", f"perf: không đo được dòng nóng ({str(exc)[:120]})")
+        # Suite thuật toán ít input hợp lệ (đề có cấu trúc: cây, hoán vị, chuỗi có điều kiện — validator.py loại gần
+        # hết) → bộ sinh của loại gen chạy thêm DOANTN_GEN_STRESS lần KIND="small" như vòng stress test. Mặc định 0.
+        n_suite = len(partition["small"]) + len(partition["large"])
+        gen_stress = int(os.environ.get("DOANTN_GEN_STRESS") or 0) if n_suite < GEN_STRESS_BELOW else 0
+        result["config"].update(gen_stress=gen_stress, suite_inputs=n_suite)
         try:
             fill = llm_branch.fill_gaps(
                 source_text, constraints, sample_tests,
@@ -1772,6 +1780,7 @@ def _run(
                 existing=[*outcomes, *(b["input"] for b in bugs)],
                 stop_on_bug=llm_staged,
                 prefetch=llm_staged,  # web: gửi trước lời hỏi lượt 1 của gen / spec / hunt cùng lúc
+                gen_stress=gen_stress,
             )
         except Exception as exc:
             fill = {"targets": None, "covered": None, "rounds": [], "llm_calls": None, "tokens": None,
