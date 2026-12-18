@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng miền Trung
+year: 2026
+problem_code: icpc26_mt_h
+title: Souvenirs at Dong Ba Market
+url: https://oj.vnoi.info/problem/icpc26_mt_h
+time_limit_s: 1
+memory_mb: 256
+topics: [hashing, strings, big-integer]
+difficulty: easy

@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 20
+notes: |
+  Đúng 20 dòng 'tên điểm' với 20 tên câu lạc bộ cho trước (mỗi tên một lần), điểm 0..105, chỉ một đội dẫn đầu.
+  Dòng trộn xâu với số không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 5000
+notes: |
+  Dòng đầu n (1..5000), rồi n - 1 cạnh của một cây.
+  Số cạnh n - 1 không có trong input nên edge_list của constraints.yaml không diễn đạt được; validator.py kiểm đầy đủ.

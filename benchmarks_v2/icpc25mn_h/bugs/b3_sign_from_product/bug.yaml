@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [9, 13]
+trigger_py: "print(40); print(*[99991 - i for i in range(39)], -99)"
+origin: handwritten
+samples_pass: true
+description: "Lấy dấu từ tích thật của các số, tích vượt quá long long làm tràn số có dấu."

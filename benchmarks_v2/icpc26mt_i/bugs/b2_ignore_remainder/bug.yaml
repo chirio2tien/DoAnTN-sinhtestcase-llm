@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [47, 49]
+trigger: "1\n4\n2 3 3 3\n1 2\n1 3\n1 4\n"
+origin: handwritten
+samples_pass: true
+description: "Không kiểm tra phép chia tìm mức chung có dư, nên vẫn in đáp án khi mức chung không nguyên."

@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [5]
+trigger_py: "print(4096); [print((i & (i - 1)) + 1, i + 1) for i in range(1, 4096)]"
+origin: handwritten
+samples_pass: true
+description: "Chỉ xét 12 giá trị 0..11, trong khi cây nhị thức 2^12 đỉnh cho phép một đỉnh có 12 viên đá."

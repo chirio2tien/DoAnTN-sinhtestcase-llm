@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [17]
+trigger: "6 1000000 1\n1 4 2 5 3 6\n"
+origin: handwritten
+samples_pass: true
+description: "Nếu không đổi chỗ thì chụp từng cặp, n / 2 ảnh, trong khi hai ảnh luôn đủ."

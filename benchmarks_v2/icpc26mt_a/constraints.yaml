@@ -1,0 +1,23 @@
+input_format:
+  - name: n
+    type: int
+    min: 2
+    max: 200000
+  - name: a
+    type: int
+    min: 1
+    max: 1000000
+  - name: b
+    type: int
+    min: 1
+    max: 1000000
+  - name: h
+    type: int_array
+    length_from: n
+    min: 1
+    max: 1000000000
+    distinct: true
+large_budget:
+  max_dimension: 200000
+notes: |
+  n chẵn (validator.py kiểm, constraints.yaml không diễn đạt được).

@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [20]
+trigger: "ABAB\n"
+origin: handwritten
+samples_pass: true
+description: "Khi mọi chữ cái xuất hiện chẵn lần, vẫn cho rằng có thể để cặp sai ở vòng cuối cùng."

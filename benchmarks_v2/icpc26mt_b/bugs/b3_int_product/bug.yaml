@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [40]
+trigger_py: "print(5000); [print((i - 2) // 3 + 1, i) for i in range(2, 5001)]"
+origin: handwritten
+samples_pass: true
+description: "Nhân hai số dư bằng kiểu int, tràn số có dấu khi số cách đặt lớn."

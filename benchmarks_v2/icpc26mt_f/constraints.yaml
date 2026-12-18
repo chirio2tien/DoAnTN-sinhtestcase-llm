@@ -1,0 +1,7 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+  max_tests: 10000
+notes: |
+  Mỗi test: n m q, rồi n điểm 'x y', m hình chữ nhật 'x1 y1 x2 y2', q hình tròn 'x y r'; tổng n, tổng m, tổng q đều ≤ 100000.
+  Các dòng nhiều cột không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

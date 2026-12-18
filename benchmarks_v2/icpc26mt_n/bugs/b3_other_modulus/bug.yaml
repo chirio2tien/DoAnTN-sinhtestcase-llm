@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [4]
+trigger_py: "print(120, 1); print('100' * 40); print(1, 120)"
+origin: handwritten
+samples_pass: true
+description: "Dùng mô-đun quen thuộc 10^9 + 7 thay cho 998244353 của đề, chỉ sai khi đáp án đủ lớn."

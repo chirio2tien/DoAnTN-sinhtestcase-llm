@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [4, 6]
+trigger: "1000 1000 5 5 1000000 1000000\n1\n1000000\n"
+origin: handwritten
+samples_pass: true
+description: "Tích vận tốc và thời gian tính bằng int, tràn số có dấu."

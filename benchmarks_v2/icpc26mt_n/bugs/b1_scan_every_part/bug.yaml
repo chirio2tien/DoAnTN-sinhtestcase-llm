@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [22]
+trigger_py: "n = 200000; print(n, n); print(('100' * n)[:n]); [print(1, n) for _ in range(n)]"
+origin: handwritten
+samples_pass: true
+description: "Đếm lại đèn và ô trống từ đầu cho mỗi truy vấn, O(n * q)."

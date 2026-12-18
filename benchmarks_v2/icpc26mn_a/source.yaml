@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng miền Nam
+year: 2026
+problem_code: icpc26_mn_a
+title: Bromine playing Billiard
+url: https://oj.vnoi.info/problem/icpc26_mn_a
+time_limit_s: 1.5
+memory_mb: 1024
+topics: [modular-arithmetic, simulation, reflection]
+difficulty: easy

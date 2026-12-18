@@ -1,0 +1,7 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 1000000000000000000
+large_budget:
+  max_dimension: 1000000000000000000

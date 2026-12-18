@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4]
+trigger_py: "c = 'Arsenal Man_City Man_Utd Aston_Villa Liverpool Bournemouth Sunderland Brighton Brentford Chelsea Fulham Newcastle Everton Leeds Palace Nottm_Forest Spurs West_Ham Burnley Wolves'.split(); [print(x, 40 + i) for i, x in enumerate(c)]"
+origin: handwritten
+samples_pass: true
+description: "Mảng 20 ô nhưng đánh số từ 1 tới 20, đọc ghi points[20] ngoài mảng."

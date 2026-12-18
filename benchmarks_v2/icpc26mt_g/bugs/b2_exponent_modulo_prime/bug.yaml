@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [19]
+trigger: "2000000016\n"
+origin: handwritten
+samples_pass: true
+description: "Rút gọn số mũ theo modulo 10^9 + 7, trong khi theo định lý Fermat phải theo 10^9 + 6."

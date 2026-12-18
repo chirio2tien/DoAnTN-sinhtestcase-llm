@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [31]
+trigger: "4\n-1 -7 -3 -2\n"
+origin: handwritten
+samples_pass: true
+description: "Khi mọi số đều âm và có chẵn số, phải bỏ số có trị tuyệt đối lớn nhất nhưng lại bỏ số gần 0 nhất."

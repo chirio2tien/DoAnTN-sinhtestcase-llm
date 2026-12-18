@@ -1,0 +1,8 @@
+input_format:
+  - name: s
+    type: string
+    charset: upper
+    min_len: 2
+    max_len: 200000
+large_budget:
+  max_dimension: 200000

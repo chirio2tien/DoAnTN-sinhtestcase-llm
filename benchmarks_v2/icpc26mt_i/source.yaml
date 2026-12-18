@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng miền Trung
+year: 2026
+problem_code: icpc26_mt_i
+title: Same Level
+url: https://oj.vnoi.info/problem/icpc26_mt_i
+time_limit_s: 1
+memory_mb: 256
+topics: [tree, linear-equations, greedy]
+difficulty: medium

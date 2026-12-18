@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 500000
+notes: |
+  Dòng đầu n (1..500000), rồi n dòng 'tên giá' (tên 1..20 chữ cái thường, giá 1..10^18).
+  Dòng trộn xâu với số không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

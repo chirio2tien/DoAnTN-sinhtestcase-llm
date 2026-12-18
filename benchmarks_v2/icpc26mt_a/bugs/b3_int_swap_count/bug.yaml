@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [12, 15]
+trigger_py: "n = 200000; print(n, 1, 1); print(*range(n, 0, -1))"
+origin: handwritten
+samples_pass: true
+description: "Số lần đổi chỗ có thể tới 10^10 nhưng cộng dồn vào int, tràn số có dấu."

@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4]
+trigger_py: "print(10**100, 0, 0)"
+origin: handwritten
+samples_pass: true
+description: "Mảng chữ số có 100 ô nhưng 10^100 có 101 chữ số."

@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng miền Nam
+year: 2026
+problem_code: icpc26_mn_d
+title: Late Failure
+url: https://oj.vnoi.info/problem/icpc26_mn_d
+time_limit_s: 1
+memory_mb: 256
+topics: [strings, counting, greedy]
+difficulty: medium

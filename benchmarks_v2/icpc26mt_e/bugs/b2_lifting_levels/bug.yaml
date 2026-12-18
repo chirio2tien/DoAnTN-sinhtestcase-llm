@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [4]
+trigger_py: "n = 200000; print(n, 1); print(*[1] * n); [print(i, i + 1, i) for i in range(1, n)]; print(1, n)"
+origin: handwritten
+samples_pass: true
+description: "Bảng nhảy thiếu một mức, chỉ leo được tối đa 2^17 - 1 bước."

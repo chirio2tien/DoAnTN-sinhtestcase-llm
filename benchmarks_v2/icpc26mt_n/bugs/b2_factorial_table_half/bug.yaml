@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [5]
+trigger_py: "n = 200000; print(n, 1); print('1' * n); print(1, n)"
+origin: handwritten
+samples_pass: true
+description: "Bảng giai thừa chỉ có 100005 ô trong khi số đèn cộng số cặp ô trống có thể bằng n = 200000."

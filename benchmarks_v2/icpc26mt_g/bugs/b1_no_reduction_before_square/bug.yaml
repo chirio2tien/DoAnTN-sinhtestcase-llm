@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [17, 18]
+trigger: "1000000000000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Không lấy dư trước khi bình phương, x * x tràn số có dấu khi n lớn."

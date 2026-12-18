@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [14]
+trigger_py: "c = 'Arsenal Man_City Man_Utd Aston_Villa Liverpool Bournemouth Sunderland Brighton Brentford Chelsea Fulham Newcastle Everton Leeds Palace Nottm_Forest Spurs West_Ham Burnley Wolves'.split(); [print(x, 40 + i) for i, x in enumerate(c)]"
+origin: handwritten
+samples_pass: true
+description: "Khi gặp đội dẫn đầu mới thì không chuyển đội dẫn đầu cũ xuống vị trí thứ hai, chỉ đúng khi bảng đã xếp giảm dần."

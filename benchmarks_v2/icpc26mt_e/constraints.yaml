@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 200000
+notes: |
+  n q (1..200000), n số a_i (0..10^9), n - 1 cạnh u v w của một cây, q truy vấn v k (k ≤ 10^15).
+  Số cạnh n - 1 và danh sách truy vấn hai cột không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

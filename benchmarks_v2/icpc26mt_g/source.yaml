@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng miền Trung
+year: 2026
+problem_code: icpc26_mt_g
+title: Pascal Pyramid
+url: https://oj.vnoi.info/problem/icpc26_mt_g
+time_limit_s: 1
+memory_mb: 256
+topics: [number-theory, combinatorics, modular-power]
+difficulty: medium

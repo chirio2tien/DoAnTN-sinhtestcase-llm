@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4]
+trigger_py: "print(1000, 1000); print(*[1000] * 1000)"
+origin: handwritten
+samples_pass: true
+description: "Mảng đánh số từ 1 chỉ có 1000 ô, ghi a[1000] ra ngoài khi n = 1000."

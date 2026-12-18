@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [6]
+trigger: "5 6 2 3 -2 -1\n1\n2\n"
+origin: handwritten
+samples_pass: true
+description: "Phép % của C++ cho số dư âm khi bi đi sang trái hoặc xuống dưới, không được đưa về khoảng không âm."

@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [20]
+trigger: "AABBC\n"
+origin: handwritten
+samples_pass: true
+description: "Coi trường hợp có đúng một chữ cái lẻ phải phá một cặp, trong khi chữ lẻ ở giữa đủ để tạo cặp sai ở vòng cuối."

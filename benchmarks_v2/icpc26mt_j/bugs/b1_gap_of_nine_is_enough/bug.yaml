@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [20]
+trigger: "Arsenal 70\nMan_City 61\nMan_Utd 40\nAston_Villa 40\nLiverpool 40\nBournemouth 40\nSunderland 40\nBrighton 40\nBrentford 40\nChelsea 40\nFulham 40\nNewcastle 40\nEverton 40\nLeeds 40\nPalace 40\nNottm_Forest 40\nSpurs 40\nWest_Ham 40\nBurnley 40\nWolves 40\n"
+origin: handwritten
+samples_pass: true
+description: "Cách biệt đúng 9 điểm vẫn có thể bị bắt kịp và hòa điểm, nhưng chương trình in YES."

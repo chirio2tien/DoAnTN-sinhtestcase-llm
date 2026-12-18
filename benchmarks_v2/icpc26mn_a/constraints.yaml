@@ -1,0 +1,41 @@
+structure: raw_lines
+input_format:
+  - name: n
+    type: int
+    min: 2
+    max: 1000000000
+  - name: m
+    type: int
+    min: 2
+    max: 1000000000
+  - name: x
+    type: int
+    min: 1
+    max: 1000000000
+  - name: y
+    type: int
+    min: 1
+    max: 1000000000
+  - name: vx
+    type: int
+    min: -1000000000
+    max: 1000000000
+  - name: vy
+    type: int
+    min: -1000000000
+    max: 1000000000
+  - name: q
+    type: int
+    min: 1
+    max: 100000
+  - name: t
+    type: int
+    min: 0
+    max: 1000000000
+relations:
+  - {left: x, op: '<=', right: n}
+  - {left: y, op: '<=', right: m}
+large_budget:
+  max_dimension: 100000
+notes: |
+  Sau dòng q là q dòng, mỗi dòng một số t; constraints.yaml chỉ mô tả được một số t, validator.py kiểm đầy đủ.

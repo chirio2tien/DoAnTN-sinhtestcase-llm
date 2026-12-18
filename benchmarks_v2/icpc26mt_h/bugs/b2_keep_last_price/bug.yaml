@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [17]
+trigger: "3\nnon 5\nnon 9\nao 2\n"
+origin: handwritten
+samples_pass: true
+description: "Ghi đè giá mới nhất của mỗi tên thay vì giữ giá thấp nhất."

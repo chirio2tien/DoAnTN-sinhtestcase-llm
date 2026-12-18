@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [14]
+trigger_py: "import itertools; print(500000); [print(''.join(t) + 'x' * 10, 1) for t in itertools.islice(itertools.product('abcdefghij', repeat=6), 500000)]"
+origin: handwritten
+samples_pass: true
+description: "Tìm tên bằng cách duyệt cả danh sách đã gặp, O(n^2) khi có nhiều tên khác nhau."

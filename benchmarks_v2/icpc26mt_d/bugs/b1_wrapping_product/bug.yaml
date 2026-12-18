@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [19, 21]
+trigger: "4 2 8 7 1000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Tích số cách xếp lưu bằng số 32 bit không dấu nên quấn vòng trước khi được so với ngưỡng 10^9."

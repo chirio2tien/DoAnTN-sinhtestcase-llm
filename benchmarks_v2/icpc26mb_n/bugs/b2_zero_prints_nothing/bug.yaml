@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [26]
+trigger: "5 -2 -3\n"
+origin: handwritten
+samples_pass: true
+description: "Bỏ hết chữ số 0 ở đầu kể cả chữ số cuối cùng, nên tổng bằng 0 thì không in gì."

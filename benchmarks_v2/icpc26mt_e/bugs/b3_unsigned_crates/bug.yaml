@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [6, 28]
+trigger: "5 1\n1000000000 1000000000 1000000000 1000000000 1000000000\n1 2 5\n2 3 6\n3 4 7\n4 5 8\n1 4500000000\n"
+origin: handwritten
+samples_pass: true
+description: "Tổng số kiện tới 2 * 10^14 nhưng lưu trong số 32 bit không dấu nên bị quấn vòng."

@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng miền Nam
+year: 2025
+problem_code: icpc25_mn_h
+title: Removing noisy data
+url: https://oj.vnoi.info/problem/icpc25_mn_h
+time_limit_s: 1
+memory_mb: 512
+topics: [case-analysis, greedy]
+difficulty: medium

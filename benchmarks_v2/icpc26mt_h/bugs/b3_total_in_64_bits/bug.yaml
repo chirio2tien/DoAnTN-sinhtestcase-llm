@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [19]
+trigger_py: "print(25); [print(c, 10**18) for c in 'abcdefghijklmnopqrstuvwxy']"
+origin: handwritten
+samples_pass: true
+description: "Tổng tiền tới 5 * 10^23 vượt quá số 64 bit không dấu nên bị quấn vòng."

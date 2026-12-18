@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [8]
+trigger: "1000000000000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Tính lũy thừa bằng cách nhân từng lần, O(n) với n tới 10^18."

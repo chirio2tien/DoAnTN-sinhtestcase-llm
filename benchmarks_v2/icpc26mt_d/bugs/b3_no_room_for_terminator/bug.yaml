@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [5]
+trigger: "2500 2500 2500 2500 1\n"
+origin: handwritten
+samples_pass: true
+description: "Mảng kí tự không có chỗ cho kí tự kết thúc khi đường đi dài đúng 10000, hàm in đọc ra ngoài mảng."

@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [10, 11]
+trigger_py: "print(1000, 1000); print(*[1000] * 1000)"
+origin: handwritten
+samples_pass: true
+description: "Tổng lượng mưa tới 10^6 nhưng lưu trong short, giá trị bị cắt; UBSan không báo phép ép kiểu này."

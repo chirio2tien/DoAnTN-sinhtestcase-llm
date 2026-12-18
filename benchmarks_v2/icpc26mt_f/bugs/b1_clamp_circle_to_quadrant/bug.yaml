@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [32]
+trigger: "1\n1 1 1\n3 3\n2 2 4 4\n1 1 5\n"
+origin: handwritten
+samples_pass: true
+description: "Cắt hình tròn tại trục tọa độ vì cho rằng tọa độ không âm, trong khi hình tròn có thể vượt sang phần âm."

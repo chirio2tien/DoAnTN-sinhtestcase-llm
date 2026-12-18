@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4]
+trigger: "AZ\n"
+origin: handwritten
+samples_pass: true
+description: "Bảng đếm chỉ có 25 ô, chữ Z ghi ra ngoài mảng."

@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [49, 50]
+trigger_py: "print(300); [print((i - 2) // 3 + 1, i) for i in range(2, 301)]"
+origin: handwritten
+samples_pass: true
+description: "Sau phép trừ của bao hàm loại trừ, số dư có thể âm mà không được đưa về khoảng [0, M)."

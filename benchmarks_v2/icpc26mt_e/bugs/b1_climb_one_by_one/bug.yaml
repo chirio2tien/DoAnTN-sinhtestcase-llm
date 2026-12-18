@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [38]
+trigger_py: "n = 200000; print(n, n); print(*[1] * n); [print(i, i + 1, i) for i in range(1, n)]; [print(1, n) for _ in range(n)]"
+origin: handwritten
+samples_pass: true
+description: "Leo từng bước trên cây hợp nhất, O(n * q) khi độ dày tuyết tăng dần dọc một chuỗi."

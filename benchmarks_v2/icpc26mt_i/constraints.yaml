@@ -1,0 +1,7 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 200000
+  max_tests: 10000
+notes: |
+  T test: N (tổng N ≤ 200000), N số a_i (0..10^8), N - 1 cạnh của một cây.
+  Số cạnh N - 1 không có trong input nên edge_list của constraints.yaml không diễn đạt được; validator.py kiểm đầy đủ.

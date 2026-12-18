@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [16]
+trigger: "2 1 10\n5 3\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ tính phương án đưa nửa thấp lên đầu hàng, quên rằng nhóm đứng đầu hàng cũng có thể là nhóm cao."

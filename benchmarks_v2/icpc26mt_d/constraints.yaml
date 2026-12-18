@@ -1,0 +1,25 @@
+input_format:
+  - name: a
+    type: int
+    min: 0
+    max: 10000
+  - name: b
+    type: int
+    min: 0
+    max: 10000
+  - name: c
+    type: int
+    min: 0
+    max: 10000
+  - name: d
+    type: int
+    min: 0
+    max: 10000
+  - name: k
+    type: int
+    min: 1
+    max: 1000000000
+large_budget:
+  max_dimension: 10000
+notes: |
+  1 ≤ a + b + c + d ≤ 10000 (validator.py kiểm, constraints.yaml không diễn đạt được).

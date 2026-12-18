@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [19, 20]
+trigger: "4\n0 -3 2 5\n"
+origin: handwritten
+samples_pass: true
+description: "Có một số 0 thì luôn bỏ số 0, kể cả khi tích các số còn lại âm và giữ số 0 sẽ tốt hơn."

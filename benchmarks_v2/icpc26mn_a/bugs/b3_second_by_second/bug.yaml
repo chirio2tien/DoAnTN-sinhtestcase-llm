@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [7]
+trigger_py: "print(10**9, 2, 7, 1, -(10**9), 10**9); print(10**5); [print(10**9 - i) for i in range(10**5)]"
+origin: handwritten
+samples_pass: true
+description: "Mô phỏng từng giây một, quá lâu khi t tới 10^9."

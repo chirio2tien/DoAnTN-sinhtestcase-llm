@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [13, 14]
+trigger: "20 0 20 0 1000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Sinh lần lượt k - 1 hoán vị tiếp theo, quá lâu khi k tới 10^9."
