@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [20, 21]
+trigger: "500 0\n\n"
+origin: handwritten
+samples_pass: true
+description: "Kiểm tra từng tam giác một, khoảng n^4 / 24 = 2,6 * 10^9 tam giác khi n = 500."

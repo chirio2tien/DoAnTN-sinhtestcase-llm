@@ -1,0 +1,9 @@
+contest: Olympic Tin học Sinh viên Việt Nam lần thứ 33 - Siêu cúp
+year: 2024
+problem_code: olp_sc24_circle
+title: Trò chơi trên vòng tròn
+url: https://oj.vnoi.info/problem/olp_sc24_circle
+time_limit_s: 1
+memory_mb: 512
+topics: [simulation, union-find, invariants]
+difficulty: hard

@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [11]
+trigger: "4\n1 4 16 64\n"
+origin: handwritten
+samples_pass: true
+description: "Mỗi ước chính phương d^2 chỉ được chia một lần nên các số như 16 chưa rút gọn hết."

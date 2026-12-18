@@ -1,0 +1,37 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 100000
+  - name: d
+    type: int
+    min: 1
+    max: 1000000000
+  - name: g
+    type: int
+    min: 1
+    max: 1000000000
+  - name: r
+    type: int
+    min: 1
+    max: 1000000000
+  - name: q
+    type: int
+    min: 1
+    max: 100000
+  - name: x
+    type: int_array
+    length_from: n
+    min: 1
+    max: 1000000000
+    sorted: true
+    distinct: true
+  - name: s
+    type: int_array
+    length_from: q
+    min: 0
+    max: 999999999
+relations:
+  - {left: x, op: '<', right: d}
+large_budget:
+  max_dimension: 100000

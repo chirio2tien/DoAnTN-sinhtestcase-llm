@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [58]
+trigger_py: "print(100000); print(*[2] * 49999 + [3] + [2] * 50000)"
+origin: handwritten
+samples_pass: true
+description: "Tích số đầu trái và số đầu phải tính bằng int, tràn số có dấu khi dãy dài."

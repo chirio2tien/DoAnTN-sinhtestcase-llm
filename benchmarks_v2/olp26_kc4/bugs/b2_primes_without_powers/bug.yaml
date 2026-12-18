@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [23]
+trigger: "4\n16 4 2 1\n"
+origin: handwritten
+samples_pass: true
+description: "Mỗi thừa số nguyên tố chỉ xét một lần, bỏ qua các lũy thừa như 4, 8, 9 nên sai cả số vòng lẫn giá trị cuối."

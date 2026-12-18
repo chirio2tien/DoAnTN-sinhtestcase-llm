@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [33, 35]
+trigger_py: "print(200, 1000, 0); [print('0' * 1000) for _ in range(200)]"
+origin: handwritten
+samples_pass: true
+description: "Với mỗi cặp hàng, mở rộng lại cột phải từ từng cột trái, O(n^2 m^2)."

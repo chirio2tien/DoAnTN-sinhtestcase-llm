@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [15, 19]
+trigger_py: "print(81); print(*[i * i + 1 for i in range(81)])"
+origin: handwritten
+samples_pass: true
+description: "Tính hệ số nhị thức bằng số 64 bit không dấu để xét chẵn lẻ; từ n khoảng 64 trở lên giá trị bị tràn nên tính chẵn lẻ sai."

@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [25]
+trigger_py: "n = 200000; print(1); print(n); [print(i, i + 1, 1) for i in range(1, n)]; print(1); print(2, n)"
+origin: handwritten
+samples_pass: true
+description: "Bảng nhảy chỉ có 17 mức nên không leo đủ khi hai trạm cách nhau từ 2^17 tầng trở lên."

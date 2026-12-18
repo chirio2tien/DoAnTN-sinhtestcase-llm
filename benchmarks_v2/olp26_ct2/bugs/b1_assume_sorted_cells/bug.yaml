@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [21]
+trigger: "1 5 4\n1 4\n1 1\n1 5\n1 2\n"
+origin: handwritten
+samples_pass: true
+description: "Coi các ô trong mỗi hàng đã cho theo cột tăng dần, trong khi đề không hứa thứ tự nào."

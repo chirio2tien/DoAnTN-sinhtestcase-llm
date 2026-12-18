@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [28, 32]
+trigger_py: "n = 200000; print(n); print(*[720720] * (n // 2) + [1] * (n // 2))"
+origin: handwritten
+samples_pass: true
+description: "Mô phỏng từng vòng, có thể cần tới n vòng và mỗi vòng xét n/2 cặp, O(n^2)."

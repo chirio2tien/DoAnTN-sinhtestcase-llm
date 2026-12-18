@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+notes: |
+  Dòng đầu m n k (m, n, k ≤ 100000), sau đó k dòng x y (x ≤ min(m, 1000), y ≤ min(n, 1000)), khác (1, 1) và (m, n).
+  Danh sách ô hai cột không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

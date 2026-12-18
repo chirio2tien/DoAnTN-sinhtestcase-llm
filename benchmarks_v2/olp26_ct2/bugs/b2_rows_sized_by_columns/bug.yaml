@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [13]
+trigger: "6 2 5\n6 2\n5 1\n2 2\n1 1\n3 2\n"
+origin: handwritten
+samples_pass: true
+description: "Mảng vị trí bắt đầu của mỗi hàng được cấp theo số cột, tràn khi bảng có nhiều hàng hơn cột."

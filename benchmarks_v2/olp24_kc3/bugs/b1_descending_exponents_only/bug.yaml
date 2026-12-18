@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [34]
+trigger: "150 12\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ thử các bộ số mũ không tăng, bỏ qua các số như 2 * 3 * 5^2."

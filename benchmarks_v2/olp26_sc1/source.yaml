@@ -1,0 +1,9 @@
+contest: Olympic Tin học Sinh viên Việt Nam lần thứ 35 - Siêu cúp
+year: 2026
+problem_code: olp_sc26_1
+title: GCDKINDS
+url: https://oj.vnoi.info/problem/olp_sc26_1
+time_limit_s: 3
+memory_mb: 256
+topics: [number-theory, gcd, two-pointers, divisors]
+difficulty: hard

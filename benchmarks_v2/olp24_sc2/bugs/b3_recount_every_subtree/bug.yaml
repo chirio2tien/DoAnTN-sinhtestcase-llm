@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [61]
+trigger_py: "n = 300000; print(n); print(*[7] * n); [print(i, i + 1) for i in range(1, n)]"
+origin: handwritten
+samples_pass: true
+description: "Với mỗi đỉnh đếm lại màu của cả cây con từ đầu, O(N^2) khi cây là một chuỗi."

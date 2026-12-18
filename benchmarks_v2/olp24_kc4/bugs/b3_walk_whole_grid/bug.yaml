@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [17, 18, 20]
+trigger: "100000 100000 0\n"
+origin: handwritten
+samples_pass: true
+description: "Quy hoạch động trên toàn bộ lưới, O(m * n) = 10^10 phép tính."

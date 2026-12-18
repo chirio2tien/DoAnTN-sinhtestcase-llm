@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 50000
+notes: |
+  n m (n ≤ 50000, m ≤ 6), xâu S dài n, xâu T dài m, q (≤ 50000), rồi q truy vấn '1 i c', '2 l r' hoặc '3 l r'.
+  Truy vấn trộn số với kí tự không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

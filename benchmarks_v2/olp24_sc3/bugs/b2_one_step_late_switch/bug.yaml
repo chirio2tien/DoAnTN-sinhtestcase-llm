@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [35]
+trigger: "1 3 1\n1\n4\n"
+origin: handwritten
+samples_pass: true
+description: "Lần chuyển thứ M + 1 vẫn tra bảng của giai đoạn đầu, đọc vào ô không bao giờ được điền."

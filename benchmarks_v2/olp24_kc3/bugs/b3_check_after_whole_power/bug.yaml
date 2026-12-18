@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [13, 14]
+trigger: "1000000000000000000 2700\n"
+origin: handwritten
+samples_pass: true
+description: "Nhân xong cả lũy thừa mới so với n, nên 2^2699 hay 3^899 làm tràn số có dấu trước khi bị loại."

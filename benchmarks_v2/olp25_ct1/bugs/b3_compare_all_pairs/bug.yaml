@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [18, 19]
+trigger_py: "print(10**6); print(*[6] * 10**6)"
+origin: handwritten
+samples_pass: true
+description: "So từng cặp số sau khi rút gọn, O(n^2) với n = 10^6."

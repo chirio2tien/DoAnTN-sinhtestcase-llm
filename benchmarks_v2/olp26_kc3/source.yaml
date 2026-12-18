@@ -1,0 +1,9 @@
+contest: Olympic Tin học Sinh viên Việt Nam lần thứ 35 - Khối Không chuyên
+year: 2026
+problem_code: olp_kc26_3
+title: Quân xe
+url: https://oj.vnoi.info/problem/olp_kc26_3
+time_limit_s: 1
+memory_mb: 1024
+topics: [grid, two-pointers, enumeration]
+difficulty: hard

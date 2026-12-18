@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [31]
+trigger: "4 1000000000 1 1000000000 1\n5 500 1000 999999999\n999999999\n"
+origin: handwritten
+samples_pass: true
+description: "Thời gian còn lại từ mỗi đèn bị cắt khi lưu vào int, dù có thể tới 10^14; UBSan không báo phép ép kiểu này."

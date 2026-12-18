@@ -1,0 +1,9 @@
+contest: Olympic Tin học Sinh viên Việt Nam lần thứ 33 - Siêu cúp
+year: 2024
+problem_code: olp_sc24_newhome
+title: Ngôi nhà mới
+url: https://oj.vnoi.info/problem/olp_sc24_newhome
+time_limit_s: 1
+memory_mb: 512
+topics: [tree, small-to-large, expected-value]
+difficulty: hard

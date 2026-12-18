@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [7]
+trigger: "1000 1 1\n1 1 1000 1000 1\n1\n1 1\n"
+origin: handwritten
+samples_pass: true
+description: "Mảng hiệu thiếu hàng 1001, ghi ra ngoài khi một thao tác phủ tới hàng cuối cùng."

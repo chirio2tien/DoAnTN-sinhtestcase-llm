@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [31, 32]
+trigger_py: "n = 50000; print(n, 6); print('a' * n); print('a' * 6); print(1); print(3, 1, n)"
+origin: handwritten
+samples_pass: true
+description: "Nhân hai số dư gần 10^9 bằng kiểu int, tràn số có dấu khi xâu dài."

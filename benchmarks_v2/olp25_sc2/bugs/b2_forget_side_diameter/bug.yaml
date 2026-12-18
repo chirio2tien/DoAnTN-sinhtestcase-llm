@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [22]
+trigger: "1\n6\n1 2 1\n2 3 1\n3 4 9\n3 5 9\n1 6 1\n1\n1 6\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ tính cặp trạm đi qua trạm mới, bỏ qua cặp xa nhất nằm trọn trong một nhánh treo ngoài đường truyền."

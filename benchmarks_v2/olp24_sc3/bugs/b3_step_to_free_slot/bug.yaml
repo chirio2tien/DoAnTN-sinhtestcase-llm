@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [7, 8]
+trigger_py: "n = 300000; print(n, n, 1); print(*[n] * n); print(1)"
+origin: handwritten
+samples_pass: true
+description: "Tìm chỗ trống bằng cách lùi từng ô, không nén đường đi, O(N^2) khi các số dồn vào một tập."

@@ -1,0 +1,12 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 200000
+  - name: a
+    type: int_array
+    length_from: n
+    min: 1
+    max: 1000000
+large_budget:
+  max_dimension: 200000

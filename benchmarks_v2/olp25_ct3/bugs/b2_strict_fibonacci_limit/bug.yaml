@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [38]
+trigger: "1\n13 13\n"
+origin: handwritten
+samples_pass: true
+description: "Bỏ qua số Fibonacci bằng đúng m nên dãy chỉ gồm một phần tử không được xét."

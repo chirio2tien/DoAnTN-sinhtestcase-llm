@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [87, 89]
+trigger: "8 2\nabcdefgh\nha\n3\n2 1 8\n1 1 x\n3 1 8\n"
+origin: handwritten
+samples_pass: true
+description: "Đi xuống để sửa một kí tự mà không đẩy dấu đảo ngược đang chờ, nên sửa nhầm vị trí."

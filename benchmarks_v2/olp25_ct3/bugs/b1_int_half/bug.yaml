@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [21]
+trigger: "1\n1000000000000 0\n"
+origin: handwritten
+samples_pass: true
+description: "Nửa phần còn lại tới 5*10^11 bị cắt khi gán vào int; UBSan không báo phép ép kiểu này."

@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [35]
+trigger: "2 2 1\n2 2\n1\n"
+origin: handwritten
+samples_pass: true
+description: "Luôn dùng trạng thái đã ổn định, quên rằng ở M lần chuyển đầu nhiều số chưa kịp tới chỗ của nó."

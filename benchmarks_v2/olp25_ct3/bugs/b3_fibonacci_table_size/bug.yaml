@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [6]
+trigger: "1\n1000000000000 5\n"
+origin: handwritten
+samples_pass: true
+description: "Có 58 số Fibonacci phân biệt không quá 10^12 nhưng bảng chỉ có 57 ô, tràn mảng khi m ≥ 956722026041."

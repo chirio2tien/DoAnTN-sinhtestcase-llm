@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [40, 42]
+trigger: "3 1001 1\n2 1000\n"
+origin: handwritten
+samples_pass: true
+description: "Ra khỏi vùng 1000 x 1000 nhưng vẫn đếm đường đi tiếp từ chính ô biên, nên một đường được tính nhiều lần."

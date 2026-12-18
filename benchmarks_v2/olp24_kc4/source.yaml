@@ -1,0 +1,9 @@
+contest: Olympic Tin học Sinh viên Việt Nam lần thứ 33 - Khối Không chuyên
+year: 2024
+problem_code: olp_kc24_path
+title: Đường đi
+url: https://oj.vnoi.info/problem/olp_kc24_path
+time_limit_s: 1
+memory_mb: 1024
+topics: [grid, dynamic-programming, combinatorics]
+difficulty: medium

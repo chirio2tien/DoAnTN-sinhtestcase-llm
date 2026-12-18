@@ -1,0 +1,13 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 1000000000000000000
+  - name: k
+    type: int
+    min: 8
+    max: 2700
+large_budget:
+  max_dimension: 1000000000000000000
+notes: |
+  Dữ liệu bảo đảm luôn có kết quả (validator.py kiểm, constraints.yaml không diễn đạt được).

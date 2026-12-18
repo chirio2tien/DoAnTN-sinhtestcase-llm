@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [9, 10]
+trigger_py: "print(100000); print(*[10**18 - i * i for i in range(100000)])"
+origin: handwritten
+samples_pass: true
+description: "Mô phỏng đủ n - 1 lượt nén, O(n^2)."

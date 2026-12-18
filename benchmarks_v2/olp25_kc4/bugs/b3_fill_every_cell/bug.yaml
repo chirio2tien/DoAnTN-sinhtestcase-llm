@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [23, 24]
+trigger_py: "print(1000, 1, 10**5); print('\\n'.join(['1 1 1000 1000 1'] * 10**5)); print(1); print(1, 1)"
+origin: handwritten
+samples_pass: true
+description: "Cộng vào từng ngăn của hình chữ nhật trong mỗi thao tác, O(p * n^2)."

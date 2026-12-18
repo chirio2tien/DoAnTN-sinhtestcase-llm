@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [17, 26]
+trigger: "3\n999983 999979 999961\n"
+origin: handwritten
+samples_pass: true
+description: "Nhân số dư kiểu int với thừa số nguyên tố kiểu int trước khi lấy dư, tràn số có dấu."

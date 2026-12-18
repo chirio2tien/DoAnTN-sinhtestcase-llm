@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [41]
+trigger: "1\n1000000\n"
+origin: handwritten
+samples_pass: true
+description: "Vòng lặp theo giá trị gcd dừng trước 10^6, bỏ sót gcd bằng 10^6."

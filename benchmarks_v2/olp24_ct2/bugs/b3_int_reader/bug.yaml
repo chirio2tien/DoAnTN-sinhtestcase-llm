@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [5, 8]
+trigger: "1\n1000000000000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Hàm đọc số dồn chữ số vào biến int, tràn số có dấu khi a_i vượt quá 2^31 - 1."

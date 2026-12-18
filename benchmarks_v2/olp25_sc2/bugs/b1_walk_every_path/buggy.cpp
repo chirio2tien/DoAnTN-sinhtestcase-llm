@@ -1,0 +1,108 @@
+#include <bits/stdc++.h>
+using namespace std;
+
+typedef long long ll;
+
+struct Branch {
+    ll depth, diameter;
+    int to;
+};
+
+struct Info {
+    ll first = 0, second = 0, inside = 0;
+    void add(ll depth, ll diameter) {
+        if (depth > first) swap(depth, first);
+        second = max(second, depth);
+        inside = max(inside, diameter);
+    }
+    void merge(const Info& o) {
+        add(o.first, o.inside);
+        add(o.second, 0);
+    }
+    ll longest() const { return max(inside, first + second); }
+};
+
+const int N = 200005;
+static vector<pair<int, int>> adj[N];
+static vector<Branch> deep[N], wide[N];
+static int up[1][N], level[N], cost[N], id[N];
+
+static void attach(int u, Branch b) {
+    auto put = [&](vector<Branch>& v, size_t keep, auto better) {
+        v.insert(find_if(v.begin(), v.end(), [&](const Branch& o) { return better(b, o); }), b);
+        if (v.size() > keep) v.pop_back();
+    };
+    put(deep[u], 4, [](const Branch& a, const Branch& c) { return a.depth > c.depth; });
+    put(wide[u], 3, [](const Branch& a, const Branch& c) { return a.diameter > c.diameter; });
+}
+
+static Info around(int u, int x, int y) {
+    Info r;
+    for (const Branch& b : deep[u])
+        if (b.to != x && b.to != y) r.add(b.depth, 0);
+    for (const Branch& b : wide[u])
+        if (b.to != x && b.to != y) r.add(0, b.diameter);
+    return r;
+}
+
+static int readInt() {
+    int x = 0, c = getchar_unlocked();
+    while (c < '0') c = getchar_unlocked();
+    for (; c >= '0'; c = getchar_unlocked()) x = x * 10 + c - '0';
+    return x;
+}
+
+int main() {
+    int t = readInt();
+    while (t--) {
+        int n = readInt();
+        for (int i = 1; i <= n; i++) {
+            adj[i].clear();
+            deep[i].clear();
+            wide[i].clear();
+        }
+        for (int i = 1; i < n; i++) {
+            int u = readInt(), v = readInt(), w = readInt();
+            adj[u].push_back({v, w});
+            adj[v].push_back({u, w});
+        }
+        vector<int> order = {0, 1};
+        up[0][1] = level[1] = 0;
+        id[1] = 1;
+        for (int u = 1; u <= n; u++) {
+            int parent = order[up[0][u]];
+            for (auto [v, w] : adj[order[u]])
+                if (v != parent) {
+                    id[v] = order.size();
+                    up[0][id[v]] = u;
+                    cost[id[v]] = w;
+                    level[id[v]] = level[u] + 1;
+                    order.push_back(v);
+                }
+        }
+        for (int v = n; v > 1; v--) {
+            Info sub = around(v, 0, 0);
+            attach(up[0][v], {sub.first + cost[v], sub.longest(), v});
+        }
+        for (int v = 2; v <= n; v++) {
+            int p = up[0][v];
+            Info rest = around(p, v, 0);
+            attach(v, {rest.first + cost[v], rest.longest(), p});
+        }
+        int q = readInt();
+        while (q--) {
+            int x = id[readInt()], y = id[readInt()];
+            if (level[x] < level[y]) swap(x, y);
+            Info ans;
+            int px = 0, py = 0;
+            while (x != y) {
+                if (level[x] < level[y]) swap(x, y), swap(px, py);
+                ans.merge(around(x, px, up[0][x]));
+                px = x;
+                x = up[0][x];
+            }
+            ans.merge(around(x, px, py));
+            printf("%lld\n", ans.longest());
+        }
+    }
+}

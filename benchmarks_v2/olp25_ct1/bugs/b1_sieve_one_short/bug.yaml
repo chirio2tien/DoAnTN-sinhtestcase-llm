@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [5]
+trigger: "1\n1000000\n"
+origin: handwritten
+samples_pass: true
+description: "Mảng phần không chính phương thiếu ô cho giá trị 10^6, ghi và đọc core[1000000] ngoài mảng."

@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [45]
+trigger_py: "print(100000); print(*[2] * 100000)"
+origin: handwritten
+samples_pass: true
+description: "Với mỗi vị trí phải, lùi về trái tới khi gcd bằng 1; khi không bao giờ bằng 1 thì tốn O(n^2)."

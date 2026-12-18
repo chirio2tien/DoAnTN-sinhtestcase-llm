@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [27]
+trigger: "6 3\nababab\naba\n1\n3 1 6\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ ghép kí tự với vị trí xuất hiện đầu tiên của nó trong T, sai khi T có chữ lặp lại."

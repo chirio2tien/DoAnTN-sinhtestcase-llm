@@ -1,0 +1,25 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 1000
+  - name: m
+    type: int
+    min: 1
+    max: 1000
+  - name: k
+    type: int
+    min: 0
+    max: 200
+  - name: g
+    type: char_grid
+    rows_from: n
+    cols_from: m
+    charset: binary
+relations:
+  - {left: k, op: '<=', right: n}
+  - {left: k, op: '<=', right: m}
+large_budget:
+  max_dimension: 1000
+notes: |
+  min(n, m) ≤ 200 (validator.py kiểm, constraints.yaml không diễn đạt được).

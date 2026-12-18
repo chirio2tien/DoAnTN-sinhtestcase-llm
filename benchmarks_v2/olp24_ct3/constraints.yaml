@@ -1,0 +1,18 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 500
+  - name: k
+    type: int
+    min: 0
+    max: 125250
+  - name: s
+    type: int_array
+    length_from: k
+    min: 1
+    max: 125250
+large_budget:
+  max_dimension: 125250
+notes: |
+  s_i ≤ n(n + 1)/2 (validator.py kiểm, constraints.yaml không diễn đạt được). Đề ghi k nguyên dương nhưng có subtask k = 0, khi đó dòng hai trống.

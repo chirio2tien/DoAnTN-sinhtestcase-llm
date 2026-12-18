@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [24, 27]
+trigger: "4 1\n2\n"
+origin: handwritten
+samples_pass: true
+description: "Coi hai tam giác nghiêng đối xứng nhau luôn cùng đỏ nên chỉ đếm một nửa rồi nhân đôi."

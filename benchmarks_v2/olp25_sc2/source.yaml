@@ -1,0 +1,9 @@
+contest: Olympic Tin học Sinh viên Việt Nam lần thứ 34 - Siêu cúp
+year: 2025
+problem_code: olp_sc25_latencyopt
+title: Tối ưu độ trễ
+url: https://oj.vnoi.info/problem/olp_sc25_latencyopt
+time_limit_s: 1
+memory_mb: 1024
+topics: [tree, diameter, binary-lifting]
+difficulty: hard

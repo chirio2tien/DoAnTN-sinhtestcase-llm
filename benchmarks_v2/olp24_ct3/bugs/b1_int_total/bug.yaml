@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [22]
+trigger: "500 0\n\n"
+origin: handwritten
+samples_pass: true
+description: "Tổng số tam giác tới 2,6 * 10^9 nhưng cộng dồn vào int; phép cộng thực hiện ở kiểu không dấu nên UBSan không báo."

@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [34]
+trigger: "135 8\n"
+origin: handwritten
+samples_pass: true
+description: "Cho phép số mũ của số nguyên tố thứ ba bằng 0, nhận cả những số chỉ có hai ước nguyên tố."
