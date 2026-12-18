@@ -25,12 +25,12 @@ from src.generator.validation import validate_input
 
 MODES = ("hand", "stress", "fuzz", "llm_direct", "llm_gen")
 LLM_PURPOSES = {"llm_direct": "competitor_direct", "llm_gen": "competitor_gen"}
-MAX_BYTES = 1_000_000
+MAX_BYTES = 16_000_000  # test max thật (2·10^5 số 6 chữ số ≈ 1,3 MB) vượt ngưỡng 1 MB của bộ sinh hệ thống
 FUZZ_CAP = 200  # số input tối đa lấy từ corpus của libFuzzer
 
 
 def split(inputs, constraints: dict, proposed: int | None = None, **extra) -> dict:
-    """Lọc trùng, validator, cỡ ≤ 1 MB rồi chia small/large theo is_small_input."""
+    """Lọc trùng, validator, cỡ ≤ MAX_BYTES rồi chia small/large theo is_small_input."""
     small, large, seen, rejected = [], [], set(), 0
     for text in inputs:
         key = (text or "").strip()

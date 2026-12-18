@@ -20,6 +20,7 @@ Phép kiểm `check` cho mỗi bài:
   3. reference khớp đáp án ví dụ; reference khớp brute trên --stress input nhỏ;
   4. reference chạy xong trong time_limit trên test vàng và input `gen.py max`;
   5. mỗi bản lỗi qua mọi ví dụ (nếu samples_pass) và lộ lỗi đúng loại trên trigger và ít nhất một test vàng.
+  6. bản lỗi không có thêm lỗi khác loại: không lỗi sanitizer (trừ memory/ub), bản tle đúng đáp án trên input nhỏ.
 """
 from __future__ import annotations
 
@@ -249,7 +250,29 @@ def check_problem(problem: Path, stress: int, tmp: Path, statement: bool = True)
             errs.append(f"{bug_dir.name}: trigger không lộ lỗi {kind}")
         if gold and not any(_exposes(kind, b, text, expected[name], tl) for name, text in gold):
             errs.append(f"{bug_dir.name}: không test vàng nào lộ lỗi")
+        errs += _extra_bug(problem, bug_dir.name, kind, b, ref, gold, stress, tl, tmp)
     return errs
+
+
+def _extra_bug(problem: Path, name: str, kind: str, b: dict, ref: str, gold: list, stress: int, tl: float,
+               tmp: Path) -> list[str]:
+    """Bản lỗi chỉ được có đúng lỗi đã khai: bản không phải memory/ub không lỗi sanitizer trên input nhỏ của gen.py
+    và test vàng; bản tle cho đúng đáp án trên input nhỏ (lỗi chỉ là chậm)."""
+    if kind in ("memory", "ub"):
+        return []
+    san = _compile("clang++", SAN_FLAGS, problem / "bugs" / name / "buggy.cpp", tmp / f"{problem.name}_{name}_san")
+    small = [(f"gen.py {s} small", _gen(problem, s, "small")) for s in range(min(stress, 100))]
+    for label, text in small + gold:
+        code, _, err, _ = _run([san], text, 60, env=SAN_ENV)
+        if any(m in err for m in SAN_MARKERS):
+            return [f"{name}: có thêm lỗi sanitizer ngoài loại {kind} trên {label}"]
+    if kind == "tle":
+        for label, text in small:
+            c1, o1, _, _ = _run([ref], text, tl * 3)
+            c2, o2, _, _ = _run([b["bug"]], text, tl * 3)
+            if c1 == 0 and (c2 != 0 or not same(o1, o2)):
+                return [f"{name}: bản tle sai đáp án trên {label} (có thêm lỗi logic)"]
+    return []
 
 
 def materialize(root: Path, out: Path) -> list[Path]:

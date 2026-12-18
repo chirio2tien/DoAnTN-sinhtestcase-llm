@@ -59,6 +59,13 @@ class BenchV2CheckTests(unittest.TestCase):
                                                               "best = std::max(best, cur) + 1;"), encoding="utf-8")
         self.assertTrue(any("samples_pass nhưng sai ví dụ 1" in e for e in self.check()))
 
+    def test_tle_bug_with_extra_bug_is_caught(self):
+        # bản tle mà còn sai đáp án (best khởi tạo 0 → sai khi mọi số âm) là hai lỗi trong một bản
+        path = self.problem / "bugs" / "b3_quadratic" / "buggy.cpp"
+        path.write_text(path.read_text(encoding="utf-8").replace("LLONG_MIN", "0"), encoding="utf-8")
+        errs = self.check()
+        self.assertTrue(any("b3_quadratic: bản tle sai đáp án" in e for e in errs), errs)
+
     def test_metadata_rules(self):
         self.edit_bug("b2_all_negative", category="typo")
         self.edit_bug("b3_quadratic", category="complexity", type="logic")
