@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [8]
+trigger: "1\n9 4 7 2 5\n"
+origin: handwritten
+samples_pass: true
+description: "Zeros cách mép đường đúng a ô vẫn không thoát được nhưng bị tính là thoát."

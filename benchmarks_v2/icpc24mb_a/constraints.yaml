@@ -1,0 +1,22 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 10000
+  - name: D
+    type: int
+    min: 1
+    max: 10000
+  - name: H
+    type: int
+    min: 1
+    max: 10000
+  - name: h
+    type: int_array
+    length_from: n
+    min: 1
+    max: 10000
+relations:
+  - {left: D, op: '<=', right: n}
+large_budget:
+  max_dimension: 10000

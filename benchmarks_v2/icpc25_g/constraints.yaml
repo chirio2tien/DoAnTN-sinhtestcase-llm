@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 300000
+notes: |
+  Dòng đầu n q (≤ 300000), rồi q dòng '1 l r c' hoặc '2 k'.
+  Các dòng có số cột khác nhau theo loại truy vấn không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

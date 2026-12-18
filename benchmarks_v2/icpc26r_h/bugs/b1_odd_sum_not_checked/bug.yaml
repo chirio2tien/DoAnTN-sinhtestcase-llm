@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [18]
+trigger: "1\n3\n-1 -1 -1 -1 -1 -1 -1 -1 -1 -1\n"
+origin: handwritten
+samples_pass: true
+description: "Không xét n lẻ: khi đó phép chia n / 2 bị làm tròn và phương trình không có nghiệm nhưng vẫn đếm ra số dương."

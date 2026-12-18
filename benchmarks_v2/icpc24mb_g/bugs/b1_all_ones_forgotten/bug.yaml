@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [15]
+trigger: "4\n1000\n"
+origin: handwritten
+samples_pass: true
+description: "Cách chỉ giữ các chữ số 1 (khoảng cách 0) chỉ được xét khi xâu không có chữ số 0 nào."

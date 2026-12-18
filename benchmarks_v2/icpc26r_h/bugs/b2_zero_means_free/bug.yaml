@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [6]
+trigger: "1\n4\n0 0 -1 -1 -1 -1 -1 -1 -1 -1\n"
+origin: handwritten
+samples_pass: true
+description: "Ô đã cố định bằng 0 bị coi như ô chưa cố định."

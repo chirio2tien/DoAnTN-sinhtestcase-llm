@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [6]
+trigger: "1\n9 1 4 1 1\n"
+origin: handwritten
+samples_pass: true
+description: "Khi hai bên bằng sức, coi như còn khoảng trống thì người đi trước thắng, bỏ qua phép chia dư cho a + 1."

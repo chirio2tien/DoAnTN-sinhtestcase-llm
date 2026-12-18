@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2024 - vòng khu vực châu Á
+year: 2024
+problem_code: icpc24_regional_d
+title: Distinguished Permutation
+url: https://oj.vnoi.info/problem/icpc24_regional_d
+time_limit_s: 1
+memory_mb: 512
+topics: [constructive, permutation, bitmask]
+difficulty: easy

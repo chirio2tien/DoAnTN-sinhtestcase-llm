@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [7]
+trigger_py: "print(100000); [print(10**9, 1, 10**9, 1, 1) for _ in range(100000)]"
+origin: handwritten
+samples_pass: true
+description: "Mô phỏng từng lượt hai người tiến lại gần nhau thay vì lấy dư, tới 5 * 10^8 bước cho một test."

@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [20, 21]
+trigger: "5\n50\n-1 -1 -1 -1 -1 -1 -1 -1 -1 -1\n50\n-1 -1 -1 -1 -1 -1 -1 -1 -1 -1\n50\n-1 -1 -1 -1 -1 -1 -1 -1 -1 -1\n50\n-1 -1 -1 -1 -1 -1 -1 -1 -1 -1\n50\n-1 -1 -1 -1 -1 -1 -1 -1 -1 -1\n"
+origin: handwritten
+samples_pass: true
+description: "Duyệt cả bảy ô độc lập rồi mới kiểm hai đường còn lại, O(n^7)."

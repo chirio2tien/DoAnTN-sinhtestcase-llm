@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng Quốc gia
+year: 2026
+problem_code: icpc26_na_l
+title: Last Hour Resolver
+url: https://oj.vnoi.info/problem/icpc26_na_l
+time_limit_s: 3
+memory_mb: 512
+topics: [expected-value, enumeration, prefix-sums, fractions]
+difficulty: medium

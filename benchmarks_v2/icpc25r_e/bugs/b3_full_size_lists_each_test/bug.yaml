@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [12]
+trigger_py: "print(25000); [print('4 4\\n1 2 3 4\\n1 2\\n2 3\\n3 4\\n4 1') for _ in range(25000)]"
+origin: handwritten
+samples_pass: true
+description: "Mỗi test lại cấp phát danh sách kề cho 100001 phường, tốn 2,5 * 10^9 ô khi có 25000 test."

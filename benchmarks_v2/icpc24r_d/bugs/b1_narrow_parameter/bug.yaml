@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [4]
+trigger: "1\n40 34359738369\n"
+origin: handwritten
+samples_pass: true
+description: "Tham số k của hàm là int nên mất 32 bit cao khi k lớn."

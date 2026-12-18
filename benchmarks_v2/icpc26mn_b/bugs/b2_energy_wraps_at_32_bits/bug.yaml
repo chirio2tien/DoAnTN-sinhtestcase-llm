@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [46]
+trigger: "200 200 50 6 1\n1 1 1 200 200 50 1 999999 999999 999999\n1 1 1 200 200 50 1 999999 999999 999999\n1 1 1 200 200 50 1 999999 999999 999999\n1 1 1 200 200 50 1 999999 999999 999999\n1 1 1 200 200 50 1 999999 999999 999999\n1 1 1 200 200 50 1 999999 999999 999999\n200 200 50\n"
+origin: handwritten
+samples_pass: true
+description: "Năng lượng được cộng theo mô đun 2^32 rồi đổi sang int, sai khi giá trị vượt 2^31."

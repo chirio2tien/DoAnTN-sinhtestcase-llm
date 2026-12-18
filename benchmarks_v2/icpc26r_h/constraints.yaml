@@ -1,0 +1,20 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 5
+  - name: n
+    type: int
+    min: 1
+    max: 50
+  - name: y
+    type: int_array
+    length_from: 10
+    min: -1
+    max: 50
+large_budget:
+  max_dimension: 50
+  max_tests: 5
+notes: |
+  Thêm điều kiện y_i ≤ n (validator.py kiểm, constraints.yaml chỉ chặn được y_i ≤ 50).

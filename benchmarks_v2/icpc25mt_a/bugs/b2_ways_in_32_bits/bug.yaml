@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [24]
+trigger: "20 20\n1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20\n"
+origin: handwritten
+samples_pass: true
+description: "Nhân hai số 32 bit không dấu trước khi lấy dư nên tích bị quấn vòng."

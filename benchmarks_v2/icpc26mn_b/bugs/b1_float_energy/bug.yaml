@@ -1,0 +1,7 @@
+type: logic
+category: precision
+bug_lines: [4]
+trigger: "200 1 1 1 1\n1 1 1 200 1 1 1 999999 0 0\n100 1 1\n"
+origin: handwritten
+samples_pass: true
+description: "Cộng dồn năng lượng bằng số thực 32 bit, mất chữ số khi giá trị vượt 2^24."

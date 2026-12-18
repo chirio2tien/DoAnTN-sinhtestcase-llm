@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [5]
+trigger: "300000 1\n2 1\n"
+origin: handwritten
+samples_pass: true
+description: "Hai cây chỉ số nhị phân có 300000 ô nhưng độ dài đoạn có thể bằng đúng 300000."

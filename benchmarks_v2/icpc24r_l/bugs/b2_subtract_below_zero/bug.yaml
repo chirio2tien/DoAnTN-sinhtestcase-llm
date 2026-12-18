@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [23]
+trigger: "20 3\n+ 1 2\n+ 1 2\n- 1 2\n"
+origin: handwritten
+samples_pass: true
+description: "Hiệu hai số dư có thể âm mà không được cộng lại M."

@@ -1,0 +1,15 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 500000
+  - name: s
+    type: string
+    length_from: n
+    charset: binary
+    min_len: 1
+    max_len: 500000
+large_budget:
+  max_dimension: 500000
+notes: |
+  Xâu phải có ít nhất một chữ số 1 (validator.py kiểm, constraints.yaml không diễn đạt được).

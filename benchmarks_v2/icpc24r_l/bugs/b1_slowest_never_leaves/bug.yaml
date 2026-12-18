@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [23, 29]
+trigger: "30 3\n+ 1 1\n+ 1 5\n- 1 1\n"
+origin: handwritten
+samples_pass: true
+description: "Tốc độ nhỏ nhất chỉ được cập nhật khi thêm tàu, không tăng lại khi tàu chậm nhất rời danh sách."

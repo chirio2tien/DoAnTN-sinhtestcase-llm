@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [25]
+trigger: "1\n4 1\n1 2 2 2\n"
+origin: handwritten
+samples_pass: true
+description: "Khi đếm nghịch thế trong đoạn cuối, chỉ trừ phần tử bằng ngay bên cạnh, sai khi có từ ba phần tử bằng nhau."

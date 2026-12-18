@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [22]
+trigger: "2 1\n3 2\n"
+origin: handwritten
+samples_pass: false
+description: "Chấp nhận hai cây kề nhau cao bằng nhau, trong khi đề cần tăng nghiêm ngặt."

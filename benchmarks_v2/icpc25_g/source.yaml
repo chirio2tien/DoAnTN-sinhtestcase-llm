@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng Quốc gia
+year: 2025
+problem_code: icpc25_national_g
+title: Goodifying Strings
+url: https://oj.vnoi.info/problem/icpc25_national_g
+time_limit_s: 2
+memory_mb: 512
+topics: [interval-set, fenwick, amortized]
+difficulty: medium

@@ -1,0 +1,26 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 200000
+  - name: n
+    type: int
+    min: 1
+    max: 200000
+  - name: k
+    type: int
+    min: 0
+    max: 20000000
+  - name: c
+    type: int_array
+    length_from: n
+    min: 1
+    max: 200000
+sum_limits:
+  n: 200000
+  k: 20000000
+large_budget:
+  max_dimension: 200000
+notes: |
+  Thêm các điều kiện: c_i ≤ n, mỗi giá trị xuất hiện nhiều nhất 10 lần, và còn ít nhất k hoán vị lớn hơn dãy đã cho theo thứ tự từ điển (validator.py kiểm, constraints.yaml không diễn đạt được).

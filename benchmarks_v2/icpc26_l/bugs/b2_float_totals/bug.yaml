@@ -1,0 +1,7 @@
+type: logic
+category: precision
+bug_lines: [5, 31]
+trigger_py: "print(12, 13); [print(*[f'? {1 + (i * 37 + j * j * 101) % 997}' for j in range(13)]) for i in range(12)]"
+origin: handwritten
+samples_pass: true
+description: "Các tổng trọng số được cộng bằng số thực 32 bit nên bị làm tròn khi có nhiều ô chưa rõ."

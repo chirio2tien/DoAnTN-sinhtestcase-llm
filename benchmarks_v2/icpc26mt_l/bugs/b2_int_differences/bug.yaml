@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [25, 31]
+trigger: "4\n-1000000000 -1000000000\n1000000000 1000000000\n-1000000000 1000000000\n1000000000 -1000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Hiệu tọa độ lưu bằng int nên bình phương độ dài dx * dx + dy * dy tràn số có dấu."

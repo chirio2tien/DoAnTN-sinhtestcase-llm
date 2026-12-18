@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [14]
+trigger: "2 2 3\n1 9\n"
+origin: handwritten
+samples_pass: true
+description: "Không có cách nối thì in ra giá trị vô cực thay vì -1."

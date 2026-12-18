@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng khu vực châu Á
+year: 2025
+problem_code: icpc25_regional_i
+title: Impossible Inversion Counting
+url: https://oj.vnoi.info/problem/icpc25_regional_i
+time_limit_s: 1
+memory_mb: 512
+topics: [next-permutation, inversions, amortized, fenwick]
+difficulty: medium

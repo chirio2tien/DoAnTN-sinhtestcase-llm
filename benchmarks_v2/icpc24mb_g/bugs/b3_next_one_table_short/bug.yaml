@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4]
+trigger_py: "print(500000); print('0' * 249999 + '1' + '0' * 249999 + '1')"
+origin: handwritten
+samples_pass: true
+description: "Bảng vị trí chữ số 1 tiếp theo cần n + 1 ô vì có ô lính canh ở vị trí n = 500000."

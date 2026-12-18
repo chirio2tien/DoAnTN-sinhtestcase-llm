@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [27]
+trigger: "4\n0 0\n0 1\n1 1\n1 0\n"
+origin: handwritten
+samples_pass: true
+description: "Phương thẳng đứng có thể được ghi là (0, 1) hoặc (0, -1) nên hai cạnh song song bị coi là khác phương."

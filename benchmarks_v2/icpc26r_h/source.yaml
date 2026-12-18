@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng khu vực châu Á
+year: 2026
+problem_code: icpc26_re_h
+title: How Many Stars
+url: https://oj.vnoi.info/problem/icpc26_re_h
+time_limit_s: 5
+memory_mb: 512
+topics: [enumeration, linear-equations, counting]
+difficulty: medium

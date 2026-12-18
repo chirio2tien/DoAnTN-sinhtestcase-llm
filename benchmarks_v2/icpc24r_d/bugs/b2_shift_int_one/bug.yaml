@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [8]
+trigger: "1\n40 34359738369\n"
+origin: handwritten
+samples_pass: true
+description: "Dịch hằng 1 kiểu int đi hơn 31 bit."

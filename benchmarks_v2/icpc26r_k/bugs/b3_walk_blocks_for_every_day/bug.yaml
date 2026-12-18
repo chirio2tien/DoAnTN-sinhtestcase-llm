@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [22]
+trigger_py: "q = 1000; print(q, 1, 7**8); [print(8**9 - 2 * i, 8**9 - 2 * i) for i in range(q)]"
+origin: handwritten
+samples_pass: true
+description: "Với mỗi khoảng lại cộng từng khối giá có cùng số đèn lồng từ đầu, tới 5,7 * 10^6 khối mỗi lần."

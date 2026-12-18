@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [15, 16, 24, 25]
+trigger_py: "n = 200000; print(1); print(n, 10**5); print(*range(1, n + 1))"
+origin: handwritten
+samples_pass: true
+description: "Sau mỗi dãy mới lại đếm nghịch thế từ đầu, O(k * n log n)."

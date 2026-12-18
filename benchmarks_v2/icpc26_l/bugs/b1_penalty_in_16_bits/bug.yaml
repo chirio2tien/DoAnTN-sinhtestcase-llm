@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [12]
+trigger: "2 4\n+ 20000 + 20000 + 20000 + 20000\n+ 10000 + 10000 + 10000 + 10000\n"
+origin: handwritten
+samples_pass: true
+description: "Tổng penalty tới 260000 được lưu bằng số 16 bit không dấu nên quấn vòng."

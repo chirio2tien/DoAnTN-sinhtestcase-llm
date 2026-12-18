@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 200
+notes: |
+  Dòng đầu N M P Q L, rồi Q dòng mười số (góc đầu, góc cuối, S A B C) và L dòng ba tọa độ; N, M, P ≤ 200, N * M * P ≤ 2 * 10^6.
+  Ràng buộc tích và các dòng nhiều cột không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

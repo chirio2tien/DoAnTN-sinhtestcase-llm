@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [18]
+trigger: "3\n010\n"
+origin: handwritten
+samples_pass: true
+description: "Không xét khoảng cách đúng bằng nửa số chữ số 0."

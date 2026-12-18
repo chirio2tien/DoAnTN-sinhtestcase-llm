@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [16, 17, 18, 20]
+trigger_py: "print(1000); [print(i, i * i) for i in range(-500, 500)]"
+origin: handwritten
+samples_pass: true
+description: "Xét mọi bộ bốn điểm, O(N^4)."

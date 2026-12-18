@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng khu vực châu Á
+year: 2026
+problem_code: icpc26_re_k
+title: K Dongs For A Free Lantern!
+url: https://oj.vnoi.info/problem/icpc26_re_k
+time_limit_s: 3
+memory_mb: 512
+topics: [interval-union, harmonic-sum, modular-inverse]
+difficulty: medium

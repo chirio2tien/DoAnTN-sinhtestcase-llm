@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [38]
+trigger: "4 3 5\n10 12\n20 20\n30 33\n5 40\n"
+origin: handwritten
+samples_pass: true
+description: "Khoảng giá mới chỉ được gộp với một khoảng cũ, các khoảng khác nằm trong nó bị tính hai lần."

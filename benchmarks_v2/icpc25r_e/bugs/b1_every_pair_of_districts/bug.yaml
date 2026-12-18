@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [16]
+trigger: "1\n4 4\n1 3 2 4\n1 2\n3 4\n1 3\n2 4\n"
+origin: handwritten
+samples_pass: true
+description: "Đặt trạm cả trên đường nối quận 1 với quận 3 hay quận 2 với quận 4, dù hai cặp này không cần tách."

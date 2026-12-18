@@ -1,0 +1,7 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+  max_tests: 25000
+notes: |
+  T (mỗi test có n ≥ 4 nên T ≤ 25000 dù đề ghi 10^5) test: n m, n nhãn quận 1..4 (đủ cả bốn), m cạnh u v, cho phép cạnh lặp và khuyên, đồ thị liên thông; tổng n và tổng m ≤ 100000.
+  Khuyên cùng tính liên thông không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

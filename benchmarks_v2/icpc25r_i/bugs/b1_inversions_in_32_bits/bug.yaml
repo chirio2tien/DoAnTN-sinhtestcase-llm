@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [15]
+trigger_py: "print(1); print(200000, 0); print(*range(200000, 0, -1))"
+origin: handwritten
+samples_pass: true
+description: "Số nghịch thế của một dãy tới 2 * 10^10 nhưng được lưu bằng số 32 bit không dấu."

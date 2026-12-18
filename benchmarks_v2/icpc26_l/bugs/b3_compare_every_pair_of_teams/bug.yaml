@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [27, 31]
+trigger_py: "print(2000, 13); [print(*[f'? {20000 - (i * 7 + j * 1009) % 19999}' for j in range(13)]) for i in range(2000)]"
+origin: handwritten
+samples_pass: true
+description: "So từng cặp đội với đủ 2^13 kết quả của mỗi đội, O(n^2 * 2^m)."

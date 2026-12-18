@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [14]
+trigger: "6 3 3\n5 2 6 9 9 9\n"
+origin: handwritten
+samples_pass: true
+description: "Ở mỗi bước đi ngay tới cọc thấp nhất trong tầm với, có thể rơi vào ngõ cụt hoặc phải đi thêm nhiều cọc."

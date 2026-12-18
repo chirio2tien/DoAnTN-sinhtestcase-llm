@@ -1,0 +1,7 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 279936
+  max_tests: 5764801
+notes: |
+  Dòng đầu q k p (q ≤ 6^7; k, p ≤ 7^8), rồi q dòng l r với k ≤ l ≤ r ≤ 8^9.
+  Bảng hai cột không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

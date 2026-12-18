@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [8, 10]
+trigger: "1\n61 1000000000000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Đi lần lượt từng hoán vị từ thứ nhất tới thứ k, trong khi k tới 10^18."

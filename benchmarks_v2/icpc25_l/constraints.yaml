@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+notes: |
+  T (1..100000) dòng n x y a b với 2 ≤ n ≤ 10^9, 1 ≤ x < y ≤ n, 1 ≤ a, b < n.
+  T dòng năm cột không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

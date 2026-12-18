@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [11, 12, 13]
+trigger_py: "print(200, 200, 50, 100000, 1); [print(1, 1, 1, 200, 200, 50, 1, 2, 3, 4) for _ in range(100000)]; print(1, 1, 1)"
+origin: handwritten
+samples_pass: true
+description: "Mỗi lần kích hoạt cộng thẳng vào mọi ô trong hộp, O(Q * N * M * P)."

@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [38]
+trigger_py: "n = 300000; print(n, n); [print(1, 2 * i, 2 * i, 'B') for i in range(n // 2)]; [print(2, 1) for i in range(n // 2)]"
+origin: handwritten
+samples_pass: true
+description: "Mỗi truy vấn loại 2 duyệt lại mọi đoạn chữ cái, O(n * q)."

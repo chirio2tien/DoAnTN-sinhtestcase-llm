@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [5]
+trigger_py: "print(150, 1, 1); print(*[10000] * 150)"
+origin: handwritten
+samples_pass: true
+description: "Giá trị dùng làm vô cực chỉ là 10^6, trong khi tổng độ cao có thể tới 10^8 nên lời giải thật bị coi là không tồn tại."

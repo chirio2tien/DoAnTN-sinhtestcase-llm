@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+notes: |
+  T (1..100000), rồi T dòng n k với tổng n ≤ 100000 và 1 ≤ k ≤ min(10^18, 2^(n-1)), vì có đúng 2^(n-1) hoán vị đạt F lớn nhất.
+  Cận của k phụ thuộc n nên constraints.yaml không diễn đạt được; validator.py kiểm đầy đủ.

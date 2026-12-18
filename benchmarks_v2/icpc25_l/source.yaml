@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng Quốc gia
+year: 2025
+problem_code: icpc25_national_l
+title: Laning Phase
+url: https://oj.vnoi.info/problem/icpc25_national_l
+time_limit_s: 1
+memory_mb: 512
+topics: [game-theory, case-analysis]
+difficulty: easy

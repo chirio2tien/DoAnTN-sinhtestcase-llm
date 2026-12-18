@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [37]
+trigger: "2 2 9\n2 5\n5 9\n"
+origin: handwritten
+samples_pass: true
+description: "Khoảng cũ kết thúc đúng tại l không được gộp nên món giá l bị tính hai lần."

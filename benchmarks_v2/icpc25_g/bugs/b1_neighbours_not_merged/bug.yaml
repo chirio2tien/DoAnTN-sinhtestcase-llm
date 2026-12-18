@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [53, 54]
+trigger: "6 3\n1 0 1 B\n1 2 3 B\n2 3\n"
+origin: handwritten
+samples_pass: true
+description: "Đoạn vừa tô không được nhập với đoạn kề bên có cùng chữ cái, nên một dãy dài bị tính như nhiều dãy ngắn."
