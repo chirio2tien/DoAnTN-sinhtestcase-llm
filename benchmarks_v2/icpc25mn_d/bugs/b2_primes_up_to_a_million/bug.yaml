@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [31]
+trigger: "1000036000099 1\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ thử ước tới 10^6 rồi coi phần còn lại là số nguyên tố, sai khi nó là tích hai số nguyên tố lớn."

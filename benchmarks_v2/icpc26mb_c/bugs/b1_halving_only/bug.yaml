@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [13]
+trigger: "4\n0 1 1 1\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ xét đích đạt được bằng phép chia đôi, không bao giờ dùng phép 2x + 1."

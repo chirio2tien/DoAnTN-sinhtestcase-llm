@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [8, 18]
+trigger_py: "print(200000); print(*[1 + i % 2 for i in range(200000)])"
+origin: handwritten
+samples_pass: true
+description: "Số cặp có thể tới gần 2 * 10^10 nhưng cộng dồn trong int nên tràn số có dấu."

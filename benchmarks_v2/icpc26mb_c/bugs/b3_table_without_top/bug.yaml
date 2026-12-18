@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [5]
+trigger: "2\n200000 200000\n"
+origin: handwritten
+samples_pass: true
+description: "Hai bảng chỉ có ô 0..199999 nhưng giá trị có thể bằng 200000."

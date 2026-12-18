@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng miền Bắc
+year: 2025
+problem_code: icpc25_mb_d
+title: STOCK
+url: https://oj.vnoi.info/problem/icpc25_mb_d
+time_limit_s: 0.5
+memory_mb: 256
+topics: [combinatorics, modular-arithmetic, math]
+difficulty: easy

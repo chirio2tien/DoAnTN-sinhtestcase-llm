@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [8, 9]
+trigger: "1 6\n1 4\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ chia ba loại góc, cạnh, trong; sai với bảng chỉ có một hàng hoặc một cột."

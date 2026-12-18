@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng miền Nam
+year: 2025
+problem_code: icpc25_mn_d
+title: The Alchemist's Diminishing Gold
+url: https://oj.vnoi.info/problem/icpc25_mn_d
+time_limit_s: 2
+memory_mb: 512
+topics: [number-theory, expected-value, factorization, dp]
+difficulty: medium

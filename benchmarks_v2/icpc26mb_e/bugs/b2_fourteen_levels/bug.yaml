@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [12]
+trigger: "2\n15 268402690\n30 1000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Giới hạn 14 tầng, trong khi K tới 10^9 cần tới tầng 15."

@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [6]
+trigger_py: "print(1); print(100000); print(*[10**6] * 100000); print(50000)"
+origin: handwritten
+samples_pass: true
+description: "Tổng tiền tố tới 10^11 lưu bằng số 32 bit không dấu nên bị quấn vòng."

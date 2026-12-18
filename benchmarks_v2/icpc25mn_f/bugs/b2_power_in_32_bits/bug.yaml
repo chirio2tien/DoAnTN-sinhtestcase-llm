@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [6]
+trigger_py: "print(1000, 1); [print(1, 1, 10000000) for _ in range(1000)]; print(1, 0, 99999, 100000)"
+origin: handwritten
+samples_pass: true
+description: "Tổng sức mạnh trong một nút lưu bằng số 32 bit không dấu nên quấn vòng khi vượt 4 * 10^9."

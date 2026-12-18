@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [10, 11]
+trigger_py: "print(2); print(100000); print(*[10**6] * 100000)"
+origin: handwritten
+samples_pass: true
+description: "Tính lại chi phí từng ô cho mỗi ngưỡng x, O(n^2)."

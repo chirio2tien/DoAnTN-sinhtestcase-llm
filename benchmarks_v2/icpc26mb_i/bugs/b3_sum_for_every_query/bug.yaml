@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [21]
+trigger_py: "print(100000); [print(100000) for _ in range(100000)]"
+origin: handwritten
+samples_pass: true
+description: "Cộng lại từ 2 tới N cho mỗi câu hỏi, O(T * N)."

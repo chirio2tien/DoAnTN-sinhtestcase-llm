@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [12]
+trigger: "1\n100000\n"
+origin: handwritten
+samples_pass: true
+description: "Tích (i - 1)(i - 2) tính bằng số 32 bit không dấu, quấn vòng từ khoảng i = 65538."

@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [56]
+trigger_py: "print(1, 1); print('a' * 33000 + 'b', 7); print('a' * 66990 + 'b'); print(1, 66991)"
+origin: handwritten
+samples_pass: true
+description: "Đi qua từng liên kết hậu tố ở mỗi vị trí kể cả khi không có mẫu nào, O(|T| * độ dài mẫu)."

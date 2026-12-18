@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [4]
+trigger_py: "print(2, 1); print(1, 2); print(100000); print(1, 2, 1); [print(1, v, 0) for v in range(3, 100001)]; print(2, 3, 100001)"
+origin: handwritten
+samples_pass: true
+description: "Bảng nhảy tổ tiên có 16 mức, không leo đủ khi nhánh mới sâu hơn 65535 trạm."

@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng miền Nam
+year: 2025
+problem_code: icpc25_mn_c
+title: Weighted Substring Queries
+url: https://oj.vnoi.info/problem/icpc25_mn_c
+time_limit_s: 1
+memory_mb: 256
+topics: [aho-corasick, fenwick, offline, strings]
+difficulty: hard

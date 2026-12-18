@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [31]
+trigger: "169 2\n"
+origin: handwritten
+samples_pass: true
+description: "Dừng trước khi thử p với p * p = n, nên bình phương của một số nguyên tố bị coi là số nguyên tố."

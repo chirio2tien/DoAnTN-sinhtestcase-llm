@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [10]
+trigger: "1\n100000\n"
+origin: handwritten
+samples_pass: true
+description: "Vòng tính bảng dừng ở N - 1 nên đáp án cho N = 100000 luôn bằng 0."

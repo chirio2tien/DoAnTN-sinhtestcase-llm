@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4, 10]
+trigger: "200 200\n200 200\n"
+origin: handwritten
+samples_pass: true
+description: "Bảng đánh dấu có chỉ số 0..199 nhưng hàng và cột được đánh số từ 1 tới 200."

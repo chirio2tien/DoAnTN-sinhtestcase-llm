@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [14]
+trigger: "1000000000000000000 2 1000000000 999999937\n"
+origin: handwritten
+samples_pass: true
+description: "Nhân N tới 10^18 với M mà không lấy dư trước, tràn số có dấu."

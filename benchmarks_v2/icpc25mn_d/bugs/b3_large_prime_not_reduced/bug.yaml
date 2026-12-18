@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [20, 26]
+trigger: "999999999999989 1\n"
+origin: handwritten
+samples_pass: true
+description: "Không lấy dư giá trị p^j trước khi nhân với nghịch đảo, tích vượt quá long long và tràn số có dấu."

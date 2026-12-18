@@ -1,0 +1,24 @@
+input_format:
+  - name: M
+    type: int
+    min: 1
+    max: 200
+  - name: N
+    type: int
+    min: 1
+    max: 200
+  - name: p
+    type: int
+    min: 1
+    max: 200
+  - name: q
+    type: int
+    min: 1
+    max: 200
+relations:
+  - {left: p, op: '<=', right: M}
+  - {left: q, op: '<=', right: N}
+large_budget:
+  max_dimension: 200
+notes: |
+  Input gồm hai dòng: 'M N' rồi 'p q'.

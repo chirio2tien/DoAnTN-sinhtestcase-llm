@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [13]
+trigger: "7 3 2 5\n"
+origin: handwritten
+samples_pass: true
+description: "Chia đôi sau khi đã lấy dư, kết quả sai khi số dư không bằng số thật."

@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [57]
+trigger: "2 1\nabc 1\nb 10\nab\n1 2\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ xét các mẫu là hậu tố khi trạng thái hiện tại cũng là một mẫu, bỏ sót mẫu ngắn nằm trong phần đang khớp dở của mẫu dài."

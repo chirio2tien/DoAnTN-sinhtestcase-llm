@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [7, 8]
+trigger: "3 4\n1 1\n"
+origin: handwritten
+samples_pass: true
+description: "Không chặn ở hàng 1 và cột 1, nên đếm cả các ô nằm ngoài bảng phía trên và bên trái."

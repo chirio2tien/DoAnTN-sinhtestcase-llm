@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [27]
+trigger: "1\n3 2 1\n3 0 2\n3 3 2\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ nâng khoảng của a theo b, không nâng khoảng của b theo a khi chênh lệch lệch về phía kia."

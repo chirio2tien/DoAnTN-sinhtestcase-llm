@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [57]
+trigger: "1 4 0 1\n1 1 1 1\n1 1 2 3\n"
+origin: handwritten
+samples_pass: true
+description: "Trừ đi cả những đoạn có tổng đúng bằng minVal, trong khi khoảng cần đếm lấy cả hai đầu."

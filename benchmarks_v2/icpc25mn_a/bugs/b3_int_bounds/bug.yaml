@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [11, 18, 27]
+trigger: "1\n2 1000000000 1000000000\n-1000000000 -1000000000\n1000000000 1000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Chặn C, D và hiệu a - b lưu bằng int; hiệu tới 2 * 10^9 cộng trừ thêm 10^9 làm tràn số có dấu."

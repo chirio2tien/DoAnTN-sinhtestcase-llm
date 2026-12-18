@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [7, 48, 54]
+trigger: "1 1\na 1000000000\naaaaa\n1 5\n"
+origin: handwritten
+samples_pass: true
+description: "Tổng trọng số lưu bằng số 32 bit không dấu, quấn vòng khi vượt 4 * 10^9."

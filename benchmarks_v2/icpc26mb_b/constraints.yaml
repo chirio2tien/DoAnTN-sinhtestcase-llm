@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 1000
+notes: |
+  Dòng đầu N M q p (N, M ≤ 1000, 1 ≤ p + q ≤ 8000), N dòng ma trận số 1..400, q dòng L i maxVal, p dòng L i minVal maxVal với 1 ≤ L ≤ min(i, M).
+  Ma trận số và hai bảng truy vấn nhiều cột không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [11]
+trigger_py: "print(1000, 1000, 1, 0); [print(*[400] * 1000) for _ in range(1000)]; print(1000, 1000, 10**15 - 1)"
+origin: handwritten
+samples_pass: true
+description: "Tổng hình vuông tới 4 * 10^8 nhân với ô tới 400 trong kiểu int nên tràn số có dấu."

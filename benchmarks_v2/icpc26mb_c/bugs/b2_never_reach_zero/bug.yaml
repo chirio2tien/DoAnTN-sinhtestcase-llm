@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [22]
+trigger: "4\n0 0 0 2\n"
+origin: handwritten
+samples_pass: true
+description: "Dừng ở 1 khi chia đôi nên không xét phương án đưa các số về 0."

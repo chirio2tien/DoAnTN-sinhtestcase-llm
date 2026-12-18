@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng miền Bắc
+year: 2026
+problem_code: icpc26_mb_b
+title: Ancient Grid Scanner
+url: https://oj.vnoi.info/problem/icpc26_mb_b
+time_limit_s: 1
+memory_mb: 512
+topics: [prefix-sums, two-pointers, matrix]
+difficulty: medium

@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [24]
+trigger: "1\n3\n1 1 1\n2 1 2\n2 1 3\n1 1\n"
+origin: handwritten
+samples_pass: true
+description: "Xếp lần lượt từng công nhân vào tòa đầu tiên còn chỗ mà không chuyển lại, nên người linh hoạt chiếm chỗ của người chỉ có một lựa chọn."

@@ -1,0 +1,33 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 100000
+  - name: n
+    type: int
+    min: 1
+    max: 100000
+  - name: C
+    type: int
+    min: 1
+    max: 1000000000
+  - name: D
+    type: int
+    min: 1
+    max: 1000000000
+  - name: a
+    type: int_array
+    length_from: n
+    min: -1000000000
+    max: 1000000000
+  - name: b
+    type: int_array
+    length_from: n
+    min: -1000000000
+    max: 1000000000
+sum_limits:
+  n: 100000
+large_budget:
+  max_dimension: 100000
+  max_tests: 100000

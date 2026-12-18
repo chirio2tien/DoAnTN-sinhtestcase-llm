@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [10, 12]
+trigger: "10 1 3 7\n"
+origin: handwritten
+samples_pass: true
+description: "Không xử lý riêng K = 1: khi đó không có mức tăng nào nhưng công thức vẫn nhân thêm M."

@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+notes: |
+  Bốn dòng: C (1 hoặc 2), n (2..100000), n số z_i (1..10^6) và x (1 ≤ x < n) chỉ có khi C = 1.
+  Dòng cuối có hay không tùy C nên không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

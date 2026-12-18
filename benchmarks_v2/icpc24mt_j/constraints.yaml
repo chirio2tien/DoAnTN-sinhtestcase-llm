@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+notes: |
+  n q (3 ≤ n ≤ 100000, 1 ≤ q ≤ 100000), n - 1 cạnh của một cây, q dòng ba đỉnh khác nhau x y z.
+  Số cạnh n - 1 và danh sách truy vấn ba cột không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [24]
+trigger: "1\n4\n4 4 4\n1 1\n1 2\n1 3\n"
+origin: handwritten
+samples_pass: true
+description: "Bỏ qua trường hợp không tòa nào hết chỗ, khi đáp án là số công nhân có ít nhất một nguyện vọng."

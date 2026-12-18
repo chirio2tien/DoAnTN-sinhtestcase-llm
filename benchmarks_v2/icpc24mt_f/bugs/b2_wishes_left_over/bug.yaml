@@ -1,0 +1,7 @@
+type: logic
+category: no_reset
+bug_lines: [7]
+trigger: "2\n3\n1 1 1\n3 1 2 3\n3 1 2 3\n3 1 2 3\n3\n3 3 3\n1 1\n1 1\n1 1\n"
+origin: handwritten
+samples_pass: false
+description: "Nguyện vọng của công nhân không được xóa giữa các test."

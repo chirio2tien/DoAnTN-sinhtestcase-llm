@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [28]
+trigger: "1 2 1 0\n5 5\n1 1 24\n"
+origin: handwritten
+samples_pass: true
+description: "Cho rằng luôn chọn được ít nhất một hình vuông, sai khi mọi giá trị đơn lẻ đã vượt maxVal."

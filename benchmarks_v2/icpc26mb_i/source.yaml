@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng miền Bắc
+year: 2026
+problem_code: icpc26_mb_i
+title: Quantum Core Sorting Anomaly
+url: https://oj.vnoi.info/problem/icpc26_mb_i
+time_limit_s: 3
+memory_mb: 256
+topics: [expected-value, combinatorics, modular-inverse]
+difficulty: medium

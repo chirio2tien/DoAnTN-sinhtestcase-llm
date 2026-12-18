@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng miền Nam
+year: 2025
+problem_code: icpc25_mn_b
+title: Metro System Development Simulation
+url: https://oj.vnoi.info/problem/icpc25_mn_b
+time_limit_s: 2
+memory_mb: 512
+topics: [graph, reachability, bitset, offline, lca]
+difficulty: hard

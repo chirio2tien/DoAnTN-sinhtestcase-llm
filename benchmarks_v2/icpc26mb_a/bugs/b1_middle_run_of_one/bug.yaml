@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [14]
+trigger: "4\n1 2 2 3\n"
+origin: handwritten
+samples_pass: true
+description: "Khi hai lần đổi liên tiếp cùng chiều, cắt về ngay phần tử liền trước thay vì đầu của dãy bằng nhau ở giữa."

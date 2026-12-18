@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [14]
+trigger: "3\n3 2 1\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ phát hiện ba mức tăng liên tiếp, bỏ sót ba mức giảm liên tiếp."

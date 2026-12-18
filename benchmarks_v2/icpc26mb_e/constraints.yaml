@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+notes: |
+  Dòng đầu Q (2..100000), rồi Q dòng N K với 2 ≤ N ≤ 30, 1 ≤ K ≤ min(10^9, (2^N - 1)^2).
+  Danh sách truy vấn hai cột và chặn phụ thuộc N không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

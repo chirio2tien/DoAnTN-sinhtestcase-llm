@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+notes: |
+  N Q, N dòng 's_i c_i' với s_i khác nhau, xâu T, rồi Q dòng L R; tổng độ dài mọi xâu ≤ 100000 và tổng số lần xuất hiện của các s_i trong T ≤ 100000.
+  Danh sách xâu kèm trọng số và chặn số lần xuất hiện không diễn đạt được bằng constraints.yaml. Đề không nêu bảng chữ; validator.py chỉ nhận chữ thường như trong ví dụ.

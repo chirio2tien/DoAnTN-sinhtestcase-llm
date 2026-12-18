@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [94]
+trigger: "2 1\n1 2\n4\n1 1 1\n1 3 0\n2 3 4\n2 4 4\n"
+origin: handwritten
+samples_pass: true
+description: "Hai trạm mới cùng gắn vào một trạm cũ thì bắt đường đi phải qua trạm cũ đó, bỏ sót đường đi nằm trong nhánh mới."

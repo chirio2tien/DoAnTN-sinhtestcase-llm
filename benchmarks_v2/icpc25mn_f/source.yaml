@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng miền Nam
+year: 2025
+problem_code: icpc25_mn_f
+title: Power Absorption
+url: https://oj.vnoi.info/problem/icpc25_mn_f
+time_limit_s: 1
+memory_mb: 256
+topics: [persistent-segment-tree, order-statistics]
+difficulty: hard

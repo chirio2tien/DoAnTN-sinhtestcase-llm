@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [35]
+trigger: "2\n3\n1 1 1\n"
+origin: handwritten
+samples_pass: true
+description: "Khi nhiều x cùng tốt nhất, giữ x lớn nhất thay vì nhỏ nhất."

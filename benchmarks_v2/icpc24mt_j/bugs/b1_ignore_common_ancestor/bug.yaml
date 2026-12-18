@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [46]
+trigger: "5 1\n1 2\n2 3\n2 4\n4 5\n3 1 4\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ kiểm y là tổ tiên của x hoặc z, kể cả khi y nằm cao hơn tổ tiên chung gần nhất của chúng."

@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 50000
+notes: |
+  n m, m cạnh có hướng u v, q, rồi q thao tác '1 x d' (thêm trạm n + 1) hoặc '2 x y' (hỏi); x, y phải là trạm đã có tại thời điểm đó.
+  Danh sách thao tác phụ thuộc trạng thái không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.
