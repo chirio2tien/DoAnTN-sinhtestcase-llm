@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2024 - vòng Quốc gia
+year: 2024
+problem_code: icpc24_national_a
+title: Assembling Triangles
+url: https://oj.vnoi.info/problem/icpc24_national_a
+time_limit_s: 2
+memory_mb: 512
+topics: [counting, sorting, combinatorics, geometry]
+difficulty: easy

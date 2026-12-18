@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [6]
+trigger_py: "print(100000); print(*[0] * 50000 + [1000] * 50000)"
+origin: handwritten
+samples_pass: true
+description: "Đánh số phần tử từ 1 nhưng mảng chỉ có 100000 ô, a[100000] nằm ngoài mảng khi n = 100000."

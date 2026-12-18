@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [14]
+trigger: "9\n"
+origin: handwritten
+samples_pass: true
+description: "Điều kiện loại chữ số hàng trăm của Y bỏ luôn chữ số 9, nên k = 9 không tìm được cặp nào."

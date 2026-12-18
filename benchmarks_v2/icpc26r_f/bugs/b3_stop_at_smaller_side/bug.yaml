@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [14]
+trigger: "1\n4 2\n1 1 1 2\n2 4\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ xét min(n, m) gà trống đầu tiên, bỏ sót gà trống có số thứ tự lớn hơn m."

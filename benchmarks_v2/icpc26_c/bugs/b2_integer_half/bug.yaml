@@ -1,0 +1,7 @@
+type: logic
+category: precision
+bug_lines: [21]
+trigger: "1\n2\n40000 40000\n"
+origin: handwritten
+samples_pass: true
+description: "Chia đôi số dư bằng phép chia nguyên thay vì nhân nghịch đảo của 2 theo modulo."

@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [10]
+trigger_py: "print(1); print(2, 50000); print(1, 50000); print(*[i % 2 + 1 for i in range(50000)])"
+origin: handwritten
+samples_pass: true
+description: "Cấp phát mảng b theo số gà trống n, ghi ra ngoài mảng khi số gà mái m lớn hơn n."

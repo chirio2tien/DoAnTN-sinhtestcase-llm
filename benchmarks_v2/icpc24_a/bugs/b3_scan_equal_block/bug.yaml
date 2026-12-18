@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [15]
+trigger_py: "print(1); print(300000); print(*[7] * 300000)"
+origin: handwritten
+samples_pass: true
+description: "Với mỗi đoạn, quét lại toàn bộ nhóm bằng nhau đứng trước, O(n^2) khi mọi đoạn bằng nhau."

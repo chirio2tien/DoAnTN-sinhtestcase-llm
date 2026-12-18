@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [20]
+trigger: "1\n2\n1000000000 8\n"
+origin: handwritten
+samples_pass: true
+description: "Hiệu hai số dư có thể âm, code không cộng thêm M nên in kết quả âm."

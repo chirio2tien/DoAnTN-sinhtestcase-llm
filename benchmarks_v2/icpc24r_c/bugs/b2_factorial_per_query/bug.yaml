@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [17]
+trigger_py: "print(100000); [print(10**7 - i, 10**7 - 2 * i) for i in range(100000)]"
+origin: handwritten
+samples_pass: true
+description: "Tính lại giai thừa từ đầu cho mỗi test, O(t * max(n, m)) tới 10^12 phép nhân."

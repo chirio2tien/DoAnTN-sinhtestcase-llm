@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [9, 11]
+trigger_py: "print(100000); print(*[0] * 50000 + [1000] * 50000)"
+origin: handwritten
+samples_pass: true
+description: "Tăng x từng đơn vị và tính lại hai tổng mỗi lần, O(n * đáp án) tới 5*10^12."

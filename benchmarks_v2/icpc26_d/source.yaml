@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng Quốc gia
+year: 2026
+problem_code: icpc26_na_d
+title: Delightful Ordering
+url: https://oj.vnoi.info/problem/icpc26_na_d
+time_limit_s: 2
+memory_mb: 512
+topics: [tree, dfs, fenwick-tree, counting]
+difficulty: hard

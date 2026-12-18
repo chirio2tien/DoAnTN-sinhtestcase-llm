@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [10]
+trigger: "1\n3 5 2 10\n"
+origin: handwritten
+samples_pass: true
+description: "Quên rằng ba pha lặp lại theo chu kỳ, mọi T từ một chu kỳ trở lên đều bị coi là Resting."

@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [13]
+trigger: "1\n4\n1 9 9 8\n"
+origin: handwritten
+samples_pass: true
+description: "Luôn bỏ nốt cao nhất, quên trường hợp bỏ nốt thấp nhất tốt hơn."

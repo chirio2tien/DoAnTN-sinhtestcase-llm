@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [11, 15]
+trigger_py: "n = 3000; print(1); print(n, 1); print(*range(1, n + 1)); print(*[10**6] * n)"
+origin: handwritten
+samples_pass: true
+description: "Tổng diện tích đáy cộng dồn bằng int, tràn số có dấu khi tổng vượt 2^31 - 1."

@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [19, 20, 22]
+trigger_py: "n = 200000; print(1); print(n, 2); print(*range(1, n + 1)); print(*[1] * n)"
+origin: handwritten
+samples_pass: true
+description: "Quy hoạch động theo số nhóm và điểm cắt, O(k n^2) với n = 200000."

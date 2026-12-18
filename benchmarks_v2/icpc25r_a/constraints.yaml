@@ -1,0 +1,33 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 10000
+  - name: n
+    type: int
+    min: 2
+    max: 200000
+  - name: k
+    type: int
+    min: 1
+    max: 199999
+  - name: h
+    type: int_array
+    length_from: n
+    min: 1
+    max: 1000000
+    distinct: true
+    sorted: true
+  - name: s
+    type: int_array
+    length_from: n
+    min: 1
+    max: 1000000
+relations:
+  - {left: k, op: '<', right: n}
+sum_limits:
+  n: 200000
+large_budget:
+  max_dimension: 200000
+  max_tests: 10000

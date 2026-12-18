@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [18]
+trigger: "1\n4\n2 1 2\n"
+origin: handwritten
+samples_pass: true
+description: "Lấy bội chung nhỏ nhất của hai số kề nhau nhưng không kiểm tra lại gcd, nên không bao giờ in -1."

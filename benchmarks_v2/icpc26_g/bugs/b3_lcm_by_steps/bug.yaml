@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [16, 17]
+trigger: "1\n3\n1000000000 999999999\n"
+origin: handwritten
+samples_pass: true
+description: "Tìm bội chung nhỏ nhất bằng cách cộng dần x, tới 10^9 bước cho một cặp."

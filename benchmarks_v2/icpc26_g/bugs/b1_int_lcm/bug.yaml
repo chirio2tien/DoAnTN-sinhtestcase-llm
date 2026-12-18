@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [15]
+trigger: "1\n3\n1000000000 999999999\n"
+origin: handwritten
+samples_pass: true
+description: "Tính bội chung nhỏ nhất bằng int, tích x / gcd * y tới 10^18 nên tràn số có dấu."

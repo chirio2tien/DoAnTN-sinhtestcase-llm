@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [19]
+trigger: "1\n5\n1 1 1 7 7\n"
+origin: handwritten
+samples_pass: true
+description: "Đoạn thứ ba có thể là bất kỳ đoạn ngắn hơn nào, code chỉ đếm số độ dài khác nhau ngắn hơn."

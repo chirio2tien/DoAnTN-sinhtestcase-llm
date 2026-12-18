@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [22, 23, 24]
+trigger_py: "n = 200000; print(1); print(n); [print((i + 1) * 5000, 10**6 - 5 * i) for i in range(n)]"
+origin: handwritten
+samples_pass: true
+description: "Quy hoạch động thử mọi quả bóng được thổi ngay trước đó, O(n^2) với n = 200000."

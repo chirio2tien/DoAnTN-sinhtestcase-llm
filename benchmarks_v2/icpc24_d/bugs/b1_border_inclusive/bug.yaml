@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [11]
+trigger: "1\n3 5 2 3\n"
+origin: handwritten
+samples_pass: true
+description: "Sau đúng G phút rưỡi trống đã sang pha Warning, code vẫn tính là Guiding vì so sánh t <= g."

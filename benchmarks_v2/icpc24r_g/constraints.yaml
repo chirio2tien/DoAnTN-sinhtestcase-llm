@@ -1,0 +1,18 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 1000
+  - name: n
+    type: int
+    min: 2
+    max: 100
+  - name: a
+    type: int_array
+    length_from: n
+    min: 1
+    max: 100
+large_budget:
+  max_dimension: 100
+  max_tests: 1000

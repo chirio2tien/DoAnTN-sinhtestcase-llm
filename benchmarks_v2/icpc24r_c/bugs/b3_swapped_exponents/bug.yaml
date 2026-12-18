@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [27]
+trigger: "1\n2 3\n"
+origin: handwritten
+samples_pass: true
+description: "Mỗi cột có n! cách và có m cột nên phải là (n!)^m, code đổi chỗ hai số mũ; chỉ đúng khi n = m."

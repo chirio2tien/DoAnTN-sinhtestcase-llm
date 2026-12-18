@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [13]
+trigger: "1\n4\n3 4 5 99\n"
+origin: handwritten
+samples_pass: true
+description: "Vòng lặp thử bỏ từng nốt dừng sớm một bước, không bao giờ thử bỏ nốt cuối."

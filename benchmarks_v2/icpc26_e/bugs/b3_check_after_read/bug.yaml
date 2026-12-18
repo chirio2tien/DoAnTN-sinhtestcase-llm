@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [14]
+trigger: "5\n"
+origin: handwritten
+samples_pass: true
+description: "Đọc used[k * c] trước khi kiểm tra k * c có phải chữ số, truy cập ngoài mảng 10 phần tử."

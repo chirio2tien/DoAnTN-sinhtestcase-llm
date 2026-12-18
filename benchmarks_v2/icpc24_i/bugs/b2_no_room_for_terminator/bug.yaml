@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [9]
+trigger_py: "print(1); print(100); print('0' * 100); print('1' * 100)"
+origin: handwritten
+samples_pass: true
+description: "Mảng 100 ký tự không còn chỗ cho ký tự kết thúc chuỗi khi n = 100."

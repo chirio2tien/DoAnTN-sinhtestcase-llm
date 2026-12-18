@@ -1,0 +1,7 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 200000
+  max_tests: 10000
+notes: |
+  Nhiều test: n (3..200000, tổng ≤ 200000) rồi n - 1 cạnh của một cây có đỉnh đánh số từ 0.
+  constraints.yaml chỉ mô tả được đỉnh 1..n và cần một trường số cạnh; validator.py kiểm đầy đủ.

@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng Quốc gia
+year: 2025
+problem_code: icpc25_national_b
+title: Blowing Balloons
+url: https://oj.vnoi.info/problem/icpc25_national_b
+time_limit_s: 2
+memory_mb: 512
+topics: [dynamic-programming, convex-hull-trick, greedy]
+difficulty: hard

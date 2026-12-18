@@ -1,0 +1,26 @@
+structure: multi_test_scalar
+input_format:
+  - name: n
+    type: int
+    role: test_count
+    min: 1
+    max: 1000
+  - name: G
+    type: int
+    min: 1
+    max: 1000
+  - name: W
+    type: int
+    min: 1
+    max: 1000
+  - name: R
+    type: int
+    min: 1
+    max: 1000
+  - name: T
+    type: int
+    min: 0
+    max: 3000
+large_budget:
+  max_dimension: 1000
+  max_tests: 1000

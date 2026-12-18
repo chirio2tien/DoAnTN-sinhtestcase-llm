@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2024 - vòng Quốc gia
+year: 2024
+problem_code: icpc24_national_d
+title: Dune
+url: https://oj.vnoi.info/problem/icpc24_national_d
+time_limit_s: 1
+memory_mb: 512
+topics: [math, simulation, modular-arithmetic]
+difficulty: easy

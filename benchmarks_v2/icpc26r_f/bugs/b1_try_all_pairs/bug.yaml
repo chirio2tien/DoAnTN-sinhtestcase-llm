@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [14, 15, 16]
+trigger_py: "r = ' '.join(map(str, range(1, 50001))); print(10); [print('50000 50000\\n' + r + '\\n' + r) for _ in range(10)]"
+origin: handwritten
+samples_pass: true
+description: "Thử mọi cặp gà trống, gà mái: O(n * m) cho mỗi test, 10 test cho 2,5*10^10 bước."

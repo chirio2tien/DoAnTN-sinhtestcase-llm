@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng Quốc gia
+year: 2026
+problem_code: icpc26_na_c
+title: Colorful Candies
+url: https://oj.vnoi.info/problem/icpc26_na_c
+time_limit_s: 1
+memory_mb: 512
+topics: [probability, math, modular-arithmetic]
+difficulty: medium

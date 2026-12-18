@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [36, 37, 38]
+trigger_py: "print(1); print(200000, 10**9); print('=' * 200000)"
+origin: handwritten
+samples_pass: true
+description: "Với mỗi vị trí, tính lại khoảng giá trị từ cuối xâu về, O(n^2)."

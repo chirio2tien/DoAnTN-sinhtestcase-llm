@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [17]
+trigger: "1\n2\n5 100\n6 0\n"
+origin: handwritten
+samples_pass: true
+description: "Dồn toàn bộ thời gian cho một quả bóng, bỏ qua cách thổi một quả tới hạn rồi chuyển sang quả có hạn muộn hơn."

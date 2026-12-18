@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4]
+trigger_py: "print(1); print(299999, ('K1' * 150000)[:299999])"
+origin: handwritten
+samples_pass: true
+description: "Mảng số trận thắng cần k + 1 ô, khai 299999 ô nên wins[299999] nằm ngoài mảng."

@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [14]
+trigger: "1\n5 111K\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ nhìn tổng số trận thắng, không phát hiện đội thua còn thắng thêm ván sau khi loạt trận đã kết thúc."

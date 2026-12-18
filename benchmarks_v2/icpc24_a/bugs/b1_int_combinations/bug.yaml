@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [17]
+trigger_py: "print(1); print(60000); print(*[7] * 60000)"
+origin: handwritten
+samples_pass: true
+description: "Số phần tử của nhóm kiểu int nên c * (c - 1) tràn số có dấu khi nhóm có hơn 46341 đoạn bằng nhau."

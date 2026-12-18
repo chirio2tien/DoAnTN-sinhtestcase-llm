@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [5]
+trigger: "1\n1 10000000\n"
+origin: handwritten
+samples_pass: true
+description: "Bảng giai thừa thiếu một ô, n hoặc m bằng 10^7 truy cập fact[10000000] ngoài mảng."

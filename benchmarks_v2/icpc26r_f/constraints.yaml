@@ -1,0 +1,29 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 10
+  - name: n
+    type: int
+    min: 1
+    max: 50000
+  - name: m
+    type: int
+    min: 1
+    max: 50000
+  - name: a
+    type: int_array
+    length_from: n
+    min: 1
+    max: 50000
+  - name: b
+    type: int_array
+    length_from: m
+    min: 1
+    max: 50000
+large_budget:
+  max_dimension: 50000
+  max_tests: 10
+notes: |
+  a_i ≤ m và b_j ≤ n: cận trên phụ thuộc biến khác nên constraints.yaml không diễn đạt được, validator.py kiểm.

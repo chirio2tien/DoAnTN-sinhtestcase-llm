@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [21, 25]
+trigger: "1\n1\n5 1000000\n"
+origin: handwritten
+samples_pass: true
+description: "Đọc v_i vào int rồi nhân v * v, tràn số có dấu khi v_i > 46340."

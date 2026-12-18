@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [14, 16]
+trigger_py: "print(1); print(299999, ('K1' * 150000)[:299999])"
+origin: handwritten
+samples_pass: true
+description: "Đếm lại số trận thắng từ đầu cho từng đoạn đầu của xâu, O(k^2) với k = 299999."

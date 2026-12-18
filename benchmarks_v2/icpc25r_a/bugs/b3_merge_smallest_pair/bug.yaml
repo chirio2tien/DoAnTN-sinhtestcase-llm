@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [22]
+trigger: "1\n4 2\n1 2 3 4\n3 2 2 3\n"
+origin: handwritten
+samples_pass: true
+description: "Mỗi bước gộp cặp buồng có thể tích sau gộp nhỏ nhất; tham lam này không cho cách chia tối ưu."

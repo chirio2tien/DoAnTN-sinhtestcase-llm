@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [15]
+trigger: "1\n7\n1 2 10 10 10 10 15\n"
+origin: handwritten
+samples_pass: true
+description: "Bỏ nốt xa giá trị trung bình nhất, nhưng nốt đó không phải lúc nào cũng cho quãng giọng nhỏ nhất."

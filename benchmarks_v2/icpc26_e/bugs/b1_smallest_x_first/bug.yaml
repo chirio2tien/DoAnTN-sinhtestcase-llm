@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [8]
+trigger: "3\n"
+origin: handwritten
+samples_pass: true
+description: "Dừng ở X nhỏ nhất có Y phù hợp, nhưng X lớn hơn có thể cho Y nhỏ hơn nhiều và tổng nhỏ hơn."

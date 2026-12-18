@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng khu vực châu Á
+year: 2026
+problem_code: icpc26_re_f
+title: Farmer Pham Famous Family Farm
+url: https://oj.vnoi.info/problem/icpc26_re_f
+time_limit_s: 2
+memory_mb: 512
+topics: [array, implementation]
+difficulty: easy

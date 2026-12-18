@@ -1,0 +1,19 @@
+structure: raw_lines
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 10000
+  - name: n
+    type: int
+    min: 1
+    max: 200000
+sum_limits:
+  n: 200000
+large_budget:
+  max_dimension: 200000
+  max_tests: 10000
+notes: |
+  Mỗi test có n dòng, mỗi dòng hai số t_i v_i (1 ≤ t_i ≤ 10^9, 0 ≤ v_i ≤ 10^6); ngữ pháp constraints.yaml
+  không có kiểu "n dòng, mỗi dòng nhiều số với miền khác nhau", validator.py kiểm đầy đủ.

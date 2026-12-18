@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [16]
+trigger: "1\n3\n000\n100\n"
+origin: handwritten
+samples_pass: true
+description: "Hai xâu phải có cùng giá trị bất biến, code chấp nhận cả khi giá trị của a nhỏ hơn của b."

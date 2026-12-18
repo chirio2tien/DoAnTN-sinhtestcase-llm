@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [8]
+trigger: "1\n3\n100\n010\n"
+origin: handwritten
+samples_pass: true
+description: "Bất biến là hiệu có dấu giữa số ký tự 1 ở vị trí chẵn và lẻ, code lấy giá trị tuyệt đối nên coi hai trường hợp ngược dấu là như nhau."

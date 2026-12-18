@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [20]
+trigger: "1\n3 3\n<<>\n"
+origin: handwritten
+samples_pass: true
+description: "Từ hash = m - 1 thêm bit 1 lại ra m - 1, tức dấu = chứ không phải >; cận trên của nhánh > chưa loại giá trị này."

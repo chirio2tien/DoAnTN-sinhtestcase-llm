@@ -1,0 +1,7 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100000
+  max_tests: 10000
+notes: |
+  Mỗi test: n (2..10^5, tổng ≤ 10^5) rồi n - 1 số b_i (1..10^9). Độ dài dãy là n - 1 nên length_from
+  không diễn đạt được; validator.py kiểm đầy đủ.

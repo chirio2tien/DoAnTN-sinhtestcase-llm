@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4]
+trigger: "1\n1000 1000 1000 3000\n"
+origin: handwritten
+samples_pass: true
+description: "Bảng pha có 3000 phần tử, T = 3000 ghi và đọc phase[3000] ngoài mảng."
