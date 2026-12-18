@@ -1,0 +1,9 @@
+contest: Olympic Tin học Sinh viên Việt Nam lần thứ 34 - Khối Không chuyên
+year: 2025
+problem_code: olp_kc25_necklace
+title: Dây hạt đối xứng
+url: https://oj.vnoi.info/problem/olp_kc25_necklace
+time_limit_s: 1
+memory_mb: 1024
+topics: [string, bitmask, hashing, counting]
+difficulty: medium

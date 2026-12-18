@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [19]
+trigger: "2\nz\nzz\n"
+origin: handwritten
+samples_pass: true
+description: "Vòng lặp chỉ duyệt 25 chữ cái, bỏ sót cặp túi mà hạt lẻ duy nhất có màu z."

@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [8, 11]
+trigger: "3 1000000000\n1 1 1\n1000000000 1000000000 1000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Tổng tín chỉ của một nhóm tới 2*10^14 nhưng cộng bằng int, tràn số có dấu."

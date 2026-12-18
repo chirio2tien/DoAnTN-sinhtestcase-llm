@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [14, 15, 17]
+trigger_py: "print(200000); print(*range(1, 200001))"
+origin: handwritten
+samples_pass: true
+description: "Duyệt mọi đoạn [l, r], O(n^2) với n = 200000."

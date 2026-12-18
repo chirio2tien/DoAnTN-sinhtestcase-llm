@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [12]
+trigger_py: "print(200000); print('\\n'.join(['1\\n7'] * 200000))"
+origin: handwritten
+samples_pass: true
+description: "Mỗi test cấp phát và xóa trắng mảng 200005 phần tử, quá giới hạn thời gian khi có 200000 test."

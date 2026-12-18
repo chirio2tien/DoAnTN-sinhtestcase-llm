@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [22, 24]
+trigger_py: "print(1); print('AB' * 500000)"
+origin: handwritten
+samples_pass: true
+description: "Với mỗi k lại duyệt mọi dãy ký tự bằng nhau, O(|S|^2) khi xâu có nhiều dãy."

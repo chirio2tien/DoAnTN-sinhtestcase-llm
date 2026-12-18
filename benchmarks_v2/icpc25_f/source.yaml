@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng Quốc gia
+year: 2025
+problem_code: icpc25_national_f
+title: Feast of Delicacy
+url: https://oj.vnoi.info/problem/icpc25_national_f
+time_limit_s: 1
+memory_mb: 512
+topics: [dynamic-programming, prefix-sum, greedy]
+difficulty: medium

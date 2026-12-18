@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [21]
+trigger: "1\n4 2 4\n0111\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ xét hai độ dài a và b, bỏ qua các độ dài ở giữa, nên có lúc kết luận không bật được hết ấm."

@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [24, 30]
+trigger_py: "o = ' '.join(['1'] * 50000); print(50000, 50000, 1); print(o); print(o); print(1)"
+origin: handwritten
+samples_pass: true
+description: "Nhân hai số đếm kiểu int trước khi gán vào long long, tràn số có dấu khi tích vượt 2^31 - 1."

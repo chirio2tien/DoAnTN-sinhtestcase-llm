@@ -1,0 +1,9 @@
+contest: Olympic Tin học Sinh viên Việt Nam lần thứ 35 - Khối Không chuyên
+year: 2026
+problem_code: olp_kc26_1
+title: Thư mục hình ảnh
+url: https://oj.vnoi.info/problem/olp_kc26_1
+time_limit_s: 1
+memory_mb: 1024
+topics: [dynamic-programming, binary-search, monotonic-queue]
+difficulty: medium

@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [27]
+trigger: "1\nAAABBB\n"
+origin: handwritten
+samples_pass: true
+description: "Cho rằng đổi một ký tự luôn phá được k đoạn con, trong khi ở một dãy dài L chỉ phá được tối đa min(k, L - k + 1)."

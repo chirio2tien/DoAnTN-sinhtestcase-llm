@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [12]
+trigger: "3 7\n1 10 12\n1 3 4\n"
+origin: handwritten
+samples_pass: true
+description: "Khi mở nhóm mới, tổng đặt về 0 thay vì số tín chỉ của môn đầu nhóm, nên mất một môn."

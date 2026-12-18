@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [12, 13]
+trigger_py: "r = ' '.join(map(str, range(1, 200001))); print(200000, 200000, 1); print(r); print(r); print(1)"
+origin: handwritten
+samples_pass: true
+description: "Tính ước chung lớn nhất cho từng cặp chiều rộng, chiều dài: O(mn log V) với m, n tới 10^6."

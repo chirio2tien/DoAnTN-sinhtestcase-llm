@@ -1,0 +1,19 @@
+structure: multi_test_string
+input_format:
+  - name: n
+    type: int
+    role: test_count
+    min: 1
+    max: 100000
+  - name: s
+    type: string
+    charset: lower
+    min_len: 1
+    max_len: 1000000
+sum_limits:
+  s: 1000000
+large_budget:
+  max_dimension: 1000000
+  max_tests: 100000
+notes: |
+  Đề chỉ có một test gồm n xâu; khai n là test_count để bộ sinh hiểu "n dòng, mỗi dòng một xâu".

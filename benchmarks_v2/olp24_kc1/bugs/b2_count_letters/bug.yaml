@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [5, 6, 7, 8, 9]
+trigger: "5\nBACAB\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ so số lần xuất hiện của từng chữ cái, bỏ qua thứ tự, nên nhận cả chuỗi bị xáo trộn."

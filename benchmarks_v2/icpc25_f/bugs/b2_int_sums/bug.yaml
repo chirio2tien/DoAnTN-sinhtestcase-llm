@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [10, 11, 12, 13, 17, 18]
+trigger: "1\n3\n1000000000 1000000000 1000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Tổng độ ngon tới 2*10^14 nhưng các biến tổng là int, tràn số có dấu."

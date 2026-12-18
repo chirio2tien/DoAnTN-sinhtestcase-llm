@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [24, 25]
+trigger: "1\n3\n1 2 3\n"
+origin: handwritten
+samples_pass: true
+description: "Một đoạn chỉ được tính khi gặp chỗ ngắt, nên đoạn cuối cùng có độ dài lẻ bị bỏ quên."

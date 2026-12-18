@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng Quốc gia
+year: 2026
+problem_code: icpc26_na_k
+title: K-Equal Substring
+url: https://oj.vnoi.info/problem/icpc26_na_k
+time_limit_s: 1
+memory_mb: 512
+topics: [string, counting, greedy]
+difficulty: medium

@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [13, 14, 15]
+trigger_py: "n = 200000; print(n, 1); print(*([1] * n)); print('1' * n)"
+origin: handwritten
+samples_pass: true
+description: "Quy hoạch động thử mọi điểm cắt trước đó, O(n^2) cho mỗi bước tìm nhị phân."

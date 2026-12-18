@@ -1,0 +1,14 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 200000
+  - name: a
+    type: int_array
+    length_from: n
+    min: 1
+    max: 200000
+large_budget:
+  max_dimension: 200000
+notes: |
+  a_i ≤ n (validator.py kiểm; constraints.yaml chỉ khai được cận chung 200000).

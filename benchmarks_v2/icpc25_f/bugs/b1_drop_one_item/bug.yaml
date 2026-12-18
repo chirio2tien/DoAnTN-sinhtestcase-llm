@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [15, 16]
+trigger: "1\n4\n5 -3 -3 5\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ bỏ một gia vị có giá trị nhỏ nhất trong tiền tố, trong khi phép đảo đoạn cho phép bỏ cả một đoạn liên tiếp."

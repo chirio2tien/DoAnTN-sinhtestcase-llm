@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [39]
+trigger: "3 1\n1000000000 1000000000 1000000000\n111\n"
+origin: handwritten
+samples_pass: true
+description: "Tổng dung lượng kiểu long long gán vào int nên cận trên của tìm nhị phân bị cắt khi tổng vượt 2^31 - 1; UBSan không báo phép ép kiểu này."

@@ -1,0 +1,7 @@
+type: logic
+category: no_reset
+bug_lines: [20]
+trigger: "2\n4 1 1\n0000\n3 2 2\n011\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ khởi tạo lại cha của các đỉnh 1..n, đỉnh n + 1 giữ giá trị của test trước nên thông tin liên thông bị sai."

@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [25]
+trigger: "3\nAAA\n"
+origin: handwritten
+samples_pass: true
+description: "Hai cách bỏ ký tự cho cùng một chuỗi s thì vẫn chỉ có một nghiệm, nhưng code in Multiple Solutions."

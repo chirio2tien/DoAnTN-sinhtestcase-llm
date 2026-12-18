@@ -1,0 +1,26 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 200000
+  - name: k
+    type: int
+    min: 1
+    max: 200000
+  - name: a
+    type: int_array
+    length_from: n
+    min: 1
+    max: 1000000000
+  - name: s
+    type: string
+    length_from: n
+    charset: binary
+    min_len: 1
+    max_len: 200000
+relations:
+  - {left: k, op: '<=', right: n}
+large_budget:
+  max_dimension: 200000
+notes: |
+  Xâu s có ít nhất một ký tự 1 (validator.py kiểm, constraints.yaml không diễn đạt được).

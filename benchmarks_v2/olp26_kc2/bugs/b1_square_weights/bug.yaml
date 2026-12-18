@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [15]
+trigger: "7\n2 1 1 1 1 2 1\n"
+origin: handwritten
+samples_pass: true
+description: "Trọng số mỗi hồ sơ là bình phương mã dự án nên các mã khác nhau có thể triệt tiêu nhau, đoạn chưa trọn bộ vẫn có tổng 0."

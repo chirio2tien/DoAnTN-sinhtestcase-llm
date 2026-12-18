@@ -1,0 +1,9 @@
+contest: Olympic Tin học Sinh viên Việt Nam lần thứ 35 - Khối Chuyên tin
+year: 2026
+problem_code: olp_ct26_1
+title: Lát gạch
+url: https://oj.vnoi.info/problem/olp_ct26_1
+time_limit_s: 1
+memory_mb: 1024
+topics: [number-theory, gcd, inclusion-exclusion]
+difficulty: medium

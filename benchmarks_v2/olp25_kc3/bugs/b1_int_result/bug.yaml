@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [4, 17]
+trigger_py: "print(100000); print('\\n'.join(['a'] * 100000))"
+origin: handwritten
+samples_pass: true
+description: "Hàm đếm trả về int nên kết quả long long bị cắt khi vượt 2^31 - 1; phép ép kiểu này UBSan không báo."

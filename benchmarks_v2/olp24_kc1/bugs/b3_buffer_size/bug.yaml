@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4]
+trigger_py: "print(2000001); print('A' * 2000001)"
+origin: handwritten
+samples_pass: true
+description: "Mảng 2000001 ký tự không còn chỗ cho ký tự kết thúc chuỗi khi n = 2000001, scanf ghi ra ngoài mảng."

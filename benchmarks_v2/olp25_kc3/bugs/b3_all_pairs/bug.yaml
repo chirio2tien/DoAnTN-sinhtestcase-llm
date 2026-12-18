@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [16, 17, 18]
+trigger_py: "print(100000); print('\\n'.join(['abcdefghij'] * 100000))"
+origin: handwritten
+samples_pass: true
+description: "Duyệt mọi cặp túi, O(n^2) với n = 100000."

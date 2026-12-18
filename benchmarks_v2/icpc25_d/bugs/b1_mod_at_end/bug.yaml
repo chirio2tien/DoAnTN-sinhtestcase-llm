@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [20, 22]
+trigger_py: "print(1); print(300); print(*[4 * i + j for i in range(100) for j in (1, 2, 3)])"
+origin: handwritten
+samples_pass: true
+description: "Chỉ lấy dư một lần khi in. Tích vượt 2^64 thì quay vòng trên kiểu không dấu, kết quả sai mà sanitizer không báo."

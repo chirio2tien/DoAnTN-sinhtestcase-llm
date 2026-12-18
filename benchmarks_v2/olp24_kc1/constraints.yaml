@@ -1,0 +1,13 @@
+input_format:
+  - name: n
+    type: int
+    min: 2
+    max: 2000001
+  - name: z
+    type: string
+    length_from: n
+    charset: upper
+    min_len: 2
+    max_len: 2000001
+large_budget:
+  max_dimension: 2000001

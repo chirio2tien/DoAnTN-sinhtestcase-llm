@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [16]
+trigger: "3 2\n1 1 1\n011\n"
+origin: handwritten
+samples_pass: true
+description: "Tham lam: thư mục cuối luôn kéo dài hết mức. Đoạn đầu còn lại có thể không chứa ảnh được đánh dấu, trong khi cắt muộn hơn thì chia được."

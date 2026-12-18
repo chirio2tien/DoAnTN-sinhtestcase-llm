@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [5, 6]
+trigger_py: "print(200000); print(*([200000] * 200000))"
+origin: handwritten
+samples_pass: true
+description: "Mảng theo mã dự án có 200000 phần tử (chỉ số 0..199999), mã 200000 truy cập ra ngoài mảng."

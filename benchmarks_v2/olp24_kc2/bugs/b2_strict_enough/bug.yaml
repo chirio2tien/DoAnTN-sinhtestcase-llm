@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [13]
+trigger: "1 5\n3\n5\n"
+origin: handwritten
+samples_pass: true
+description: "Đề yêu cầu tổng tín chỉ không ít hơn C, code đòi lớn hơn hẳn C."
