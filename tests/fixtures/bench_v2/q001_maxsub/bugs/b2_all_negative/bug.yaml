@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [5, 9]
+trigger: "2\n-3 -1\n"
+origin: handwritten
+samples_pass: true
+description: "Cho phép đoạn rỗng (best = 0) nên in 0 khi mọi số âm."

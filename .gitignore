@@ -50,3 +50,6 @@ packages/
 # Tài khoản, phiên, nhật ký sử dụng, cấu hình nhóm máy LLM của web (src/auth.py)
 data/
 backups/
+
+# Đề nguyên văn của benchmark v2 (bản quyền thuộc ban tổ chức kỳ thi)
+benchmarks_v2/*/problem.md

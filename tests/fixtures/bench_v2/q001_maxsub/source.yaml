@@ -1,0 +1,8 @@
+contest: Đề tự soạn (fixture kiểm thử của scripts/bench_v2.py)
+year: 2026
+problem_code: Q001
+url: https://github.com/chirio2tien/DoAnTN-sinhtestcase-llm
+time_limit_s: 1
+memory_mb: 256
+topics: [prefix-sum, kadane]
+difficulty: easy

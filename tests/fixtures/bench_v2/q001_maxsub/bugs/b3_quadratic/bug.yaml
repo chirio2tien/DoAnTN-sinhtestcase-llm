@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [10]
+trigger_py: "print(200000); print(*([1]*200000))"
+origin: handwritten
+samples_pass: true
+description: "Duyệt mọi đoạn con, O(n^2) với n = 200000."

@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [10]
+trigger: "3\n1000000000 1000000000 1000000000\n"
+origin: handwritten
+samples_pass: true
+description: "Biến cur kiểu int tràn khi tổng vượt 2^31 - 1 (tràn số có dấu là hành vi không xác định)."
