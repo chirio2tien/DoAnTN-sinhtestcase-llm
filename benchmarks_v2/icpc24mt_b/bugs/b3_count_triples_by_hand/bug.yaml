@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [42, 44, 45]
+trigger_py: "print(5000, 5000**4); print(*[0] * 5000)"
+origin: handwritten
+samples_pass: true
+description: "Đếm số bộ ba còn lại bằng hai vòng lặp cho từng chỉ số đầu, O(n^3)."

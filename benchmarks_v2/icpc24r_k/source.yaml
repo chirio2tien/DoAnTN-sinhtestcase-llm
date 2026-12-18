@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2024 - vòng khu vực châu Á
+year: 2024
+problem_code: icpc24_regional_k
+title: Kangokutou Exodus
+url: https://oj.vnoi.info/problem/icpc24_regional_k
+time_limit_s: 2
+memory_mb: 512
+topics: [greedy, sorting, amortized]
+difficulty: medium

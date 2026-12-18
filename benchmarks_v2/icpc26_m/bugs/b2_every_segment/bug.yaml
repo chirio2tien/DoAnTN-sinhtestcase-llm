@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [16]
+trigger_py: "n = 10**6; print(1); print(n); print(*range(1, n + 1)); print(*[10**9 - i % 5 for i in range(n)])"
+origin: handwritten
+samples_pass: true
+description: "Thử mọi đoạn [l, r], O(n^2)."

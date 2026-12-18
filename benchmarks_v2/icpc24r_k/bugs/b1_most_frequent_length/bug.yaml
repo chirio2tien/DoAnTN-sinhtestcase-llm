@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [23, 24, 26]
+trigger: "1\n5\n1 1 100 99 98\n"
+origin: handwritten
+samples_pass: true
+description: "Chọn m bằng độ dài xuất hiện nhiều nhất, không xét các hành lang dài hơn khiến phải chạy nhiều lần."

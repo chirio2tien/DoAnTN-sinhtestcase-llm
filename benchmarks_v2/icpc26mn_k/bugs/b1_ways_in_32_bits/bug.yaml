@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [25, 30]
+trigger_py: "print(1); print(50, 50); print(*[1] * 50); print(*[1] * 50)"
+origin: handwritten
+samples_pass: true
+description: "Số tập người được đếm bằng số 32 bit không dấu mà không lấy dư, quấn vòng khi có nhiều người."

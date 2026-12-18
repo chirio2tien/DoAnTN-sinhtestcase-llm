@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [28]
+trigger: "1\n4\n1009 1013 1019 1021\n"
+origin: handwritten
+samples_pass: false
+description: "Chia đôi số dư bằng phép chia nguyên thay vì nhân với nghịch đảo của 2, sai khi số dư lẻ."

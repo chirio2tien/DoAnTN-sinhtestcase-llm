@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [38]
+trigger: "1\n4\n1 2 1 3\n9 5 1 3\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ bỏ món cùng loại đứng trước khi nó làm giảm độ ngon, giữ lại cả những món đáng lẽ mất tác dụng."

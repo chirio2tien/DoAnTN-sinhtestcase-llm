@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [7, 30]
+trigger: "1\n5\n1 2 3 4 5\n1000000000 1000000000 1000000000 1000000000 -1\n"
+origin: handwritten
+samples_pass: true
+description: "Tổng độ ngon trong nút cây lưu bằng int nên tràn số có dấu khi vượt 2 * 10^9."

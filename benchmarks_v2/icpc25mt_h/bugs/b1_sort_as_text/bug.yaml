@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [38]
+trigger: "12 28\n"
+origin: handwritten
+samples_pass: true
+description: "Sắp các cách xếp theo thứ tự từ điển của chữ, nên 10, 11, 12 đứng trước 2."

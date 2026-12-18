@@ -1,0 +1,18 @@
+input_format:
+  - name: R
+    type: int
+    min: 2
+    max: 100
+  - name: C
+    type: int
+    min: 2
+    max: 100
+  - name: g
+    type: char_grid
+    rows_from: R
+    cols_from: C
+    charset: "+-SD"
+large_budget:
+  max_dimension: 100
+notes: |
+  Lưới có đúng một ô S và đúng một ô D (validator.py kiểm, constraints.yaml không diễn đạt được).

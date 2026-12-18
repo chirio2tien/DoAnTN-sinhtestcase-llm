@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [10]
+trigger: "10\n(()()()())\n1\n9 1\n"
+origin: handwritten
+samples_pass: true
+description: "Khoảng cách tới ngoặc mở bao ngoài chỉ tính từ ngoặc mở bên trong, tới ngoặc đóng chỉ tính từ ngoặc đóng, bỏ qua việc đổi phía."

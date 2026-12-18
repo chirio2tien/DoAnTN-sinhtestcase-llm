@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [6]
+trigger: "1\n2\n256 3\n"
+origin: handwritten
+samples_pass: true
+description: "Số mũ của 2 chỉ xét tới 7 trong khi 256 = 2^8 nằm trong giới hạn."

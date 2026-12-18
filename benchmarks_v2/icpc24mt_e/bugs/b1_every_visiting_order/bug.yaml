@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [39]
+trigger_py: "print(4, 4, 15); print('.SSS'); [print('SSSS') for _ in range(3)]"
+origin: handwritten
+samples_pass: true
+description: "Thử mọi thứ tự thăm các đền, tới 15! thứ tự."

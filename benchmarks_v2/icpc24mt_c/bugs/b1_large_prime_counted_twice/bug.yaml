@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [15]
+trigger: "1\n2\n23 23\n"
+origin: handwritten
+samples_pass: true
+description: "Mỗi số chứa thừa số nguyên tố lớn lại nhân thêm thừa số đó vào BCNN, dù nhiều số có cùng thừa số."

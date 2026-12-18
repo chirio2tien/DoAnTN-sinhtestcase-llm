@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [11, 17]
+trigger: "12 32\n"
+origin: handwritten
+samples_pass: true
+description: "Duyệt đủ 12! hoán vị rồi mới kiểm tổng ba cạnh."

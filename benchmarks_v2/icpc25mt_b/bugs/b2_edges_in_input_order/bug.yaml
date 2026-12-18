@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [11]
+trigger: "4\n3 4 1\n2 3 2\n1 2 4\n"
+origin: handwritten
+samples_pass: true
+description: "Tính XOR từ gốc ngay khi đọc cạnh, ngầm coi u luôn là đỉnh đã có giá trị."

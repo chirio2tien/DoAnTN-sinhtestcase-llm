@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng miền Trung
+year: 2025
+problem_code: icpc25_mt_g
+title: Garden of Stone
+url: https://oj.vnoi.info/problem/icpc25_mt_g
+time_limit_s: 1
+memory_mb: 512
+topics: [monotonic-stack, offline, prefix-sums, grid]
+difficulty: hard

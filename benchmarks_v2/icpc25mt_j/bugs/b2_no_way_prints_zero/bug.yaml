@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [33]
+trigger: "2 5\nS+++D\n+++++\n"
+origin: handwritten
+samples_pass: true
+description: "Không tới được đích thì in 0 thay vì -1."

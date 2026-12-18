@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [4]
+trigger: "8\n"
+origin: handwritten
+samples_pass: false
+description: "Mảng từ có 20 ô đánh số từ 0 nhưng các từ được lưu ở vị trí 1..20."

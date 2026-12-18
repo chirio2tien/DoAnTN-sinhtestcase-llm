@@ -1,0 +1,18 @@
+input_format:
+  - name: n
+    type: int
+    min: 1
+    max: 5000
+  - name: k
+    type: int
+    min: 1
+    max: 625000000000000
+  - name: a
+    type: int_array
+    length_from: n
+    min: 0
+    max: 1000000
+large_budget:
+  max_dimension: 5000
+notes: |
+  Thêm điều kiện k ≤ n^4 (validator.py kiểm, constraints.yaml không diễn đạt được).

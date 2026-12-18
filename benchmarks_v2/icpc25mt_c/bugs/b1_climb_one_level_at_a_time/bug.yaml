@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [57, 65]
+trigger_py: "print(100000); print('(' * 50000 + ')' * 50000); print(100000); [print(1, 50000) for _ in range(100000)]"
+origin: handwritten
+samples_pass: true
+description: "Leo từng cặp ngoặc bao ngoài một, O(độ sâu) cho mỗi truy vấn."

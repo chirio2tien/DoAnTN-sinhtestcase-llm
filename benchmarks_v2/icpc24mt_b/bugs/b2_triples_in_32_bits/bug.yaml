@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [7]
+trigger_py: "print(3000, 3000**4); print(*[0] * 3000)"
+origin: handwritten
+samples_pass: true
+description: "Số bộ ba tới 1,25 * 10^11 lưu bằng số 32 bit không dấu nên bị quấn vòng."

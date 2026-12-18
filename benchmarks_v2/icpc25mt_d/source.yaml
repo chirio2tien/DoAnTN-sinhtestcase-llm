@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng miền Trung
+year: 2025
+problem_code: icpc25_mt_d
+title: AI Convert Machine
+url: https://oj.vnoi.info/problem/icpc25_mt_d
+time_limit_s: 1
+memory_mb: 512
+topics: [strings, implementation]
+difficulty: easy

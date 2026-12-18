@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [5]
+trigger: "12 28\n"
+origin: handwritten
+samples_pass: true
+description: "Mảng đánh dấu có 12 ô đánh số từ 0 nhưng số lớn nhất là 12."

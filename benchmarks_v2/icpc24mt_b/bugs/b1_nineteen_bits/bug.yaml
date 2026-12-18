@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [5]
+trigger: "3 4\n524288 524289 1\n"
+origin: handwritten
+samples_pass: true
+description: "Cộng dồn theo tập con chỉ chạy qua 19 bit, bỏ bit 19 dù A[x] tới 10^6 > 2^19."

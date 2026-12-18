@@ -1,0 +1,7 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 1000000
+notes: |
+  n m q, lưới n x m gồm . và #, rồi q dòng w h k với 1 ≤ w ≤ n, 1 ≤ h ≤ m, 0 ≤ k ≤ 5.
+  Đề ghi n * m ≤ 5 * 10^5; trang bài trên VNOI đính chính giới hạn đúng là 10^6, validator.py và test max dùng 10^6.
+  Danh sách truy vấn ba cột không diễn đạt được bằng constraints.yaml.

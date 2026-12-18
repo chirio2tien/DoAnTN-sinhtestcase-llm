@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2024 - vòng khu vực châu Á
+year: 2024
+problem_code: icpc24_regional_i
+title: Inversland
+url: https://oj.vnoi.info/problem/icpc24_regional_i
+time_limit_s: 1
+memory_mb: 512
+topics: [number-theory, frobenius, modular-inverse]
+difficulty: easy

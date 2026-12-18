@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 100
+notes: |
+  Dòng đầu N W H (N ≤ 100; W, H ≤ 10^9), rồi N dòng w_i c_i (w_i ≤ 10^9, c_i ≤ 1000).
+  Bảng hai cột không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

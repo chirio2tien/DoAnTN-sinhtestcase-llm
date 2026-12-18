@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [4]
+trigger: "7 1 1\n#\n#\n#\n#\n#\n#\n#\n5 1 5\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ xử lý k từ 0 tới 4, các câu hỏi có k = 5 luôn nhận 0."

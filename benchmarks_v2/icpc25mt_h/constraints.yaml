@@ -1,0 +1,12 @@
+input_format:
+  - name: n
+    type: int
+    min: 3
+    max: 12
+    values: [3, 6, 9, 12]
+  - name: target
+    type: int
+    min: 1
+    max: 40
+large_budget:
+  max_dimension: 12

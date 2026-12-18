@@ -1,0 +1,7 @@
+type: logic
+category: wrong_comparison
+bug_lines: [21]
+trigger: "2 7 1\n3 4\n4 5\n"
+origin: handwritten
+samples_pass: true
+description: "Không cho tổng khối lượng trong túi bằng đúng W, dù túi chỉ rách khi vượt quá W."

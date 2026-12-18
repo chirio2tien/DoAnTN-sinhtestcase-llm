@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [18, 20]
+trigger_py: "print(1000, 1000, 100000); [print('.' * 1000) for _ in range(1000)]; [print(1, 1, 0) for _ in range(100000)]"
+origin: handwritten
+samples_pass: true
+description: "Duyệt lại cả lưới cho mỗi câu hỏi, O(q * n * m)."

@@ -1,0 +1,7 @@
+type: memory
+category: out_of_bounds
+bug_lines: [9]
+trigger: "8\n1 0\n2 0\n3 0\n4 0\n5 0\n6 0\n7 0\n8 0\n0 0\n9 0\n"
+origin: handwritten
+samples_pass: true
+description: "Bảng quy hoạch động chỉ có 2^7 tập con trong khi N có thể bằng 8."

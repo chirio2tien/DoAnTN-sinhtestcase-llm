@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [14]
+trigger: "15\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ đọc chữ số đầu tiên của số, sai với các số từ 10 tới 20."

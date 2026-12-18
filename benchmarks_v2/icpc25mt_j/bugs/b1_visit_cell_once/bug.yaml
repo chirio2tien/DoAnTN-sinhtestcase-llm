@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [29]
+trigger: "2 6\nS+-++D\n---+++\n"
+origin: handwritten
+samples_pass: true
+description: "Mỗi ô chỉ được thăm một lần dù lần tới sau còn nhiều máu hơn, nên bỏ mất đường đi cần máu để qua bẫy phía trước."

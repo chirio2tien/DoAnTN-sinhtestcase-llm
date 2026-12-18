@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2025 - vòng miền Trung
+year: 2025
+problem_code: icpc25_mt_j
+title: The Maze of Survival
+url: https://oj.vnoi.info/problem/icpc25_mt_j
+time_limit_s: 1
+memory_mb: 512
+topics: [bfs, grid, shortest-path]
+difficulty: easy

@@ -1,0 +1,6 @@
+structure: raw_lines
+large_budget:
+  max_dimension: 8
+notes: |
+  N (1..8), N dòng tọa độ mỏ, một dòng đảo A, một dòng đảo B; mọi tọa độ trong [-1000, 1000] và đôi một khác nhau.
+  Các dòng hai cột nối tiếp nhau không diễn đạt được bằng constraints.yaml; validator.py kiểm đầy đủ.

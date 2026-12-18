@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [23]
+trigger: "1\n4\n3 3 7 8\n"
+origin: handwritten
+samples_pass: true
+description: "Coi mọi hành lang khác m đều tốn đúng 2 giây, bỏ qua các hành lang dài hơn m."

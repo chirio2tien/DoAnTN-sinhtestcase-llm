@@ -1,0 +1,7 @@
+type: logic
+category: off_by_one
+bug_lines: [23]
+trigger: "2\n1 2 33554432\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ xét 25 bit 0..24, bỏ bit 25 dù w có thể tới 2^26 - 1."

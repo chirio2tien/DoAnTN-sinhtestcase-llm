@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [17, 18, 19, 20]
+trigger_py: "print(8, 8); print('S-------'); [print('--------') for _ in range(6)]; print('-------D')"
+origin: handwritten
+samples_pass: true
+description: "Quay lui thử mọi đường đi đơn, số đường đi tăng theo hàm mũ của kích thước lưới."

@@ -1,0 +1,31 @@
+input_format:
+  - name: t
+    type: int
+    role: test_count
+    min: 1
+    max: 100
+  - name: n
+    type: int
+    min: 1
+    max: 100
+  - name: S
+    type: int
+    min: 1
+    max: 100
+  - name: a
+    type: int_array
+    length_from: n
+    min: 0
+    max: 1
+  - name: p
+    type: int_array
+    length_from: n
+    min: 1
+    max: 100
+relations:
+  - {left: n, op: '<=', right: S}
+large_budget:
+  max_dimension: 100
+  max_tests: 100
+notes: |
+  Thêm điều kiện tổng các p_i bằng S (validator.py kiểm, constraints.yaml không diễn đạt được).

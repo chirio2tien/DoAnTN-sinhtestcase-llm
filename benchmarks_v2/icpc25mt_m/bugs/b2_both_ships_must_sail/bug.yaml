@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [31]
+trigger: "3\n1 0\n2 0\n3 0\n0 0\n100 100\n"
+origin: handwritten
+samples_pass: true
+description: "Bắt cả hai tàu đều phải chở ít nhất một mỏ, bỏ qua phương án chỉ dùng một tàu."

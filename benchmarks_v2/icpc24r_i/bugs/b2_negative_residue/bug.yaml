@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [26]
+trigger: "1\n2\n2 998244341\n"
+origin: handwritten
+samples_pass: true
+description: "Hiệu của hai số dư có thể âm mà không được đưa về khoảng [0, M)."

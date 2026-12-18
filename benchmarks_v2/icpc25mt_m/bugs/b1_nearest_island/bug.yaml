@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [32]
+trigger: "2\n5 0\n-5 0\n0 0\n11 0\n"
+origin: handwritten
+samples_pass: true
+description: "Giao mỗi mỏ cho đảo gần nhất, trong khi thứ tự chở và tải trọng có thể khiến giao cho đảo kia rẻ hơn."

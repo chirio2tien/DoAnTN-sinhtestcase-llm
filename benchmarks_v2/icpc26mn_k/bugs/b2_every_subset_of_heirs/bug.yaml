@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [31, 32]
+trigger_py: "print(1); print(60, 60); print(*[1] * 60); print(*[1] * 60)"
+origin: handwritten
+samples_pass: true
+description: "Liệt kê từng tập người, số tập là 2^n."

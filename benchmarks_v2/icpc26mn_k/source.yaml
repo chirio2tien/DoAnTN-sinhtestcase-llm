@@ -1,0 +1,9 @@
+contest: ICPC Việt Nam 2026 - vòng miền Nam
+year: 2026
+problem_code: icpc26_mn_k
+title: Locker Riddle II
+url: https://oj.vnoi.info/problem/icpc26_mn_k
+time_limit_s: 1
+memory_mb: 1024
+topics: [expected-value, random-walk, knapsack, gf2]
+difficulty: medium

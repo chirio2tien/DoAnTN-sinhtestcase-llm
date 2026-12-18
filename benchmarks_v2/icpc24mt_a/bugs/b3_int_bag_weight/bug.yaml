@@ -1,0 +1,7 @@
+type: ub
+category: undefined
+bug_lines: [9, 15, 17]
+trigger_py: "print(4, 10**9, 1); [print(10**9, 5) for _ in range(4)]"
+origin: handwritten
+samples_pass: true
+description: "Khối lượng túi lưu bằng int, tổng ba món 10^9 đã tràn số có dấu."

@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [77]
+trigger: "12\n(()()()()())\n1\n2 11\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ đi thẳng qua các cặp ngoặc ở giữa, không xét đường vòng qua cặp ngoặc bao ngoài."

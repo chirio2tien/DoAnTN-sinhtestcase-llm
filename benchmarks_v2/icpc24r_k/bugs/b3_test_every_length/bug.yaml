@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [23]
+trigger_py: "print(1); print(10**6); print(*range(1, 10**6 + 1))"
+origin: handwritten
+samples_pass: true
+description: "Với mỗi độ dài m vẫn cộng hết mọi hành lang dài hơn, không dừng khi đã tệ hơn, O(n^2)."

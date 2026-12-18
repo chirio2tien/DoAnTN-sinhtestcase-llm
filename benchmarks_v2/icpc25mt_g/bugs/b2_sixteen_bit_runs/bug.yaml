@@ -1,0 +1,7 @@
+type: logic
+category: overflow
+bug_lines: [49]
+trigger_py: "print(100000, 1, 1); [print('.') for _ in range(100000)]; print(1, 1, 0)"
+origin: handwritten
+samples_pass: true
+description: "Số dãy cột cùng độ dài được đếm bằng số 16 bit nên quấn vòng khi lưới rất cao."

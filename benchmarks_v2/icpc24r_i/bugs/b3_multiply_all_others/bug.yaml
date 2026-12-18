@@ -1,0 +1,7 @@
+type: tle
+category: complexity
+bug_lines: [27, 28]
+trigger_py: "top = 2800000; keep = bytearray([1]) * top; [keep.__setitem__(slice(i * i, top, i), bytes(len(range(i * i, top, i)))) for i in range(2, 1700)]; p = [i for i in range(2, top) if keep[i]][:200000]; print(1); print(len(p)); print(*p)"
+origin: handwritten
+samples_pass: true
+description: "Với mỗi mệnh giá lại nhân tích của mọi số nguyên tố còn lại, O(n^2)."

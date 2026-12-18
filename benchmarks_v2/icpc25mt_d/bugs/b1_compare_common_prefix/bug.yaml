@@ -1,0 +1,7 @@
+type: logic
+category: missing_case
+bug_lines: [20]
+trigger: "seventeen\n"
+origin: handwritten
+samples_pass: true
+description: "Không so độ dài hai từ, chỉ so phần đầu chung nên 'seventeen' khớp luôn với 'seven'."

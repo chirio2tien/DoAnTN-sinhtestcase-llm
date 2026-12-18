@@ -1,0 +1,7 @@
+type: logic
+category: wrong_algorithm
+bug_lines: [43]
+trigger: "2 5 2\n....S\nS....\n"
+origin: handwritten
+samples_pass: true
+description: "Chỉ xét phương án kết thúc ở đền cuối cùng theo thứ tự đọc."
