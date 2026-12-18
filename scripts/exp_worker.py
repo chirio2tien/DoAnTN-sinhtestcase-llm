@@ -11,6 +11,8 @@ Cấu hình (biến độc lập của thực nghiệm):
     T  = sinh truyền thống BVA/random/special (traditional), LLM tắt
     TL = traditional + LLM bù khoảng trống (K_max vòng / mục tiêu)
     RL = random + LLM bù khoảng trống
+Đối chứng (src/generator/competitors.py, vòng LLM tắt): H = test tay (<bài>/tests/*.in), ST = stress test
+200 input nhỏ, FZ = libFuzzer trên code nộp, L0 = một lời gọi LLM xin input, LG = LLM viết bộ sinh.
 TL/RL có hậu tố loại mục tiêu LLM: TL-all (branch, boundary, perf, spec), TL-branch, TL-boundary,
 TL-branch+boundary… → DOANTN_LLM_OBJECTIVES (không hậu tố = all).
 Mọi cấu hình: oracle = reference.cpp (DOANTN_ORACLE=reference), ASan/UBSan + coverage bật; độ phủ biên
@@ -51,8 +53,16 @@ CONFIGS = {  # tên gốc → (DOANTN_GEN_MODE, bật LLM bù khoảng trống)
     "T": ("traditional", False),
     "TL": ("traditional", True),
     "RL": ("random", True),
+    # Đối chứng (src/generator/competitors.py), vòng LLM bù khoảng trống tắt
+    "H": ("hand", False),
+    "ST": ("stress", False),
+    "FZ": ("fuzz", False),
+    "L0": ("llm_direct", False),
+    "LG": ("llm_gen", False),
 }
 LLM_CONFIGS = tuple(c for c, (_, llm) in CONFIGS.items() if llm)
+GEN_LLM = {"L0": "competitor_direct", "LG": "competitor_gen"}  # cách sinh gọi LLM (không phải vòng bù khoảng trống)
+SEEDED = ("R", "RL", "ST", "FZ")  # cách sinh ngẫu nhiên: chạy với mọi seed
 # Loại lỗi trong bug.yaml → kind pipeline phải báo thì mới tính là phát hiện đúng lỗi cài sẵn
 EXPECTED_KIND = {"logic": "logic_mismatch", "memory": "memory_error", "ub": "undefined_behavior", "tle": "tle"}
 # UBSan (-fsanitize=bounds) bắt tràn chỉ số mảng tĩnh/trên stack TRƯỚC ASan → pipeline phân loại
@@ -68,6 +78,7 @@ COLUMNS = [
     "n_tests_small", "n_tests_large", "n_tests_llm",
     "branch_cov_before_llm", "branch_cov_final",
     "boundary_points", "boundary_percent_after_suite", "boundary_percent_final", "boundary_near_percent",
+    "gen_proposed", "gen_valid", "gen_tokens",
     "llm_targets", "llm_covered", "llm_calls", "llm_tokens", "llm_missing", "context_reduction",
     *[f"llm_{o}_{m}" for o in OBJECTIVES for m in ("targets", "achieved", "calls", "tokens")],
     "found_by_objective",
@@ -122,7 +133,7 @@ def worker_env(cfg: dict) -> dict:
         "DOANTN_COMPLEXITY": "1",
         "DOANTN_USE_DOCKER": str(cfg.get("use_docker", "0")),
         # oracle auto (không đọc reference.cpp): cả R/T cần LLM viết lời giải brute force
-        "DOANTN_LLM_MODE": cfg.get("llm_mode", "replay") if llm or oracle == "auto" else "off",
+        "DOANTN_LLM_MODE": cfg.get("llm_mode", "replay") if llm or oracle == "auto" or base in GEN_LLM else "off",
         "DOANTN_LLM_OBJECTIVES": ",".join(objectives) or "all",
         "DOANTN_SPEC_K": "1",
     }
@@ -194,6 +205,7 @@ def run_one(bench: Path, cfg: dict) -> dict:
             chat = llm_client.chat
 
             allowed = {"llm_branch"} | ({"brute"} if env["DOANTN_ORACLE"] == "auto" else set())
+            allowed |= {GEN_LLM[b] for b in [cfg["config"].partition("-")[0]] if b in GEN_LLM}
 
             def branch_only_chat(prompt, *, purpose="", **kwargs):
                 if purpose not in allowed:
@@ -292,6 +304,8 @@ def row_from_run(run: dict) -> dict:
                tests_before_first_bug=_v(fb.get("tests_executed_before")),
                seconds_to_first_bug=_v(fb.get("seconds")))
 
+    gs = (res.get("generation") or {}).get("stats") or {}
+    row.update(gen_proposed=_v(gs.get("proposed")), gen_valid=_v(gs.get("valid")), gen_tokens=_v(gs.get("tokens")))
     fill = res.get("llm_branch")
     row.update(n_tests_small=str(sum(1 for t in tests if t.get("src") == "small")),
                n_tests_large=str(len(stress)),

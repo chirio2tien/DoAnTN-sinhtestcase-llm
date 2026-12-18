@@ -140,8 +140,9 @@ def gold_tests(problem: Path) -> list[tuple[str, str]]:
     return out
 
 
-def check_metadata(problem: Path) -> list[str]:
-    errs = [f"thiếu {name}" for name in PROBLEM_FILES if not (problem / name).is_file()]
+def check_metadata(problem: Path, statement: bool = True) -> list[str]:
+    errs = [f"thiếu {name}" for name in PROBLEM_FILES
+            if not (problem / name).is_file() and (statement or name != "problem.md")]
     if (problem / "source.yaml").is_file():
         src = _yaml(problem / "source.yaml")
         errs += [f"source.yaml thiếu {k}" for k in SOURCE_FIELDS if src.get(k) in (None, "", [])]
@@ -182,14 +183,15 @@ def _exposes(kind: str, binaries: dict, text: str, expected: str, tl: float) -> 
     return any(m in err for m in SAN_MARKERS)
 
 
-def check_problem(problem: Path, stress: int, tmp: Path) -> list[str]:
-    errs = check_metadata(problem)
+def check_problem(problem: Path, stress: int, tmp: Path, statement: bool = True) -> list[str]:
+    """statement=False (máy không có đề nguyên văn): bỏ kiểm problem.md và mọi bước dùng ví dụ của đề."""
+    errs = check_metadata(problem, statement)
     if errs:
         return errs
     src = _yaml(problem / "source.yaml")
     tl = float(src["time_limit_s"])
-    samples = load_from_benchmark_dir(problem).samples
-    if not samples:
+    samples = load_from_benchmark_dir(problem).samples if statement else []
+    if statement and not samples:
         return ["problem.md không có ví dụ"]
     ref = _compile("g++", CONTEST_FLAGS, problem / "reference.cpp", tmp / f"{problem.name}_ref")
     brute = [sys.executable, str(problem / "brute.py")]
@@ -263,6 +265,11 @@ def materialize(root: Path, out: Path) -> list[Path]:
             for name in ("problem.md", "constraints.yaml", "validator.py", "reference.cpp"):
                 shutil.copy2(problem / name, dst / name)
             shutil.copy2(bug_dir / "buggy.cpp", dst / "buggy.cpp")
+            tests = gold_tests(problem)  # test tay của người ra đề → cấu hình H (competitors.hand_partition)
+            if tests:
+                (dst / "tests").mkdir()
+                for name, text in tests:
+                    (dst / "tests" / f"{Path(name).stem}.in").write_text(text, encoding="utf-8")
             meta = _yaml(bug_dir / "bug.yaml")
             meta.setdefault("deep_branch", False)
             (dst / "bug.yaml").write_text(yaml.safe_dump(meta, allow_unicode=True, sort_keys=False), encoding="utf-8")
@@ -277,6 +284,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--root", type=Path, default=ROOT / "benchmarks_v2")
     c.add_argument("--stress", type=int, default=500, help="số input nhỏ so reference với brute")
     c.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
+    c.add_argument("--no-statement", action="store_true",
+                   help="không có problem.md (đề không commit): bỏ các bước kiểm dùng ví dụ của đề")
     c.add_argument("pids", nargs="*")
     m = sub.add_parser("materialize")
     m.add_argument("--root", type=Path, default=ROOT / "benchmarks_v2")
@@ -292,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     with tempfile.TemporaryDirectory(prefix="bench_v2_") as d:
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            results = list(pool.map(lambda p: (p, _safe_check(p, args.stress, Path(d))), todo))
+            results = list(pool.map(lambda p: (p, _safe_check(p, args.stress, Path(d), not args.no_statement)), todo))
     bad = 0
     for p, errs in results:
         n_bugs = len(bugs(p))
@@ -300,16 +309,19 @@ def main(argv: list[str] | None = None) -> int:
         for e in errs:
             print(f"     - {e}")
         bad += bool(errs)
-    print(f"{len(todo) - bad}/{len(todo)} bài đạt")
+    print(f"{len(todo) - bad}/{len(todo)} bài đạt" + (" (chưa kiểm ví dụ của đề: --no-statement)" if args.no_statement else ""))
     return 1 if bad else 0
 
 
-def _safe_check(problem: Path, stress: int, tmp: Path) -> list[str]:
+def _safe_check(problem: Path, stress: int, tmp: Path, statement: bool = True) -> list[str]:
     try:
-        return check_problem(problem, stress, tmp)
+        return check_problem(problem, stress, tmp, statement)
     except Exception as exc:  # noqa: BLE001 — một bài hỏng không dừng cả lượt kiểm
         return [f"{type(exc).__name__}: {exc}"]
 
 
 if __name__ == "__main__":
+    from src.stdio import use_utf8
+
+    use_utf8()  # Windows: output chuyển hướng dùng cp1252, chữ tiếng Việt lỗi charmap
     sys.exit(main())

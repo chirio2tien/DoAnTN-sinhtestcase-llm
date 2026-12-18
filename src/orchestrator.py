@@ -15,7 +15,7 @@ from pathlib import Path
 
 from src.answer_gate import evaluate_gate, hint_levels
 from src.explainer.explainer import explain_bug
-from src.generator import llm_branch
+from src.generator import competitors, llm_branch
 from src.generator.generator import next_params, random_case
 from src.generator.suites import (TIER_CAP, _bounded_constraints, _max_constraints, generate_partitioned_suite,
                                   is_small_input, reduce_tier)
@@ -170,6 +170,30 @@ def _random_partition(constraints: dict, seed: int, n_small: int = 12, n_large: 
                 continue
             (small if is_small_input(text, constraints) else large).append(text)
     return {"small": small, "large": large, "rejected": rejected}
+
+
+def _competitor_partition(mode: str, root: Path, problem, constraints: dict, source: str, seed: int,
+                          work: Path) -> dict:
+    """Cách sinh đối chứng của thực nghiệm so sánh (H, ST, FZ, L0, LG — src/generator/competitors.py)."""
+    samples = [(s.input_text or "").replace("\r\n", "\n") for s in problem.samples or []]
+    samples = [t if t.endswith("\n") else t + "\n" for t in samples if t.strip()]
+    statement = getattr(problem, "statement", "")
+    if mode == "hand":
+        return competitors.hand_partition(root / "tests", constraints)
+    if mode == "stress":
+        n = int(os.environ.get("DOANTN_STRESS_N", "200"))
+        part = _random_partition(constraints, seed, n_small=n, n_large=0)
+        return {**part, "stats": {"proposed": n, "valid": len(part["small"]) + len(part["large"])}}
+    if mode == "fuzz":
+        return competitors.fuzz_partition(source, samples, constraints, seed, work)
+
+    def ask(prompt: str) -> dict:
+        return llm_client.chat(prompt, temperature=0.4, purpose=competitors.LLM_PURPOSES[mode])
+
+    if mode == "llm_direct":
+        return competitors.llm_direct_partition(statement, constraints, samples, ask)
+    return competitors.llm_gen_partition(statement, constraints, samples, ask,
+                                         lambda code: sandbox.run_generator(code, str(work)))
 
 
 def build_judge(spec: dict | None, work: Path):
@@ -726,7 +750,9 @@ def _run(
     log("ingest", f"{problem.title} | {len(problem.samples)} samples")
     tl = (result.get("limits") or {}).get("time_limit_s") or CONTEST_TL_S  # TL của đề (run_pipeline), mặc định 2 s
     oracle_mode = "reference" if reference_source else "auto"
-    gen_mode = "random" if os.environ.get("DOANTN_GEN_MODE", "traditional").strip().lower() == "random" else "traditional"
+    gen_mode = os.environ.get("DOANTN_GEN_MODE", "traditional").strip().lower()
+    if gen_mode not in ("random", *competitors.MODES):  # đối chứng thực nghiệm: src/generator/competitors.py
+        gen_mode = "traditional"
     seed = int(os.environ.get("DOANTN_SEED", "0") or 0)
     use_asan = os.environ.get("DOANTN_ASAN", "1") in ("1", "true", "True")
     use_cov = use_asan or os.environ.get("DOANTN_COV", "1") in ("1", "true", "True")
@@ -784,11 +810,13 @@ def _run(
     bank = testbank.Bank(testbank.problem_key(getattr(problem, "statement", ""), problem.samples,
                                               problem.constraints_yaml, checker)) if test_bank else None
     # bộ test đã sinh ở lượt trước của cùng đề (kho test): không sinh, không rút gọn lại
-    suite_tag = _suite_tag(constraints, subtasks) if bank is not None and gen_mode != "random" else ""
+    suite_tag = _suite_tag(constraints, subtasks) if bank is not None and gen_mode == "traditional" else ""
     saved_suite = bank.suite(suite_tag) if suite_tag else None
     code_key = hashlib.sha1(json.dumps(constants, sort_keys=True, default=str).encode("utf-8")).hexdigest()
     if gen_mode == "random":
         partition = _random_partition(constraints, seed)
+    elif gen_mode in competitors.MODES:
+        partition = _competitor_partition(gen_mode, root, problem, constraints, source_text, seed, work)
     elif test_bank:
         # Web: bộ test của đề sinh chỉ từ đề (seed cố định) để mọi bài nộp cùng đề chấm trên một bộ, so được với nhau
         # (báo cáo kiểm thử 03/12/2026, L08: 2232B ra 25 … 55 test). Hằng số trong code (vd 37 → test 36, 37, 38) chỉ
@@ -811,6 +839,8 @@ def _run(
     else:
         result["generation"] = {"small": len(partition["small"]), "large": len(partition["large"]),
                                 "rejected": partition["rejected"]}
+        if partition.get("stats"):
+            result["generation"]["stats"] = partition["stats"]
     if subtasks and not saved_suite:
         result["generation"]["max"] = len(partition.get("max") or [])
         # Web (chấm theo subtask): mỗi nhóm bỏ test na ná, giữ một test mỗi dạng, vừa đủ (suites.reduce_tier; góp ý

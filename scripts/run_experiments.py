@@ -60,14 +60,15 @@ def run_id(run: dict) -> str:
 
 def plan_runs(benchmarks: list[Path], configs: list[str], seeds: list[int], kmaxes: list[int],
               objectives: list[str] = ("all",)) -> list[dict]:
-    """Lưới lượt chạy: R/RL × seeds, T/TL seed 0; TL × kmaxes, RL kmaxes[0], R/T không có K_max;
+    """Lưới lượt chạy: R/RL/ST/FZ × seeds (exp_worker.SEEDED), cấu hình khác seed 0; TL × kmaxes, RL kmaxes[0],
+    R/T không có K_max;
     TL/RL × tập loại mục tiêu (tên cấu hình TL-<tập>)."""
     runs = []
     for bench in benchmarks:
         for config in configs:
             labels = [f"{config}-{o}" for o in objectives] if config in exp_worker.LLM_CONFIGS else [config]
             for label in labels:
-                for seed in (seeds if config in ("R", "RL") else [0]):
+                for seed in (seeds if config in exp_worker.SEEDED else [0]):
                     for kmax in {"TL": kmaxes, "RL": kmaxes[:1]}.get(config, [None]):
                         runs.append({"benchmark": bench, "config": label, "seed": seed, "kmax": kmax})
     return runs
@@ -139,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Thực nghiệm đối chứng R / T / TL / RL (mỗi lượt một tiến trình).")
     ap.add_argument("--benchmarks", nargs="+", help="tên (p001_example) hoặc đường dẫn; mặc định mọi benchmarks/p*/ có bug.yaml")
     ap.add_argument("--configs", nargs="+", default=["R", "T", "TL", "RL"], choices=list(exp_worker.CONFIGS))
-    ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4], help="seed cho R/RL")
+    ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4], help="seed cho R/RL/ST/FZ")
     ap.add_argument("--kmax", nargs="+", type=int, default=[3], help="K_max; nhiều giá trị = quét cho TL")
     ap.add_argument("--objectives", nargs="+", default=["all"],
                     help="tập loại mục tiêu LLM cho TL/RL: all | branch | boundary | perf | spec | ghép bằng + "
@@ -171,8 +172,8 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.out).resolve()
     (out / "runs").mkdir(parents=True, exist_ok=True)
     (out / "logs").mkdir(parents=True, exist_ok=True)
-    if args.llm_mode == "off" and set(args.configs) & set(exp_worker.LLM_CONFIGS):
-        print("CẢNH BÁO: --llm-mode off → TL/RL không gọi được LLM (trùng T/R).")
+    if args.llm_mode == "off" and set(args.configs) & {*exp_worker.LLM_CONFIGS, *exp_worker.GEN_LLM}:
+        print("CẢNH BÁO: --llm-mode off → TL/RL không gọi được LLM (trùng T/R), L0/LG không sinh được test.")
 
     plan = plan_runs(benchmarks, args.configs, args.seeds, args.kmax, args.objectives)
     todo = []
