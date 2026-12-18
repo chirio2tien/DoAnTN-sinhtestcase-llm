@@ -670,6 +670,10 @@ def run_pipeline(
     if constraints_yaml_override and constraints_yaml_override.strip():
         problem.constraints_yaml = constraints_yaml_override.strip() + "\n"
     constraints = parse_constraints_yaml(problem.constraints_yaml)
+    if os.environ.get("DOANTN_VALIDATOR") == "1" and (root / "validator.py").is_file():
+        # Thực nghiệm: validator của người ra đề kiểm thêm ràng buộc constraints.yaml không diễn đạt được (vd a_i ≤ n).
+        # Chỉ worker thực nghiệm bật; web không chạy validator.py của gói đề tải lên.
+        constraints["validator_script"] = str(root / "validator.py")
 
     lang = language if language in ("cpp", "python") else "cpp"
     buggy = root / ("buggy.cpp" if lang == "cpp" else "buggy.py")
@@ -841,6 +845,10 @@ def _run(
                                 "rejected": partition["rejected"]}
         if partition.get("stats"):
             result["generation"]["stats"] = partition["stats"]
+    # Nhóm test cận trên (suites.max_cases): web luôn chạy; thực nghiệm chạy khi DOANTN_MAX_TIER=1
+    max_tier = subtasks or os.environ.get("DOANTN_MAX_TIER") == "1"
+    if max_tier and not subtasks and not saved_suite:
+        result["generation"]["max"] = len(partition.get("max") or [])
     if subtasks and not saved_suite:
         result["generation"]["max"] = len(partition.get("max") or [])
         # Web (chấm theo subtask): mỗi nhóm bỏ test na ná, giữ một test mỗi dạng, vừa đủ (suites.reduce_tier; góp ý
@@ -893,7 +901,7 @@ def _run(
     small_suite = list(dict.fromkeys(sample_tests + off["small"] + partition["small"]))
     large_suite = list(dict.fromkeys(off["large"] + [t for t in partition["large"] if t.strip() not in sample_expected]))
     max_suite = list(dict.fromkeys(off["max"] + [t for t in partition.get("max") or []
-                                                 if t.strip() not in sample_expected])) if subtasks else []
+                                                 if t.strip() not in sample_expected])) if max_tier else []
     bank_set = set()
     if bank is not None:
         killers = [k for k in bank.killers() if validate_input(k, constraints)]

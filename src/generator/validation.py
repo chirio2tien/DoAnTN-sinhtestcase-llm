@@ -1,6 +1,9 @@
 """Parse/validate the supported stdin schema without executing expressions or an LLM."""
 from __future__ import annotations
 
+import hashlib
+import subprocess
+import sys
 from copy import deepcopy
 from .generator import CHARSETS, _structure
 
@@ -174,15 +177,34 @@ def invalid_reason(text: str, constraints: dict) -> str | None:
         parse_input(text, constraints)
     except (ValueError, TypeError, KeyError, OverflowError) as exc:
         return str(exc) or exc.__class__.__name__
-    return None
+    return None if script_accepts(text, constraints) else "validator.py của đề từ chối input"
 
 
 def validate_input(text: str, constraints: dict) -> bool:
     try:
         parse_input(text, constraints)
-        return True
     except (ValueError, TypeError, KeyError, OverflowError):
         return False
+    return script_accepts(text, constraints)
+
+
+def script_accepts(text: str, constraints: dict) -> bool:
+    """constraints["validator_script"] (thực nghiệm, orchestrator đặt khi DOANTN_VALIDATOR=1): validator.py của người ra
+    đề nhận input qua stdin, thoát 0 = hợp lệ. Không có khóa này → True."""
+    script = constraints.get("validator_script") if isinstance(constraints, dict) else None
+    if not script:
+        return True
+    key = (script, hashlib.sha1(text.encode("utf-8")).hexdigest())
+    if key not in _VALIDATED:
+        try:
+            r = subprocess.run([sys.executable, "-I", script], input=text, capture_output=True, text=True, timeout=30)
+            _VALIDATED[key] = r.returncode == 0
+        except subprocess.TimeoutExpired:
+            _VALIDATED[key] = False
+    return _VALIDATED[key]
+
+
+_VALIDATED: dict[tuple[str, str], bool] = {}  # (validator, sha1 input) → hợp lệ; pipeline gọi lại nhiều lần cùng input
 
 
 def render_input(blocks: list[dict], constraints: dict) -> str:

@@ -156,9 +156,11 @@ def fuzz_partition(source: str, samples: list[str], constraints: dict, seed: int
     args = ["./fz", str(corpus), f"-max_total_time={int(seconds)}", f"-max_len={max_len}", "-timeout=2",
             "-rss_limit_mb=1024", "-fork=1", "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1",
             f"-seed={seed + 1}", f"-artifact_prefix={art}/"]
+    note, exit_code = None, None
     try:
-        r = subprocess.run(args, cwd=fz, env=env, capture_output=True, text=True, timeout=seconds + 120)
-        note = None if r.returncode in (0, 1) else f"libFuzzer thoát mã {r.returncode}"
+        # mã thoát ở fork mode thay đổi giữa các lần chạy cùng kết quả (0, 1, 71): chỉ ghi lại, không coi là lỗi
+        exit_code = subprocess.run(args, cwd=fz, env=env, capture_output=True, text=True,
+                                   timeout=seconds + 120).returncode
     except subprocess.TimeoutExpired:
         note = "libFuzzer quá giờ"
     found = sorted(p for p in art.iterdir() if p.is_file())
@@ -171,7 +173,7 @@ def fuzz_partition(source: str, samples: list[str], constraints: dict, seed: int
         except UnicodeDecodeError:
             undecodable += 1
     out = split(texts, constraints, proposed=len(found) + len(pool), crashes=len(found), corpus=len(pool),
-                undecodable=undecodable, note=note)
+                undecodable=undecodable, exit_code=exit_code, note=note)
     out["small"] = out["small"][:cap]
     out["large"] = out["large"][:max(0, cap - len(out["small"]))]
     out["stats"]["kept"] = len(out["small"]) + len(out["large"])

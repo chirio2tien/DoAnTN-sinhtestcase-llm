@@ -132,6 +132,20 @@ class FuzzTests(unittest.TestCase):
             self.assertTrue(any(len(x) == 2 and x[0] == x[1] for x in found), found)
 
 
+class ValidatorScriptTests(unittest.TestCase):
+    def test_script_rejects_what_yaml_cannot_say(self):
+        from src.generator.validation import invalid_reason, validate_input
+        with tempfile.TemporaryDirectory() as d:
+            script = Path(d) / "validator.py"
+            script.write_text("import sys\nn, a = map(int, sys.stdin.read().split())\nsys.exit(0 if a <= n else 1)\n")
+            cons = {**CONS, "validator_script": str(script)}
+            self.assertTrue(validate_input("5 2\n", cons))
+            self.assertFalse(validate_input("5 9\n", cons))  # a ≤ n: constraints.yaml không khai được
+            self.assertTrue(validate_input("5 9\n", CONS))
+            self.assertIn("validator.py", invalid_reason("5 9\n", cons))
+            self.assertEqual(competitors.split(["5 9\n", "5 2\n"], cons)["small"], ["5 2\n"])
+
+
 class WorkerConfigTests(unittest.TestCase):
     def test_env_and_purposes(self):
         self.assertEqual(exp_worker.split_config("FZ"), ("FZ", []))
@@ -139,6 +153,7 @@ class WorkerConfigTests(unittest.TestCase):
         self.assertEqual(env["DOANTN_GEN_MODE"], "llm_direct")
         self.assertEqual(env["DOANTN_LLM_MODE"], "live")
         self.assertEqual(env["DOANTN_LLM_BRANCH"], "0")
+        self.assertEqual((env["DOANTN_VALIDATOR"], env["DOANTN_MAX_TIER"]), ("1", "1"))
         self.assertEqual(exp_worker.worker_env({"config": "ST", "llm_mode": "live"})["DOANTN_LLM_MODE"], "off")
         self.assertEqual(set(exp_worker.GEN_LLM.values()), set(competitors.LLM_PURPOSES.values()))
 

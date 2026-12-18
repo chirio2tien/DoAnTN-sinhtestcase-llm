@@ -136,6 +136,9 @@ def worker_env(cfg: dict) -> dict:
         "DOANTN_LLM_MODE": cfg.get("llm_mode", "replay") if llm or oracle == "auto" or base in GEN_LLM else "off",
         "DOANTN_LLM_OBJECTIVES": ",".join(objectives) or "all",
         "DOANTN_SPEC_K": "1",
+        # validator.py của bài lọc input (ràng buộc constraints.yaml không diễn đạt được); nhóm test cận trên như web
+        "DOANTN_VALIDATOR": "1",
+        "DOANTN_MAX_TIER": "1",
     }
     if cfg.get("llm_cache"):
         env["DOANTN_LLM_CACHE"] = str(cfg["llm_cache"])
