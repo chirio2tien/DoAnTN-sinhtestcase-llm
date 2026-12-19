@@ -246,6 +246,8 @@ def render_input(blocks: list[dict], constraints: dict) -> str:
 
 
 def shrink_candidates(text: str, constraints: dict):
+    if script_only(constraints):  # không tách được input thành trường: giữ nguyên input lỗi, không rút gọn
+        return
     blocks = parse_input(text, constraints)
     count, fmt = fields(constraints)
     if count and len(blocks) > 1:

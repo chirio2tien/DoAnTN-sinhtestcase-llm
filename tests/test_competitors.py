@@ -189,6 +189,8 @@ class ValidatorScriptTests(unittest.TestCase):
             self.assertIn("validator.py", invalid_reason("5 9\n", raw))
             self.assertTrue(is_small_input("5 2\n", raw))
             self.assertEqual(competitors.split(["5 9\n", "5 2\n"], raw)["small"], ["5 2\n"])
+            from src.generator.validation import shrink_candidates
+            self.assertEqual(list(shrink_candidates("5 2\n", raw)), [])
             self.assertFalse(validate_input("5 2\n", {"structure": "raw_lines"}))  # không có validator.py: như cũ
 
 
