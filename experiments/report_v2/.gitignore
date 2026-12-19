@@ -1,0 +1,5 @@
+ketqua/*/runs/
+ketqua/bench/
+ketqua/bench_ref/
+ketqua/chk/
+ketqua/pids.txt

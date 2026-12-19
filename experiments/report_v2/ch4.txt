@@ -1,0 +1,89 @@
+== theo nhóm (TL-full / T / LG / H / CB / L0)
+OLP TL-full=35/48 T=13/48 LG=35/48 H=42/48 CB=9/48 L0=24/48 TL-full-auto=26/48
+ICPC TL-full=193/222 T=58/222 LG=170/222 H=220/222 CB=82/222 L0=122/222 TL-full-auto=148/222
+easy TL-full=80/87 T=29/87 LG=72/87 H=86/87 CB=44/87 L0=52/87 TL-full-auto=65/87
+medium TL-full=102/120 T=33/120 LG=91/120 H=119/120 CB=40/120 L0=66/120 TL-full-auto=82/120
+hard TL-full=46/63 T=9/63 LG=42/63 H=57/63 CB=7/63 L0=28/63 TL-full-auto=27/63
+== độ phủ
+T branch before (None, 0) final (92.7518656716418, 268) bnd after suite (81.64334600760456, 263) final (81.64334600760456, 263)
+TL-full branch before (92.7518656716418, 268) final (97.48507462686567, 268) bnd after suite (81.64334600760456, 263) final (89.03079847908745, 263)
+R branch before (None, 0) final (92.59559701492537, 1340) bnd after suite (81.19049429657795, 1315) final (81.19049429657795, 1315)
+LG branch before (None, 0) final (97.1134328358209, 268) bnd after suite (88.06273764258555, 263) final (88.06273764258555, 263)
+H branch before (None, 0) final (97.16641791044776, 268) bnd after suite (88.31825095057035, 263) final (88.31825095057035, 263)
+TL-full branch_final > T branch_final on 96 of 270
+TL-full branch_before=100: 145 / 270
+== chi phí theo mục tiêu TL-full
+gen       targets  270 ach  197 calls  285 (1.06/lượt) tok   614042 (   2274/lượt) lượt có gọi 270 found_by 197 first  49
+spec      targets  270 ach   78 calls  270 (1.00/lượt) tok   468495 (   1735/lượt) lượt có gọi 270 found_by  78 first  40
+hunt      targets  270 ach  109 calls  648 (2.40/lượt) tok  5323154 (  19715/lượt) lượt có gọi 270 found_by 109 first  22
+branch    targets  366 ach  242 calls  531 (1.97/lượt) tok   722281 (   2675/lượt) lượt có gọi 123 found_by  20 first  14
+boundary  targets  329 ach   82 calls  825 (3.06/lượt) tok  1673091 (   6197/lượt) lượt có gọi 141 found_by  24 first  11
+perf      targets  134 ach   12 calls  384 (1.42/lượt) tok   714787 (   2647/lượt) lượt có gọi 134 found_by  34 first  22
+found_by_objective raw sample [('gen', 66), ('', 47), ('spec;hunt;gen', 39), ('hunt;gen', 28), ('perf;gen', 14), ('spec;gen', 11), ('boundary;spec;hunt;gen', 6), ('hunt', 6), ('perf', 6), ('perf;hunt;gen', 5), ('branch;spec;hunt;gen', 4), ('spec;hunt', 4)]
+calls mean 10.9 median 9.0 max 34 tok mean 35243.88888888889 median 34262.0 max 105295 sum 9515850
+max tok run olp26_ct3__b3_keep_farthest_same_phase 33 105295
+context_reduction mean 0.31112340425531915 235 -0.05 0.829
+first_bug_stage Counter({'llm_gen': 48, 'llm_spec': 40, 'large': 32, 'small': 30, 'llm_perf': 22, 'llm_hunt': 22, 'llm_branch': 14, 'llm_boundary': 11, 'sample': 9})
+T first_bug_stage Counter({'large': 32, 'small': 30, 'sample': 9})
+TL-full detected before LLM loop 71 via LLM 157
+time T mean 11.8 median 8.9 max 122.3 wall mean 11.9
+time TL-full mean 72.5 median 62.6 max 266.7 wall mean 72.5
+time LG mean 13.6 median 10.6 max 89.5 wall mean 13.7
+time L0 mean 12.5 median 10.3 max 43.9 wall mean 12.5
+time CB mean 16.6 median 13.7 max 43.3 wall mean 16.6
+time H mean 12.3 median 10.7 max 39.5 wall mean 12.4
+time TL-full-auto mean 111.1 median 102.6 max 334.6 wall mean 111.2
+== độ trễ
+T 71 median tests 14 mean 17.5 median sec 6.94 p90 sec 10.9 max 25.7
+TL-full 228 median tests 9.0 mean 15.0 median sec 10.56 p90 sec 91.9 max 239.1
+LG 205 median tests 9 mean 9.3 median sec 6.34 p90 sec 9.1 max 19.6
+L0 146 median tests 8.0 mean 9.3 median sec 5.87 p90 sec 11.1 max 22.0
+H 262 median tests 5.0 mean 4.9 median sec 6.15 p90 sec 8.2 max 13.9
+R 293 median tests 4 mean 7.7 median sec 5.92 p90 sec 7.8 max 16.7
+both T&TL detect 71 same tests_before 71
+TL-only 157 median sec 13.937 max 239.116 median tests 9
+== định vị
+T 71 {'sbfl-ochiai': 39, 'sanitizer': 21, '': 11} {('sbfl-ochiai', '0'): 30, ('sanitizer', '0'): 12, ('sbfl-ochiai', '1'): 9, ('', ''): 11, ('sanitizer', '1'): 9} hit1 b/w 36 0 hit3 36 4 hit5 37 6 san 9 21 exam 0.848 55
+    logic 38 line_ok 9 hit3best 35 meth {'sbfl-ochiai': 38}
+    memory 13 line_ok 1 hit3best 1 meth {'sanitizer': 12, 'sbfl-ochiai': 1}
+    ub 9 line_ok 8 hit3best 0 meth {'sanitizer': 9}
+    tle 11 line_ok 0 hit3best 0 meth {'': 11}
+TL-full 228 {'sanitizer': 53, 'sbfl-ochiai': 135, '': 40} {('sanitizer', '0'): 29, ('sbfl-ochiai', '0'): 121, ('', ''): 40, ('sanitizer', '1'): 24, ('sbfl-ochiai', '1'): 14} hit1 b/w 85 2 hit3 91 10 hit5 104 14 san 24 53 exam 0.837 183
+    logic 134 line_ok 14 hit3best 89 meth {'sbfl-ochiai': 134}
+    memory 27 line_ok 1 hit3best 2 meth {'sanitizer': 26, 'sbfl-ochiai': 1}
+    ub 27 line_ok 23 hit3best 0 meth {'sanitizer': 27}
+    tle 40 line_ok 0 hit3best 0 meth {'': 40}
+LG 205 {'sanitizer': 51, 'sbfl-ochiai': 120, '': 34} {('sanitizer', '0'): 28, ('sbfl-ochiai', '0'): 109, ('', ''): 34, ('sanitizer', '1'): 23, ('sbfl-ochiai', '1'): 11} hit1 b/w 78 2 hit3 83 9 hit5 92 12 san 23 51 exam 0.853 166
+    logic 119 line_ok 11 hit3best 81 meth {'sbfl-ochiai': 119}
+    memory 27 line_ok 2 hit3best 2 meth {'sanitizer': 26, 'sbfl-ochiai': 1}
+    ub 25 line_ok 21 hit3best 0 meth {'sanitizer': 25}
+    tle 34 line_ok 0 hit3best 0 meth {'': 34}
+H 262 {'sanitizer': 55, 'sbfl-ochiai': 152, '': 55} {('sanitizer', '0'): 29, ('sbfl-ochiai', '0'): 135, ('', ''): 55, ('sanitizer', '1'): 26, ('sbfl-ochiai', '1'): 17} hit1 b/w 104 5 hit3 113 13 hit5 125 16 san 26 55 exam 0.842 202
+    logic 151 line_ok 17 hit3best 111 meth {'sbfl-ochiai': 151}
+    memory 29 line_ok 2 hit3best 2 meth {'sanitizer': 28, 'sbfl-ochiai': 1}
+    ub 27 line_ok 24 hit3best 0 meth {'sanitizer': 27}
+    tle 55 line_ok 0 hit3best 0 meth {'': 55}
+CB line_ok logic 80 155
+CB line_ok memory 12 29
+CB line_ok ub 11 27
+CB line_ok tle 26 59
+CB line ok 129 TL loc_line_ok 38 both 20 TL hit3best 91 TL loc_line_ok or hit3 115
+complexity verdicts TL [('', 198), ('ok', 63), ('tle_risk', 9)]
+== McNemar TL-full vs X (b=TL only, c=X only)
+H 0 34 1.16e-10
+LG 24 1 1.55e-06
+L0 83 1 8.79e-24
+CB 137 0 1.15e-41
+T 157 0 1.09e-47
+ST 187 0 1.02e-56
+FZ 207 0 9.72e-63
+TL-full-auto 60 6 2.73e-12
+TL misses 42 Counter({'logic': 21, 'tle': 19, 'memory': 2}) any_failure among misses 1 [('', 41), ('runtime_error', 1)]
+TL misses that H catches 34
+TL|LG 229
+auto errors 0 detected_kind JE? [('', 93), ('logic_mismatch', 2), ('tle', 1)]
+auto ref failure kinds [('icpc26mb_d__ref', 'logic_mismatch'), ('icpc26mn_d__ref', 'logic_mismatch'), ('icpc26mn_k__ref', 'logic_mismatch'), ('icpc26mt_a__ref', 'logic_mismatch')]
+auto logic 83 155
+auto memory 27 29
+auto ub 26 27
+auto tle 38 59
