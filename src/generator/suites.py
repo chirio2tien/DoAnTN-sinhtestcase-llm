@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from .generator import _structure, adversarial_cases, generate_suite, random_case
-from .validation import parse_input, validate_input
+from .validation import parse_input, script_only, validate_input
 
 
 def is_small_input(text: str, constraints: dict) -> bool:
@@ -10,6 +10,8 @@ def is_small_input(text: str, constraints: dict) -> bool:
     budget = constraints.get("small_budget", {})
     if len(text.encode("utf-8")) > int(budget.get("max_bytes", 8192)):
         return False
+    if script_only(constraints):  # không đọc được từng trường: chỉ giới hạn theo kích thước
+        return len(text.split()) <= int(budget.get("max_tokens", 256))
     try:
         blocks = parse_input(text, constraints)
         if len(blocks) > int(budget.get("max_tests", 4)):

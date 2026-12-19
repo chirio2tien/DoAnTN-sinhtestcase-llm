@@ -167,6 +167,8 @@ def parse_input(text: str, constraints: dict) -> list[dict]:
 def invalid_reason(text: str, constraints: dict) -> str | None:
     """Lý do input sai ràng buộc (tiếng Việt, vd "c = 51: không thuộc {1, 2}"); None khi hợp lệ hoặc dạng input
     validator chưa hỗ trợ (không chặn)."""
+    if script_only(constraints):
+        return None if script_accepts(text, constraints) else "validator.py của đề từ chối input"
     if not isinstance(constraints, dict) or not constraints.get("input_format"):
         return None
     try:
@@ -180,7 +182,16 @@ def invalid_reason(text: str, constraints: dict) -> str | None:
     return None if script_accepts(text, constraints) else "validator.py của đề từ chối input"
 
 
+def script_only(constraints: dict) -> bool:
+    """Có validator.py mà constraints.yaml không mô tả được input (raw_lines, đề cây hay truy vấn nhiều dạng):
+    chỉ validator.py quyết định input hợp lệ."""
+    return bool(isinstance(constraints, dict) and constraints.get("validator_script")
+                and (not constraints.get("input_format") or _structure(constraints) == "raw_lines"))
+
+
 def validate_input(text: str, constraints: dict) -> bool:
+    if script_only(constraints):
+        return script_accepts(text, constraints)
     try:
         parse_input(text, constraints)
     except (ValueError, TypeError, KeyError, OverflowError):

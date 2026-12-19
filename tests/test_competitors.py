@@ -175,6 +175,22 @@ class ValidatorScriptTests(unittest.TestCase):
             self.assertIn("validator.py", invalid_reason("5 9\n", cons))
             self.assertEqual(competitors.split(["5 9\n", "5 2\n"], cons)["small"], ["5 2\n"])
 
+    def test_raw_lines_relies_on_script(self):
+        # đề cây, truy vấn nhiều dạng: constraints.yaml chỉ ghi raw_lines, validator.py kiểm hết (lỗi 19/12: mọi input bị loại)
+        from src.generator.suites import is_small_input
+        from src.generator.validation import invalid_reason, validate_input
+        with tempfile.TemporaryDirectory() as d:
+            script = Path(d) / "validator.py"
+            script.write_text("import sys\nn, a = map(int, sys.stdin.read().split())\nsys.exit(0 if a <= n else 1)\n")
+            raw = {"structure": "raw_lines", "validator_script": str(script)}
+            self.assertTrue(validate_input("5 2\n", raw))
+            self.assertFalse(validate_input("5 9\n", raw))
+            self.assertIsNone(invalid_reason("5 2\n", raw))
+            self.assertIn("validator.py", invalid_reason("5 9\n", raw))
+            self.assertTrue(is_small_input("5 2\n", raw))
+            self.assertEqual(competitors.split(["5 9\n", "5 2\n"], raw)["small"], ["5 2\n"])
+            self.assertFalse(validate_input("5 2\n", {"structure": "raw_lines"}))  # không có validator.py: như cũ
+
 
 class WorkerConfigTests(unittest.TestCase):
     def test_env_and_purposes(self):
