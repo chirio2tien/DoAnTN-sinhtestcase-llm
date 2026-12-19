@@ -344,6 +344,10 @@ def can_compile_cpp() -> bool:
     return _docker_available() or has_local_cxx()
 
 
+# Chú thích // và /* */, chuỗi "…" và ký tự '…' (có escape) của C++
+_CODE_NOISE = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+
+
 def lint_cpp_syntax(source: str) -> str | None:
     """Lint CE kiểu ICPC khi chưa/không gọi Clang — không cho fragment chạy lọt."""
     if not source or not source.strip():
@@ -375,9 +379,10 @@ def lint_cpp_syntax(source: str) -> str | None:
             "Thiếu kiểu trả về của main — nên viết 'int main()' "
             "hoặc 'signed main()' (khi #define int long long)."
         )
-    # Đếm ngoặc thô
+    # Đếm ngoặc, bỏ chú thích, chuỗi và ký tự trước: s[i] == '(' không phải ngoặc lệch (icpc25mt_c, benchmark v2)
+    code = _CODE_NOISE.sub(" ", source)
     for open_c, close_c, name in (("{", "}", "ngoặc nhọn"), ("(", ")", "ngoặc tròn")):
-        if source.count(open_c) != source.count(close_c):
+        if code.count(open_c) != code.count(close_c):
             return f"Lệch {name}: '{open_c}'≠'{close_c}' (CE)."
     return None
 

@@ -21,6 +21,15 @@ int main() { int n; std::cin >> n; fprintf(stderr, "da doc n=%d\\n", n); for (vo
 """
 
 
+class LintBracketTests(unittest.TestCase):
+    def test_brackets_in_literals_and_comments_are_not_code(self):
+        base = "#include <cstdio>\nint main() {\n%s\n}\n"
+        self.assertIsNone(runner.lint_cpp_syntax(base % "char c = '('; if (c == '(') return 0;"))
+        self.assertIsNone(runner.lint_cpp_syntax(base % 'puts("(("); // )))\n/* ( */ return 0;'))
+        self.assertIsNone(runner.lint_cpp_syntax(base % "char e = '\\''; return e;"))
+        self.assertIn("ngoặc tròn", runner.lint_cpp_syntax(base % "if ((1) return 0;"))
+
+
 class StdinFileTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="doantn_localrun_"))
