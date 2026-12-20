@@ -223,5 +223,28 @@ class ZeroLowerBoundTests(unittest.TestCase):
         self.assertEqual((n["min"], n["max"]), (0, 100))
         self.assertIn("n = 0", out.splitlines()[0])
 
+
+class MultiplyBoundTests(unittest.TestCase):
+    """Góp ý 20/12/2026: dán đề ghi "5×10^5" thì cận đọc ra 5. Các cách ghi tích dưới đây từng bị đọc sai mà không báo:
+    5×10^5 → 5, 5 x 10^5 → 5, 5.10^5 → 5, 10^5*5 → 100000, 500 000 → 500."""
+
+    def test_product_forms(self):
+        from src.problem_ingest.ingest import extract_constraints_from_text
+        for hi in ("5*10^5", "5⋅10^5", "5×10^5", "5 × 10^5", "5 x 10^5", "5x10^5", "5.10^5", "10^5*5", "10^5 × 5",
+                   "500 000", "500\u202f000", "5·10⁵"):
+            text = f"Dòng đầu chứa số nguyên n (1 ≤ n ≤ {hi}). Dòng hai chứa n số nguyên a_i (1 ≤ a_i ≤ 10^9)."
+            data = yaml.safe_load(extract_constraints_from_text(text, samples=[{"input": "3\n1 2 3\n"}]))
+            n = next(f for f in data["input_format"] if f["name"] == "n")
+            self.assertEqual((n["min"], n["max"]), (1, 500000), hi)
+
+    def test_sample_numbers_are_not_joined(self):
+        """Gộp nhóm nghìn "500 000" chỉ áp cho số ngay sau ≤, không gộp các số cách nhau bằng dấu cách ở chỗ khác."""
+        from src.problem_ingest.ingest import extract_constraints_from_text
+        text = "Dòng đầu chứa n (1 ≤ n ≤ 100). Dòng hai chứa n số a_i (1 ≤ a_i ≤ 1000), ví dụ 3 100 200."
+        data = yaml.safe_load(extract_constraints_from_text(text, samples=[{"input": "3\n1 100 200\n"}]))
+        n = next(f for f in data["input_format"] if f["name"] == "n")
+        self.assertEqual(n["max"], 100)
+
+
 if __name__ == "__main__":
     unittest.main()

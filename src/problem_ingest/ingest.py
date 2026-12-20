@@ -573,6 +573,12 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
     text = text.replace(r"\cdot", "⋅").replace(r"\times", "*").replace("\u2212", "-")  # dấu trừ Unicode (−)
     # số mũ viết bằng chữ số mũ: 10¹⁸ → 10^18 (trước đây đọc thành 10)
     text = re.sub(r"(\d)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: m.group(1) + "^" + m.group(2).translate(_SUP), text)
+    # tích viết kiểu khác (góp ý 20/12/2026, "5×10^5" đọc ra 5): 5×10^5, 5 x 10^5, 5.10^5 → 5*10^5; 10^5*5 → 5*10^5
+    text = re.sub(r"(\d)\s*(?:[×xX]|\.(?=10\^))\s*(?=10\^\d)", r"\1*", text)
+    text = re.sub(r"\b(10\^\d+)\s*[*⋅·×]\s*(\d+)(?![\d^.])", r"\2*\1", text)
+    # nhóm nghìn ngay sau ≤: "n ≤ 500 000" → 500000 (chỉ sau ≤, để không gộp các số cách nhau ở chỗ khác)
+    text = re.sub(r"((?:≤|<=)\s*)(\d{1,3}(?:[ \u202f]\d{3})+)(?![\d^])",
+                  lambda m: m.group(1) + re.sub(r"[ \u202f]", "", m.group(2)), text)
     vars_found: list[dict] = []
     seen: set[str] = set()
 
