@@ -14,7 +14,7 @@ from pathlib import Path
 
 from src.llm import client as llm
 from src.oracle.differential import compare_outputs
-from src.problem_ingest.ingest import Problem, SampleTest
+from src.problem_ingest.ingest import Problem, SampleTest, clip_sample, statement_without_long_samples
 from src.sandbox import py_fallback
 from src.sandbox import runner as sandbox
 
@@ -114,6 +114,11 @@ int main(){long long a,b;if(!(cin>>a>>b))return 0;int y=0;while(a<=b){a*=3;b*=2;
 ]
 
 
+def _statement(problem: Problem) -> str:
+    """Đề gửi LLM: ví dụ dài dán trong đề được lược (code vẫn chạy trên ví dụ đầy đủ)."""
+    return statement_without_long_samples(problem.statement, problem.samples)
+
+
 def _offline_pair(problem: Problem) -> tuple[str, str] | None:
     blob = problem.title + "\n" + problem.statement
     for pat, cpp, py in _OFFLINE:
@@ -176,14 +181,14 @@ def _call_llm_for_brute(problem: Problem, language: str = "cpp", sample: int = 0
         "fine for n<=2000, but use O(n log n) if n can be up to 10^5, etc). "
         "Read input EXACTLY as in the statement (multi-test, arrays, strings, grids). "
         "Output ONLY code, no markdown. Use <iostream> not bits/stdc++.h.\n\n"
-        f"Title: {problem.title}\n\n{problem.statement}\n"
+        f"Title: {problem.title}\n\n{_statement(problem)}\n"
     )
     if getattr(problem, "constraints_yaml", None):
         prompt += f"\nParsed input structure (constraints.yaml):\n{problem.constraints_yaml}\n"
     for i, s in enumerate((problem.samples or [])[:4]):
         prompt += (
-            f"\nSample {i + 1} Input:\n{s.input_text}\n"
-            f"Sample {i + 1} Output:\n{s.output_text}\n"
+            f"\nSample {i + 1} Input:\n{clip_sample(s.input_text)}\n"
+            f"Sample {i + 1} Output:\n{clip_sample(s.output_text)}\n"
         )
     return _ask_code(prompt, "brute", sample)
 
@@ -244,12 +249,12 @@ def _call_llm_for_checker(problem: Problem, language: str = "cpp", sample: int =
         f"{lang_rule} "
         f"Respond with ONLY the {language} source code, no explanation, no markdown fences, "
         "no text before or after the code.\n\n"
-        f"Title: {problem.title}\n\n{problem.statement}\n"
+        f"Title: {problem.title}\n\n{_statement(problem)}\n"
     )
     for i, s in enumerate((problem.samples or [])[:3]):
         prompt += (
-            f"\nSample {i + 1} Input:\n{s.input_text}\n"
-            f"Sample {i + 1} Output:\n{s.output_text}\n"
+            f"\nSample {i + 1} Input:\n{clip_sample(s.input_text)}\n"
+            f"Sample {i + 1} Output:\n{clip_sample(s.output_text)}\n"
         )
     return _ask_code(prompt, "checker", sample)
 
@@ -580,22 +585,22 @@ def _prompt_naive(problem: Problem) -> str:
         "Use long long for sums and products. Read input EXACTLY as in the statement (multi-test, arrays, strings, "
         "grids) and print in the exact output format. Output ONLY code, no markdown. Use <iostream> not "
         "bits/stdc++.h.\n\n"
-        f"Title: {problem.title}\n\n{problem.statement}\n"
+        f"Title: {problem.title}\n\n{_statement(problem)}\n"
     )
     for i, smp in enumerate((problem.samples or [])[:4]):
-        prompt += f"\nSample {i + 1} Input:\n{smp.input_text}\nSample {i + 1} Output:\n{smp.output_text}\n"
+        prompt += f"\nSample {i + 1} Input:\n{clip_sample(smp.input_text)}\nSample {i + 1} Output:\n{clip_sample(smp.output_text)}\n"
     return prompt
 
 
 def _prompt_fix(problem: Problem, code: str, failure: str) -> str:
-    samples = "".join(f"\nSample {i + 1} Input:\n{smp.input_text}\nSample {i + 1} Output:\n{smp.output_text}\n"
+    samples = "".join(f"\nSample {i + 1} Input:\n{clip_sample(smp.input_text)}\nSample {i + 1} Output:\n{clip_sample(smp.output_text)}\n"
                       for i, smp in enumerate((problem.samples or [])[:4]))
     return (
         "This C++ solution of a competitive programming problem fails the official samples.\n"
         f"Failure: {failure}\n\nRe-read the statement carefully, find the misunderstanding or bug, and return the "
         "whole corrected program. Prefer a simple, obviously correct method over a fast one. Output ONLY code, "
         "no markdown. Use <iostream> not bits/stdc++.h.\n\n"
-        f"Title: {problem.title}\n\n{problem.statement}\n{samples}\nCurrent code:\n{code}\n"
+        f"Title: {problem.title}\n\n{_statement(problem)}\n{samples}\nCurrent code:\n{code}\n"
     )
 
 

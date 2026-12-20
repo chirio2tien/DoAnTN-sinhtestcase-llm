@@ -29,6 +29,7 @@ import re
 
 from src.generator.validation import validate_input
 from src.llm import client as llm
+from src.problem_ingest.ingest import clip_sample
 
 OBJECTIVES = ("branch", "boundary", "perf", "spec")
 # Web, theo bậc (fill_gaps stop_on_bug): loại 0 = gen (LLM viết bộ sinh test từ đề — prompt không chứa code nên
@@ -223,7 +224,7 @@ def _format_and_samples(constraints, samples) -> str:
     fmt = "\n".join(f"- {item}" for item in constraints.get("input_format", []))
     if constraints.get("sum_limits"):  # B12 (05/12/2026): thêm dòng, không đổi câu cũ
         fmt += "\n- sum over all test cases: " + ", ".join(f"{k} ≤ {v}" for k, v in constraints["sum_limits"].items())
-    sample_txt = "\n".join(f"```input\n{s.strip()}\n```" for s in samples[:2])
+    sample_txt = "\n".join(f"```input\n{clip_sample(s.strip())}\n```" for s in samples[:2])
     return (f"Input format and constraints (every input MUST satisfy them):\n{fmt}\n\n"
             f"Sample inputs:\n{sample_txt}\n\n")
 

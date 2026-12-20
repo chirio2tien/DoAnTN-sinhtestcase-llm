@@ -40,6 +40,7 @@ from src.problem_ingest.ingest import (  # noqa: E402
     fetch_from_url,
     parse_pasted,
     problem_to_dict,
+    statement_without_long_samples,
 )
 from src.problem_ingest.translate import translate_statement_vi  # noqa: E402
 
@@ -147,6 +148,12 @@ UPLOAD_PATHS = ("/api/packages/add", "/api/admin/problems/tests")
 MAX_UPLOAD = 96 * 1024 * 1024
 CODE_MAX_BYTES = 64 * 1024  # như giới hạn mã nguồn của Codeforces
 STATEMENT_MAX_CHARS = 30000  # đề dài hơn chỉ tốn token LLM (brute/gen/hunt đều gửi đề)
+
+
+def _statement_chars(statement: str, samples) -> int:
+    """Độ dài phần chữ của đề, không tính các ví dụ dán kèm: đề n ≤ 5·10^5 có ví dụ vài trăm nghìn ký tự từng bị từ
+    chối "Đề quá dài" (góp ý 20/12/2026). Ví dụ dài được lược trước khi gửi LLM nên không tốn thêm token."""
+    return len(statement_without_long_samples(statement or "", samples, limit=0))
 TRY_LIMIT = 20  # lần thử input mỗi người (email; chưa đăng nhập: IP) mỗi bài (theo tiêu đề) mỗi ngày
 _TRIES: dict[tuple[str, str, str], int] = {}
 _TRIES_LOCK = threading.Lock()
@@ -1427,7 +1434,7 @@ class Handler(SimpleHTTPRequestHandler):
         if args is None:
             self._json(404, {"ok": False, "error": "Không có bài này trong bộ đề"})
             return
-        if len(args["statement"]) > STATEMENT_MAX_CHARS:
+        if _statement_chars(args["statement"], args["samples"]) > STATEMENT_MAX_CHARS:
             self._json(400, {"ok": False, "error": f"Đề quá dài (tối đa {STATEMENT_MAX_CHARS} ký tự)"})
             return
         try:
@@ -1505,7 +1512,7 @@ class Handler(SimpleHTTPRequestHandler):
         if len(code.encode("utf-8")) > CODE_MAX_BYTES:
             self._json(400, {"ok": False, "error": f"Code quá dài (tối đa {CODE_MAX_BYTES // 1024} KB như Codeforces)"})
             return
-        if len(prob.get("statement") or "") > STATEMENT_MAX_CHARS:
+        if _statement_chars(prob.get("statement") or "", prob.get("samples") or []) > STATEMENT_MAX_CHARS:
             self._json(400, {"ok": False, "error": f"Đề quá dài (tối đa {STATEMENT_MAX_CHARS} ký tự)"})
             return
         llm_tests = data.get("llm_tests") is True

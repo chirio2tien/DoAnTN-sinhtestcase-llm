@@ -246,5 +246,45 @@ class MultiplyBoundTests(unittest.TestCase):
         self.assertEqual(n["max"], 100)
 
 
+class LongSampleTests(unittest.TestCase):
+    """Góp ý 20/12/2026: dán đề n ≤ 5·10^5 kèm ví dụ dài bị từ chối "Đề quá dài (tối đa 30000 ký tự)" vì giới hạn tính
+    cả ví dụ. Giới hạn giờ chỉ tính phần chữ của đề; ví dụ dài được lược khi gửi LLM."""
+
+    @classmethod
+    def setUpClass(cls):
+        nums = " ".join(str(i % 1000 + 1) for i in range(50000))
+        cls.big_in = f"50000\n{nums}"
+        cls.text = ("Tổng dãy\n\nCho dãy n số nguyên a_i. Tính tổng.\n\nInput\nDòng đầu chứa n (1 ≤ n ≤ 5×10^5). "
+                    "Dòng hai chứa n số a_i (1 ≤ a_i ≤ 1000).\n\nOutput\nIn tổng.\n\n"
+                    f"Ví dụ\nInput:\n3\n1 2 3\nOutput:\n6\n\nInput:\n{cls.big_in}\nOutput:\n25025000\n")
+        cls.problem = parse_pasted(cls.text)
+
+    def test_statement_chars_exclude_samples(self):
+        from src.problem_ingest.ingest import statement_without_long_samples
+        self.assertGreater(len(self.problem.statement), 30000)
+        self.assertEqual(len(self.problem.samples), 2)
+        self.assertLess(len(statement_without_long_samples(self.problem.statement, self.problem.samples, limit=0)), 1000)
+
+    def test_server_accepts_long_samples(self):
+        import importlib.util
+        import pathlib
+        path = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "serve_web.py"
+        spec = importlib.util.spec_from_file_location("serve_web_long_sample", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        samples = [{"input": s.input_text, "output": s.output_text} for s in self.problem.samples]
+        self.assertLessEqual(mod._statement_chars(self.problem.statement, samples), mod.STATEMENT_MAX_CHARS)
+        self.assertGreater(mod._statement_chars("x" * 30001, samples), mod.STATEMENT_MAX_CHARS)
+
+    def test_llm_prompts_clip_long_samples(self):
+        from src.solver import brute
+        for prompt in (brute._prompt_naive(self.problem), brute._prompt_fix(self.problem, "int main(){}", "WA")):
+            self.assertLess(len(prompt), 12000)
+            self.assertIn("đã lược", prompt)
+            self.assertIn("1 ≤ n ≤ 5×10^5", prompt)
+        self.assertNotIn(self.big_in, brute._statement(self.problem))
+        self.assertEqual(self.problem.samples[1].input_text.strip(), self.big_in)  # code vẫn chạy trên ví dụ đầy đủ
+
+
 if __name__ == "__main__":
     unittest.main()

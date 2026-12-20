@@ -491,6 +491,37 @@ def load_from_benchmark_dir(path: str | Path) -> Problem:
     return problem
 
 
+PROMPT_SAMPLE_MAX = 2000  # ký tự tối đa của một ví dụ khi gửi cho LLM; code vẫn chạy trên ví dụ đầy đủ
+
+
+def clip_sample(text: str, limit: int = PROMPT_SAMPLE_MAX) -> str:
+    """Ví dụ dài (đề n ≤ 5·10^5 kèm ví dụ cỡ lớn) chỉ giữ phần đầu khi gửi LLM: LLM cần thấy định dạng, không cần cả
+    trăm nghìn số."""
+    text = text or ""
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit("\n", 1)[0] + f"\n…(ví dụ dài {len(text)} ký tự, đã lược)"
+
+
+def statement_without_long_samples(statement: str, samples, limit: int = PROMPT_SAMPLE_MAX) -> str:
+    """Đề dán tay chứa nguyên văn các ví dụ. Thay mỗi ví dụ dài hơn limit trong đề bằng bản lược (limit = 0: bỏ hẳn,
+    dùng để đo độ dài phần chữ của đề). Ví dụ ngắn (≤ 200 ký tự) luôn giữ: thay chuỗi ngắn như "6" sẽ xóa nhầm chữ số
+    ở chỗ khác trong đề. samples: SampleTest, dict {input, output} hoặc chuỗi."""
+    statement = statement or ""
+    texts = []
+    for s in samples or []:
+        if isinstance(s, SampleTest):
+            texts += [s.input_text, s.output_text]
+        elif isinstance(s, dict):
+            texts += [s.get("input") or s.get("input_text"), s.get("output") or s.get("output_text")]
+        else:
+            texts.append(s)
+    for t in sorted({str(t or "").strip() for t in texts}, key=len, reverse=True):
+        if len(t) > max(limit, 200) and t in statement:
+            statement = statement.replace(t, clip_sample(t, limit) if limit else "")
+    return statement
+
+
 _NUM = r"(?:\d+\s*[⋅·*]\s*)?(?:10\^\d+|\d+\^\d+|\d+[eE]\d+|\d+)"
 
 
