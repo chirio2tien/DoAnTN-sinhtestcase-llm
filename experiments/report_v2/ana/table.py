@@ -15,7 +15,7 @@ def load(name):
     return list(csv.DictReader(open(f))) if f.exists() else []
 
 groups = collections.defaultdict(list)
-for name in ['free', 'free_r', 'full_r1', 'comp_r1', 'cb_r1', 'full_auto']:
+for name in ['free', 'free_r', 'full_r1', 'comp_r1', 'cb_r1', 'full_auto', 'comp_auto']:
     for r in load(name):
         key = r['config'] + (' (oracle tự sinh)' if r['oracle_mode'] == 'auto' else '')
         groups[key].append(r)

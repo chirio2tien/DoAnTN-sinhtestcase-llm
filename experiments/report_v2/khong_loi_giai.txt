@@ -1,0 +1,5 @@
+TL-full  phát hiện 174/270 (64.4%)  logic 83/155 memory 27/29 ub 26/27 tle 38/59  sai oan 4/90  vét cạn qua tự kiểm 206/270
+LG       phát hiện 150/270 (55.6%)  logic 64/155 memory 27/29 ub 25/27 tle 34/59  sai oan 5/90  vét cạn qua tự kiểm 210/270
+CB       phát hiện 77/270 (28.5%)  logic 51/155 memory 14/29 ub 8/27 tle 4/59  sai oan 3/90  vét cạn qua tự kiểm 210/270
+TL-full so với LG: chỉ TL-full 36, chỉ LG 12, McNemar p = 0.00072
+TL-full so với CB: chỉ TL-full 98, chỉ CB 1, McNemar p = 3.2e-28

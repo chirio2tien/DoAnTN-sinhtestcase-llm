@@ -30,5 +30,9 @@ if [ "$1" != "free" ]; then
   echo "=== TL-full auto $(date -u +%T)"
   AUTO="$R"; b=$(money | sed "s/số dư //; s/ USD//"); python3 -c "import sys; sys.exit(0 if float('${b:-0}') >= 4.5 else 1)" && AUTO="$B $R"; echo "oracle tự sinh trên: $(echo $AUTO | wc -w) thư mục"
   $PAID $RUN --benchmarks $AUTO --configs TL --objectives full --seeds 0 --oracle auto --llm-mode live --llm-cache $T/cache_auto --out $T/full_auto
+  echo "=== LG CB auto $(date -u +%T)"
+  # Gộp bộ nhớ đệm để LG, CB dùng lại câu trả lời đã có (bộ sinh LG, câu trả lời CB, lời giải vét cạn của full_auto).
+  mkdir -p $T/cache_comp_auto && for d in cache_r1 cache_cb_r1 cache_auto; do cp -r --update=none $T/$d/. $T/cache_comp_auto/; done
+  $PAID $RUN --benchmarks $B $R --configs LG CB --seeds 0 --oracle auto --llm-mode live --llm-cache $T/cache_comp_auto --out $T/comp_auto
 fi
 echo "=== done $(date -u +%T)"
