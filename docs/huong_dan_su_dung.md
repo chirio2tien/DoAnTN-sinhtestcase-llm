@@ -294,7 +294,7 @@ python scripts/serve_web.py 8800     # cổng khác
 
 Server chỉ nghe `127.0.0.1` (dùng một người, không xác thực) và phục vụ thư mục `ui/`. Mọi tài nguyên của trang nằm
 trong repo: font Be Vietnam Pro và JetBrains Mono (`ui/vendor/fonts/`, giấy phép OFL), three.js (`ui/vendor/three.min.js`,
-giấy phép MIT), logo CLB Sáng tạo số TDMU (`ui/assets/`). Trang vì vậy mở được khi máy không có Internet; chỉ ba việc
+giấy phép MIT), Tesseract.js 7.0.0 và dữ liệu chữ Việt, Anh (`ui/vendor/tesseract/`, Apache-2.0 và MIT), logo CLB Sáng tạo số TDMU (`ui/assets/`). Trang vì vậy mở được khi máy không có Internet; chỉ ba việc
 cần mạng: tải đề theo URL Codeforces, lấy verdict Codeforces theo handle (mục 7.2) và LLM gọi API thật.
 
 Thanh trên cùng có chip trạng thái máy chủ (`Sẵn sàng · LLM bật` hoặc `LLM tắt`, `Đang bận` khi có lượt đang chấm; rê
@@ -357,6 +357,9 @@ Chọn nguồn đề bằng công tắc trên cùng:
   `ui/app.js` kèm code C++ có lỗi (giống `benchmarks/p001_example/buggy.cpp`), không cần mạng. Đề mẫu có lời giải dựng
   sẵn: máy LLM viết sai mọi lời giải (model nhỏ qua Ollama chẳng hạn) thì lượt chấm dùng lời giải đó thay vì báo JE,
   thẻ oracle ghi rõ nguồn.
+- **Đề trong ảnh**: mở **Dán đề**, bấm **Quét ảnh đề** (chọn hoặc chụp, tối đa 4 ảnh) hoặc dán ảnh bằng Ctrl+V vào ô đề.
+  Trình duyệt tự đọc chữ bằng Tesseract.js, ảnh không gửi lên máy chủ. Lần đầu tải khoảng 9 MB. Chữ đọc được nằm trong ô
+  để sửa trước khi bấm **Dùng đề này**: ảnh mờ hay nhỏ có thể đọc `≤` thành `<`, `10^9` thành `109`.
 - **Đề tự ra** (không có link): dán vào ô **Dán đề** như trên. Ví dụ được nhận ở các dạng `Input:` / `Output:`;
   `Examples` rồi `Input` / `Output` không dấu hai chấm (chép từ trang Codeforces, kể cả `InputCopy`); `Sample Input 1` /
   `Sample Output 1`; `Ví dụ` rồi `Đầu vào` / `Đầu ra`; kiểu Themis ghi tên tệp `TÊN.INP` / `TÊN.OUT` xếp dọc, hoặc bảng

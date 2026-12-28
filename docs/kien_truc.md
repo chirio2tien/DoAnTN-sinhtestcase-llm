@@ -1215,7 +1215,7 @@ không ghi database, khởi động lại server là mất.
 
 **Giao diện** (`ui/`): trang tĩnh không cần bước build và không tải gì từ Internet. Font Be Vietnam Pro và JetBrains
 Mono (`ui/vendor/fonts/`, giấy phép OFL), three.js (`ui/vendor/three.min.js`, giấy phép MIT; tải lười khi bảng [03] được dựng sau lượt chấm)
-và logo (`ui/assets/`) đều nằm trong repo. Tám tính năng học trong `ui/features/` đăng ký qua `window.Tram` (hook
+Tesseract.js (`ui/vendor/tesseract/`, Apache-2.0; `ui/ocr.js` tải lười khi quét ảnh đề) và logo (`ui/assets/`) đều nằm trong repo. Tám tính năng học trong `ui/features/` đăng ký qua `window.Tram` (hook
 `onResult`, `onReset`, `onReveal`, `onProblem`) và vẽ vào các ô `data-slot`. Cổng che kết quả đúng nằm ở lõi
 `app.js`: sau mỗi lượt, nếu tính năng "đoán trước" có gì để hỏi, `Tram.state.revealed = false` và mọi thẻ che kết quả
 đúng, chỗ sanitizer dừng, dòng nóng TLE, câu trả lời hỏi đáp cho tới khi người học đoán hoặc bấm Bỏ qua

@@ -1204,6 +1204,43 @@
     }
   }
 
+  /* Quét ảnh đề (ui/ocr.js, chạy trên trình duyệt): chữ đọc được nối vào ô dán, người dùng sửa rồi mới bấm "Dùng đề
+     này". Số trông như lũy thừa mất dấu mũ (105, 109, 1018) được nêu ra vì đọc nhầm là sai giới hạn của đề. */
+  const OCR_MAX_FILES = 4;
+
+  async function scanImages(files) {
+    const btn = $('btn-ocr');
+    if (btn.disabled || !files.length) return;
+    if (files.length > OCR_MAX_FILES) {
+      showIngestError(`Mỗi lần quét tối đa ${OCR_MAX_FILES} ảnh.`);
+      return;
+    }
+    const box = $('problem-paste');
+    const use = $('btn-paste');
+    btn.disabled = use.disabled = true;
+    let done = 0;
+    let read = '';
+    try {
+      for (const f of files) {
+        const at = files.length > 1 ? `Ảnh ${done + 1}/${files.length}: ` : '';
+        const img = await createImageBitmap(f).catch(() => { throw new Error(`Không mở được "${f.name}". Hãy dùng ảnh PNG hoặc JPEG.`); });
+        const text = await window.DoanOcr.read(img, (msg) => setIngestBusy(at + msg));
+        if (!text) throw new Error('Không thấy chữ trong ảnh. Hãy chụp thẳng, rõ và đủ sáng rồi thử lại.');
+        box.value = (isBlank(box.value) ? '' : box.value.trimEnd() + '\n\n') + text;
+        read += text + '\n';
+        done++;
+      }
+      const odd = [...new Set(read.match(/(?<![\d^.])10(?:[4-9]|1[0-8])(?![\d.])/g) || [])];
+      setIngestOk('Đã đọc xong ảnh. So lại số mũ, dấu ≤, giới hạn và ví dụ với ảnh rồi bấm "Dùng đề này".' +
+        (odd.length ? ` <strong>Có thể mất dấu mũ: ${odd.map((n) => `${n} (10^${n.slice(2)}?)`).join(', ')}.</strong>` : ''));
+      box.focus();
+    } catch (e) {
+      showIngestError(files.length > 1 ? `Không đọc được ảnh ${done + 1}/${files.length}.` : 'Không đọc được ảnh.', e.message);
+    } finally {
+      btn.disabled = use.disabled = false;
+    }
+  }
+
   async function loadDemo() {
     setSource('cf');
     let replace = true;
@@ -1238,6 +1275,18 @@
     $('btn-fetch').addEventListener('click', fetchFromUrl);
     $('cf-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fetchFromUrl(); } });
     $('btn-paste').addEventListener('click', applyPaste);
+    $('btn-ocr').addEventListener('click', () => $('ocr-files').click());
+    $('ocr-files').addEventListener('change', (e) => {
+      const files = [...e.target.files];
+      e.target.value = ''; // chọn lại đúng ảnh đó vẫn có sự kiện change
+      scanImages(files);
+    });
+    $('problem-paste').addEventListener('paste', (e) => {
+      const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
+      if (!files.length || e.clipboardData.getData('text/plain')) return;
+      e.preventDefault();
+      scanImages(files);
+    });
     $('btn-pkg-seed').addEventListener('click', seedPackages);
     $('btn-pkg-add').addEventListener('click', addPackage);
     $('btn-demo').addEventListener('click', loadDemo);
