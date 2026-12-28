@@ -274,16 +274,21 @@ def checker_says_ac(stdout: str) -> bool:
     return bool(first_line) and first_line[0].strip().upper() == "AC"
 
 
+def _run_each(binary: str, inputs: list[str], language: str = "cpp"):
+    """Kết quả chạy lần lượt từng input. Docker: cả lô trong một docker exec (sandbox.run_files), input nào lô chưa chạy
+    tới thì chạy riêng khi được hỏi."""
+    ready = sandbox.run_files([(binary, t, 2.0) for t in inputs]) if language == "cpp" and len(inputs) > 1 else []
+    for i, text in enumerate(inputs):
+        yield ready[i] if i < len(ready) else sandbox.run_with_input(binary, text, language=language)
+
+
 def _verify_checker(binary: str, samples: list[SampleTest], language: str = "cpp") -> bool:
     """Checker phải chấp nhận sample output THẬT (ground-truth) là hợp lệ trên mọi sample."""
     if not samples:
         return False
-    for s in samples:
-        stdin = build_checker_stdin(s.input_text, s.output_text, s.output_text)
-        if language == "python":
-            result = py_fallback.run_python(binary, stdin)
-        else:
-            result = sandbox.run_with_input(binary, stdin, language=language)
+    texts = [build_checker_stdin(s.input_text, s.output_text, s.output_text) for s in samples]
+    for result in ((py_fallback.run_python(binary, t) for t in texts) if language == "python"
+                   else _run_each(binary, texts, language)):
         if result["timed_out"] or result["exit_code"] != 0:
             return False
         if not checker_says_ac(result["stdout"]):
@@ -330,7 +335,7 @@ def generate_checker(
         src = work / f"checker_try{attempt}.cpp"
         src.write_text(code, encoding="utf-8")
         try:
-            binary = sandbox.compile_program(str(src), work_dir=str(work))
+            binary = compile_saved(src, code, work)
         except Exception:
             continue
         if _verify_checker(binary, problem.samples, language="cpp"):
@@ -347,12 +352,10 @@ def _verify_samples(binary: str, samples: list[SampleTest], language: str = "cpp
     if not samples:
         fail["msg"] = "đề không có ví dụ"
         return False
-    for i, s in enumerate(samples, 1):
-        inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
-        if language == "python":
-            result = py_fallback.run_python(binary, inp)
-        else:
-            result = sandbox.run_with_input(binary, inp, language=language)
+    texts = [s.input_text if s.input_text.endswith("\n") else s.input_text + "\n" for s in samples]
+    runs = ((py_fallback.run_python(binary, t) for t in texts) if language == "python"
+            else _run_each(binary, texts, language))
+    for i, (s, inp, result) in enumerate(zip(samples, texts, runs), 1):
         if result["timed_out"] or result["exit_code"] != 0:
             fail["msg"] = f"ví dụ {i}: " + ("quá thời gian" if result["timed_out"] else f"mã thoát {result['exit_code']}")
             return False
@@ -790,37 +793,47 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
     return result
 
 
-def _bin_cache(code: str) -> Path:
+def _bin_cache(code: str, private: bool = False) -> Path:
     """Bản chạy đã biên dịch của một lời giải, theo hash mã nguồn và nơi biên dịch (Docker hay máy chủ), trong kho test
     (DOANTN_TESTBANK_DIR/_bin). Lượt dùng lại lời giải đã lưu trước đây biên dịch lại 4 lời giải, 3–4 giây mỗi lượt
-    (báo cáo kiểm thử 04/12/2026, L09 cách c)."""
+    (báo cáo kiểm thử 04/12/2026, L09 cách c). private: bản 0700 của lời giải chuẩn gói CLB, tên khác bản công khai."""
     from src import testbank
-    where = "docker" if sandbox._docker_available() else "local"
+    where = ("docker" if sandbox._docker_available() else "local") + ("-private" if private else "")
     return testbank.bank_dir() / "_bin" / (hashlib.sha256(f"{where}\0{code}".encode("utf-8")).hexdigest()[:32] + ".bin")
 
 
-def _keep_binary(code: str, binary: str) -> None:
-    cached = _bin_cache(code)
+def _copy_binary(src: Path, dst: Path) -> None:
+    """Chép bản chạy, giữ quyền của nó; bản riêng tư không lúc nào để người khác đọc được."""
+    mode = Path(src).stat().st_mode & 0o777
+    dst.unlink(missing_ok=True)
+    with os.fdopen(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+        f.write(Path(src).read_bytes())
+    os.chmod(dst, mode)
+
+
+def _keep_binary(code: str, binary: str, private: bool = False) -> None:
+    cached = _bin_cache(code, private)
     if cached.is_file():
         return
     try:  # chép ra file tạm rồi đổi tên: hai lượt chấm song song không đọc phải bản chép dở
         cached.parent.mkdir(parents=True, exist_ok=True)
         tmp = cached.with_suffix(f".{os.getpid()}.tmp")
-        shutil.copy2(binary, tmp)
+        _copy_binary(Path(binary), tmp)
         os.replace(tmp, cached)
     except OSError:
         pass
 
 
-def compile_saved(src: Path, code: str, work: Path) -> str:
-    """Lời giải đã lưu: chép bản chạy đã có vào work, không có thì biên dịch rồi giữ lại cho lượt sau."""
-    cached = _bin_cache(code)
+def compile_saved(src: Path, code: str, work: Path, private: bool = False) -> str:
+    """Lời giải hoặc trình chấm của đề: chép bản chạy đã có vào work, không có thì biên dịch rồi giữ lại cho lượt sau.
+    private: như compile_program, bản giữ lại cũng chỉ uid máy chủ đọc được."""
+    cached = _bin_cache(code, private)
     if cached.is_file():
         out = work / (src.stem + ".bin")
-        shutil.copy2(cached, out)
+        _copy_binary(cached, out)
         return str(out)
-    binary = sandbox.compile_program(str(src), work_dir=str(work))
-    _keep_binary(code, binary)
+    binary = sandbox.compile_program(str(src), work_dir=str(work), **({"private": True} if private else {}))
+    _keep_binary(code, binary, private)
     return binary
 
 
@@ -906,7 +919,7 @@ def reuse_oracle(problem: Problem, tests: list[str], saved: dict | None,
         src = work / "saved_checker.cpp"
         src.write_text(checker, encoding="utf-8")
         try:
-            binary = sandbox.compile_program(str(src), work_dir=str(work))
+            binary = compile_saved(src, checker, work)
         except Exception:
             binary = None
         if binary and _verify_checker(binary, problem.samples, language="cpp"):

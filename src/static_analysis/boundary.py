@@ -124,9 +124,7 @@ class _Instrumenter:
         self._const_vars: dict = {}
 
     def run(self):
-        for c in self.tu.cursor.get_children():  # bản ghi tiền xử lý nằm ở mức trên cùng
-            if not ca._in_main(c):
-                continue
+        for c in ca.children(self.tu.cursor):  # bản ghi tiền xử lý nằm ở mức trên cùng
             if c.kind.name in ("MACRO_INSTANTIATION", "MACRO_EXPANSION"):
                 self.macros.append((c.extent.start.offset, c.extent.end.offset))
             else:

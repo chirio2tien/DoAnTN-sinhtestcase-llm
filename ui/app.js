@@ -1447,6 +1447,13 @@
     return PROGRESS_DOING[PROGRESS_ORDER[i] || 'end'];
   }
 
+  /* Kết quả sơ bộ: có ngay sau test nhỏ, trong lúc máy chấm còn đo độ phủ và tìm dòng nghi lỗi. */
+  function progressEarly(p) {
+    const e = p && p.early;
+    if (!e) return '';
+    return e.wrong ? 'Đã tìm ra test làm code chạy sai. ' : `Đã chạy ${e.tests} test, chưa thấy sai. `;
+  }
+
   /* Máy chủ đầy (503): trang tự gửi lại sau RUN_RETRY_S giây, tối đa RUN_RETRY_MAX lần, thay vì bắt sinh viên bấm
      "Nộp lại" (thử tải 40 người: mỗi người gặp 503 tới hàng chục lần). Lượt bị 503 không tính vào giới hạn nộp. */
   const RUN_RETRY_S = 10;
@@ -1489,12 +1496,12 @@
           llmProg.textContent = busyText + (step.textContent ? ` · ${step.textContent}` : '');
         }
         if (runRetryNote) step.textContent = runRetryNote;
-        else if (progressId && s > 0 && s % 2 === 0 && !asking) {  // s = 0: POST có thể chưa tới máy chủ
+        else if (progressId && s > 0 && !asking) {  // s = 0: POST có thể chưa tới máy chủ
           asking = true;
           fetch(`/api/run/progress?id=${progressId}`, { credentials: 'same-origin' })
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
-              const text = d && d.ok ? `Bước đang làm: ${progressDoing(d.progress, llmTests, d.queue)}` : '';
+              const text = d && d.ok ? `${progressEarly(d.progress)}Bước đang làm: ${progressDoing(d.progress, llmTests, d.queue)}` : '';
               if (text && !$('run-busy').hidden && !runRetryNote && step.textContent !== text) {
                 step.textContent = text;
                 swapAnim(step);  // bước mới trượt vào, thay vì chữ đổi bất ngờ

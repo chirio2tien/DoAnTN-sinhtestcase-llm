@@ -579,6 +579,7 @@ class RunParamTests(unittest.TestCase):
 
         def run(root, **kwargs):
             kwargs["progress"]("ingest")
+            kwargs["progress"].early(tests=12, wrong=True)
             kwargs["progress"]("static")
             seen.append(call(f"/api/run/progress?id={pid}")[1]["progress"])
             return self.fake_pipeline([])(root, **kwargs)
@@ -589,6 +590,7 @@ class RunParamTests(unittest.TestCase):
                 mock.patch.object(api_run, "run_pipeline", side_effect=run):
             self.assertEqual(call("/api/run", body)[0], 200)
             self.assertEqual(seen[0]["done"], ["ingest", "static"])
+            self.assertEqual(seen[0]["early"], {"tests": 12, "wrong": True})
             self.assertEqual(list(Path(d, "progress").iterdir()), [])
             with mock.patch.object(api_run, "run_pipeline", side_effect=RuntimeError("hỏng")):
                 self.assertEqual(call("/api/run", body)[0], 400)
@@ -649,6 +651,31 @@ class RunParamTests(unittest.TestCase):
         self.assertEqual(firsts, [st for st in order if st in firsts])
         self.assertEqual((firsts[0], firsts[-1]), ("ingest", "judge"))
         self.assertTrue({"oracle", "small", "localization"} <= set(firsts))
+
+    def test_early_result_is_told_before_the_analysis_steps(self):
+        """Code sai (buggy.cpp) và code đúng (reference.cpp) của p001: báo sơ bộ có trước bước định vị, đúng với kết quả."""
+        import contextlib
+        import io
+
+        from src import orchestrator
+
+        for name, wrong in (("buggy.cpp", True), ("reference.cpp", False)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as d:
+                shutil.copytree(ROOT / "benchmarks" / "p001_example", Path(d, "p"))
+                src = Path(d, "p", name).read_text(encoding="utf-8")
+                Path(d, "p", "buggy.cpp").write_text(src, encoding="utf-8")
+                got = []
+
+                def progress(stage):
+                    got.append(stage)
+                progress.early = lambda **found: got.append(found)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    r = orchestrator.run_pipeline(str(Path(d, "p")), progress=progress, fail_fast=True, save_report=False)
+                told = [g for g in got if isinstance(g, dict)]
+                self.assertEqual(told[-1]["wrong"], wrong)
+                self.assertEqual(r["icpc"]["verdict"] == "AC", not wrong)
+                self.assertGreater(told[0]["tests"], 0)
+                self.assertLess(got.index(told[0]), got.index("localization"))
 
     def test_busy_released_when_pipeline_raises(self):
         body = {"problem": {"title": "x", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}

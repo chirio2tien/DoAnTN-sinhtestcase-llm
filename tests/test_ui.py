@@ -923,7 +923,8 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, run_id: `r${calls}`, result }) });
   });
   await page.route('**/api/run/progress*', (route) => route.fulfill({ status: 200, contentType: 'application/json',
-    body: JSON.stringify({ ok: true, progress: { done: ['ingest', 'static', 'generation', 'oracle', 'compile', 'small', 'large', 'boundary', 'coverage'] } }) }));
+    body: JSON.stringify({ ok: true, progress: { done: ['ingest', 'static', 'generation', 'oracle', 'compile', 'small', 'large', 'boundary', 'coverage'],
+      early: { tests: 21, wrong: false } } }) }));
   await page.goto(base + '/');
   await page.click('label[for="src-club-radio"]');
   await page.click('[data-pkg="dem_o_tuong"]');
@@ -1204,7 +1205,8 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertFalse(out["before"])
         d = out["during"]
         self.assertTrue(d["shown"])
-        self.assertRegex(d["text"], r"^Đang chạy LLM… \d giây · Bước đang làm: LLM sinh test khó$")
+        self.assertRegex(d["text"], r"^Đang chạy LLM… \d giây · Đã chạy 21 test, chưa thấy sai. Bước đang làm: "
+                                    r"LLM sinh test khó$")
         self.assertRegex(d["button"], r"^Đang chạy LLM… \d giây$")
         self.assertTrue(d["disabled"])
 

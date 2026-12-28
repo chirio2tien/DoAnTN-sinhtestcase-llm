@@ -191,7 +191,8 @@ def _parse_tu(source: str, options: int = 0):
     pch = _pch(args, options) if bits_first(source) else None
     if pch:
         try:
-            tu = ci.Index.create().parse(_MAIN, args=[*args, "-include-pch", pch], unsaved_files=[(_MAIN, source)],
+            # excludeDecls: cây không kèm khoảng 43 000 khai báo và macro của thư viện chuẩn, chỉ còn code của bài
+            tu = ci.Index.create(excludeDecls=True).parse(_MAIN, args=[*args, "-include-pch", pch], unsaved_files=[(_MAIN, source)],
                                          options=options)
             if not any(d.severity >= ci.Diagnostic.Fatal for d in tu.diagnostics):
                 return tu, 0
@@ -232,6 +233,21 @@ def _parse(source: str):
 def _in_main(c) -> bool:
     f = c.location.file
     return f is not None and f.name == _MAIN
+
+
+def children(c) -> list:
+    """Con của một nút. Ở gốc cây: chỉ code của bài, bỏ các bản Clang tự sinh từ template và lambda (thân hàm lặp lại
+    trong phạm vi của khai báo gốc) mà Index(excludeDecls=True) liệt kê thêm ở mức trên cùng."""
+    if c.kind.name != "TRANSLATION_UNIT":
+        return list(c.get_children())
+    top = [k for k in c.get_children() if _in_main(k)]
+    spans = [(k.extent.start.offset, k.extent.end.offset, k.kind.name) for k in top if not k.kind.is_preprocessing()]
+
+    def generated(k) -> bool:
+        a, b, func = k.extent.start.offset, k.extent.end.offset, k.kind.name in _FUNC_KINDS
+        return any(x <= a and b <= y and (x, y) != (a, b) and (func or kind in _FUNC_KINDS) for x, y, kind in spans)
+
+    return [k for k in top if k.kind.is_preprocessing() or not generated(k)]
 
 
 def _foreign(c) -> bool:
@@ -708,9 +724,8 @@ def analyze_source(source: str) -> dict:
     errors = [f"{d.location.line}:{d.location.column}: {d.spelling}"
               for d in tu.diagnostics if d.severity >= ci.Diagnostic.Error][:5]
     a = _Analyzer(_Source(tu, src), source)
-    for c in tu.cursor.get_children():
-        if _in_main(c):
-            a.visit(c, None, 0, False)
+    for c in children(tu.cursor):
+        a.visit(c, None, 0, False)
     return a.result(ms, errors)
 
 
@@ -732,7 +747,7 @@ def to_dot(cfg_function: dict) -> str:
 
 def _innermost_function(cursor, line: int):
     """Hàm/lambda trong cùng chứa dòng `line` (chỉ đi xuống nhánh AST chứa dòng đó)."""
-    for ch in cursor.get_children():
+    for ch in children(cursor):
         if not _in_main(ch) or not ch.extent.start.line <= line <= ch.extent.end.line:
             continue
         inner = _innermost_function(ch, line)

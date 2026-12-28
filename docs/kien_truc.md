@@ -472,6 +472,16 @@ này (trước nó chỉ có chú thích, `runner.bits_first`) thì không phả
 phản ví dụ, độ phủ biên và dòng lỗi của 24 bài benchmark giống bản trước. Clang từ chối mã mà g++ nhận → pipeline ghi log và chạy riêng bản contest (không sanitizer,
 không coverage, không vòng LLM).
 
+Cây của libclang chỉ giữ code của bài (`Index.create(excludeDecls=True)`): trước đó mỗi lần phân tích duyệt khoảng
+43.000 khai báo và macro của thư viện chuẩn. Tùy chọn này liệt kê thêm bản sinh từ template và lambda ở mức trên cùng,
+`clang_ast.children` bỏ các bản đó. Trên 449 chương trình, kết quả phân tích và bản đo biên giống hệt cây đầy đủ. Mỗi
+worker nạp libclang ở luồng nền ngay khi khởi động (`jobs._init_worker`). Bản chạy của lời giải tham chiếu và của trình
+chấm phụ được giữ trong kho test (`compile_saved`); lời giải riêng tư của gói đề giữ ở quyền `0700`.
+
+Trang chấm báo kết quả sơ bộ trước khi có kết quả đầy đủ: chạy xong test nhỏ, rồi test lớn, orchestrator ghi vào tệp
+tiến độ số test đã chạy và đã có test sai hay chưa (`progress.early`), trang hiện dòng đó trong lúc máy chấm còn đo độ
+phủ và định vị dòng. Dòng này không kèm input hay đáp án.
+
 ---
 
 ## 7. Oracle: hai chế độ

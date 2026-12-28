@@ -168,7 +168,7 @@ def _spot_cpp(source: str, line: int) -> dict:
         return k.location.file is not None and k.location.file.name == clang_ast._MAIN
 
     def kids(c) -> list:
-        return [k for k in c.get_children() if mine(k) and not k.kind.is_preprocessing()]
+        return [k for k in clang_ast.children(c) if mine(k) and not k.kind.is_preprocessing()]
 
     toks = [t for t in tu.get_tokens(extent=tu.cursor.extent) if t.kind.name != "COMMENT" and mine(t)]
     starts = [t.extent.start.offset for t in toks]

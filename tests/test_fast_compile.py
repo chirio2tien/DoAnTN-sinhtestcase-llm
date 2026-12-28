@@ -1,15 +1,35 @@
 """Header biên dịch sẵn và chạy nhiều test trong một docker exec: nhanh hơn nhưng kết luận phải như cũ."""
 
+import json
+import os
+import re
+import stat
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from src.sandbox import runner
+from src.solver import brute
 from src.static_analysis import boundary, clang_ast
 
 BITS = "#include <bits/stdc++.h>\n"
 MAIN = "using namespace std;\nint main() { int w; cin >> w; cout << (w > 2 ? \"YES\" : \"NO\") << endl; }\n"
+
+# template, lambda, struct, namespace, biến toàn cục: các chỗ Clang tự sinh thêm bản của hàm ở mức trên cùng
+GENERIC = BITS + """using namespace std;
+template<class T> struct Seg{ vector<T> a; Seg(int n):a(n){} T get(int i){ if(i<0) return T(); return a[i]; } static int k; };
+template<class T> int Seg<T>::k=3;
+struct P{int x,y; bool operator<(const P&o)const{return x<o.x||(x==o.x&&y<o.y);} friend bool operator==(const P&a,const P&b){return a.x==b.x;}} g1,g2;
+int u=1,v=2;
+auto cmp=[](int a,int b){return a>b;};
+namespace N{ template<class T> T mx(T a,T b){ return a>b?a:b; } int q(int z){ for(int i=0;i<z;i++) if(i==5) return i; return 0; } }
+template<class T> T sq(T x){ while(x>100) x/=2; return x*x; }
+#define ll long long
+int main(){ Seg<int> s(3); Seg<ll> t(4); s.get(1); t.get(2); sort(s.a.begin(),s.a.end(),[&](auto a,auto b){return a<b;});
+ function<int(int)> f=[&](int d){ if(d<=0) return 0; return f(d-1)+1; }; set<P> z; z.insert({1,2});
+ cout<<f(3)<<sq(4)<<sq(5LL)<<N::mx(1,2)<<N::mx(1.5,2.5)<<N::q(u)<<cmp(u,v)<<Seg<int>::k; }
+"""
 
 
 class BitsFirstTests(unittest.TestCase):
@@ -32,12 +52,53 @@ class LibclangTests(unittest.TestCase):
             self.assertEqual(fast, tree(clang_ast._parse_tu(BITS + MAIN)[0]))
         self.assertGreater(len(fast), 10)
 
+    def test_instantiated_functions_are_not_counted_twice(self):
+        """Index(excludeDecls=True) liệt kê thêm bản sinh từ template, lambda: phân tích và bản đo biên phải như cây đầy đủ."""
+        def seen():
+            clang_ast._parse.cache_clear()
+            text = json.dumps(clang_ast.analyze_source(GENERIC), sort_keys=True)
+            return re.sub(r'"(cfg_ms|parse_ms)": [0-9.e-]+', "", text), boundary.instrument(GENERIC)
+        create = clang_ast.ci.Index.create
+        fast = seen()
+        with mock.patch.object(clang_ast.ci.Index, "create", side_effect=lambda excludeDecls=False: create()):
+            full = seen()
+        clang_ast._parse.cache_clear()
+        self.assertEqual(fast, full)
+        self.assertEqual(fast[0].count('"name": "sq"'), full[0].count('"name": "sq"'))
+
     def test_deep_code_is_still_probed(self):
         """Một câu lệnh 2 900 dấu "!" ngắn hơn SAFE_CHARS mà vẫn làm libclang sập: phải parse thử."""
         for body, probed in (("x = " + "!" * 2900 + "x;", True), ("x = 1;", False)):
             with mock.patch.object(clang_ast, "_crash_reason", return_value=None) as probe:
                 clang_ast._refuse_crashing(BITS + "int main() { int x = 0; " + body + " }")
             self.assertEqual(probe.called, probed, body[:20])
+
+
+class SavedBinaryTests(unittest.TestCase):
+    def test_private_binary_stays_private_and_separate(self):
+        """Lời giải chuẩn của gói CLB giữ lại giữa các lượt: bản lưu và bản chép đều 0700, không lẫn với bản công khai."""
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.dict(os.environ, {"DOANTN_TESTBANK_DIR": str(Path(d, "bank"))}):
+            calls = []
+
+            def compile_program(src, work_dir=None, private=False):
+                calls.append(private)
+                out = Path(work_dir, Path(src).stem + ".bin")
+                out.write_bytes(b"x")
+                out.chmod(0o700 if private else 0o755)
+                return str(out)
+
+            with mock.patch.object(brute.sandbox, "compile_program", side_effect=compile_program):
+                modes = []
+                for k, private in enumerate((True, False, True, False)):
+                    work = Path(d, f"w{k}")
+                    work.mkdir()
+                    got = brute.compile_saved(work / "reference.cpp", "int main(){}", work, private)
+                    modes.append(stat.S_IMODE(os.stat(got).st_mode))
+            self.assertEqual(calls, [True, False])
+            self.assertEqual(modes, [0o700, 0o755, 0o700, 0o755])
+            kept = sorted(stat.S_IMODE(p.stat().st_mode) for p in Path(d, "bank", "_bin").iterdir())
+            self.assertEqual(kept, [0o700, 0o755])
 
 
 @unittest.skipUnless(runner.docker_status().get("active"), "cần Docker và image sandbox")

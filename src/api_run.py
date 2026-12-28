@@ -1170,6 +1170,7 @@ def _progress_writer(progress_id: str | None):
     if path is None:
         return None
     done: list[str] = []
+    early: dict = {}  # {"early": {"tests": số test đã chạy, "wrong": đã có test sai chưa}}, trang báo trước khi có kết quả
     t0 = time.time()
 
     def write(stage: str | None = None) -> None:
@@ -1177,9 +1178,10 @@ def _progress_writer(progress_id: str | None):
             done.append(stage)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps({"done": done, "elapsed": round(time.time() - t0, 1)}), encoding="utf-8")
+        tmp.write_text(json.dumps({"done": done, "elapsed": round(time.time() - t0, 1), **early}), encoding="utf-8")
         os.replace(tmp, path)
 
+    write.early = lambda **found: early.update(early=found)
     write()
     return write
 

@@ -55,6 +55,18 @@ def _exit_with_parent() -> None:
     threading.Thread(target=watch, daemon=True).start()
 
 
+def _init_worker() -> None:
+    """Initializer của worker: canh tiến trình cha, và nạp libclang + header biên dịch sẵn ở luồng nền. Không nạp trước
+    thì lượt chấm đầu tiên của MỖI worker sau khi khởi động lại chậm thêm vài giây ở bước phân tích."""
+    _exit_with_parent()
+
+    def warm():
+        from src.static_analysis import clang_ast
+        clang_ast.warm()
+
+    threading.Thread(target=warm, daemon=True, name="clang-warm").start()
+
+
 def _locked(fn, kwargs):
     with SANDBOX_LOCK:
         return fn(**kwargs)
@@ -77,7 +89,7 @@ class JobPool:
 
     def _process_executor(self) -> cf.ProcessPoolExecutor:
         return cf.ProcessPoolExecutor(max_workers=self.workers, mp_context=mp.get_context("spawn"),
-                                      initializer=_exit_with_parent)
+                                      initializer=_init_worker)
 
     @classmethod
     def from_env(cls) -> "JobPool":

@@ -273,8 +273,7 @@ def _reference_oracle(reference_source: str, problem, work: Path, log, match=Non
     else:
         src.write_text(reference_source, encoding="utf-8")
     try:
-        binary = (sandbox.compile_program(str(src), work_dir=str(work), private=True) if private
-                  else compile_saved(src, reference_source, work))
+        binary = compile_saved(src, reference_source, work, **({"private": True} if private else {}))
     except Exception as exc:
         log("solver", f"reference: biên dịch lỗi — dùng oracle auto ({str(exc)[:160]})")
         failed.update(why="reference_ce", detail=str(exc)[:200])
@@ -670,7 +669,7 @@ def run_pipeline(
     save_report=False (web): không ghi báo cáo <tên>_last.json/.md ra experiments/results. Mỗi lượt chấm web có thư
     mục tạm riêng nên cũng có một cặp báo cáo riêng, chứa code người nộp, không ai dọn: máy thử ngày 21/11/2026 có 2.532
     file, 2,1 GB, trong khi trang chính sách dữ liệu hứa lượt chấm chỉ giữ 7 ngày.
-    progress (web): hàm progress(giai_đoạn) gọi khi xong mỗi giai đoạn của result["timing"] (trang chấm hiện bước
+    progress (web): hàm progress(giai_đoạn) gọi khi xong mỗi giai đoạn của result["timing"], progress.early(tests, wrong) nếu có (trang chấm hiện bước
     đang làm trong lúc chờ). Lỗi của hàm này không làm hỏng lượt chấm.
     branch_sbfl (web): SBFL lấy thêm điểm theo nhánh (sbfl._branch_scores) để tách dòng điều kiện mọi test đều chạy
     qua; False (thực nghiệm) giữ cách tính theo dòng của các số liệu đã công bố.
@@ -1658,11 +1657,18 @@ def _run(
         same = judge(inp, ur["stdout"], s.output_text)[0] if judge else compare_outputs(ur["stdout"], s.output_text)
         if not same:
             all_pass = False
-    lap("small")
 
     def _confirmed() -> bool:
         """Đã có test sai được xác nhận (WA/RE/TLE…, không tính JE thiếu Expected)."""
         return any(b["kind"] not in _NOT_FAIL for b in bugs)
+
+    def _tell_early(more=()) -> None:
+        """Web: báo ngay đã có test sai hay chưa, trước các bước phân tích (độ phủ, dòng nghi lỗi, độ phức tạp)."""
+        if getattr(progress, "early", None):
+            progress.early(tests=len({*outcomes, *(t.strip() for t in more)}), wrong=_confirmed())
+
+    _tell_early()
+    lap("small")
 
     skipped_fast: list[str] = []
     if fail_fast and _confirmed() and not subtasks:
@@ -1736,6 +1742,7 @@ def _run(
         checked = sum(s["correctness_checked"] for s in stress_results)
         log("generator", f"large runtime checks={len(stress_results)} "
                          + (f"(reference so đúng/sai {checked} test)" if checked else "(no brute / no AC claim)"))
+    _tell_early(st["input"] for st in stress_results)
     lap("large")
 
     # Độ phủ biên (mọi cấu hình, kể cả không LLM): bản đo biên = mã gốc cài lời gọi đo ở mọi so sánh/phép
