@@ -18,6 +18,18 @@ from src.problem_ingest.ingest import SampleTest
 from src.sandbox import runner
 
 
+def fake_run_files(execute, active):
+    """sandbox.run_files trên chương trình giả: cùng quy tắc với bản thật (không Docker → [], dừng sau test hỏng)."""
+    def run(jobs, budget_s=3.0, keep_going=False):
+        outs = []
+        for binary, text, tl, *_ in jobs if active else []:
+            outs.append(execute(binary, text, tl))
+            if not keep_going and (outs[-1]["timed_out"] or outs[-1]["exit_code"]):
+                break
+        return outs
+    return run
+
+
 class PipelineRoutingTests(unittest.TestCase):
     def run_case(self, batch=False, oracle_timeout=False, stress_crash=False, coverage=False, asan=False):
         c = {"structure": "single_array", "input_format": [
@@ -60,6 +72,8 @@ class PipelineRoutingTests(unittest.TestCase):
             stack.enter_context(patch.object(pipeline.sandbox, "compile_many", side_effect=lambda jobs: [
                 pipeline.sandbox.compile_program(j.pop("source_path"), **j) for j in jobs]))
             stack.enter_context(patch.object(pipeline.sandbox, "docker_status", return_value={"active": batch}))
+            stack.enter_context(patch.object(pipeline.sandbox, "run_files",
+                                             side_effect=fake_run_files(lambda b, t, _tl: execute(b, t), batch)))
             stack.enter_context(patch.object(pipeline.sandbox, "run_with_input", side_effect=execute))
             stack.enter_context(patch.object(pipeline.sandbox, "batch_run",
                                              side_effect=lambda binary, tests, **kw: [execute(binary, t) for t in tests]))
@@ -190,6 +204,7 @@ class TwoBuildRoutingTests(unittest.TestCase):
             stack.enter_context(patch.object(pipeline.sandbox, "compile_many", side_effect=lambda jobs: [
                 pipeline.sandbox.compile_program(j.pop("source_path"), **j) for j in jobs]))
             stack.enter_context(patch.object(pipeline.sandbox, "docker_status", return_value={"active": batch}))
+            stack.enter_context(patch.object(pipeline.sandbox, "run_files", side_effect=fake_run_files(execute, batch)))
             stack.enter_context(patch.object(pipeline.sandbox, "run_with_input", side_effect=execute))
             stack.enter_context(patch.object(pipeline.sandbox, "batch_run",
                                              side_effect=lambda binary, tests, timeout_s=2.0: [
