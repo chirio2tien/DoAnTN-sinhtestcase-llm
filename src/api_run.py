@@ -1181,7 +1181,11 @@ def _progress_writer(progress_id: str | None):
         tmp.write_text(json.dumps({"done": done, "elapsed": round(time.time() - t0, 1), **early}), encoding="utf-8")
         os.replace(tmp, path)
 
-    write.early = lambda **found: early.update(early=found)
+    def tell(**found) -> None:
+        early.update(early=found)
+        write()
+
+    write.early = tell
     write()
     return write
 

@@ -173,6 +173,13 @@ class Bank:
             self.stats["answers_reused"] += 1
         return got
 
+    def answers(self, oid: str | None, texts: list[str]) -> dict[str, str]:
+        """Đáp án đã nhớ của các input (không tính vào số đáp án dùng lại: lượt chấm còn hỏi lại từng test)."""
+        reused = self.stats["answers_reused"]
+        found = {t: got for t in texts if (got := self.answer(oid, t)) is not None}
+        self.stats["answers_reused"] = reused
+        return found
+
     def put_answer(self, oid: str | None, text: str, output: str) -> None:
         if oid and output is not None and len(text.encode("utf-8")) <= MAX_INPUT_BYTES and not self.is_rejected(text):
             self.new_answers.setdefault(oid, {})[_sha(text)] = output

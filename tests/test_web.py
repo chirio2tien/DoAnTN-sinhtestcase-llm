@@ -676,6 +676,9 @@ class RunParamTests(unittest.TestCase):
                 self.assertEqual(r["icpc"]["verdict"] == "AC", not wrong)
                 self.assertGreater(told[0]["tests"], 0)
                 self.assertLess(got.index(told[0]), got.index("localization"))
+                if orchestrator.sandbox.docker_status().get("active") \
+                        and float(orchestrator.sandbox.CPUS) >= orchestrator.OVERLAP_CPUS:
+                    self.assertLess(got.index(told[0]), got.index("compile"))  # không chờ bản sanitizer
 
     def test_busy_released_when_pipeline_raises(self):
         body = {"problem": {"title": "x", "samples": [{"input": "1", "output": "1"}]}, "code": "int main(){}"}

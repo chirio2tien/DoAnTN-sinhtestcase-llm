@@ -243,6 +243,31 @@ def build_judge(spec: dict | None, work: Path):
     return judge
 
 
+def _first_look(binary: str, known: dict[str, str], tl: float, judge, many: bool, tell) -> dict[str, dict]:
+    """Bản contest vừa biên dịch xong: chạy ngay các test nhỏ đã biết đáp án và báo sơ bộ đúng/sai, trong lúc bản
+    sanitizer và bản đo biên còn biên dịch. Trả kết quả để lượt chấm dùng lại. CPU đang bận biên dịch nên test quá giờ
+    hay bị giết không được kết luận ở đây: bỏ ra để chạy lại sau (cả lô tối đa 1 giây, cộng một test quá giờ).
+    many = đề có nhiều đáp án đúng: khác đáp án đã nhớ chưa phải là sai, không báo gì. Kết luận chính thức vẫn do các bước sau."""
+    if not known:
+        return {}
+    outs = {t: r for t, r in zip(known, sandbox.run_files([(binary, t, tl) for t in known], budget_s=1.0))
+            if not r["timed_out"] and r["exit_code"] not in (137, -9)}
+
+    def right(t: str, r: dict) -> bool | None:
+        if r["exit_code"] != 0:
+            return False
+        if compare_outputs(r["stdout"], known[t]):
+            return True
+        if judge is not None:
+            return judge(t, r["stdout"], known[t])[0]
+        return None if many else False
+
+    said = [right(t, r) for t, r in outs.items()]
+    if False in said or (said and None not in said):
+        tell(tests=len(said), wrong=False in said)
+    return outs
+
+
 def _setup_checker(spec: dict | None, problem, work: Path, log):
     """build_judge + trình chấm tự viết phải chấp nhận chính output mẫu của đề; không đạt → ValueError (người học sửa
     trình chấm trước khi chấm bài)."""
@@ -1091,6 +1116,7 @@ def _run(
         return result
 
     py_tracer = None
+    looked: dict[str, dict] = {}  # test nhỏ đã chạy ở bản contest trong lúc chờ các bản biên dịch còn lại
     if language == "python":
         user_bin = str(work / "user.py")
         Path(user_bin).write_text(source_text, encoding="utf-8")
@@ -1129,6 +1155,11 @@ def _run(
             if not overlap and compile_mode and float(sandbox.CPUS) >= 2 \
                     and (bv_src := boundary.write(source_text, str(work))):
                 jobs.append({"source_path": bv_src, "work_dir": str(work), "mode": None})
+            if overlap and getattr(progress, "early", None) and oracle.verified and not compiling[0].exception():
+                saved = bank.answers(testbank.oracle_id(oracle.code, oracle.runtime), small_suite) if bank else {}
+                known = {t: sample_expected.get(t.strip(), saved.get(t)) for t in small_suite
+                         if t.strip() in sample_expected or t in saved}
+                looked = _first_look(compiling[0].result(), known, tl, judge, oracle.checker_verified, progress.early)
             fast_bin, *instr = sandbox.compile_done(compiling, jobs) if overlap else sandbox.compile_many(jobs)
             if bv_src:
                 bv_compiled = instr.pop()
@@ -1265,7 +1296,9 @@ def _run(
 
     def _batch_user(inputs: list[str]) -> list[dict]:
         """_run_user cho cả lô (Docker: mỗi bản một docker exec)."""
-        outs = sandbox.batch_run(fast_bin, inputs, timeout_s=tl)
+        rest = [t for t in inputs if t not in looked]
+        ran_now = iter(sandbox.batch_run(fast_bin, rest, timeout_s=tl) if rest else [])
+        outs = [looked.pop(t) if t in looked else next(ran_now) for t in inputs]
         if user_bin != fast_bin:
             idx = [i for i, r in enumerate(outs) if not r["timed_out"]]
             san = sandbox.batch_run(user_bin, [inputs[i] for i in idx], timeout_s=SAN_TIMEOUT_S)

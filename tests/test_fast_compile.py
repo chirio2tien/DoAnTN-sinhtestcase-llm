@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from src import orchestrator
 from src.sandbox import runner
 from src.solver import brute
 from src.static_analysis import boundary, clang_ast
@@ -99,6 +100,34 @@ class SavedBinaryTests(unittest.TestCase):
             self.assertEqual(modes, [0o700, 0o755, 0o700, 0o755])
             kept = sorted(stat.S_IMODE(p.stat().st_mode) for p in Path(d, "bank", "_bin").iterdir())
             self.assertEqual(kept, [0o700, 0o755])
+
+
+class FirstLookTests(unittest.TestCase):
+    """Báo sơ bộ ngay khi bản contest biên dịch xong: chỉ nói khi chắc, và kết quả được dùng lại."""
+
+    def look(self, outs, judge=None, many=False):
+        known = {"1\n": "YES", "2\n": "NO", "3\n": "YES"}
+        rows = [{"stdout": o, "exit_code": ec, "timed_out": late, "asan_report": None} for o, ec, late in outs]
+        told = []
+        with mock.patch.object(orchestrator.sandbox, "run_files", return_value=rows):
+            kept = orchestrator._first_look("/w/user.bin", known, 2.0, judge, many, lambda **f: told.append(f))
+        return told, list(kept)
+
+    def test_right_wrong_and_crash(self):
+        yes, no = ("YES", 0, False), ("NO", 0, False)
+        self.assertEqual(self.look([yes, no, yes]), ([{"tests": 3, "wrong": False}], ["1\n", "2\n", "3\n"]))
+        self.assertEqual(self.look([yes, yes])[0], [{"tests": 2, "wrong": True}])
+        self.assertEqual(self.look([("", 3, False)])[0], [{"tests": 1, "wrong": True}])
+
+    def test_timeout_or_killed_while_compilers_are_running_says_nothing(self):
+        for row in (("", -1, True), ("", 137, False)):
+            self.assertEqual(self.look([row]), ([], []))
+        self.assertEqual(self.look([]), ([], []))
+
+    def test_another_valid_answer_is_not_called_wrong(self):
+        self.assertEqual(self.look([("NO", 0, False)], many=True)[0], [])
+        self.assertEqual(self.look([("NO", 0, False)], judge=lambda i, o, a: (True, ""))[0], [{"tests": 1, "wrong": False}])
+        self.assertEqual(self.look([("NO", 0, False)], judge=lambda i, o, a: (None, ""))[0], [])
 
 
 @unittest.skipUnless(runner.docker_status().get("active"), "cần Docker và image sandbox")

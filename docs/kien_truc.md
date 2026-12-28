@@ -478,7 +478,10 @@ Cây của libclang chỉ giữ code của bài (`Index.create(excludeDecls=True
 worker nạp libclang ở luồng nền ngay khi khởi động (`jobs._init_worker`). Bản chạy của lời giải tham chiếu và của trình
 chấm phụ được giữ trong kho test (`compile_saved`); lời giải riêng tư của gói đề giữ ở quyền `0700`.
 
-Trang chấm báo kết quả sơ bộ trước khi có kết quả đầy đủ: chạy xong test nhỏ, rồi test lớn, orchestrator ghi vào tệp
+Trang chấm báo kết quả sơ bộ trước khi có kết quả đầy đủ. Lần đầu là lúc bản contest vừa biên dịch xong: các test nhỏ
+đã biết đáp án chạy ngay trong khi bản sanitizer và bản đo biên còn biên dịch (`orchestrator._first_look`, cần từ 3
+CPU). Test quá giờ lúc này không được kết luận vì CPU đang bận; đề nhiều đáp án thì khác đáp án đã nhớ cũng không báo
+sai. Sau đó, chạy xong test nhỏ, rồi test lớn, orchestrator ghi vào tệp
 tiến độ số test đã chạy và đã có test sai hay chưa (`progress.early`), trang hiện dòng đó trong lúc máy chấm còn đo độ
 phủ và định vị dòng. Dòng này không kèm input hay đáp án.
 
