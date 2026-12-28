@@ -1451,7 +1451,25 @@
   function progressEarly(p) {
     const e = p && p.early;
     if (!e) return '';
-    return e.wrong ? 'Đã tìm ra test làm code chạy sai. ' : `Đã chạy ${e.tests} test, chưa thấy sai. `;
+    const bad = (e.marks || '').indexOf('x') + 1;
+    if (e.wrong && bad > (e.small || 0)) return 'Code chạy sai ở một test lớn. ';  // bảng kết quả đánh số test lớn khác
+    if (e.wrong) return bad ? `Code chạy sai ở test ${bad}. ` : 'Đã tìm ra test làm code chạy sai. ';
+    return `Đã chạy ${e.tests} test, chưa thấy sai. `;
+  }
+
+  /* Mỗi test một ô, đổi màu khi có kết quả thật của test đó (o đúng, x sai, ? chưa có đáp án để so, . chưa chạy). */
+  function drawRunTests(p) {
+    const box = $('run-tests');
+    const marks = (p && p.early && p.early.marks) || '';
+    box.hidden = !marks;
+    if (box.dataset.marks === marks) return;
+    const old = box.dataset.marks || '';
+    box.dataset.marks = marks;
+    const cls = { o: 'ok', x: 'bad', '?': 'na' };
+    box.innerHTML = Array.from(marks, (m, i) =>
+      `<span class="${cls[m] || ''}${cls[m] && old[i] !== m ? ' fresh' : ''}" style="--i:${Math.min(i, 30)}"></span>`).join('');
+    const n = (c) => marks.split(c).length - 1;
+    box.setAttribute('aria-label', `Đã chạy ${marks.length - n('.')} trên ${marks.length} test, ${n('x')} test sai`);
   }
 
   /* Máy chủ đầy (503): trang tự gửi lại sau RUN_RETRY_S giây, tối đa RUN_RETRY_MAX lần, thay vì bắt sinh viên bấm
@@ -1473,6 +1491,7 @@
     const llmBtn = $('btn-run-llm');
     const step = $('run-step');
     step.textContent = '';
+    drawRunTests(null);
     // nút Sinh test khó trong khung "chưa nên coi là đúng" (needs-llm): nút ở thanh hành động bị ẩn, nên tiến độ
     // phải hiện ở chính khung Kết quả, không chỉ ở khung code phía trên (báo cáo 04/12, lỗi 4)
     const llmProg = $('llm-progress');
@@ -1501,6 +1520,7 @@
           fetch(`/api/run/progress?id=${progressId}`, { credentials: 'same-origin' })
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
+              if (d && d.ok && d.progress && !$('run-busy').hidden) drawRunTests(d.progress);
               const text = d && d.ok ? `${progressEarly(d.progress)}Bước đang làm: ${progressDoing(d.progress, llmTests, d.queue)}` : '';
               if (text && !$('run-busy').hidden && !runRetryNote && step.textContent !== text) {
                 step.textContent = text;

@@ -41,6 +41,8 @@
 /* đổi tab: phần mới hiện mờ dần (phần tắt là display: none, bật lại thì keyframe chạy lại) */
 .results > [data-pane]:not(.is-off):not([hidden]) { animation: m-fade var(--dur-2) var(--ease-out) both; }
 .run-busy:not([hidden]) { animation: m-fade-up var(--dur-2) var(--ease-out) both; }
+/* ô test vừa có kết quả: hiện lần lượt theo thứ tự test */
+.run-tests .fresh { animation: m-pop var(--dur-2) var(--ease-spring) both; animation-delay: calc(var(--i) * 20ms); }
 /* "Bước đang làm" đổi chữ: JS gắn lại class m-swap để chạy keyframe mỗi lần đổi */
 .m-swap { animation: m-fade-up var(--dur-2) var(--ease-out) both; }
 

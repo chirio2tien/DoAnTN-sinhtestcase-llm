@@ -108,15 +108,19 @@ class FirstLookTests(unittest.TestCase):
     def look(self, outs, judge=None, many=False):
         known = {"1\n": "YES", "2\n": "NO", "3\n": "YES"}
         rows = [{"stdout": o, "exit_code": ec, "timed_out": late, "asan_report": None} for o, ec, late in outs]
-        told = []
+        told, marks = [], self.marks = [], []
         with mock.patch.object(orchestrator.sandbox, "run_files", return_value=rows):
-            kept = orchestrator._first_look("/w/user.bin", known, 2.0, judge, many, lambda **f: told.append(f))
+            kept = orchestrator._first_look("/w/user.bin", known, 2.0, judge, many,
+                                            lambda **f: (marks.append(f.pop("marks")), f.pop("small"), told.append(f)),
+                                            [*known, "99\n"])
         return told, list(kept)
 
     def test_right_wrong_and_crash(self):
         yes, no = ("YES", 0, False), ("NO", 0, False)
         self.assertEqual(self.look([yes, no, yes]), ([{"tests": 3, "wrong": False}], ["1\n", "2\n", "3\n"]))
+        self.assertEqual(self.marks, ["ooo."])  # test lớn chưa chạy: "."
         self.assertEqual(self.look([yes, yes])[0], [{"tests": 2, "wrong": True}])
+        self.assertEqual(self.marks, ["ox.."])
         self.assertEqual(self.look([("", 3, False)])[0], [{"tests": 1, "wrong": True}])
 
     def test_timeout_or_killed_while_compilers_are_running_says_nothing(self):

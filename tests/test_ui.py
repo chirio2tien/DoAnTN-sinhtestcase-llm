@@ -924,7 +924,7 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
   });
   await page.route('**/api/run/progress*', (route) => route.fulfill({ status: 200, contentType: 'application/json',
     body: JSON.stringify({ ok: true, progress: { done: ['ingest', 'static', 'generation', 'oracle', 'compile', 'small', 'large', 'boundary', 'coverage'],
-      early: { tests: 21, wrong: false } } }) }));
+      early: { tests: 21, wrong: false, small: 21, marks: 'o'.repeat(21) + '..' } } }) }));
   await page.goto(base + '/');
   await page.click('label[for="src-club-radio"]');
   await page.click('[data-pkg="dem_o_tuong"]');

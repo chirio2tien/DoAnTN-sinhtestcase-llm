@@ -579,7 +579,7 @@ class RunParamTests(unittest.TestCase):
 
         def run(root, **kwargs):
             kwargs["progress"]("ingest")
-            kwargs["progress"].early(tests=12, wrong=True)
+            kwargs["progress"].early(tests=12, wrong=True, small=2, marks="ox")
             kwargs["progress"]("static")
             seen.append(call(f"/api/run/progress?id={pid}")[1]["progress"])
             return self.fake_pipeline([])(root, **kwargs)
@@ -590,7 +590,7 @@ class RunParamTests(unittest.TestCase):
                 mock.patch.object(api_run, "run_pipeline", side_effect=run):
             self.assertEqual(call("/api/run", body)[0], 200)
             self.assertEqual(seen[0]["done"], ["ingest", "static"])
-            self.assertEqual(seen[0]["early"], {"tests": 12, "wrong": True})
+            self.assertEqual(seen[0]["early"], {"tests": 12, "wrong": True, "small": 2, "marks": "ox"})
             self.assertEqual(list(Path(d, "progress").iterdir()), [])
             with mock.patch.object(api_run, "run_pipeline", side_effect=RuntimeError("hỏng")):
                 self.assertEqual(call("/api/run", body)[0], 400)
@@ -675,6 +675,10 @@ class RunParamTests(unittest.TestCase):
                 self.assertEqual(told[-1]["wrong"], wrong)
                 self.assertEqual(r["icpc"]["verdict"] == "AC", not wrong)
                 self.assertGreater(told[0]["tests"], 0)
+                self.assertEqual("x" in told[-1]["marks"], wrong)
+                if wrong:  # số thứ tự trang báo sớm trùng số trong bảng kết quả
+                    first = next(q["id"] for q in r["icpc"]["protocol"] if q["id"] and q["verdict"] == "WA")
+                    self.assertEqual(told[-1]["marks"].index("x") + 1, first)
                 self.assertLess(got.index(told[0]), got.index("localization"))
                 if orchestrator.sandbox.docker_status().get("active") \
                         and float(orchestrator.sandbox.CPUS) >= orchestrator.OVERLAP_CPUS:

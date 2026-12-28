@@ -483,7 +483,9 @@ Trang chấm báo kết quả sơ bộ trước khi có kết quả đầy đủ
 CPU). Test quá giờ lúc này không được kết luận vì CPU đang bận; đề nhiều đáp án thì khác đáp án đã nhớ cũng không báo
 sai. Sau đó, chạy xong test nhỏ, rồi test lớn, orchestrator ghi vào tệp
 tiến độ số test đã chạy và đã có test sai hay chưa (`progress.early`), trang hiện dòng đó trong lúc máy chấm còn đo độ
-phủ và định vị dòng. Dòng này không kèm input hay đáp án.
+phủ và định vị dòng. Kèm dòng đó là một dải
+ô, mỗi test một ô (`marks`: đúng, sai, chưa có đáp án, chưa chạy), đổi màu theo kết quả thật. Số thứ tự test sai chỉ
+ghi với test nhỏ, vì bảng kết quả đánh số test lớn khác. Tệp tiến độ không chứa input hay đáp án.
 
 ---
 

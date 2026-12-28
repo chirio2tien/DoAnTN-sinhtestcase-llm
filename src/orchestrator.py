@@ -243,7 +243,7 @@ def build_judge(spec: dict | None, work: Path):
     return judge
 
 
-def _first_look(binary: str, known: dict[str, str], tl: float, judge, many: bool, tell) -> dict[str, dict]:
+def _first_look(binary: str, known: dict[str, str], tl: float, judge, many: bool, tell, order=()) -> dict[str, dict]:
     """Bản contest vừa biên dịch xong: chạy ngay các test nhỏ đã biết đáp án và báo sơ bộ đúng/sai, trong lúc bản
     sanitizer và bản đo biên còn biên dịch. Trả kết quả để lượt chấm dùng lại. CPU đang bận biên dịch nên test quá giờ
     hay bị giết không được kết luận ở đây: bỏ ra để chạy lại sau (cả lô tối đa 1 giây, cộng một test quá giờ).
@@ -262,9 +262,10 @@ def _first_look(binary: str, known: dict[str, str], tl: float, judge, many: bool
             return judge(t, r["stdout"], known[t])[0]
         return None if many else False
 
-    said = [right(t, r) for t, r in outs.items()]
-    if False in said or (said and None not in said):
-        tell(tests=len(said), wrong=False in said)
+    said = {t: right(t, r) for t, r in outs.items()}
+    if False in said.values() or (said and None not in said.values()):
+        tell(tests=len(said), wrong=False in said.values(), small=len(known),
+             marks="".join({True: "o", False: "x", None: "?"}[said[t]] if t in said else "." for t in order))
     return outs
 
 
@@ -694,7 +695,7 @@ def run_pipeline(
     save_report=False (web): không ghi báo cáo <tên>_last.json/.md ra experiments/results. Mỗi lượt chấm web có thư
     mục tạm riêng nên cũng có một cặp báo cáo riêng, chứa code người nộp, không ai dọn: máy thử ngày 21/11/2026 có 2.532
     file, 2,1 GB, trong khi trang chính sách dữ liệu hứa lượt chấm chỉ giữ 7 ngày.
-    progress (web): hàm progress(giai_đoạn) gọi khi xong mỗi giai đoạn của result["timing"], progress.early(tests, wrong) nếu có (trang chấm hiện bước
+    progress (web): hàm progress(giai_đoạn) gọi khi xong mỗi giai đoạn của result["timing"], progress.early(tests, wrong, small, marks) nếu có (trang chấm hiện bước
     đang làm trong lúc chờ). Lỗi của hàm này không làm hỏng lượt chấm.
     branch_sbfl (web): SBFL lấy thêm điểm theo nhánh (sbfl._branch_scores) để tách dòng điều kiện mọi test đều chạy
     qua; False (thực nghiệm) giữ cách tính theo dòng của các số liệu đã công bố.
@@ -1159,7 +1160,8 @@ def _run(
                 saved = bank.answers(testbank.oracle_id(oracle.code, oracle.runtime), small_suite) if bank else {}
                 known = {t: sample_expected.get(t.strip(), saved.get(t)) for t in small_suite
                          if t.strip() in sample_expected or t in saved}
-                looked = _first_look(compiling[0].result(), known, tl, judge, oracle.checker_verified, progress.early)
+                looked = _first_look(compiling[0].result(), known, tl, judge, oracle.checker_verified, progress.early,
+                                     [*small_suite, *large_suite, *max_suite])
             fast_bin, *instr = sandbox.compile_done(compiling, jobs) if overlap else sandbox.compile_many(jobs)
             if bv_src:
                 bv_compiled = instr.pop()
@@ -1708,11 +1710,17 @@ def _run(
         """Đã có test sai được xác nhận (WA/RE/TLE…, không tính JE thiếu Expected)."""
         return any(b["kind"] not in _NOT_FAIL for b in bugs)
 
-    def _tell_early(more=()) -> None:
+    def _tell_early() -> None:
         """Web: báo ngay đã có test sai hay chưa, trước các bước phân tích (độ phủ, dòng nghi lỗi, độ phức tạp)."""
         if getattr(progress, "early", None):
-            progress.early(tests=len({*outcomes, *(t.strip() for t in more)}), wrong=_confirmed())
+            kinds = {k: o["kind"] for k, o in outcomes.items()}
+            kinds.update((s["input"].strip(), s["kind"]) for s in stress_results if s["kind"] != "skipped")
+            order = dict.fromkeys(t.strip() for t in [*tests_to_run, *not_run, *big_suite])
+            progress.early(tests=len(kinds), wrong=_confirmed(), small=len(tests_to_run), marks="".join(
+                "." if t not in kinds else "o" if kinds[t] == "ok" else "?" if kinds[t] in _NOT_FAIL else "x" for t in order))
 
+    stress_results: list[dict] = []
+    big_suite = [*large_suite, *max_suite]
     _tell_early()
     lap("small")
 
@@ -1725,7 +1733,6 @@ def _run(
 
     # Suite thuật toán đầy đủ = test nhỏ + test lớn: chạy test lớn TRƯỚC khi đo độ phủ để LLM chỉ
     # nhận các nhánh mà cả suite thuật toán (BVA/random/special, nhỏ lẫn lớn) chưa phủ
-    stress_results = []
     tier_of = {t.strip(): "large" for t in large_suite}
     tier_of.update({t.strip(): "max" for t in max_suite if t.strip() not in tier_of})
     max_suite = [t for t in max_suite if tier_of[t.strip()] == "max"]
@@ -1782,13 +1789,13 @@ def _run(
                                "time_ms": round(ur["elapsed_s"] * 1000) if ur.get("elapsed_s") is not None else None})
         if subtasks and kind not in _NOT_FAIL:
             failed_tiers.add(tier)
+        _tell_early()
     result["stress_tests"] = stress_results
     stress_tle = {s["input"].strip() for s in stress_results if s["kind"] == "tle"}
     if stress_results:
         checked = sum(s["correctness_checked"] for s in stress_results)
         log("generator", f"large runtime checks={len(stress_results)} "
                          + (f"(reference so đúng/sai {checked} test)" if checked else "(no brute / no AC claim)"))
-    _tell_early(st["input"] for st in stress_results if st["kind"] != "skipped")
     lap("large")
 
     # Độ phủ biên (mọi cấu hình, kể cả không LLM): bản đo biên = mã gốc cài lời gọi đo ở mọi so sánh/phép

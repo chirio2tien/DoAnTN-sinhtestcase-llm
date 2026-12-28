@@ -1170,7 +1170,8 @@ def _progress_writer(progress_id: str | None):
     if path is None:
         return None
     done: list[str] = []
-    early: dict = {}  # {"early": {"tests": số test đã chạy, "wrong": đã có test sai chưa}}, trang báo trước khi có kết quả
+    early: dict = {}  # {"early": {"tests": số test đã chạy, "wrong": đã có test sai chưa, "small": số test nhỏ ở đầu marks,
+    # "marks": mỗi test một ký tự o/x/?/.}}, trang báo trước khi có kết quả
     t0 = time.time()
 
     def write(stage: str | None = None) -> None:
