@@ -246,6 +246,53 @@ class MultiplyBoundTests(unittest.TestCase):
         self.assertEqual(n["max"], 100)
 
 
+class PastedCharacterTests(unittest.TestCase):
+    """Góp ý 28/12/2026: ký tự lạ khi chép đề từ web / PDF làm code đúng bị WA, mất ví dụ, hoặc đọc sai cận mà không báo."""
+
+    TEXT = ("Tổng dãy\n\nCho dãy.\n\nInput\nDòng đầu chứa số nguyên n ({n}). Dòng hai chứa n số nguyên a_i ({a}).\n\n"
+            "Output\nIn ra tổng.\n\nVí dụ\nInput\n3\n-1 2 3\nOutput\n4\n")
+
+    def bounds(self, n="1 ≤ n ≤ 10", a="-1000 ≤ a_i ≤ 1000"):
+        data = yaml.safe_load(parse_pasted(self.TEXT.format(n=n, a=a)).constraints_yaml)
+        return [(f["min"], f["max"]) for f in data["input_format"]]
+
+    def test_odd_characters_in_sample(self):
+        import unicodedata
+        text = self.TEXT.format(n="1 ≤ n ≤ 10", a="|a_i| ≤ 9")
+        for name, bad in (("dấu cách không ngắt", text.replace("-1 2 3", "-1\xa02\u20093")),
+                          ("dấu trừ dài", text.replace("-1 2", "\u22121 2")), ("gạch ngang", text.replace("-1 2", "–1 2")),
+                          ("ký tự ẩn", text.replace("-1 2 3", "\u200b-1 2\ufeff 3\u200b")),
+                          ("số toàn góc", text.replace("-1 2 3", "-１ ２ ３")), ("CRLF", text.replace("\n", "\r\n")),
+                          ("NFD", unicodedata.normalize("NFD", text)), ("surrogate lẻ", text.replace("Cho", "\ud83dCho"))):
+            p = parse_pasted(bad)
+            self.assertEqual([(s.input_text, s.output_text) for s in p.samples], [("3\n-1 2 3", "4")], name)
+            p.statement.encode("utf-8")
+
+    def test_superscripts_and_dash_in_prose_survive(self):
+        p = parse_pasted(self.TEXT.format(n="1 ≤ n ≤ 2·10⁵", a="|a_i| ≤ 9").replace("Cho dãy.", "Đoạn 1–5 – x² và 😀."))
+        self.assertIn("Đoạn 1–5 – x² và 😀.", p.statement)
+
+    def test_bound_notations(self):
+        for n in ("1 ≤ n ≤ 200,000", "1 ≤ n ≤ 200.000", "1 ⩽ n ⩽ 2⋅10^5", "1 =< n =< 2×10^5", "1 ≤ n ≤ 2*10**5",
+                  "1 ≤ \U0001d45b ≤ 2×10^5", "1 \u200b≤ n ≤ 2×10^5\u200b", "n ≤ 2×10^5", "n không quá 2×10^5",
+                  "n không vượt quá 200.000", "0 < n ≤ 2*10^5", "1 ≤ n < 200001", "30% test có n ≤ 100, còn lại n ≤ 200000"):
+            self.assertEqual(self.bounds(n=n)[0], (1, 200000), n)
+
+    def test_two_sided_bound_wins(self):
+        """Cận một vế chỉ dùng khi đề không có cận hai vế: subtask nhỏ hơn hay cận âm của danh sách biến không bị mất."""
+        self.assertEqual(self.bounds(n="1 ≤ n ≤ 200000; subtask 1: n ≤ 10")[0], (1, 200000))
+        self.assertEqual(self.bounds(a="-1000 ≤ b, a_i ≤ 1000")[1], (-1000, 1000))
+
+    def test_absolute_value_and_condition(self):
+        self.assertEqual(self.bounds(a="|a_i| ≤ 10^9")[1], (-10**9, 10**9))
+        self.assertGreater(self.bounds(n="nếu n ≤ 2 thì in 0")[0][1], 2)
+
+    def test_decimal_is_not_thousands(self):
+        from src.problem_ingest.ingest import _plain_bounds
+        self.assertIn("≤ 200.000", _plain_bounds("số thực x, 0 ≤ x ≤ 200.000"))
+        self.assertIn("≤ 200000", _plain_bounds("số nguyên x, 0 ≤ x ≤ 200.000"))
+
+
 class LongSampleTests(unittest.TestCase):
     """Góp ý 20/12/2026: dán đề n ≤ 5·10^5 kèm ví dụ dài bị từ chối "Đề quá dài (tối đa 30000 ký tự)" vì giới hạn tính
     cả ví dụ. Giới hạn giờ chỉ tính phần chữ của đề; ví dụ dài được lược khi gửi LLM."""

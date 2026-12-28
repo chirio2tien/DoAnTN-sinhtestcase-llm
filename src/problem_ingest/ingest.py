@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from html import unescape
 from pathlib import Path
@@ -414,9 +415,24 @@ def strip_samples(text: str) -> str:
     return text or ""
 
 
+_HIDDEN = re.compile("[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad\ud800-\udfff\x00-\x08\x0e-\x1f\x7f]")
+_SPACES = re.compile("[\u00a0\u2000-\u200a\u202f\u205f\u3000\x0b\x0c]")
+# chữ, số toàn góc (１ ａ) và chữ nghiêng / đậm kiểu toán (𝑛 𝟓 ℎ); không đổi số mũ ⁵ như NFKC cả đoạn
+_WIDE = re.compile("[\uff0b\uff0d\uff10-\uff19\uff21-\uff3a\uff41-\uff5a\u210e\U0001d400-\U0001d7ff]")
+
+
+def clean_chars(text: str) -> str:
+    """Đưa ký tự lạ khi chép đề từ web / PDF về ký tự thường (góp ý 28/12/2026): dấu cách không ngắt, dấu trừ dài, ký tự
+    ẩn, số toàn góc nằm trong ví dụ làm code đúng đọc sai input (WA oan); chữ Việt có dấu tách rời (NFD) làm mất ví dụ."""
+    text = re.sub("\r\n?|[\u2028\u2029]", "\n", text)
+    text = _SPACES.sub(" ", _HIDDEN.sub("", text))
+    text = _WIDE.sub(lambda m: unicodedata.normalize("NFKC", m.group()), unicodedata.normalize("NFC", text))
+    return re.sub(r"(?<!\S)–(?=\d)", "-", text.replace("\u2212", "-"))
+
+
 def parse_pasted(text: str) -> Problem:
     """Parse đề dán tay: tách sample theo Input/Output markers."""
-    text = (text or "").strip()
+    text = clean_chars(text or "").strip()
     if not text:
         raise ValueError("Nội dung dán trống")
 
@@ -537,6 +553,9 @@ def _parse_hi(hi: str) -> int:
         return int(m.group(1)) ** int(m.group(2))
     if re.fullmatch(r"(?i)\d+e\d+", hi):
         return int(float(hi))
+    m = re.fullmatch(r"(\d+)\*(\d+)", hi)
+    if m:
+        return int(m.group(1)) * int(m.group(2))
     return int(hi)
 
 
@@ -596,12 +615,53 @@ def _widen_by_samples(data: dict, samples: list | None) -> list[str]:
     return notes
 
 
+_LE = r"(?:≤|<=)"
+_VARS = r"[a-zA-Z]\w*(?:\s*,\s*[a-zA-Z]\w*)*"
+
+
+def _plain_bounds(text: str) -> str:
+    """Các cách ghi cận khác → dạng "1 ≤ n ≤ 200000" (góp ý 28/12/2026: trước đây đọc ra 200 hoặc dùng mặc định 50):
+    ⩽, =<, 10**5, 200,000, 200.000, 1 < n < X. Cận chỉ có một vế (n ≤ X, n không quá X, |x| ≤ X) thêm thành dòng ở cuối
+    để cận hai vế có sẵn trong đề được ưu tiên; nhiều vế (subtask) thì lấy số lớn nhất."""
+    text = re.sub(r"[⩽≦]|=<", "≤", text)
+    text = re.sub(r"(\d)\*\*(?=\d)", r"\1^", text)
+    # nhóm nghìn chỉ gộp ở vị trí của cận; đề có số thực thì 200.000 là số thập phân
+    real = re.search(r"số thực|\breal\b|floating|decimal", text, re.I)
+    group = r"[1-9]\d{0,2}(?:,\d{3})+" + ("" if real else r"|[1-9]\d{0,2}(?:\.\d{3})+")
+    join = lambda m: re.sub(r"[.,](?=\d{3})", "", m.group())  # noqa: E731
+    text = re.sub(rf"(?:≤|<=?|quá|exceed|at most)\s*(?:{group})(?![\d^]|[.,]\d)", join, text)
+    text = re.sub(rf"(?<![\d.,^])(?:{group})(?=\s*(?:≤|<))", join, text)
+    # dấu nhỏ hơn hẳn, khi có số ở cả hai đầu
+    text = re.sub(rf"({_NUM}\s*(?:≤|<=?)\s*{_VARS})\s*<(?!=)\s*({_NUM})",
+                  lambda m: f"{m.group(1)} ≤ {_parse_hi(m.group(2)) - 1}", text)
+    text = re.sub(rf"(?<![\w^]){_LO}\s*<(?!=)\s*({_VARS}\s*{_LE}\s*{_NUM})",
+                  lambda m: f"{_parse_lo(m.group(1)) + 1} ≤ {m.group(2)}", text)
+    both = {n for m in re.finditer(rf"{_NUM}\s*{_LE}\s*({_VARS}(?:\s*{_LE}\s*{_VARS})*)\s*{_LE}\s*{_NUM}", text)
+            for n in re.findall(r"[a-zA-Z]\w*", m.group(1))}
+    one: dict[str, int] = {}
+    for m in re.finditer(rf"(?<![\w|])({_VARS})\s*(≤|<=?)\s*({_NUM})(?![\d.])", text):
+        if re.search(r"(?:nếu|khi|\bif|\bwhen)\s*$", text[:m.start()][-12:], re.I):
+            continue  # "nếu n ≤ 2 thì in…" không phải giới hạn của đề
+        for name in re.split(r"\s*,\s*", m.group(1)):
+            if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]{0,3}", name) and name not in ("i", "j"):
+                one[name] = max(one.get(name, 0), _parse_hi(m.group(3)) - (m.group(2) == "<"))
+    for m in re.finditer(rf"(?<!\w)([a-zA-Z](?:_\w{{1,2}}|\d)?)\s+(?:không\s+(?:vượt\s+)?quá|(?:does|do)\s+not\s+exceed"
+                         rf"|(?:is\s+)?at\s+most)\s+({_NUM})(?![\d.])", text, re.I):
+        one[m.group(1)] = max(one.get(m.group(1), 0), _parse_hi(m.group(2)))
+    lines = [f"1 ≤ {name} ≤ {hi}" for name, hi in one.items() if hi >= 1 and name not in both]
+    for m in re.finditer(rf"\|\s*([a-zA-Z]\w*)\s*\|\s*{_LE}\s*({_NUM})(?![\d.])", text):
+        if m.group(1) not in both | {"s", "t", "S", "T"}:  # |s| là độ dài xâu
+            hi = _parse_hi(m.group(2))
+            lines.append(f"-{hi} ≤ {m.group(1)} ≤ {hi}")
+    return text + "".join("\n" + line for line in lines)
+
+
 def extract_constraints_from_text(text: str, samples: list | None = None) -> str:
     """Regex bound + suy luận structure stdin từ sample/Input → constraints.yaml."""
     from .structure import merge_constraints_with_structure
 
-    text = _clean_tex((text or "").replace("\u2009", " ").replace("\xa0", " "))
-    text = text.replace(r"\cdot", "⋅").replace(r"\times", "*").replace("\u2212", "-")  # dấu trừ Unicode (−)
+    text = _clean_tex(clean_chars(text or ""))
+    text = text.replace(r"\cdot", "⋅").replace(r"\times", "*")
     # số mũ viết bằng chữ số mũ: 10¹⁸ → 10^18 (trước đây đọc thành 10)
     text = re.sub(r"(\d)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: m.group(1) + "^" + m.group(2).translate(_SUP), text)
     # tích viết kiểu khác (góp ý 20/12/2026, "5×10^5" đọc ra 5): 5×10^5, 5 x 10^5, 5.10^5 → 5*10^5; 10^5*5 → 5*10^5
@@ -610,6 +670,7 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
     # nhóm nghìn ngay sau ≤: "n ≤ 500 000" → 500000 (chỉ sau ≤, để không gộp các số cách nhau ở chỗ khác)
     text = re.sub(r"((?:≤|<=)\s*)(\d{1,3}(?:[ \u202f]\d{3})+)(?![\d^])",
                   lambda m: m.group(1) + re.sub(r"[ \u202f]", "", m.group(2)), text)
+    statement, text = text, _plain_bounds(text)
     vars_found: list[dict] = []
     seen: set[str] = set()
 
@@ -665,7 +726,7 @@ def extract_constraints_from_text(text: str, samples: list | None = None) -> str
         vars_found = [{"name": "n", "type": "int", "min": 1, "max": 100}]
 
     data = merge_constraints_with_structure(
-        vars_found, statement=text, samples=samples
+        vars_found, statement=statement, samples=samples
     )
     _edge_rules(data, text)
     _sum_limits(data, text)
