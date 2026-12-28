@@ -256,7 +256,7 @@ const result = {
       expected: SECRET, expected_full: SECRET }] },
   bugs: [{ input: '5\n', kind: 'logic_mismatch', user: '17', brute: SECRET, line: 1 }],
   tests: [{ id: 1, input: '5\n', ok: false, kind: 'logic_mismatch', user: '17', brute: SECRET }],
-  explanation: `Đáp án là ${SECRET}`
+  explanation: `Đáp án là ${SECRET}`, explain_pending: true
 };
 (async () => {
   const browser = await chromium.launch();
@@ -267,6 +267,8 @@ const result = {
   let asks = 0;
   const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route('**/api/run', (route) => route.fulfill(json({ ok: true, run_id: 'r1', result })));
+  let sent = null;  // kết quả hiện trước, lời giải thích LLM viết tới sau (POST /api/explain)
+  await page.route('**/api/explain', (route) => { sent = route; });
   await page.route('**/api/reveal', (route) => { reveals++; route.fulfill(json({ ok: true, result })); });
   await page.route('**/api/ask', (route) => { asks++; route.fulfill(json({ ok: true, intent: 'why_wrong',
     answer: 'Xem lại dòng 1.', llm: false, evidence: { verdict: 'WA' }, focus_lines: [] })); });
@@ -279,13 +281,18 @@ const result = {
   await page.waitForSelector('#panel-results:not([hidden])');
   const judged = await page.evaluate(() => { const el = document.getElementById('verdict-problem');
     return el && !el.hidden ? el.innerText : null; });
+  const explain = () => page.evaluate(() => document.getElementById('explain-body').textContent);
+  const waiting = await explain();
+  while (!sent) await page.waitForTimeout(20);
+  await sent.fulfill(json({ ok: true, explanation: 'LLM giải thích dòng 1' }));
+  await page.waitForFunction(() => document.getElementById('explain-body').textContent.includes('LLM giải thích dòng 1'));
   const form = !!(await page.$('#f-predict-out'));
   const shown = await page.evaluate((s) => document.getElementById('cx-card').innerText.includes(s), SECRET);
   await page.evaluate(() => { document.getElementById('chat-text').value = 'tại sao sai';
     document.getElementById('chat-form').requestSubmit(); });
   await page.waitForFunction(() => document.getElementById('chat-box').textContent.includes('Xem lại dòng 1.'));
   const chat = await page.evaluate(() => document.getElementById('chat-box').textContent);
-  console.log(JSON.stringify({ form, shown, reveals, asks, guess_note: chat.includes('Đoán trước'), judged, errors }));
+  console.log(JSON.stringify({ waiting, form, shown, reveals, asks, guess_note: chat.includes('Đoán trước'), judged, errors }));
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -983,8 +990,8 @@ const result = { problem: 'Đếm ô tường', package: 'dem_o_tuong', withheld
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
-# Chuẩn bị đề khi tải đề (05/12/2026). /api/prepare bị chặn trong trình duyệt: lần đầu đề chưa chuẩn bị, bắt đầu gõ code
-# thì xin chuẩn bị, máy chủ báo đang chuẩn bị rồi xong; mở lại cùng đề thì báo sẵn sàng ngay. In JSON: dòng trạng thái
+# Chuẩn bị đề khi tải đề (05/12/2026). /api/prepare bị chặn trong trình duyệt: lần đầu đề chưa chuẩn bị, trang
+# tự xin chuẩn bị, máy chủ báo đang chuẩn bị rồi xong; mở lại cùng đề thì báo sẵn sàng ngay. In JSON: dòng trạng thái
 # ở từng bước và cờ start của các yêu cầu đã gửi.
 PREP = r"""
 const { chromium } = require('playwright');
@@ -1010,10 +1017,9 @@ const [base] = process.argv.slice(2);
   await page.click('label[for="src-club-radio"]');
   await page.click('[data-pkg="dem_o_tuong"]');
   await page.waitForFunction(() => document.getElementById('problem-title').textContent === 'Đếm ô tường');
-  await page.waitForTimeout(500);
   const loaded = await line();
-  await page.fill('#code-buggy', 'int main() { return 0; }\n');
-  await page.waitForFunction(() => document.getElementById('problem-prep').innerText === 'Đang chuẩn bị test…');
+  await page.waitForFunction(() => { const el = document.getElementById('problem-prep');
+    return !el.hidden && el.innerText === 'Đang chuẩn bị test…'; });
   const typing = await line();
   done = true;
   await page.waitForFunction(() => document.getElementById('problem-prep').innerText === 'Test đã sẵn sàng');
@@ -1150,9 +1156,9 @@ class ProblemSwitchTests(unittest.TestCase):
         self.assertEqual(out["title"], "Sai kết quả ở test 1")  # không ghi "trên 5 test" cạnh "0/1 test đúng"
         self.assertEqual(out["stats"][:3], ["0/1test đúng", "5test đã chạy", "4chưa so được"])
 
-    def test_problem_is_prepared_once_code_typing_starts_and_known_at_once_next_time(self):
+    def test_problem_is_prepared_right_after_loading_and_known_at_once_next_time(self):
         out = self.switch("", self.prep)
-        self.assertEqual(out["loaded"], "")  # chưa chuẩn bị, chưa gõ code: không xin máy chủ làm gì
+        self.assertEqual(out["loaded"], "")  # vừa tải: chưa xin máy chủ làm gì
         self.assertEqual((out["typing"], out["ready"], out["again"]),
                          ("Đang chuẩn bị test…", "Test đã sẵn sàng", "Test đã sẵn sàng"))
         first = out["starts"].index(True)
@@ -1240,6 +1246,7 @@ class ProblemSwitchTests(unittest.TestCase):
 
     def test_wrong_answer_shows_expected_and_answers_questions_without_guessing(self):
         out = self.switch("guess", self.guess)
+        self.assertIn("Đang viết lời giải thích", out["waiting"])
         self.assertEqual((out["form"], out["shown"], out["reveals"], out["asks"], out["guess_note"], out["errors"]),
                          (False, True, 0, 1, False, []))
 

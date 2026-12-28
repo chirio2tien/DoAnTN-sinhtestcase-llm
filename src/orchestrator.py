@@ -604,6 +604,23 @@ def _finish_compilation_error(result, problem, source, stderr, *, via: str, log,
     return result
 
 
+def explain_first(result: dict, bug: dict, source: str, statement: str, offline: bool = False) -> str:
+    """Giải thích lỗi đầu tiên của lượt chấm từ bằng chứng trong result (dùng cả khi xin bản LLM sau, api_run.explain)."""
+    return explain_bug(
+        source,
+        bug["input"],
+        bug.get("user") or "",
+        bug.get("brute") or "",
+        bug["kind"],
+        # TLE: giải thích vì sao chậm từ số đo (độ phức tạp, dòng nóng) thay vì in cả input lớn
+        facts={"complexity": result.get("complexity"), "tle_profile": result.get("tle_profile")}
+        if bug["kind"] == "tle" else None,
+        statement=statement,
+        line=(result.get("localization") or {}).get("line") or bug.get("line"),  # dòng tab Dòng nghi ngờ hiện
+        **({"offline": True} if offline else {}),
+    )
+
+
 def run_pipeline(
     benchmark_dir: str,
     user_requested_hint: bool = False,
@@ -626,8 +643,11 @@ def run_pipeline(
     progress=None,
     save_report: bool = True,
     prepare_only: bool = False,
+    llm_later: bool = False,
 ) -> dict:
-    """prepare_only (web, POST /api/prepare): chỉ chuẩn bị đề, dừng sau bước oracle: bộ test, lời giải tham chiếu, đáp
+    """llm_later (web): trả kết quả mà không chờ LLM viết chữ. Lời giải thích là bản tự động kèm
+    result["explain_pending"], trang xin bản LLM sau (api_run.explain); bảng điểm không gọi LLM (trang không hiện).
+    prepare_only (web, POST /api/prepare): chỉ chuẩn bị đề, dừng sau bước oracle: bộ test, lời giải tham chiếu, đáp
     án vào kho test (cần test_bank). Lượt Kiểm tra sau đó của cùng đề chỉ còn biên dịch và chạy bài nộp.
     save_report=False (web): không ghi báo cáo <tên>_last.json/.md ra experiments/results. Mỗi lượt chấm web có thư
     mục tạm riêng nên cũng có một cặp báo cáo riêng, chứa code người nộp, không ai dọn: máy thử ngày 21/11/2026 có 2.532
@@ -723,7 +743,7 @@ def run_pipeline(
             test_paths=test_paths, llm_staged=llm_staged, fail_fast=fail_fast, test_bank=test_bank,
             checker=checker, subtasks=subtasks, consensus=consensus, official_tests=official_tests,
             reference_private=reference_private, print_summary=print_summary, branch_sbfl=branch_sbfl,
-            progress=progress, save_report=save_report, prepare_only=prepare_only,
+            progress=progress, save_report=save_report, prepare_only=prepare_only, llm_later=llm_later,
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -738,6 +758,7 @@ def _run(
     official_tests: list[tuple[str, str]] | None = None, reference_private: bool = False,
     print_summary: bool = True, branch_sbfl: bool = False, progress=None, save_report: bool = True,
     prepare_only: bool = False,
+    llm_later: bool = False,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -1049,7 +1070,10 @@ def _run(
             # Biên dịch đúng file user.cpp vừa ghi từ submission — bản contest (g++ -O2 như
             # Codeforces) quyết định CE và dùng đo TLE/độ phức tạp
             assert_file_matches_source(user_src, source_text)
-            fast_bin = sandbox.compile_program(str(user_src), work_dir=str(work))
+            fast_bin, *instr = sandbox.compile_many([{"source_path": str(user_src), "work_dir": str(work), "mode": m}
+                                                     for m in [None, *([compile_mode] if compile_mode else [])]])
+            if isinstance(fast_bin, Exception):
+                raise fast_bin
         except sandbox.CompileError as exc:
             raw = exc.stderr or str(exc)
             nice = sandbox.humanize_compile_stderr(raw)
@@ -1078,7 +1102,9 @@ def _run(
         user_bin = fast_bin
         if compile_mode:
             try:
-                user_bin = sandbox.compile_program(str(user_src), work_dir=str(work), mode=compile_mode)
+                if isinstance(instr[0], Exception):
+                    raise instr[0]
+                user_bin = instr[0]
             except Exception as exc:
                 log("sandbox", f"build {compile_mode} lỗi — chạy bản contest, không sanitizer/coverage: {str(exc)[:160]}")
                 use_cov = False
@@ -2140,20 +2166,11 @@ def _run(
             log("judge", f"lỗi đầu tiên: {kind} ở {stage} sau {i} test, {seconds:.2f}s")
 
     if uniq:
-        b0 = uniq[0]
-        explanation = explain_bug(
-            analysis["source"],
-            b0["input"],
-            b0.get("user") or "",
-            b0.get("brute") or "",
-            b0["kind"],
-            # TLE: giải thích vì sao chậm từ số đo (độ phức tạp, dòng nóng) thay vì in cả input lớn
-            facts={"complexity": result.get("complexity"), "tle_profile": result.get("tle_profile")}
-            if b0["kind"] == "tle" else None,
-            statement=getattr(problem, "statement", "") or "",
-            line=(result.get("localization") or {}).get("line") or b0.get("line"),  # dòng tab Dòng nghi ngờ hiện
-        )
+        explanation = explain_first(result, uniq[0], analysis["source"], getattr(problem, "statement", "") or "",
+                                    offline=llm_later)
         result["explanation"] = explanation
+        result["explain_pending"] = (llm_later and uniq[0]["kind"] != "no_expected"
+                                     and llm_client.available("explain"))
         log("explainer", explanation[:160].replace("\n", " "))
         all_pass = False
     else:
@@ -2209,6 +2226,7 @@ def _run(
         executed_exact=exact_ok,
         checked_tests=checked_tests,
         sample_tests=len(sample_tests),
+        use_llm=not llm_later,
     )
     result["scorecard"] = scorecard
     result["judge"] = scorecard.get("judge")

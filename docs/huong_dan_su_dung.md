@@ -167,7 +167,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 | `DOANTN_USE_DOCKER` | `1` | `0`/`false`/`False` → không dùng Docker, chạy bằng trình biên dịch local (không cô lập; chỉ bỏ các biến môi trường có tên chứa `KEY`/`TOKEN`/`SECRET`… khỏi chương trình được chạy) |
 | `DOANTN_SANDBOX_IMAGE` | `doantn-sandbox` | Tên image |
 | `DOANTN_MEMORY` | `512m` | `docker run --memory` |
-| `DOANTN_CPUS` | `1` | `docker run --cpus` |
+| `DOANTN_CPUS` | trống | `docker run --cpus`; trống = mọi CPU của máy. Từ 2 trở lên thì biên dịch hai bản cùng lúc |
 | `DOANTN_PIDS` | `128` | `docker run --pids-limit` |
 | `DOANTN_DOCKER_COMPILE_TIMEOUT` | `90` | Giây tối đa cho một lần biên dịch trong Docker |
 | `DOANTN_BV_OUT` | — | Nội bộ: sandbox tự đặt cho bản đo biên. **Không** tự đặt |
@@ -612,8 +612,8 @@ Lượt chấm trên web còn tiết kiệm theo hai cách, cả hai không đ�
   chỉ bỏ các test và đáp án đã lưu; kho đầy lại từ các lượt nộp sau.
 - **Chuẩn bị đề khi tải đề** (`POST /api/prepare`, `api_run.prepare_live`): vừa tải đề (link Codeforces, dán tay, kho
   đề, ví dụ mẫu), trang chấm hỏi máy chủ đề này đã có trong kho test chưa. Đã có bộ test, lời giải tham chiếu và đáp án
-  thì dòng dưới tên đề hiện "Test đã sẵn sàng" ngay. Chưa có thì khi người học bắt đầu gõ code, hoặc sau 20 giây ở
-  trang, máy chủ chạy pipeline tới hết bước oracle trong nền (dòng trạng thái: "Đang chuẩn bị test…"): sinh bộ test,
+  thì dòng dưới tên đề hiện "Test đã sẵn sàng" ngay. Chưa có thì 1,5 giây sau khi tải đề
+  máy chủ chạy pipeline tới hết bước oracle trong nền (dòng trạng thái: "Đang chuẩn bị test…"): sinh bộ test,
   viết lời giải bằng LLM nếu kho chưa có (token tính cho người tải đề), tính đáp án cho test nhỏ và bỏ phiếu cho test
   lớn. Nhiều người tải cùng đề thì chỉ chuẩn bị một lần; bấm Kiểm tra khi đề đang chuẩn bị thì lượt chấm chờ bước đó
   xong (tối đa 180 s) thay vì tự làm lại. Mỗi lần chuẩn bị giữ một worker, nên cùng lúc chỉ chuẩn bị tối đa nửa số

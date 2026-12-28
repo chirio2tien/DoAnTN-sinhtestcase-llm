@@ -296,9 +296,11 @@ def generate_checker(
     language: str = "cpp",
     work_dir: str | None = None,
     max_retries: int = 3,
+    first=None,
 ) -> tuple[str | None, str | None, bool]:
     """Sinh checker (special judge) qua LLM, compile, verify bằng sample.
     LLM đôi khi sinh code dở dang/lỗi logic — thử lại vài lần trước khi bỏ cuộc.
+    first: Future của lời gọi LLM đầu tiên đã gửi trước (generate_consensus_oracle), cùng prompt và số mẫu.
     Trả về (code, binary_path, verified). Không có API → (None, None, False).
     """
     if not llm.available("checker"):
@@ -311,7 +313,8 @@ def generate_checker(
     last_code: str | None = None
     for attempt in range(1, max_retries + 1):
         try:
-            code = _call_llm_for_checker(problem, try_lang, sample=attempt - 1)
+            code = (first.result() if first is not None and attempt == 1 and try_lang == "cpp"
+                    else _call_llm_for_checker(problem, try_lang, sample=attempt - 1))
         except Exception:
             continue
         last_code = code
@@ -520,7 +523,7 @@ def cross_check(a: BruteForceResult, b: BruteForceResult, tests: list[str]) -> b
     return True
 
 
-def _attach_checker(result: BruteForceResult, problem: Problem, work_dir: str | None) -> None:
+def _attach_checker(result: BruteForceResult, problem: Problem, work_dir: str | None, first=None) -> None:
     """Sinh checker (special judge) song song — dùng khi đề có nhiều đáp án đúng.
     Best-effort: không có API/không compile/không verify được thì bỏ qua, oracle vẫn
     dùng exact-compare như trước (không đổi hành vi mặc định).
@@ -528,7 +531,7 @@ def _attach_checker(result: BruteForceResult, problem: Problem, work_dir: str | 
     if not _have_api("checker") or getattr(problem, "user_checker", False):  # đã có trình chấm do người dùng chọn
         return
     try:
-        code, checker_bin, ok = generate_checker(problem, work_dir=work_dir)
+        code, checker_bin, ok = generate_checker(problem, work_dir=work_dir, **({"first": first} if first else {}))
     except Exception:
         return
     result.checker_binary_path = checker_bin
@@ -669,6 +672,17 @@ def vote_answer(result: BruteForceResult, text: str, match=None, timeout_s: floa
     return None
 
 
+def _background(job):
+    """Chạy một lời gọi LLM ở luồng riêng (bản sao contextvars như _parallel) → Future."""
+    import concurrent.futures as cf
+    import contextvars
+
+    pool = cf.ThreadPoolExecutor(max_workers=1)
+    future = pool.submit(contextvars.copy_context().run, job)
+    pool.shutdown(wait=False)
+    return future
+
+
 def _parallel(jobs: list) -> tuple[list, Exception | None]:
     """Chạy các lời gọi LLM cùng lúc, giữ thứ tự. Mỗi việc chạy trong bản sao contextvars của luồng gọi (thống kê
     token, người dùng, chế độ riêng tư của lượt chấm). Việc lỗi → None, kèm ngoại lệ đầu tiên để dừng gọi tiếp."""
@@ -704,21 +718,31 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
     good: list[tuple[int, str, str, str]] = []  # (thứ tự, code, binary, kiểu prompt)
     calls, k, fixed, llm_exc = 0, 0, 0, None
 
-    def check(idx: int, round_: int, code: str) -> dict | None:
-        """Biên dịch + chạy ví dụ (tuần tự: sandbox Docker là một phiên chung của tiến trình). Qua → None, sai →
-        lỗi cụ thể cho lời gọi sửa."""
-        src = work / f"consensus_{idx + 1}_{round_}.cpp"
-        src.write_text(code, encoding="utf-8")
+    def build(items: list[tuple[int, int, str]]) -> list:
+        """[(thứ tự, đợt, code)] → [bản chạy | ngoại lệ], biên dịch song song."""
+        jobs = []
+        for idx, round_, code in items:
+            src = work / f"consensus_{idx + 1}_{round_}.cpp"
+            src.write_text(code, encoding="utf-8")
+            jobs.append({"source_path": str(src), "work_dir": str(work)})
+        return sandbox.compile_many(jobs)
+
+    def check(idx: int, round_: int, code: str, binary) -> dict | None:
+        """Chạy ví dụ (tuần tự: sandbox Docker là một phiên chung của tiến trình). Qua → None, sai → lỗi cụ thể cho
+        lời gọi sửa."""
         failed: dict = {}
-        try:
-            binary = sandbox.compile_program(str(src), work_dir=str(work))
-        except Exception as exc:
-            binary, failed["msg"] = None, f"lỗi biên dịch: {' '.join(str(exc).split())[:300]}"
+        if isinstance(binary, Exception):
+            binary, failed["msg"] = None, f"lỗi biên dịch: {' '.join(str(binary).split())[:300]}"
         if binary and _verify_samples(binary, problem.samples, match=match, fail=failed):
             kind = makers[idx % 2][0]
             good.append((idx, code, binary, kind if round_ == 0 else kind + "+sửa"))
             return None
         return failed
+
+    # Trình chấm chỉ cần đề: gửi cùng lúc với các lời giải thay vì chờ lời giải xong mới hỏi (đỡ một lượt chờ LLM)
+    checker = (_background(lambda: _call_llm_for_checker(problem))
+               if _have_api("checker") and llm.available("checker") and not getattr(problem, "user_checker", False)
+               else None)
 
     # Các lời gọi LLM của một đợt chạy song song (mỗi lời gọi 10–20 giây; tuần tự 4 lời gọi là phần lớn thời gian
     # chấm đề chưa có lời giải). Mỗi đợt: sinh đủ số bản còn thiếu, kiểm từng bản, rồi sửa các bản sai ví dụ một lần.
@@ -729,8 +753,9 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
         codes, llm_exc = _parallel([lambda i=i: makers[i % 2][1](i // 2) for i in batch])
         calls += sum(c is not None for c in codes)
         retry = []
-        for idx, code in zip(batch, codes):
-            failed = None if code is None else check(idx, 0, code)
+        wrote = [(idx, code) for idx, code in zip(batch, codes) if code is not None]
+        for (idx, code), binary in zip(wrote, build([(i, 0, c) for i, c in wrote])):
+            failed = check(idx, 0, code, binary)
             if failed is not None:
                 retry.append((idx, code, failed.get("msg", "")))
         retry = retry[:max_calls - calls] if llm_exc is None else []
@@ -738,7 +763,9 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
                                     for i, c, m in retry])
         llm_exc = llm_exc or fix_exc
         calls += sum(c is not None for c in fixes)
-        fixed += sum(code is not None and check(idx, 1, code) is None for (idx, _, _), code in zip(retry, fixes))
+        wrote = [(idx, code) for (idx, _, _), code in zip(retry, fixes) if code is not None]
+        fixed += sum(check(idx, 1, code, binary) is None
+                     for (idx, code), binary in zip(wrote, build([(i, 1, c) for i, c in wrote])))
     good.sort(key=lambda g: g[0])
     good = [g[1:] for g in good]
     if not good:
@@ -759,7 +786,7 @@ def generate_consensus_oracle(problem: Problem, tests: list[str], work_dir: str 
     result = _consensus_result(good, tests, match, f"{calls} lần gọi, {fixed} bản phải sửa")
     result.attempts = result.consensus["calls"] = calls
     result.consensus["fixed"] = fixed
-    _attach_checker(result, problem, work_dir)
+    _attach_checker(result, problem, work_dir, checker)
     return result
 
 

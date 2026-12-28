@@ -583,7 +583,7 @@ mình rồi thoát theo (`jobs._exit_with_parent`), không nằm chờ việc m�
 |---|---|---|---|
 | `--network=none` | — | Mã không tin cậy không gọi mạng, không tải/đẩy dữ liệu | cố định |
 | `--memory` | `512m` | Giới hạn RAM của cả container | `DOANTN_MEMORY` |
-| `--cpus` | `1` | Giới hạn CPU (đo TLE ổn định hơn khi chạy song song) | `DOANTN_CPUS` |
+| `--cpus` | mọi CPU | Giới hạn CPU của một lượt chấm; đặt `1` để đo TLE ổn định hơn khi nhiều lượt chạy cùng lúc | `DOANTN_CPUS` |
 | `--pids-limit` | `128` | Chặn fork bomb | `DOANTN_PIDS` |
 | `--cap-drop ALL` | — | Bỏ mọi Linux capability | cố định |
 | `--security-opt no-new-privileges:true` | — | Không leo thang quyền (setuid) | cố định |
@@ -645,7 +645,9 @@ không sửa được bản chạy của oracle. `entrypoint.sh` tự đặt `um
 chuẩn chạy theo lô với `DOANTN_PRIVATE=1`, tệp kết quả (đáp án đúng của mọi test) bị xóa ngay sau khi máy chủ đọc;
 stderr từng test ghi vào tệp `mktemp` riêng của lần chạy. Lệnh chạy bằng nobody giết mọi tiến trình nobody còn sót
 trước khi bắt đầu, nên tiến trình nền mà code nộp để lại (fork rồi `setsid`) không sửa được kết quả của chương trình
-chạy sau. Server không được chạy bằng uid 65534: khi đó nó và code nộp cùng một uid. Máy chấm DMOJ chạy riêng trên máy
+chạy sau. Vì vậy hai lệnh nobody không chạy cùng lúc được. `compile_many` biên dịch hai bản song song bằng cách cho làn
+thứ hai một uid riêng (65533); làn đó chỉ chạy trình biên dịch, code nộp và code LLM viết vẫn chạy lần lượt bằng nobody.
+Server không được chạy bằng uid 65534: khi đó nó và code nộp cùng một uid. Máy chấm DMOJ chạy riêng trên máy
 chủ, không thấy `/work`.
 
 ### 8.5. Giao thức `batch-run`
@@ -1263,11 +1265,18 @@ Gửi trước lời hỏi LLM (góp ý 17/11/2026 "tốc độ sinh test LLM l�
 1 của gen, spec, hunt (`llm_branch.PREFETCH`) chỉ phụ thuộc đề, code, ràng buộc và ví dụ, nên được lấy trước bằng cách
 chạy thử `fill_*` với `ask` ném `_Captured` ở lần gọi đầu, rồi gửi cùng lúc (mỗi lời hỏi một luồng, bản sao
 contextvars như `brute._parallel`). Các loại vẫn chạy theo thứ tự cũ; `ask` bọc gặp đúng chữ đã gửi thì chờ kết quả đó,
-nên input, lời hỏi và kết luận giống hệt chạy tuần tự (`tests.test_llm_branch.ObjectiveTests.test_prefetch_*`). Lượt 2
-trở đi, branch, boundary, perf phụ thuộc kết quả trước nên vẫn tuần tự. Đổi lại, khi một loại trước đã tìm ra test sai,
+nên input, lời hỏi và kết luận giống hệt chạy tuần tự (`tests.test_llm_branch.ObjectiveTests.test_prefetch_*`). Từ
+28/12/2026 gửi luôn cả ba lượt của hunt (lượt sau không còn kể input đã thử của lượt trước), còn branch và boundary hỏi
+mọi mục tiêu của một lượt cùng lúc rồi mới sang lượt sau (`_loop_together`); chỉ perf vẫn tuần tự. Đổi lại, khi một loại trước đã tìm ra test sai,
 lời hỏi đã gửi của loại sau là thừa (`prefetch_unused`): tốn token, nhưng câu trả lời của gen và spec vào cache cho bài
 nộp sau cùng đề. Đo với độ trễ giả 1 giây mỗi lời gọi (`fill_gaps` trên bài thử của test): hunt tìm ra lỗi 4,0 → 2,0
-giây; code đúng chạy hết 6 loại (11 lời gọi) 11,0 → 9,0 giây. Chưa đo trên DeepSeek thật.
+giây; code đúng chạy hết 6 loại (11 lời gọi) 11,0 → 9,0 giây (đo trước 28/12/2026). Chưa đo trên DeepSeek thật.
+
+Trả kết quả trước, lời giải thích sau (góp ý 28/12/2026 "phải nhanh trong 10 s"): web gọi `run_pipeline(llm_later=True)`.
+Lượt chấm không chờ LLM viết lời giải thích và không gọi LLM cho bảng điểm (trang không hiện bảng điểm); `result` có
+`explain_pending`, trang hiện kết quả rồi gửi `POST /api/explain` để lấy lời giải thích. Trang cũng xin chuẩn bị đề 1,5
+giây sau khi tải đề thay vì 20 giây, nên người mở đề mà không nộp bài vẫn tốn token viết lời giải tham chiếu. Thực nghiệm
+không dùng hai đường này.
 
 Bộ lọc của trang Quản lý (góp ý 17/11/2026): `auth.search_activity` lọc nhật ký theo khoảng `ts`, token > 0 và `ms`
 trong SQL, theo email và chi tiết (chứa chuỗi, `casefold` nên đúng cả chữ có dấu, không dùng `LIKE`) và vai trò

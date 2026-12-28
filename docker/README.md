@@ -67,7 +67,7 @@ chạy có hàng chục tới hàng trăm lần biên dịch/chạy nên dùng c
 |---|---|---|
 | `--network=none` | Cấm mạng | — |
 | `--memory` | Giới hạn RAM của container | `DOANTN_MEMORY` (`512m`) |
-| `--cpus` | Giới hạn CPU | `DOANTN_CPUS` (`1`) |
+| `--cpus` | Giới hạn CPU | `DOANTN_CPUS` (trống = mọi CPU) |
 | `--pids-limit` | Chống fork bomb | `DOANTN_PIDS` (`128`) |
 | `--cap-drop ALL` | Bỏ mọi Linux capability | — |
 | `--security-opt no-new-privileges:true` | Không leo thang quyền | — |

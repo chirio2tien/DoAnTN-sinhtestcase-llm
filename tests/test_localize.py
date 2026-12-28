@@ -547,7 +547,7 @@ def _fake_docker_exec(work: str):
     Không tách người chạy (untrusted bị bỏ qua); /work/out do _start_session tạo nên tạo ở đây."""
     os.makedirs(os.path.join(work, "out"), exist_ok=True)
 
-    def run(cid, args, *, input_text=None, timeout=30, env=None, untrusted=False):
+    def run(cid, args, *, input_text=None, timeout=30, env=None, untrusted=False, user=None):
         to_host = lambda a: work + a[len("/work"):] if a.startswith("/work") else a  # noqa: E731
         args = [to_host(a) for a in args]
         env = dict(os.environ, LLVM_PROFILE_FILE=os.path.join(work, "out", "batch_%p_%m.profraw"),

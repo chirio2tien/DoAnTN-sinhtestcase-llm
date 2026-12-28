@@ -394,6 +394,35 @@ class ObjectiveTests(unittest.TestCase):
         self.assertIn("Do not write a corrected solution", hunt_prompt)
         self.assertEqual([n for n, o in out["objectives"].items() if o["calls"]], ["gen", "spec", "hunt"])
 
+    def test_together_asks_every_target_of_a_round_at_once(self):
+        """Năm mục tiêu, tối đa ba lượt: mỗi lượt một lần chờ; mục tiêu đã đạt thì thôi hỏi; ra test sai thì dừng."""
+        import threading
+
+        gate = threading.Barrier(5, timeout=10)
+        asked = []
+
+        def ask(text):
+            asked.append(text)
+            if text.endswith("k1"):
+                gate.wait()  # chỉ qua được khi cả năm lời hỏi lượt 1 đang chờ cùng lúc
+            i, k = text.split()
+            return {"text": f"{i}{k[1:]}\n", "tokens": 1}
+
+        def run(kinds, **kw):
+            asked.clear()
+            return llm_branch._loop(
+                "branch", [{"line": i} for i in range(1, 6)], CONSTRAINTS, k_max=3, seen=set(), max_inputs=3, ask=ask,
+                prompt=lambda t, tried, k: (f"{t['line']} k{k}", {}), propose=lambda text: [text],
+                achieved=lambda t, results: t["line"] <= 3, try_input=lambda c: {"kind": kinds.get(c.strip(), "ok")}, **kw)
+
+        out = run({}, together=True)
+        self.assertEqual((out["targets"], out["covered"], out["llm_calls"], out["tokens"]), (5, 3, 9, 9))
+        self.assertEqual([r["round"] for r in out["rounds"]], [1] * 5 + [2, 2, 3, 3])
+        self.assertEqual(len(asked), 9)
+        out = run({"21": "logic_mismatch"}, together=True)
+        self.assertTrue(out["found_bug"])
+        self.assertEqual((out["added_inputs"], len(asked)), (["11\n", "21\n"], 5))
+
     def test_prefetch_gives_the_same_result_faster(self):
         """Góp ý 17/11/2026 "tốc độ sinh test LLM lâu": web gửi trước lời hỏi lượt 1 của gen, spec, hunt cùng lúc.
         Kết quả phải giống hệt chạy tuần tự; mỗi lời gọi giả trễ 0,3 giây."""
@@ -423,9 +452,12 @@ class ObjectiveTests(unittest.TestCase):
         t_par = time.perf_counter() - t0
         strip = lambda o: {k: v for k, v in o.items() if k not in ("prefetched", "prefetch_unused")}  # noqa: E731
         self.assertEqual(strip(par), strip(seq))
-        self.assertEqual((par_ran, sorted(par_prompts)), (seq_ran, sorted(seq_prompts)))
-        self.assertEqual((par["prefetched"], par["prefetch_unused"], seq["prefetched"]), (3, 0, 0))
-        self.assertEqual(live["max"], 3)  # gen, spec, hunt hỏi cùng lúc
+        self.assertEqual(par_ran, seq_ran)
+        extra = [p for p in par_prompts if p not in seq_prompts]  # lượt 2, 3 của hunt gửi luôn từ đầu
+        self.assertEqual((len(par_prompts) - len(seq_prompts), ["Attempt 2" in p or "Attempt 3" in p for p in extra]),
+                         (2, [True, True]))
+        self.assertEqual((par["prefetched"], par["prefetch_unused"], seq["prefetched"]), (5, 2, 0))
+        self.assertEqual(live["max"], 5)  # gen, spec và ba lượt hunt hỏi cùng lúc
         # tuần tự: gen, gen hỏi lại, spec, hunt = 4 × 0,3 s; gửi trước: lượt 1 của ba loại chồng lên nhau, còn gen hỏi lại
         self.assertGreater(t_seq, 1.2)
         self.assertLess(t_par, t_seq - 0.45)
@@ -436,11 +468,10 @@ class ObjectiveTests(unittest.TestCase):
                                        run_gen=lambda code: {"stdout": "13", "error": None})
         self.assertTrue(out["objectives"]["spec"]["found_bug"])
         self.assertEqual(out["objectives"]["hunt"]["calls"], 0)  # kết quả như tuần tự: hunt không chạy
-        self.assertEqual((out["prefetched"], out["prefetch_unused"]), (3, 1))  # nhưng lời hỏi hunt đã gửi
-        self.assertEqual(sum("find an input on which it is WRONG" in p for p in prompts), 1)
+        self.assertEqual((out["prefetched"], out["prefetch_unused"]), (5, 3))  # nhưng lời hỏi hunt đã gửi
         out, _, prompts = self.setup(ask=self.staged_answer, prefetch=True, objectives=["spec", "branch"],
                                      stop_on_bug=True)
-        self.assertEqual(out["prefetched"], 0)  # chỉ một loại gửi trước được: không gửi trước
+        self.assertEqual(out["prefetched"], 1)
 
     def test_prefetched_error_is_raised_where_the_call_would_be(self):
         def ask(prompt):

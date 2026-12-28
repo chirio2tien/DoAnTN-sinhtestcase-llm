@@ -383,7 +383,8 @@ def _failed(result) -> bool:
 
 
 def _loop(name, targets, constraints, *, prompt, propose, achieved, try_input, ask, k_max, seen,
-          max_inputs, already=None, already_note="đạt nhờ input của mục tiêu trước", stop_on_fail=False) -> dict:
+          max_inputs, already=None, already_note="đạt nhờ input của mục tiêu trước", stop_on_fail=False,
+          together=False) -> dict:
     """Vòng khép kín chung cho một loại mục tiêu.
 
     prompt(target, tried, k) → (prompt, sizes) — sizes = {context_chars_full, context_chars_sent} hoặc {};
@@ -394,7 +395,13 @@ def _loop(name, targets, constraints, *, prompt, propose, achieved, try_input, a
     Replay thiếu câu trả lời (missing) → dừng mục tiêu đó (prompt lượt sau phụ thuộc lượt này).
     ask() lỗi (mất mạng, quota, 429…) → dừng cả vòng, trả kết quả từng phần kèm "error"; input đã chạy
     vẫn nằm trong added_inputs. Bản ghi mỗi vòng có "objective"; "covered" = mục tiêu đạt.
-    stop_on_fail: ngừng chạy các input còn lại của lượt ngay khi một input lộ lỗi (vòng stress của loại gen)."""
+    stop_on_fail: ngừng chạy các input còn lại của lượt ngay khi một input lộ lỗi (vòng stress của loại gen).
+    together (web): lượt k của mọi mục tiêu còn dở được hỏi cùng lúc, xong mới tới lượt k + 1, và dừng ngay khi một
+    input lộ lỗi. Số lần chờ LLM nhiều nhất là k_max thay vì k_max × số mục tiêu."""
+    if together and len(targets) > 1:
+        return _loop_together(name, targets, constraints, prompt=prompt, propose=propose, achieved=achieved,
+                              try_input=try_input, ask=ask, k_max=k_max, seen=seen, max_inputs=max_inputs,
+                              already=already, already_note=already_note)
     rounds, added, tokens, hits, found, error = [], [], 0, 0, False, None
     for target in targets:
         if error:
@@ -442,6 +449,44 @@ def _loop(name, targets, constraints, *, prompt, propose, achieved, try_input, a
             "error": error, "found_bug": found}
 
 
+def _loop_together(name, targets, constraints, *, prompt, k_max, ask, already, already_note, **kw) -> dict:
+    """_loop(together=True): mỗi lượt gửi trước mọi lời hỏi cùng lúc rồi chấm từng câu trả lời bằng _loop một mục tiêu."""
+    history = [[] for _ in targets]  # input đã thử của từng mục tiêu, cho lời hỏi lượt sau
+    left, parts = list(range(len(targets))), []
+    for k in range(1, k_max + 1):
+        asks = {}
+        for i in left:
+            if already is None or not already(targets[i]):
+                asks[i] = prompt(targets[i], history[i], k)
+        send, _ = _prefetched(ask, [text for text, _ in asks.values()])
+        still = []
+        for i in left:
+            def record(text, i=i):
+                got = kw["propose"](text)
+                history[i] += [c for c in got if c not in history[i]]
+                return got
+
+            part = _loop(name, [targets[i]], constraints, k_max=1, ask=send, already=already,
+                         already_note=already_note,
+                         prompt=lambda target, tried, _k, i=i: asks[i], **{**kw, "propose": record})
+            for r in part["rounds"]:
+                r["round"] = r["round"] and k
+            parts.append(part)
+            if part["error"] or part["found_bug"]:
+                break
+            if not part["covered"] and not part["rounds"][-1].get("missing"):
+                still.append(i)
+        left = still
+        if parts[-1]["error"] or parts[-1]["found_bug"] or not left:
+            break
+    rounds = [r for p in parts for r in p["rounds"]]
+    asked = [r for r in rounds if r["round"] > 0]
+    return {"targets": len(targets), "covered": sum(p["covered"] for p in parts),
+            "added_inputs": [c for p in parts for c in p["added_inputs"]], "rounds": rounds, "llm_calls": len(asked),
+            "tokens": sum(p["tokens"] for p in parts), "context_reduction": _reduction(asked),
+            "error": parts[-1]["error"], "found_bug": any(p["found_bug"] for p in parts)}
+
+
 def _reduction(rounds) -> float | None:
     """1 − Σ ký tự ngữ cảnh gửi / Σ ký tự toàn bộ mã (cùng định dạng đánh số dòng)."""
     full_sum = sum(r.get("context_chars_full", 0) for r in rounds)
@@ -469,6 +514,7 @@ def fill_uncovered(
     max_inputs_per_round: int = 3,
     existing=(),
     seen: set | None = None,
+    together: bool = False,
 ) -> dict:
     """Mục tiêu branch. measure() -> coverage dict (sandbox.branch_coverage); try_input(stdin) chạy & chấm
     1 test. ask(prompt) mặc định call_llm. context_reduction = 1 − Σ ký tự ngữ cảnh gửi / Σ ký tự toàn bộ
@@ -503,13 +549,14 @@ def fill_uncovered(
                 try_input=try_input, ask=ask, k_max=k_max,
                 seen={e.strip() for e in existing} if seen is None else seen,
                 max_inputs=max_inputs_per_round, already=lambda t: is_covered(state["cov"], t),
-                already_note="phủ nhờ input của nhánh trước")
+                already_note="phủ nhờ input của nhánh trước", together=together)
     return {**out, "percent_before": percent_before, "percent_after": state["cov"].get("percent"),
             "skipped_input_guards": guards, "dropped_targets": len(gaps) - len(targets)}
 
 
 def fill_boundary(source, constraints, samples, tracker, try_input, ask=None, k_max: int = 3,
-                  max_targets: int = 8, max_inputs_per_round: int = 3, seen: set | None = None) -> dict:
+                  max_targets: int = 8, max_inputs_per_round: int = 3, seen: set | None = None,
+                  together: bool = False) -> dict:
     """Mục tiêu boundary. tracker = boundary.Tracker (độ phủ biên tích lũy, đã chạy mọi input trước đó).
     Mục tiêu = điểm đã được tính tới mà chưa từng bằng nhau / chưa chia cho 0 (theo thứ tự trong mã);
     đạt = chạy bản đo biên trên input mới thấy sự kiện eq (so sánh) / zero (phép chia)."""
@@ -534,7 +581,7 @@ def fill_boundary(source, constraints, samples, tracker, try_input, ask=None, k_
 
     out = _loop("boundary", targets, constraints, prompt=prompt, propose=parse_inputs, achieved=achieved,
                 try_input=try_input, ask=ask, k_max=k_max, seen=set() if seen is None else seen,
-                max_inputs=max_inputs_per_round, already=tracker.achieved)
+                max_inputs=max_inputs_per_round, already=tracker.achieved, together=together)
     return {**out, "dropped_targets": len(gaps) - len(targets)}
 
 
@@ -658,13 +705,14 @@ def fill_gen(statement, constraints, samples, run_gen, try_input, ask=None, k: i
 
 
 def fill_hunt(statement, source, constraints, samples, try_input, ask=None, k: int = 1,
-              seen: set | None = None) -> dict:
-    """Mục tiêu hunt (hộp trắng, một mục tiêu / bài): LLM đọc code + đề, nêu chỗ nghi sai kèm ≤ 3 input;
+              seen: set | None = None, together: bool = False) -> dict:
+    """together (web): các lượt không kể input đã thử của nhau, nên fill_gaps gửi trước được cả k lượt cùng lúc.
+    Mục tiêu hunt (hộp trắng, một mục tiêu / bài): LLM đọc code + đề, nêu chỗ nghi sai kèm ≤ 3 input;
     đạt = lộ lỗi bất kỳ. Đáp án đúng vẫn do oracle quyết, LLM chỉ đề xuất input."""
     ask = ask or call_llm
 
     def prompt(target, tried, attempt):
-        return build_hunt_prompt(statement, source, constraints, samples, tried, attempt), {}
+        return build_hunt_prompt(statement, source, constraints, samples, [] if together else tried, attempt), {}
 
     return _loop("hunt", [{}], constraints, prompt=prompt, propose=parse_inputs,
                  achieved=lambda target, results: any(_failed(r) for _, r in results),
@@ -740,7 +788,7 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
     (vd đã có TLE). perf cũng bị bỏ khi input LLM của loại trước đã gây TLE. ask() lỗi → dừng mọi
     loại sau, giữ phần đã chạy (input đã chấm vẫn trong added_inputs).
     prefetch (web): gửi trước cùng lúc lời hỏi lượt 1 của các loại trong PREFETCH sẽ chạy, rồi chạy các loại theo thứ tự
-    như cũ; kết quả giống hệt chạy tuần tự, chỉ đỡ thời gian chờ LLM. Loại không tới lượt (đã tìm ra test sai) thì lời
+    như cũ. Cả k_max lượt của hunt cũng gửi luôn, branch và boundary hỏi mọi mục tiêu cùng lúc (_loop(together)). Loại không tới lượt (đã tìm ra test sai) thì lời
     hỏi đã gửi bị bỏ: tốn token (ghi ở prefetch_unused) nhưng câu trả lời vẫn vào cache cho bài nộp sau cùng đề.
     gen_stress: số lần chạy thêm KIND="small" cho bộ sinh của loại gen (gen_plan), 0 = đúng GEN_PLAN.
     → cùng dạng fill_uncovered (cộng dồn qua các loại; percent_before/after = độ phủ nhánh trước/sau toàn
@@ -756,8 +804,10 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
     order = list(objectives) if stop_on_bug else [o for o in (*OBJECTIVES, "hunt", "gen") if o in objectives]
     pending: dict = {}
     early = [o for o in order if o in PREFETCH and o not in skip and (o != "gen" or run_gen is not None)]
-    if prefetch and len(early) > 1:  # một loại thì gửi trước cũng không nhanh hơn
+    if prefetch and early:
         prompts = [_first_prompt(o, statement, source, constraints, samples, k_max=k_max, spec_k=spec_k) for o in early]
+        if "hunt" in early:
+            prompts += [build_hunt_prompt(statement, source, constraints, samples, [], i) for i in range(2, k_max + 1)]
         ask, pending = _prefetched(ask, [t for t in prompts if t])
         prefetched = len(pending)
     else:
@@ -788,18 +838,18 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
             continue
         if name == "branch":
             out = fill_uncovered(source, constraints, samples, measure, run, ask=ask, k_max=k_max,
-                                 max_targets=max_targets, seen=seen)
+                                 max_targets=max_targets, seen=seen, together=prefetch)
         elif name == "boundary":
             tracker.add(added)
             out = fill_boundary(source, constraints, samples, tracker, run, ask=ask, k_max=k_max,
-                                max_targets=max_targets, seen=seen)
+                                max_targets=max_targets, seen=seen, together=prefetch)
         elif name == "perf":
             out = fill_perf(source, constraints, samples, hot, run_gen, run, ask=ask, k_max=k_max, seen=seen)
         elif name == "gen":
             out = fill_gen(statement, constraints, samples, run_gen, run, ask=ask, k=spec_k, seen=seen,
                            stress_small=gen_stress)
         elif name == "hunt":
-            out = fill_hunt(statement, source, constraints, samples, run, ask=ask, k=k_max, seen=seen)
+            out = fill_hunt(statement, source, constraints, samples, run, ask=ask, k=k_max, seen=seen, together=prefetch)
         else:
             out = fill_spec(statement, constraints, samples, run, ask=ask, k=spec_k, seen=seen)
         parts[name] = out

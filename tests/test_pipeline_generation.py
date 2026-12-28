@@ -57,6 +57,8 @@ class PipelineRoutingTests(unittest.TestCase):
             stack.enter_context(patch.object(pipeline, "explain_bug", return_value="offline explanation"))
             stack.enter_context(patch.object(pipeline.sandbox, "lint_cpp_syntax", return_value=None))
             stack.enter_context(patch.object(pipeline.sandbox, "compile_program", return_value=str(root / "user")))
+            stack.enter_context(patch.object(pipeline.sandbox, "compile_many", side_effect=lambda jobs: [
+                pipeline.sandbox.compile_program(j.pop("source_path"), **j) for j in jobs]))
             stack.enter_context(patch.object(pipeline.sandbox, "docker_status", return_value={"active": batch}))
             stack.enter_context(patch.object(pipeline.sandbox, "run_with_input", side_effect=execute))
             stack.enter_context(patch.object(pipeline.sandbox, "batch_run",
@@ -185,6 +187,8 @@ class TwoBuildRoutingTests(unittest.TestCase):
             stack.enter_context(patch.object(
                 pipeline.sandbox, "compile_program",
                 side_effect=lambda src, work_dir=None, mode=None: str(root / ("user.asan" if mode == "asan" else "user.bin"))))
+            stack.enter_context(patch.object(pipeline.sandbox, "compile_many", side_effect=lambda jobs: [
+                pipeline.sandbox.compile_program(j.pop("source_path"), **j) for j in jobs]))
             stack.enter_context(patch.object(pipeline.sandbox, "docker_status", return_value={"active": batch}))
             stack.enter_context(patch.object(pipeline.sandbox, "run_with_input", side_effect=execute))
             stack.enter_context(patch.object(pipeline.sandbox, "batch_run",

@@ -1015,7 +1015,7 @@ class RunP001Tests(unittest.TestCase):
         self.assertEqual({k: got.count(k) for k in set(got)},
                          {"gen": 1, "gen_retry": 1, "spec": objs["spec"]["calls"], "hunt": objs["hunt"]["calls"]})
         self.assertEqual(objs["gen"]["calls"], 2)  # LLM giả không trả khối ```gen: hỏi lại một lần
-        self.assertEqual(ok["llm_branch"]["prefetched"], 3)
+        self.assertEqual(ok["llm_branch"]["prefetched"], 5)  # gen, spec, ba lượt hunt
         self.assertIn("chưa tìm ra test sai", ok["llm_tests"]["note"])
 
     def test_llm_down_does_not_count_as_llm_tests(self):

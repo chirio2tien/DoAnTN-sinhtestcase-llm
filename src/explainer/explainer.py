@@ -35,13 +35,14 @@ def explain_bug(
     facts: dict | None = None,
     statement: str = "",
     line: int | None = None,
+    offline: bool = False,
 ) -> str:
-    """Giải thích lỗi đầu tiên. line: dòng nghi ngờ mà trang hiện (SBFL / sanitizer), ghi vào bằng chứng.
+    """Giải thích lỗi đầu tiên. offline: bản tự động, không gọi LLM. line: dòng nghi ngờ mà trang hiện (SBFL / sanitizer), ghi vào bằng chứng.
     Lời giải thích luôn sinh khi đáp án còn khóa → bỏ code đã sửa (qa.redact_*).
 
     facts (chỉ TLE): {"complexity", "tle_profile"} đo được → vì sao chậm + hướng nhanh hơn theo tên kỹ thuật."""
     if bug_kind == "tle" and facts is not None:
-        return _explain_tle(source, failing_input, facts, ask)
+        return _explain_tle(source, failing_input, facts, ask, offline)
     if bug_kind == "no_expected":  # B15: chưa có đáp án thì không có lỗi nào để giải thích, không gọi LLM
         return _no_expected_text(user_out)
     # đề bài: trước 21/11/2026 không có trong prompt, LLM tự đoán đề từ code (lộ trình hội đồng mục 3.4)
@@ -57,7 +58,7 @@ def explain_bug(
     if ask:
         evidence += f"\nUser question:\n{fence('CÂU_HỎI', ask)}\n"
 
-    if not llm.available("explain"):
+    if offline or not llm.available("explain"):
         return _offline_explain(source, failing_input, user_out, brute_out, bug_kind, ask)
 
     try:
@@ -83,7 +84,7 @@ def _no_fix(text: str, source: str) -> str:
     return trim_answer(redact_locked(strip_fence_marks(text), source))
 
 
-def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None) -> str:
+def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None, no_llm: bool = False) -> str:
     """TLE: vì sao chậm (số đo) + độ phức tạp cần đạt + tên kỹ thuật; không in cả input lớn, không code."""
     from src.explainer.qa import faster_ways, why_slow
 
@@ -102,7 +103,7 @@ def _explain_tle(source: str, failing_input: str, facts: dict, ask: str | None) 
                "lặp trong cùng ở kích thước lớn nhất theo đề rồi so với khoảng 10^8 phép tính mỗi giây."]
     offline = "\n".join([head, "Vì sao chậm:", *(f"- {x}" for x in why),
                          *(["Hướng nhanh hơn:", *(f"- {x}" for x in how)] if how else [])])
-    if not llm.available("explain"):
+    if no_llm or not llm.available("explain"):
         return offline + (f"\nCâu hỏi: {ask}" if ask else "")
     evidence = (
         "Kind: tle\n"

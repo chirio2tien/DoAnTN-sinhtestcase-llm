@@ -1679,7 +1679,7 @@ này không đưa con số nào ngoài các số đã đo ở đó.
 | Vòng guided (không LLM) | $\le 5$, dừng khi $\ge 90\%$ hoặc không tăng | `orchestrator._run` |
 | Độ phức tạp thực nghiệm | kích thước $\times4$, 3 lần đo, ngưỡng 2 ms, dừng khi > 1 s hoặc tổng > 3 s | `_estimate_complexity`, `estimate` |
 | Chương trình sinh của `perf` | 5 s, 4 MB | `runner.run_generator` |
-| Sandbox Docker | không mạng, 512 MB, 1 CPU, 128 tiến trình | `DOANTN_MEMORY`, `DOANTN_CPUS`, `DOANTN_PIDS` |
+| Sandbox Docker | không mạng, 512 MB, mọi CPU của máy, 128 tiến trình | `DOANTN_MEMORY`, `DOANTN_CPUS`, `DOANTN_PIDS` |
 | Số lần biên dịch lại bản đo biên | 3 | `boundary.build(max_retries=3)` |
 
 ---

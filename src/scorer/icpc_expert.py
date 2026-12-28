@@ -86,6 +86,7 @@ def score_submission(
     executed_exact: bool = True,
     checked_tests: int | None = None,
     sample_tests: int | None = None,
+    use_llm: bool = True,
 ) -> dict[str, Any]:
     """Tạo scorecard 0–100 từ bằng chứng suite (không bịa điểm).
 
@@ -182,7 +183,7 @@ def score_submission(
         style_score=style_score,
         style_note=style_note,
         gate_unlocked=gate_unlocked,
-    )
+    ) if use_llm else (0.0, None)
     style_score = max(0.0, min(15.0, style_score + style_adj))
     if style_adj:
         style_note += f" · LLM ±{style_adj:+.0f}"

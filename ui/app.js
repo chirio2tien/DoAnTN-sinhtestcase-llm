@@ -476,12 +476,12 @@
   }
 
   /* Chuẩn bị đề khi tải đề (POST /api/prepare, 05/12/2026): đề đã có bộ test, lời giải tham chiếu và đáp án trong kho
-     test thì báo ngay "Test đã sẵn sàng"; chưa có thì máy chủ chuẩn bị trong nền khi người học bắt đầu gõ code hoặc ở
-     trang 20 giây, để Kiểm tra chỉ còn biên dịch và chạy bài nộp. Ràng buộc, lời giải tham chiếu, kiểu chấm khác nhau
-     là các mục khác nhau trong kho test: đổi thì hỏi lại. */
-  const PREP_START_MS = 20000;
+     test thì báo ngay "Test đã sẵn sàng"; chưa có thì máy chủ chuẩn bị trong nền ngay sau khi tải đề,
+     để Kiểm tra chỉ còn biên dịch và chạy bài nộp. Ràng buộc, lời giải tham chiếu, kiểu chấm khác nhau là các mục khác
+     nhau trong kho test: đổi thì hỏi lại. */
+  const PREP_START_MS = 1500; // chờ một nhịp để đổi đề liên tục không gọi LLM cho từng đề
   const PREP_POLL_MS = 3000;
-  const prep = { key: '', started: false, timer: 0, poll: 0, idle: 0 };
+  const prep = { key: '', started: false, timer: 0, poll: 0, idle: 0, seq: 0 };
 
   function prepPayload() {
     const prob = Tram.state.problem;
@@ -508,11 +508,12 @@
     if (!body) { showPrep(''); return; }
     const key = JSON.stringify(body);
     if (key !== prep.key) { prep.key = key; prep.idle = 0; }
+    const seq = ++prep.seq;
     let state = 'idle';
     try {
       state = (await api('/api/prepare', { ...body, start: prep.started })).state;
     } catch (e) { /* máy chủ cũ hoặc lỗi: Kiểm tra vẫn tự làm đủ các bước */ }
-    if (key !== prep.key) return; // đề hoặc tùy chọn vừa đổi: lượt hỏi mới lo
+    if (seq !== prep.seq || key !== prep.key) return; // đề hoặc tùy chọn vừa đổi, hoặc đã hỏi lại: lượt hỏi mới lo
     showPrep(state);
     // đang chuẩn bị: hỏi lại tới khi xong; đã xin chuẩn bị mà máy đang bận (idle): thử lại vài lần
     if (state === 'preparing' || (state === 'idle' && prep.started && ++prep.idle <= 10)) {
@@ -2375,11 +2376,24 @@
     return base;
   }
 
+  /** Kết quả chấm hiện trước, lời giải thích do LLM viết xin sau (POST /api/explain). Lỗi → bản tự động có sẵn. */
+  async function askExplain(r) {
+    if (r.explaining) return;
+    r.explaining = true;
+    try { r.explanation = (await api('/api/explain', { run_id: r.run_id })).explanation || r.explanation; } catch (e) { /* giữ bản tự động */ }
+    r.explain_pending = false;
+    const lr = Tram.state.lastRun;
+    if (lr && lr.result === r) renderExplain(r, classify(r));
+  }
+
   function renderExplain(r, V) {
     const box = $('explain-body');
     const expl = str(r.explanation);
     if (!Tram.state.revealed) {
       box.innerHTML = maskHtml();
+    } else if (r.explain_pending) {
+      box.innerHTML = '<div class="msg"><div class="msg-who">Hệ thống</div><div class="msg-text">Đang viết lời giải thích…</div></div>';
+      askExplain(r);
     } else if (expl) {
       box.innerHTML = '<div class="msg"><div class="msg-who">Hệ thống</div>' +
         `<div class="msg-text rich">${renderMd(expl, { keepBreaks: true, baseLevel: 5 })}</div></div>`;

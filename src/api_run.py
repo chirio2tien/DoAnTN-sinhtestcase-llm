@@ -127,6 +127,8 @@ def get_run(run_id: str) -> dict | None:
     entry = {**{k: stored.get(k) for k in _STORED_KEYS}, "work": None, "owner": owner, "stored": True,
              "revealed": bool(state.get("revealed")), "chat": list(state.get("chat") or [])[-CHAT_KEEP:],
              "sid": state.get("sid")}
+    if state.get("explanation"):
+        _set_explanation(entry, state["explanation"])
     if state.get("unlocked"):
         entry["result"].setdefault("answer_gate", {})["unlocked"] = True
     with _RUNS_LOCK:
@@ -153,6 +155,7 @@ def _save_state(entry: dict) -> None:
     run_id = (entry.get("result") or {}).get("run_id")
     if run_id:
         runstore.set_state(run_id, {"revealed": bool(entry.get("revealed")), "chat": entry.get("chat") or [],
+                                    "explanation": entry.get("explanation"),
                                     "sid": entry.get("sid"),
                                     "unlocked": bool((entry["result"].get("answer_gate") or {}).get("unlocked"))})
 
@@ -234,6 +237,26 @@ def _knowledge() -> list[dict]:
         return knowledge.load()[0]["notes"]
     except Exception:  # Turso mất mạng, SQLite khóa…
         return knowledge.normalize(knowledge.DEFAULT)["notes"]
+
+
+def _set_explanation(entry: dict, text: str) -> None:
+    entry["explanation"] = text
+    entry["result"].update(explanation=text, explain_pending=False)
+
+
+def explain(run_id: str) -> str | None:
+    """Lời giải thích lỗi do LLM viết, xin sau khi trang đã hiện kết quả (run_pipeline(llm_later=True)). LLM lỗi → bản
+    tự động. None khi lượt chấm không còn lưu."""
+    from src.orchestrator import explain_first
+
+    entry = get_run(run_id)
+    if entry is None:
+        return None
+    result = entry["result"]
+    if result.get("explain_pending") and result.get("bugs"):
+        _set_explanation(entry, explain_first(result, result["bugs"][0], entry["source"], entry.get("statement") or ""))
+        _save_state(entry)
+    return result.get("explanation") or ""
 
 
 def ask(run_id: str, question: str, notes: list[str] | None = None, trace: bool = False,
@@ -1287,6 +1310,7 @@ def compute_live(
                 progress=progress,  # trang chấm hiện bước đang làm trong lúc chờ
                 save_report=False,  # báo cáo *_last.json chứa code người nộp: không ghi ra experiments/results
                 prepare_only=prepare_only,
+                llm_later=True,  # kết quả ra ngay; lời giải thích của LLM trang xin sau (POST /api/explain)
             )
         if prepare_only:
             return result, {}

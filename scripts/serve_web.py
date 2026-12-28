@@ -716,7 +716,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path.startswith("/api/auth/"):
                 self._handle_auth(path, data)
                 return
-            if path in ("/api/ask", "/api/hint", "/api/try", "/api/watch", "/api/reveal", "/api/report") \
+            if path in ("/api/ask", "/api/explain", "/api/hint", "/api/try", "/api/watch", "/api/reveal", "/api/report") \
                     and self._not_my_run(data.get("run_id")):
                 return
             if path in ("/api/report", "/api/admin/reports"):
@@ -760,6 +760,19 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/ask":
                 self._handle_ask(data)
+                return
+            if path == "/api/explain":  # lời giải thích LLM viết, trang xin sau khi đã hiện kết quả
+                from src.llm import client as llm_client
+
+                llm_client.reset_stats()
+                text = api_run.explain(str(data.get("run_id") or ""))
+                if text is None:
+                    self._json(404, {"ok": False, "error": "Hết phiên — hãy nộp lại bài"})
+                    return
+                tokens = spent_tokens(llm_client.stats())
+                if tokens:
+                    self._log("explain", str(data.get("run_id")), tokens)
+                self._json(200, {"ok": True, "explanation": text})
                 return
             if path == "/api/ask/feedback":
                 self._handle_feedback(data)
@@ -1428,7 +1441,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _handle_prepare(self, data: dict) -> None:
         """Trang chấm vừa tải đề: state = ready (bộ test, lời giải tham chiếu, đáp án đã có trong kho test: Kiểm tra chỉ
-        còn biên dịch và chạy) | preparing | idle. start=true (người học bắt đầu gõ code hoặc ở trang 20 giây) → chuẩn
+        còn biên dịch và chạy) | preparing | idle. start=true (trang gửi ngay sau khi tải đề) → chuẩn
         bị trong nền bằng api_run.prepare_live; token LLM tính cho người tải đề."""
         args = self._prep_args(data)
         if args is None:

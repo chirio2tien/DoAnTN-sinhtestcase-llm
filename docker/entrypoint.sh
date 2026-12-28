@@ -12,7 +12,8 @@ if [[ "${DOANTN_PRIVATE:-}" == 1 ]]; then umask 077; fi
 # Code không tin cậy có thể fork rồi setsid để sống tiếp sau khi lệnh của nó hết giờ, rồi sửa tệp kết quả của chương
 # trình chạy sau (cũng là nobody) trước khi máy chủ đọc. Lệnh chạy bằng nobody giết mọi tiến trình nobody còn sót trước
 # khi bắt đầu (trên Linux kill -1 không gửi cho chính tiến trình gọi); lệnh của máy chủ không làm.
-if (( EUID == 65534 )); then kill -9 -1 2>/dev/null || true; fi
+# 65533: làn biên dịch thứ hai (runner.compile_many) có uid riêng nên hai lệnh biên dịch song song không giết nhau.
+if (( EUID == 65534 || EUID == 65533 )); then kill -9 -1 2>/dev/null || true; fi
 
 cmd="${1:-help}"
 shift || true

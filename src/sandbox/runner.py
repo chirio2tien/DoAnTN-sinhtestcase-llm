@@ -15,6 +15,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -28,7 +29,7 @@ if ":" not in IMAGE.rsplit("/", 1)[-1] and "@" not in IMAGE:
     IMAGE += ":latest"
 USE_DOCKER = os.environ.get("DOANTN_USE_DOCKER", "1") not in ("0", "false", "False")
 MEMORY = os.environ.get("DOANTN_MEMORY", "512m")
-CPUS = os.environ.get("DOANTN_CPUS", "1")
+CPUS = os.environ.get("DOANTN_CPUS") or str(os.cpu_count() or 1)  # mặc định: mọi CPU của máy
 PIDS = os.environ.get("DOANTN_PIDS", "128")
 COMPILE_TIMEOUT = int(os.environ.get("DOANTN_DOCKER_COMPILE_TIMEOUT", "90"))
 ASAN_OPTIONS = "detect_leaks=0:abort_on_error=0:halt_on_error=0"
@@ -63,6 +64,9 @@ _SAFE_VARS = {"PATH", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", 
 # Nhờ vậy code nộp không cắm được symlink để tiến trình máy chủ ghi / đọc theo nó ra ngoài container, và không đọc được
 # lời giải chuẩn. Máy chủ chỉ đọc /work/out qua _read_out (không theo symlink, chỉ nhận tệp thường).
 UNTRUSTED_USER = "65534:65534"
+# Làn biên dịch thứ hai: entrypoint giết mọi tiến trình cùng uid trước mỗi lệnh, nên hai lệnh song song phải khác uid.
+# Chỉ trình biên dịch chạy ở làn này; code nộp và code LLM viết luôn chạy lần lượt bằng nobody.
+COMPILE_USERS = (UNTRUSTED_USER, "65533:65533")
 OUT_DIR = "out"
 OUT_READ_CAP = 64 << 20
 
@@ -205,6 +209,9 @@ def ensure_image(build: bool = True) -> bool:
     return ok
 
 
+_SESSION_LOCK = threading.RLock()  # hai luồng biên dịch cùng lúc không mở hai container
+
+
 def _stop_session() -> None:
     global _SESSION
     if not _SESSION:
@@ -244,6 +251,11 @@ def _reap_orphans() -> None:
 
 
 def _start_session(work_dir: Path) -> str:
+    with _SESSION_LOCK:
+        return _open_session(work_dir)
+
+
+def _open_session(work_dir: Path) -> str:
     global _SESSION
     work_dir = work_dir.resolve()
     if _SESSION and _SESSION.get("work") == str(work_dir) and _SESSION.get("id"):
@@ -291,13 +303,14 @@ def _exec(
     timeout: float = 30,
     env: dict | None = None,
     untrusted: bool = False,
+    user: str = UNTRUSTED_USER,
 ) -> subprocess.CompletedProcess:
     # input dạng bytes (không text=True): subprocess với text=True tự dịch \n -> \r\n
     # khi ghi stdin trên Windows (universal newlines), phá input của chương trình con
     # (vd. checker so sánh string == "marker" bằng getline sẽ không bao giờ khớp).
     # env: biến môi trường thêm cho lệnh này (docker exec -e), vd DOANTN_BV_OUT của bản đo biên
     # untrusted: chạy bằng nobody (xem UNTRUSTED_USER)
-    flags = [f"--env={k}={v}" for k, v in (env or {}).items()] + (["--user", UNTRUSTED_USER] if untrusted else [])
+    flags = [f"--env={k}={v}" for k, v in (env or {}).items()] + (["--user", user] if untrusted else [])
     with contextlib.ExitStack() as stack:  # input qua tệp tạm như chạy local (_stdin_file): Windows không treo khi ghi
         stdin = stack.enter_context(_stdin_file(input_text)) if input_text is not None else None
         r = subprocess.run(
@@ -415,8 +428,10 @@ def compile_program(
     work_dir: str | None = None,
     mode: str | None = None,
     private: bool = False,
+    lane: int = 0,
 ) -> str:
     """
+    lane: làn biên dịch (COMPILE_USERS), khác 0 chỉ khi gọi song song qua compile_many.
     mode: None | "cov" | "asan"
     instrumented=True giữ tương thích cũ → asan.
     private: nguồn ghi bằng write_private (lời giải chuẩn của gói CLB) → bản chạy 0700, chạy bằng uid máy chủ. Báo
@@ -462,7 +477,7 @@ def compile_program(
             tmp = f"{binary.name}.{uuid.uuid4().hex[:8]}"
             binary.unlink(missing_ok=True)  # không đọc lại được bản mới thì báo lỗi, không dùng bản chạy cũ
             r = _exec(cid, ["compile", src_arg, f"/work/{OUT_DIR}/{tmp}", *([flag] if flag else [])],
-                      timeout=COMPILE_TIMEOUT, untrusted=True)
+                      timeout=COMPILE_TIMEOUT, untrusted=True, user=COMPILE_USERS[lane])
             data = _read_out_bytes(out_dir, tmp) if r.returncode == 0 else None
             (out_dir / OUT_DIR / tmp).unlink(missing_ok=True)
             if data is not None:
@@ -506,6 +521,30 @@ def compile_program(
             via=cxx,
         )
     return str(binary)
+
+
+def compile_many(jobs: list[dict]) -> list:
+    """Biên dịch các việc {source_path, work_dir, mode} trên hai làn → [đường dẫn bản chạy | ngoại lệ] theo thứ tự.
+    Hai làn vì một lần g++ / clang++ với bits/stdc++.h tốn khoảng 200 MB, container mặc định có 512 MB. Trình biên dịch
+    bị giết (hết bộ nhớ) thì biên dịch lại một mình: không báo CE cho code đúng."""
+    import concurrent.futures as cf
+
+    def one(k: int, lane: int):
+        job = dict(jobs[k])
+        try:
+            return compile_program(job.pop("source_path"), **job, **({"lane": lane} if lane else {}))
+        except Exception as exc:
+            return exc
+
+    def run(lane: int) -> list:
+        return [(k, one(k, lane)) for k in range(lane, len(jobs), lanes)]
+
+    lanes = min(len(COMPILE_USERS), len(jobs))
+    if lanes < 2 or float(CPUS) < 2:
+        return [one(k, 0) for k in range(len(jobs))]
+    with cf.ThreadPoolExecutor(max_workers=lanes) as pool:
+        out = dict(kv for part in pool.map(run, range(lanes)) for kv in part)
+    return [one(k, 0) if isinstance(out[k], Exception) and "illed" in str(out[k]) else out[k] for k in range(len(jobs))]
 
 
 @contextlib.contextmanager
@@ -911,17 +950,43 @@ def line_coverage_per_test(
     # tích lũy
     sub = work / OUT_DIR if docker else work / "pertest"
     sub.mkdir(parents=True, exist_ok=True)
+    if cid:
+        return _pertest_docker(cid, bin_path, inputs, sub, timeout_s, source_name)
     out: list[dict[int, int]] = []
     for i, inp in enumerate(inputs):
-        prof = sub / (f"t{i}.ptraw" if docker else f"t{i}.profraw")
+        prof = sub / f"t{i}.profraw"
         prof.unlink(missing_ok=True)  # profile cũ không được tính cho test crash lần này (unlink không theo symlink)
         inp = inp if inp.endswith("\n") else inp + "\n"
-        if cid:
-            text = _pertest_lcov_docker(cid, bin_path, inp, f"/work/{OUT_DIR}/{prof.name}", timeout_s)
-        else:
-            text = _pertest_lcov_local(bin_path, inp, prof, timeout_s)
-        out.append(_parse_lcov(text, source_name))
+        out.append(_parse_lcov(_pertest_lcov_local(bin_path, inp, prof, timeout_s), source_name))
     return out
+
+
+def _pertest_docker(cid: str, bin_path: Path, inputs: list[str], sub: Path, timeout_s: float,
+                    source_name: str) -> list[dict[int, int]]:
+    """Chạy bài nộp lần lượt từng test (nobody); llvm-cov đọc profile của test đã xong thì chạy song song (uid máy chủ,
+    không chạy code lạ)."""
+    import concurrent.futures as cf
+
+    def lcov(i: int) -> str:
+        data = f"_lcov{i}.profdata"
+        r = _exec(cid, ["lcov", f"/work/{bin_path.name}", f"/work/{OUT_DIR}/t{i}.ptraw", f"/work/{data}"], timeout=45)
+        (bin_path.parent / data).unlink(missing_ok=True)
+        return (r.stdout or "") if r.returncode == 0 else ""
+
+    with cf.ThreadPoolExecutor(max_workers=max(1, min(4, int(float(CPUS))))) as pool:
+        waits = []
+        for i, inp in enumerate(inputs):
+            prof = sub / f"t{i}.ptraw"
+            prof.unlink(missing_ok=True)
+            try:
+                _exec(cid, ["run-prof", f"/work/{bin_path.name}", f"/work/{OUT_DIR}/{prof.name}", str(timeout_s)],
+                      input_text=inp if inp.endswith("\n") else inp + "\n",
+                      timeout=max(timeout_s + 1.0, timeout_s * 1.2), untrusted=_public(bin_path))
+            except subprocess.TimeoutExpired:
+                waits.append(None)
+                continue
+            waits.append(pool.submit(lcov, i))
+        return [_parse_lcov(w.result() if w else "", source_name) for w in waits]
 
 
 def _pertest_lcov_local(bin_path: Path, inp: str, prof: Path, timeout_s: float) -> str:
@@ -945,16 +1010,6 @@ def _pertest_lcov_local(bin_path: Path, inp: str, prof: Path, timeout_s: float) 
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return r.stdout if r.returncode == 0 else ""
-
-
-def _pertest_lcov_docker(cid: str, bin_path: Path, inp: str, prof: str, timeout_s: float) -> str:
-    try:
-        _exec(cid, ["run-prof", f"/work/{bin_path.name}", prof, str(timeout_s)], input_text=inp,
-              timeout=max(timeout_s + 1.0, timeout_s * 1.2), untrusted=_public(bin_path))
-    except subprocess.TimeoutExpired:
-        return ""
-    r = _exec(cid, ["lcov", f"/work/{bin_path.name}", prof, "/work/_lcov.profdata"], timeout=45)
-    return (r.stdout or "") if r.returncode == 0 else ""
 
 
 class LineCoverage(dict):
