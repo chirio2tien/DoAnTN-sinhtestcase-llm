@@ -1868,13 +1868,14 @@ def main() -> None:
               "database riêng (deploy/README.md, mục Database riêng cho máy phát triển).")
     httpd = ThreadingHTTPServer((host, port), Handler)
     st = POOL.status()
-    print(f"DoAnTN web+pipeline: http://{host}:{port}/ · {st['workers']} worker ({st['mode']}), "
-          f"hàng đợi {st['queue']} · đăng nhập {'bật (email TDMU)' if AUTH_ON else 'tắt (DOANTN_AUTH=0)'}")
-    print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | /api/watch | "
-          "GET /api/full | /api/kit | /api/problems | /api/problem | /api/cf_status | health")
-    # systemctl stop / kill gửi SIGTERM: dọn như Ctrl+C (worker thoát, container sandbox và thư mục tạm bị xóa)
+    # systemctl stop / kill gửi SIGTERM: dọn như Ctrl+C (worker thoát, container sandbox và thư mục tạm bị xóa).
+    # Đăng ký trước khi báo đã khởi động: tín hiệu đến ngay sau dòng đó vẫn được dọn
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
+        print(f"DoAnTN web+pipeline: http://{host}:{port}/ · {st['workers']} worker ({st['mode']}), "
+              f"hàng đợi {st['queue']} · đăng nhập {'bật (email TDMU)' if AUTH_ON else 'tắt (DOANTN_AUTH=0)'}")
+        print("API: ingest | translate | POST /api/run | /api/hint | /api/ask | /api/try | /api/watch | "
+              "GET /api/full | /api/kit | /api/problems | /api/problem | /api/cf_status | health")
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nbye")
