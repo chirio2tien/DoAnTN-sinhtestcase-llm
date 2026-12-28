@@ -562,7 +562,8 @@ Nhóm nào không có test thì điểm chia lại cho các nhóm còn lại; đ
 nhóm 4. Nhóm 4 gồm dãy tăng, dãy giảm, toàn giá trị lớn nhất, đồ thị dây chuyền/hình sao, chuỗi lặp một ký tự… ở kích
 thước tối đa, nhằm chạm giới hạn thời gian và bộ nhớ; cột "Chạy lâu nhất" so với TL. Nhóm 3 và 4 vẫn chạy khi bài đã sai
 ở ví dụ, nhưng một nhóm dừng ở test sai đầu tiên (các test còn lại ghi "bỏ … test sau test sai"), vì mỗi test TLE tốn
-đủ TL. Nhóm có test chưa so được đáp án (không có lời giải đúng) ghi "?" thay cho điểm; thẻ Kết luận khi đó hiện
+đủ TL. Riêng khi một test nhỏ (hay ví dụ) đã chạy quá giờ, ví dụ code lặp vô hạn, máy chấm dừng ngay: các test nhỏ còn
+lại, nhóm 3 và nhóm 4 ghi "chưa chạy". Nhóm có test chưa so được đáp án (không có lời giải đúng) ghi "?" thay cho điểm; thẻ Kết luận khi đó hiện
 "≥ N/100". Ví dụ đo được: code lỗi của p006 (n ≤ 10^5) được 70/100, sai ở nhóm 2, chạy 5 test n = 100.000 mất tối đa
 22 ms; code đúng nhưng treo khi n > 1000 được 70/100 với TLE ở nhóm 4 (`tests/test_subtasks.py`). Gói đề CLB tạo bằng
 `scripts/make_package.py` cũng có thêm các test nhóm 4 trong bộ test chính thức.

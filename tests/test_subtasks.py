@@ -86,6 +86,35 @@ class SubtaskPipelineTests(unittest.TestCase):
         self.assertEqual(r["subtasks"]["score"], 100 - rows["max"]["points"])
         self.assertEqual(r["icpc"]["verdict"], "TLE")
 
+    def test_small_test_over_time_stops_the_run(self):
+        """Code lặp vô hạn: trước 28/12/2026 mỗi test nhỏ chờ đủ TL (15 test, 30 giây) rồi mới tới test lớn. Giờ dừng ở
+        test quá giờ đầu tiên; test chưa chạy ghi "chưa chạy", không tính đúng cũng không tính sai."""
+        real, late = runner.run_with_input, []
+
+        def run(binary, *a, **kw):
+            r = real(binary, *a, **kw)
+            if r["timed_out"] and Path(binary).name.startswith("user") and kw.get("timeout_s", 2.0) >= 1:
+                late.append(a)
+            return r
+
+        def loops(when: str) -> str:
+            return REF.replace("    cin >> n;\n", f"    cin >> n;\n    if ({when}) for (volatile long long k = 0;; k++) {{}}\n")
+
+        for when, sample in (("n == 1", "ok"), ("n > 0", "fail")):
+            with self.subTest(when), mock.patch.object(runner, "run_with_input", side_effect=run):
+                late.clear()
+                r = self.run_live(loops(when))
+                rows = {x["group"]: x for x in r["subtasks"]["subtasks"]}
+                self.assertEqual(r["icpc"]["verdict"], "TLE")
+                self.assertEqual(rows["sample"]["status"], sample)
+                for g in ("large", "max"):
+                    self.assertEqual(rows[g]["skipped"], rows[g]["tests"])
+                    self.assertFalse(rows[g]["earned"])
+                self.assertGreater(rows["small"]["skipped"], 0)
+                self.assertEqual(sum(t["kind"] == "tle" for t in r["tests"]), 1)
+                self.assertTrue(all(t["ok"] or t["kind"] == "tle" for t in r["tests"]))
+                self.assertLessEqual(len(late), 3)  # test quá giờ + các lần đo dòng nóng, không phải mọi test
+
 
 if __name__ == "__main__":
     unittest.main()

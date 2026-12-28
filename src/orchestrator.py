@@ -1295,10 +1295,15 @@ def _run(
                 ahead.setdefault((b, t), []).append(r)
 
     def _batch_user(inputs: list[str]) -> list[dict]:
-        """_run_user cho cả lô (Docker: mỗi bản một docker exec)."""
+        """_run_user cho cả lô (Docker: mỗi bản một docker exec). fail_fast: dừng ở test quá giờ đầu tiên, kết quả
+        ngắn hơn inputs."""
         rest = [t for t in inputs if t not in looked]
-        ran_now = iter(sandbox.batch_run(fast_bin, rest, timeout_s=tl) if rest else [])
-        outs = [looked.pop(t) if t in looked else next(ran_now) for t in inputs]
+        ran_now = iter(sandbox.batch_run(fast_bin, rest, timeout_s=tl, **({"stop_late": True} if fail_fast else {})) if rest else [])
+        outs = []
+        for t in inputs:
+            outs.append(looked.pop(t) if t in looked else next(ran_now))
+            if fail_fast and outs[-1]["timed_out"]:
+                break
         if user_bin != fast_bin:
             idx = [i for i, r in enumerate(outs) if not r["timed_out"]]
             san = sandbox.batch_run(user_bin, [inputs[i] for i in idx], timeout_s=SAN_TIMEOUT_S)
@@ -1513,8 +1518,10 @@ def _run(
 
     all_pass = True
     ran: dict[str, dict] = {}
+    not_run: list[str] = []  # fail_fast: một test nhỏ quá giờ thì các test nhỏ sau nó và mọi test lớn không chạy
     if can_batch:
         user_outs = _batch_user(tests_to_run)
+        tests_to_run, not_run = tests_to_run[:len(user_outs)], tests_to_run[len(user_outs):]
         ran = dict(zip(tests_to_run, user_outs))
         # bản tham chiếu đủ nhanh cho mọi test (như _safe_brute); brute tự sinh chỉ chạy input nhỏ
         # đáp án đã nhớ trong kho test (như _safe_brute): lượt nộp lại không chạy lại lời giải trên các test này
@@ -1609,7 +1616,7 @@ def _run(
             _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp, at=found)
             all_pass = False
     else:
-        for inp in tests_to_run:
+        for i, inp in enumerate(tests_to_run):
             total_runs += 1
             ur = _run_user(inp)
             exp = _safe_brute(inp)
@@ -1621,6 +1628,9 @@ def _run(
                              'sanitizer': ur.get('sanitizer')})
                 _mark(inp, ok=False, kind=kind, user=ur['stdout'], brute=exp)
                 all_pass = False
+                if fail_fast and ur['timed_out']:
+                    tests_to_run, not_run = tests_to_run[:i + 1], tests_to_run[i + 1:]
+                    break
                 continue
 
             if exp is not None or custom_judge:  # trình chấm tự viết chấm được cả khi thiếu Expected
@@ -1684,8 +1694,11 @@ def _run(
                 })
                 _mark(inp, ok=False, kind='no_expected', user=ur['stdout'], brute=None)
 
+    late_small = fail_fast and any(o["kind"] == "tle" for o in outcomes.values())
     for s in problem.samples:
         inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
+        if late_small:
+            break
         ur = ran.get(inp) or _run_user(inp)
         same = judge(inp, ur["stdout"], s.output_text)[0] if judge else compare_outputs(ur["stdout"], s.output_text)
         if not same:
@@ -1703,7 +1716,7 @@ def _run(
     _tell_early()
     lap("small")
 
-    skipped_fast: list[str] = []
+    skipped_fast: list[str] = [f"small ({len(not_run)} test sau test quá giờ)"] if not_run else []
     if fail_fast and _confirmed() and not subtasks:
         # Bắt được lỗi bằng ví dụ / test nhỏ (rẻ) → không chạy test lớn (mỗi test có thể tới TL)
         skipped_fast.append("large")
@@ -1716,7 +1729,7 @@ def _run(
     tier_of = {t.strip(): "large" for t in large_suite}
     tier_of.update({t.strip(): "max" for t in max_suite if t.strip() not in tier_of})
     max_suite = [t for t in max_suite if tier_of[t.strip()] == "max"]
-    failed_tiers: set[str] = set()
+    failed_tiers: set[str] = {"large", "max"} if late_small else set()  # nhỏ đã quá giờ: mỗi test lớn lại chờ đủ TL
     tiers_ahead: set[str] = set()
     for i, inp in enumerate([*large_suite, *max_suite]):
         tier = tier_of[inp.strip()]
@@ -1775,7 +1788,7 @@ def _run(
         checked = sum(s["correctness_checked"] for s in stress_results)
         log("generator", f"large runtime checks={len(stress_results)} "
                          + (f"(reference so đúng/sai {checked} test)" if checked else "(no brute / no AC claim)"))
-    _tell_early(st["input"] for st in stress_results)
+    _tell_early(st["input"] for st in stress_results if st["kind"] != "skipped")
     lap("large")
 
     # Độ phủ biên (mọi cấu hình, kể cả không LLM): bản đo biên = mã gốc cài lời gọi đo ở mọi so sánh/phép
@@ -2147,7 +2160,7 @@ def _run(
             state = "ok" if kind == "ok" else "unchecked" if kind in _NOT_FAIL else "fail"
             return (state, kind, hit.get("time_ms"))
 
-        rest = [t for t in dict.fromkeys(tests_to_run) if t.strip() not in sample_keys]
+        rest = [t for t in dict.fromkeys([*tests_to_run, *not_run]) if t.strip() not in sample_keys]
         groups = [("sample", sample_tests), ("small", [t for t in rest if is_small_input(t, constraints)]),
                   ("large", [t for t in rest if not is_small_input(t, constraints)] + large_tests), ("max", max_suite)]
         result["subtasks"] = _subtasks(groups, _status, _tier_limits(constraints))

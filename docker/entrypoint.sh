@@ -126,6 +126,7 @@ case "$cmd" in
         to=0
         (( ec == 124 )) && to=1
         printf '%s|%s|%s|%s|%s\n' "$ec" "$b64" "$asan" "$errb64" "$to" >> "$out"
+        if (( to == 1 )) && [[ "${5:-0}" == 1 ]]; then break; fi  # $5 = 1: dừng ở test quá giờ đầu tiên
         block=""
         idx=$((idx + 1))
       else

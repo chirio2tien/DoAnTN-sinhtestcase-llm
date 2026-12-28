@@ -753,19 +753,25 @@ def run_files(jobs: list[tuple], budget_s: float = 3.0, keep_going: bool = False
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> list[dict]:
+def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0, stop_late: bool = False) -> list[dict]:
     """Chạy nhiều test trong MỘT docker exec (nhanh hơn N lần run riêng).
 
     timeout_s = TL của TỪNG test (như run_with_input): entrypoint dừng test quá giờ và đánh cờ
-    timed_out, nên một test treo không làm hỏng cả lô.
+    timed_out, nên một test treo không làm hỏng cả lô. stop_late: dừng ở test quá giờ đầu tiên, kết quả ngắn hơn inputs.
     """
     if not inputs:
         return []
     bin_path = Path(binary_path).resolve()
     work = bin_path.parent
 
+    def one_by_one(out: list[dict]) -> list[dict]:
+        """Chạy riêng từng input còn thiếu sau len(out) kết quả đã có."""
+        while len(out) < len(inputs) and not (stop_late and out and out[-1]["timed_out"]):
+            out.append(run_with_input(str(bin_path), inputs[len(out)], timeout_s=timeout_s))
+        return out
+
     if not _docker_available():
-        return [run_with_input(str(bin_path), t, timeout_s=timeout_s) for t in inputs]
+        return one_by_one([])
 
     tests_file = work / "_batch_tests.txt"
     parts = []
@@ -785,7 +791,7 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> li
         r = _exec(
             cid,
             ["batch-run", f"/work/{bin_path.name}", "/work/_batch_tests.txt", f"/work/{OUT_DIR}/_batch_results.txt",
-             str(timeout_s)],
+             str(timeout_s), str(int(stop_late))],
             timeout=10 + len(inputs) * (timeout_s + 2),
             # lời giải chuẩn riêng tư: tệp kết quả (đáp án đúng của mọi test) chỉ chủ đọc được
             env=None if public else {"DOANTN_PRIVATE": "1"},
@@ -796,8 +802,7 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> li
     text = _read_out(work, "_batch_results.txt") if r is not None else None
     results.unlink(missing_ok=True)  # không để lại cho chương trình chạy sau trong cùng /work
     if r is None or (r.returncode != 0 and text is None):
-        # fallback từng cái
-        return [run_with_input(str(bin_path), t, timeout_s=timeout_s) for t in inputs]
+        return one_by_one([])
 
     lines = (text or "").splitlines()
     out: list[dict] = []
@@ -806,10 +811,7 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> li
             out.append(_batch_row(line, bin_path))
         except Exception:
             out.append(run_with_input(str(bin_path), inputs[i] if i < len(inputs) else "", timeout_s=timeout_s))
-    # pad if short
-    while len(out) < len(inputs):
-        out.append(run_with_input(str(bin_path), inputs[len(out)], timeout_s=timeout_s))
-    return out[: len(inputs)]
+    return one_by_one(out[: len(inputs)])
 
 
 def boundary_events(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> list[str]:

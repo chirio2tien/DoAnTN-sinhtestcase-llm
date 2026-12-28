@@ -2201,7 +2201,7 @@
         stats.push([`${tc.ok}/${tc.checked}`, 'test đúng', 'Trên số test có đáp án để so (ví dụ, kho test, test tự sinh)']);
         stats.push([fmtInt(tc.run), 'test đã chạy', 'Gồm cả test chưa có đáp án']);
         if (tc.unchecked) stats.push([fmtInt(tc.unchecked), 'chưa so được', 'Test chạy xong nhưng chưa có đáp án đúng để so']);
-        if (tc.skipped) stats.push([fmtInt(tc.skipped), 'chưa chạy', 'Nhóm đã sai một test thì mất cả nhóm, các test còn lại của nhóm không chạy']);
+        if (tc.skipped) stats.push([fmtInt(tc.skipped), 'chưa chạy', 'Nhóm đã sai một test, hoặc một test nhỏ đã chạy quá giờ, thì các test còn lại không chạy']);
       } else {
         stats.push([`${V.passed}/${V.total}`, dm ? 'đúng (hệ thống)' : 'test đúng']);
       }

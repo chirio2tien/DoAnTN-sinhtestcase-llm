@@ -116,7 +116,7 @@ class PipelineBankTests(unittest.TestCase):
             calls["gen"] += 1
             return real_gen(*a, **kw)
 
-        def batch(binary, inputs, timeout_s=2.0):  # như Docker: một lô, chạy từng test trên máy
+        def batch(binary, inputs, timeout_s=2.0, stop_late=False):  # như Docker: một lô, chạy từng test trên máy
             calls["batch"].append((Path(binary).stem, len(inputs)))
             return [real_run(binary, t, timeout_s=timeout_s) for t in inputs]
 

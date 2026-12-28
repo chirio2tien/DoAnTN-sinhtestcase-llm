@@ -1025,7 +1025,8 @@ không trả code lời giải chuẩn, kit không kèm nó; `/api/try` vẫn d�
 (`[{path, chars}]`), bản đầy đủ lấy qua `/api/full`. Các khóa web cần thêm: `test_paths` (đường đi từng test cho đồ thị
 kiểm thử, `run_pipeline(test_paths=True)`), `confidence: {checked_tests, enough}`, `llm_tests: {requested, active,
 note, stage}`, `fail_fast: {skipped}` (web gọi `run_pipeline(fail_fast=True)`: ví dụ/test nhỏ đã ra test sai thì bỏ
-đo biên, guided, đo độ phức tạp trừ khi TLE; test lớn và nhóm max vẫn chạy để chấm subtask nhưng chỉ bản contest),
+đo biên, guided, đo độ phức tạp trừ khi TLE; test lớn và nhóm max vẫn chạy để chấm subtask nhưng chỉ bản contest;
+một test nhỏ quá giờ thì dừng luôn, test nhỏ còn lại, nhóm vừa và nhóm max đều `skipped`),
 `subtasks: {subtasks[], score, score_known}` (chấm kiểu olympic: 1 ví dụ, 2 test nhỏ, 3 test vừa, 4 giới hạn tối đa,
 điểm mặc định 10/30/30/30 chia lại khi một nhóm trống; nhóm được điểm khi mọi test đúng và đã so đáp án, sai một test thì
 các test còn lại của nhóm lớn được ghi `skipped` thay vì chạy; mỗi nhóm có `limit`, `verdict`, `max_time_ms` đo ngoài

@@ -176,6 +176,13 @@ class DockerTests(unittest.TestCase):
         self.assertGreaterEqual(outs[0]["elapsed_s"], 0.5)
         self.assertEqual(outs[1]["stdout"], "3")
 
+    def test_batch_run_can_stop_at_the_first_timeout(self):
+        slow = self.build(BITS + "using namespace std;\nint main() { int w; cin >> w; if (w == 7) for (;;) {} cout << w; }\n")
+        tests = ["1\n", "7\n", "7\n", "3\n"]
+        self.assertEqual([r["timed_out"] for r in runner.batch_run(slow, tests, timeout_s=0.5)], [False, True, True, False])
+        self.assertEqual([r["timed_out"] for r in runner.batch_run(slow, tests, timeout_s=0.5, stop_late=True)],
+                         [False, True])
+
     def test_run_files_large_input_and_separator_line(self):
         cat = self.build("#include <iostream>\n#include <string>\nint main() { std::string s; long n = 0; "
                          "while (std::getline(std::cin, s)) n += s.size() + 1; std::cout << n; }")
