@@ -19,6 +19,8 @@ Giới hạn (ghi rõ cho báo cáo):
 
 from __future__ import annotations
 
+import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -28,7 +30,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-from src.sandbox.runner import clang_compat
+from src.sandbox.runner import bits_first, clang_compat
 
 try:
     import clang.cindex as ci
@@ -38,6 +40,10 @@ except ImportError:  # chưa cài libclang → analyzer dùng regex
 _MAIN = "submission.cpp"
 _ROOT = Path(__file__).resolve().parents[2]
 PROBE_TIMEOUT_S = 60
+# Code ngắn cỡ này, không macro, không template và không câu lệnh nào dài thì không lồng đủ sâu để libclang tràn stack:
+# bỏ parse thử. Đo 28/12/2026: một câu lệnh 2 930 dấu "!" liền nhau làm sập, 580 lệnh if lồng nhau (2 947 ký tự) thì không
+SAFE_CHARS = 3000
+SAFE_STATEMENT = 600
 _ARGS = ["-x", "c++", "-std=c++17"]
 _FUNC_KINDS = {"FUNCTION_DECL", "CXX_METHOD", "FUNCTION_TEMPLATE", "CONSTRUCTOR", "DESTRUCTOR", "CONVERSION_FUNCTION"}
 _LOOP_KINDS = {"FOR_STMT", "WHILE_STMT", "DO_STMT", "CXX_FOR_RANGE_STMT"}
@@ -131,6 +137,9 @@ def _crash_reason(source: str) -> str | None:
 
 def _refuse_crashing(source: str) -> None:
     """Code làm libclang sập tiến trình parse thử → RuntimeError (caller quay về regex)."""
+    if (len(source) <= SAFE_CHARS and "define" not in source and "template" not in source
+            and max(map(len, re.split(r"[;{}]", source))) <= SAFE_STATEMENT):
+        return
     reason = _crash_reason(source)
     if reason:
         raise RuntimeError(reason)
@@ -139,6 +148,35 @@ def _refuse_crashing(source: str) -> None:
 def parse_tu(source: str, options: int = 0):
     _refuse_crashing(source)
     return _parse_tu(source, options)
+
+
+def _pch(args: list[str], options: int) -> str | None:
+    """Bản biên dịch sẵn của bits/stdc++.h cho libclang (<repo>/.cache/clang_pch), tạo ở lần dùng đầu. Đọc header này
+    chiếm gần hết thời gian parse: 0,75 → 0,18 giây trên máy phát triển. Không tạo được (thiếu header, thư mục không
+    ghi được) → None, parse như thường."""
+    key = hashlib.sha1("\0".join([str(Path(ci.__file__).stat().st_mtime_ns), str(options), *args]).encode()).hexdigest()[:16]
+    path = _ROOT / ".cache" / "clang_pch" / f"{key}.pch"
+    if path.is_file():
+        return str(path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tu = ci.Index.create().parse("pre.hpp", args=["c++-header" if a == "c++" else a for a in args],
+                                     unsaved_files=[("pre.hpp", "#include <bits/stdc++.h>\n")],
+                                     options=options | ci.TranslationUnit.PARSE_INCOMPLETE)
+        if any(d.severity >= ci.Diagnostic.Error for d in tu.diagnostics):
+            return None
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tu.save(str(tmp))
+        os.replace(tmp, path)  # hai tiến trình cùng tạo: không ai đọc phải bản ghi dở
+    except (OSError, ci.TranslationUnitLoadError, ci.TranslationUnitSaveError):
+        return None
+    return str(path)
+
+
+def warm() -> None:
+    """Tạo sẵn header biên dịch sẵn khi máy chủ web khởi động, để người nộp đầu tiên không phải chờ."""
+    if available():
+        parse_tu("#include <bits/stdc++.h>\nint main() {}\n", ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
 
 
 def _parse_tu(source: str, options: int = 0):
@@ -150,6 +188,16 @@ def _parse_tu(source: str, options: int = 0):
     # header rỗng → hàng trăm lỗi "unknown type"; mặc định clang dừng ở 20 lỗi bằng một lỗi fatal
     args += ["-ferror-limit=0"]
     args += [x for d in _system_includes() for x in ("-isystem", d)]
+    pch = _pch(args, options) if bits_first(source) else None
+    if pch:
+        try:
+            tu = ci.Index.create().parse(_MAIN, args=[*args, "-include-pch", pch], unsaved_files=[(_MAIN, source)],
+                                         options=options)
+            if not any(d.severity >= ci.Diagnostic.Fatal for d in tu.diagnostics):
+                return tu, 0
+        except ci.TranslationUnitLoadError:
+            pass
+        Path(pch).unlink(missing_ok=True)  # header của máy vừa cập nhật: bản cũ hỏng, lần sau tạo lại
     stubs: list[str] = []
     with tempfile.TemporaryDirectory(prefix="doantn_hdr_") as stub_dir:
         for _ in range(13):
@@ -170,12 +218,13 @@ def _parse_tu(source: str, options: int = 0):
 
 @lru_cache(maxsize=1)
 def _parse(source: str):
-    """Parse một lần cho mỗi source (analyze_source + backward_slice dùng chung).
+    """Parse một lần cho mỗi source (analyze_source, backward_slice và đo biên dùng chung, nên có bản ghi tiền xử lý
+    chi tiết mà boundary.py cần).
     Lỗi fatal (thiếu header…) → RuntimeError để caller quay về regex."""
     source = clang_compat(source) or source  # "main()" không kiểu: Clang bỏ cả hàm main khỏi AST
     _refuse_crashing(source)  # parse thử không tính vào parse_ms
     t0 = time.perf_counter()
-    tu, _ = _parse_tu(source)
+    tu, _ = _parse_tu(source, ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
     ms = (time.perf_counter() - t0) * 1000
     return tu, source.encode("utf-8"), ms
 

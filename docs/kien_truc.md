@@ -465,8 +465,11 @@ Gộp kết quả một test (`_merge_builds`):
 - *Coverage nguồn* (`-fprofile-instr-generate -fcoverage-mapping`, llvm-cov) là công cụ của LLVM — cần clang.
 - *Phát hiện thêm.* Hai bản in khác nhau là dấu hiệu UB không bị sanitizer bắt (được ghi lại để người dùng xem).
 
-Chi phí: mỗi test chạy hai lần. Giảm bằng chạy theo lô (`batch_run`: một `docker exec` cho cả lô) và bỏ bản sanitizer
-khi bản contest đã TLE. Clang từ chối mã mà g++ nhận → pipeline ghi log và chạy riêng bản contest (không sanitizer,
+Chi phí: mỗi test chạy hai lần. Giảm bằng chạy theo lô (`batch_run`, `run_files`: một `docker exec` cho cả lô) và bỏ bản
+sanitizer khi bản contest đã TLE. Image có sẵn bản biên dịch của `bits/stdc++.h` cho từng bộ cờ: file bắt đầu bằng header
+này (trước nó chỉ có chú thích, `runner.bits_first`) thì không phải đọc lại nó; libclang dùng bản tương tự trong
+`.cache/clang_pch`. Ngày 28/12/2026, lượt chấm bài dưa hấu trên máy phát triển giảm từ 6,2 xuống 3 giây; kết luận,
+phản ví dụ, độ phủ biên và dòng lỗi của 24 bài benchmark giống bản trước. Clang từ chối mã mà g++ nhận → pipeline ghi log và chạy riêng bản contest (không sanitizer,
 không coverage, không vòng LLM).
 
 ---
@@ -602,6 +605,7 @@ mình rồi thoát theo (`jobs._exit_with_parent`), không nằm chờ việc m�
 | Phía host chờ `docker exec` một test | max(TL + 1, 1.2 × TL) | `run_with_input` |
 | TL bản sanitizer / đo coverage từng test | 6 s | `SAN_TIMEOUT_S` |
 | Lô test (`batch-run`) | TL áp cho **từng** test trong container; host chờ 10 + n × (TL + 2) s | `batch_run` |
+| Lô việc (`batch-files`) | TL áp cho từng test; dừng sau test hỏng đầu tiên hoặc khi tổng quá 3 s | `run_files` |
 | Biên dịch trong Docker | 90 s | `DOANTN_DOCKER_COMPILE_TIMEOUT` |
 | Biên dịch local | 60 s | `compile_program` |
 | Chương trình sinh input (`perf`) | 5 s, stdout ≤ 4 MB (`GEN_CAP_BYTES`) | `run_generator` |
@@ -624,7 +628,7 @@ Cách tách quyền hiện tại (`src/sandbox/runner.py`, `UNTRUSTED_USER`):
 | Ai | Chạy bằng | Đọc | Ghi |
 |---|---|---|---|
 | `lcov`, `coverage`, `coverage-json`; biên dịch và chạy chương trình riêng tư (lời giải chuẩn của gói) | uid của máy chủ | mọi tệp trong `/work` | `/work` |
-| Biên dịch code không tin cậy; `run`, `run-python`, `run-py`, `batch-run`, `run-prof`: bài nộp, lời giải / bộ sinh / trình chấm do LLM viết, trình chấm người dùng tự viết | nobody (65534) | tệp công khai trong `/work` (mở theo tên; `/work` là `0711`, không liệt kê được) | chỉ `/work/out` (`1777`) và `/tmp` |
+| Biên dịch code không tin cậy; `run`, `run-python`, `run-py`, `batch-run`, `batch-files`, `run-prof`: bài nộp, lời giải / bộ sinh / trình chấm do LLM viết, trình chấm người dùng tự viết | nobody (65534) | tệp công khai trong `/work` (mở theo tên; `/work` là `0711`, không liệt kê được) | chỉ `/work/out` (`1777`) và `/tmp` |
 
 Profile coverage, kết quả `batch-run` và sự kiện đo biên của code không tin cậy nằm trong `/work/out`; máy chủ đọc
 chúng bằng `_read_out` (`O_NOFOLLOW`, chỉ nhận tệp thường, tối đa 64 MB), nên một symlink hay FIFO đặt ở đó không làm

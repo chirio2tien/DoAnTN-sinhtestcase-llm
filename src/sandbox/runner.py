@@ -422,6 +422,15 @@ def humanize_compile_stderr(stderr: str) -> str:
     return err
 
 
+_BITS_FIRST = re.compile(r"(?:\s|//[^\n]*\n|/\*.*?\*/)*#\s*include\s*<bits/stdc\+\+\.h>", re.S)
+
+
+def bits_first(source: str) -> bool:
+    """Trước #include <bits/stdc++.h> chỉ có khoảng trắng và chú thích: thay được bằng header biên dịch sẵn. Có #define,
+    #pragma hay lệnh khác đứng trước thì header đọc ra khác đi, phải đọc lại từ đầu."""
+    return bool(_BITS_FIRST.match(source.lstrip("\ufeff")))
+
+
 def compile_program(
     source_path: str,
     instrumented: bool = False,
@@ -464,8 +473,9 @@ def compile_program(
     if _docker_available():
         cid = _start_session(out_dir)
         src_arg = f"/work/{work_src.relative_to(out_dir).as_posix()}"
+        extra = [flag or "", *(["--pch"] if bits_first(work_src.read_text(encoding="utf-8", errors="replace")) else [])]
         if private:  # lời giải chuẩn: uid máy chủ, umask 077 → bản chạy 0700
-            r = _exec(cid, ["compile", src_arg, f"/work/{binary.name}", *([flag] if flag else [])],
+            r = _exec(cid, ["compile", src_arg, f"/work/{binary.name}", *extra],
                       timeout=COMPILE_TIMEOUT, env={"DOANTN_PRIVATE": "1"})
         else:
             # Code không tin cậy biên dịch bằng nobody: #include / asm(".incbin") không đọc được tệp riêng tư (lời giải
@@ -476,7 +486,7 @@ def compile_program(
                 os.chmod(work_src.parent, 0o755)
             tmp = f"{binary.name}.{uuid.uuid4().hex[:8]}"
             binary.unlink(missing_ok=True)  # không đọc lại được bản mới thì báo lỗi, không dùng bản chạy cũ
-            r = _exec(cid, ["compile", src_arg, f"/work/{OUT_DIR}/{tmp}", *([flag] if flag else [])],
+            r = _exec(cid, ["compile", src_arg, f"/work/{OUT_DIR}/{tmp}", *extra],
                       timeout=COMPILE_TIMEOUT, untrusted=True, user=COMPILE_USERS[lane])
             data = _read_out_bytes(out_dir, tmp) if r.returncode == 0 else None
             (out_dir / OUT_DIR / tmp).unlink(missing_ok=True)
@@ -657,6 +667,67 @@ def _run_python(path: Path, inp: str, timeout_s: float, language: str, t0: float
     }
 
 
+def _batch_row(line: str, bin_path: Path) -> dict:
+    """Một dòng kết quả của batch-run / batch-files: ec|b64(stdout)|cờ sanitizer|b64(stderr khi có sanitizer)|cờ quá
+    TL|ms — image cũ chỉ có 3–4 cột, batch-run không có cột ms."""
+    ec_s, b64, asan_s, *rest = line.split("|", 5)
+    stdout = base64.b64decode(b64.encode("ascii")).decode("utf-8", errors="replace").strip()
+    err = base64.b64decode(rest[0].encode("ascii")).decode("utf-8", errors="replace") if rest else ""
+    timed_out = rest[1:2] == ["1"]
+    return {
+        "stdout": stdout,
+        "stderr": err,
+        "exit_code": -1 if timed_out else int(ec_s),
+        "timed_out": timed_out,
+        "asan_report": (err or "AddressSanitizer") if asan_s == "1" else None,
+        "sanitizer": parse_sanitizer_report(err, _source_name(bin_path)) if err else None,
+        "elapsed_s": int(rest[2]) / 1000 if len(rest) > 2 else 0.0,
+        "via": "docker-batch",
+    }
+
+
+def run_files(jobs: list[tuple], budget_s: float = 3.0, keep_going: bool = False) -> list[dict]:
+    """Chạy lần lượt các việc (bản chạy, input, TL giây[, tên tệp profile trong work/out]) trong MỘT docker exec, có đo
+    thời gian từng test → kết quả của các việc đầu danh sách: dừng sau test đầu tiên hỏng (trừ khi keep_going) hoặc khi
+    tổng thời gian quá budget_s, phần còn lại caller tự chạy. Mọi bản chạy nằm cùng thư mục. Không trộn bài nộp với lời giải trong
+    một lần gọi: code không tin cậy ghi được tệp kết quả chung. Một docker exec tốn khoảng
+    0,07 giây trên máy phát triển, 0,2 giây trên máy chủ web (đo 28/12/2026). Không có Docker, lệnh lỗi, hoặc lẫn bản
+    chạy riêng tư với bản công khai (hai uid khác nhau) → []."""
+    if not jobs or not _docker_available():
+        return []
+    bins = [Path(j[0]).resolve() for j in jobs]
+    work = bins[0].parent
+    public = _public(bins[0])
+    if any(b.parent != work or _public(b) != public for b in bins):
+        return []
+    folder = work / "_files"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    os.chmod(folder, 0o755)
+    index: dict[str, int] = {}
+    lines = []
+    for b, (_, text, tl, *prof) in zip(bins, jobs):
+        lines.append(" ".join([b.name, str(index.setdefault(text, len(index))), str(tl), *prof]))
+    files = {f"{i}.in": t if t.endswith("\n") else t + "\n" for t, i in index.items()}
+    for name, text in {**files, "jobs": "\n".join(lines) + "\n"}.items():
+        (folder / name).write_bytes(text.encode("utf-8"))
+        os.chmod(folder / name, 0o644)
+    cid = _start_session(work)
+    name = "_files_results.txt"
+    (work / OUT_DIR / name).unlink(missing_ok=True)
+    try:
+        _exec(cid, ["batch-files", "/work/_files", f"/work/{OUT_DIR}/{name}", str(int(budget_s)), str(int(keep_going))],
+              timeout=15 + budget_s + max(j[2] for j in jobs), env=None if public else {"DOANTN_PRIVATE": "1"},
+              untrusted=public)
+        rows = (_read_out(work, name) or "").splitlines()
+        return [_batch_row(line, b) for line, b in zip(rows, bins)]
+    except (subprocess.TimeoutExpired, ValueError, IndexError):
+        return []
+    finally:
+        (work / OUT_DIR / name).unlink(missing_ok=True)
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> list[dict]:
     """Chạy nhiều test trong MỘT docker exec (nhanh hơn N lần run riêng).
 
@@ -707,21 +778,7 @@ def batch_run(binary_path: str, inputs: list[str], timeout_s: float = 2.0) -> li
     out: list[dict] = []
     for i, line in enumerate(lines):
         try:
-            # ec|b64(stdout)|cờ sanitizer|b64(stderr khi có sanitizer)|cờ quá TL — image cũ chỉ có 3–4 cột
-            ec_s, b64, asan_s, *rest = line.split("|", 4)
-            stdout = base64.b64decode(b64.encode("ascii")).decode("utf-8", errors="replace").strip()
-            err = base64.b64decode(rest[0].encode("ascii")).decode("utf-8", errors="replace") if rest else ""
-            timed_out = rest[1:] == ["1"]
-            out.append({
-                "stdout": stdout,
-                "stderr": err,
-                "exit_code": -1 if timed_out else int(ec_s),
-                "timed_out": timed_out,
-                "asan_report": (err or "AddressSanitizer") if asan_s == "1" else None,
-                "sanitizer": parse_sanitizer_report(err, _source_name(bin_path)) if err else None,
-                "elapsed_s": 0.0,
-                "via": "docker-batch",
-            })
+            out.append(_batch_row(line, bin_path))
         except Exception:
             out.append(run_with_input(str(bin_path), inputs[i] if i < len(inputs) else "", timeout_s=timeout_s))
     # pad if short
@@ -974,10 +1031,13 @@ def _pertest_docker(cid: str, bin_path: Path, inputs: list[str], sub: Path, time
         return (r.stdout or "") if r.returncode == 0 else ""
 
     with cf.ThreadPoolExecutor(max_workers=max(1, min(4, int(float(CPUS))))) as pool:
-        waits = []
-        for i, inp in enumerate(inputs):
+        for i in range(len(inputs)):
+            (sub / f"t{i}.ptraw").unlink(missing_ok=True)
+        done = len(run_files([(str(bin_path), inp, timeout_s, f"t{i}.ptraw") for i, inp in enumerate(inputs)],
+                             budget_s=timeout_s, keep_going=True)) if len(inputs) > 1 else 0
+        waits = [pool.submit(lcov, i) for i in range(done)]
+        for i, inp in list(enumerate(inputs))[done:]:
             prof = sub / f"t{i}.ptraw"
-            prof.unlink(missing_ok=True)
             try:
                 _exec(cid, ["run-prof", f"/work/{bin_path.name}", f"/work/{OUT_DIR}/{prof.name}", str(timeout_s)],
                       input_text=inp if inp.endswith("\n") else inp + "\n",

@@ -23,19 +23,28 @@ case "$cmd" in
     src="${1:?src required}"
     out="${2:?out required}"
     mode="${3:-}"
+    # --pch: file bắt đầu bằng #include <bits/stdc++.h> (runner.bits_first) → dùng header biên dịch sẵn của image. g++
+    # tự bỏ qua bản không khớp; clang chỉ nhận qua -include-pch
+    pch=()
+    if [[ "${4:-}" == "--pch" ]]; then
+      case "$mode" in
+        --asan|--cov) f="/opt/doantn/pch/${mode#--}.pch"; if [[ -r "$f" ]]; then pch=(-include-pch "$f"); fi ;;
+        *) pch=(-I /opt/doantn/pch) ;;
+      esac
+    fi
     # Contest (như Codeforces): g++ -O2 -std=gnu++17
     # ASan/cov vẫn dùng clang++; -g để báo cáo sanitizer/coverage có file:dòng
     if [[ "$mode" == "--asan" ]]; then
       exec clang++ -O1 -g -std=c++17 -pipe \
-        -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer \
+        "${pch[@]}" -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer \
         -fprofile-instr-generate -fcoverage-mapping \
         "$src" -o "$out"
     elif [[ "$mode" == "--cov" ]]; then
-      exec clang++ -O1 -g -std=c++17 -pipe \
+      exec clang++ -O1 -g -std=c++17 -pipe "${pch[@]}" \
         -fprofile-instr-generate -fcoverage-mapping \
         "$src" -o "$out"
     else
-      exec g++ -O2 -std=gnu++17 -pipe "$src" -o "$out"
+      exec g++ -O2 -std=gnu++17 -pipe "${pch[@]}" "$src" -o "$out"
     fi
     ;;
 
@@ -122,6 +131,42 @@ case "$cmd" in
         block+="$line"$'\n'
       fi
     done < "$tests"
+    rm -f "$errf"
+    ;;
+
+  batch-files)
+    # Chạy nhiều việc trong một docker exec: $1/jobs mỗi dòng "<bản chạy> <i> <TL giây> [tệp profile]" (tên tệp,
+    # bản chạy ở thư mục cha của $1, profile ở out/ của nó), input là
+    # $1/<i>.in nên input lớn không đi qua bash. Kết quả ghi vào $2 như batch-run, thêm cột 6 = thời gian chạy (ms).
+    # Dừng khi tổng thời gian quá $3 giây; $4 = 1 thì chạy tiếp qua test hỏng, không thì dừng ở test đầu tiên hỏng
+    # (mã khác 0, quá TL, báo cáo sanitizer)
+    dir="${1:?jobs dir required}"
+    work="${dir%/*}"
+    all_prof="${LLVM_PROFILE_FILE:-$work/out/batch_%p_%m.profraw}"
+    out="${2:?results file required}"
+    export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0:halt_on_error=0}"
+    export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
+    : > "$out"
+    errf=$(mktemp)
+    spent=0
+    while read -r -u 9 bin i tl prof; do
+      t0=${EPOCHREALTIME/[.,]/}
+      ec=0
+      kill_opt=(-k 1)
+      if [[ -n "$prof" ]]; then kill_opt=(-s KILL) prof="$work/out/$prof"; fi  # như run-prof
+      b64=$(LLVM_PROFILE_FILE="${prof:-$all_prof}" timeout "${kill_opt[@]}" "$tl" "$work/$bin" \
+              < "$dir/$i.in" 2>"$errf" 9<&- | base64 -w0; exit "${PIPESTATUS[0]}") || ec=$?
+      ms=$(( (${EPOCHREALTIME/[.,]/} - t0) / 1000 ))
+      if (( EUID == 65534 )); then kill -9 -1 2>/dev/null || true; fi  # tiến trình con còn sót của test vừa chạy
+      asan=0
+      errb64=""
+      if grep -q -e AddressSanitizer -e "runtime error:" "$errf"; then asan=1; errb64=$(base64 -w0 "$errf"); fi
+      to=0
+      if (( ec == 124 )); then to=1; fi
+      printf '%s|%s|%s|%s|%s|%s\n' "$ec" "$b64" "$asan" "$errb64" "$to" "$ms" >> "$out"
+      spent=$((spent + ms))
+      if (( spent > $3 * 1000 )) || [[ "${4:-0}" != 1 && ( $ec != 0 || $asan == 1 ) ]]; then break; fi
+    done 9< "$dir/jobs"
     rm -f "$errf"
     ;;
 

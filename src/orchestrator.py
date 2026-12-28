@@ -35,6 +35,7 @@ from src.judge.contest import build_icpc_submission
 from src.judge.integrity import assert_file_matches_source, submission_record
 from src.scorer.icpc_expert import score_compilation_error, score_submission
 from src.solver.brute import (
+    compile_saved,
     BruteForceResult,
     _attach_checker,
     _verify_samples,
@@ -270,7 +271,8 @@ def _reference_oracle(reference_source: str, problem, work: Path, log, match=Non
     else:
         src.write_text(reference_source, encoding="utf-8")
     try:
-        binary = sandbox.compile_program(str(src), work_dir=str(work), private=private)
+        binary = (sandbox.compile_program(str(src), work_dir=str(work), private=True) if private
+                  else compile_saved(src, reference_source, work))
     except Exception as exc:
         log("solver", f"reference: biên dịch lỗi — dùng oracle auto ({str(exc)[:160]})")
         failed.update(why="reference_ce", detail=str(exc)[:200])
@@ -426,20 +428,27 @@ def _profile_tle(inp: str, constraints: dict, fast_bin: str | None, cov_bin: str
     Không thu nhỏ được / không đo được → None."""
     probe = probe or (lambda t: sandbox.run_with_input(fast_bin, t, timeout_s=TLE_PROBE_S)["timed_out"])
     measure = measure or (lambda t: sandbox.line_coverage_per_test(cov_bin, [t], str(work), timeout_s=SAN_TIMEOUT_S)[0])
-    current = inp
-    for _ in range(max_steps):
-        if not probe(current):
-            break
+    chain = [inp]  # các input chia đôi dần, không phụ thuộc kết quả chạy
+    while len(chain) < max_steps:
         try:
-            cands = [c for c in itertools.islice(shrink_candidates(current, constraints), 6)
-                     if len(c) < len(current) and validate_input(c, constraints)]
+            cands = [c for c in itertools.islice(shrink_candidates(chain[-1], constraints), 6)
+                     if len(c) < len(chain[-1]) and validate_input(c, constraints)]
         except Exception:
-            return None
+            break
         if not cands:
-            return None
-        current = min(cands, key=lambda c: abs(len(c) - len(current) / 2))
-    else:
+            break
+        chain.append(min(cands, key=lambda c: abs(len(c) - len(chain[-1]) / 2)))
+    # input đầu tiên chạy kịp: tìm nhị phân (input ngắn hơn thì chạy nhanh hơn), mỗi lần thử hụt tốn đủ TLE_PROBE_S
+    lo, hi = 0, len(chain)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if probe(chain[mid]):
+            lo = mid + 1
+        else:
+            hi = mid
+    if lo == len(chain):
         return None
+    current = chain[lo]
     hits = measure(current)
     if not hits:
         return None
@@ -485,11 +494,13 @@ def _hot_line(inputs: list[str], cov_bin: str | None, work: Path, clang: dict | 
     return None
 
 
-def _estimate_complexity(constraints: dict, run, seed: int, log, time_limit_s: float = CONTEST_TL_S) -> dict:
+def _estimate_complexity(constraints: dict, run, seed: int, log, time_limit_s: float = CONTEST_TL_S,
+                         ahead=None) -> dict:
     """Độ phức tạp thực nghiệm trên bản contest (complexity.estimate + predict).
 
     Kích thước tăng ×4 từ min tới max của biến kích thước; dừng tăng khi một lần chạy > 1 s
     hoặc đã đo quá 3 s (giữ tổng thời gian đo < ~4 s), rồi ngoại suy tới max với TL của đề (time_limit_s).
+    ahead(inputs): chạy trước mọi lần đo trong một lô, run lấy kết quả ra dùng.
     """
     try:
         var = complexity._size_field(fields(constraints)[1])
@@ -513,10 +524,15 @@ def _estimate_complexity(constraints: dict, run, seed: int, log, time_limit_s: f
         slow[0] = slow[0] or bool(r.get("timed_out")) or seconds > 1.0
         return r
 
+    made = {}
+    if ahead:
+        made = {n: complexity.make_sized_input(constraints, n, seed=seed) for n in sizes}
+        ahead([inp for n in sorted(set(sizes)) if (inp := made[n]) is not None for _ in range(3)])
+
     def sized(n: int) -> str | None:
         if slow[0] or spent[0] > 3.0:
             return None
-        return complexity.make_sized_input(constraints, n, seed=seed)
+        return made[n] if n in made else complexity.make_sized_input(constraints, n, seed=seed)
 
     est = complexity.estimate(timed, sized, sizes)
     if not est["points"]:
@@ -1073,6 +1089,7 @@ def _run(
         log("sandbox", "execute exact user.py (no rewrite)")
     else:
         user_src = work / "user.cpp"
+        bv_compiled = None
         user_src.write_text(source_text, encoding="utf-8")
         assert_file_matches_source(user_src, source_text)
 
@@ -1087,8 +1104,15 @@ def _run(
             # Biên dịch đúng file user.cpp vừa ghi từ submission — bản contest (g++ -O2 như
             # Codeforces) quyết định CE và dùng đo TLE/độ phức tạp
             assert_file_matches_source(user_src, source_text)
-            fast_bin, *instr = sandbox.compile_many([{"source_path": str(user_src), "work_dir": str(work), "mode": m}
-                                                     for m in [None, *([compile_mode] if compile_mode else [])]])
+            jobs = [{"source_path": str(user_src), "work_dir": str(work), "mode": m}
+                    for m in [None, *([compile_mode] if compile_mode else [])]]
+            # bản đo biên biên dịch luôn ở làn còn rảnh trong lúc chờ bản sanitizer
+            bv_src = boundary.write(source_text, str(work)) if compile_mode and float(sandbox.CPUS) >= 2 else None
+            if bv_src:
+                jobs.append({"source_path": bv_src, "work_dir": str(work), "mode": None})
+            fast_bin, *instr = sandbox.compile_many(jobs)
+            if bv_src:
+                bv_compiled = instr.pop()
             if isinstance(fast_bin, Exception):
                 raise fast_bin
         except sandbox.CompileError as exc:
@@ -1188,15 +1212,37 @@ def _run(
             r["sanitizer"] = parse_python_traceback(r.get("stderr") or "", "user.py")
         return r
 
+    ahead: dict[tuple[str, str], list[dict]] = {}  # (bản chạy, input) → kết quả đã chạy trước theo lô
+
+    def _run_ahead(binary: str, inputs: list[str], timeout_s: float, budget_s: float = 3.0) -> list[dict]:
+        """Chạy trước cả lô trong một docker exec; test nào chưa chạy tới (lô dừng sớm) thì _once chạy riêng."""
+        outs = sandbox.run_files([(binary, t, timeout_s) for t in inputs], budget_s=budget_s) if len(inputs) > 1 else []
+        for inp, r in zip(inputs, outs):
+            ahead.setdefault((binary, inp), []).append(r)
+        return outs
+
+    def _once(binary: str, inp: str, timeout_s: float = 2.0) -> dict:
+        ready = ahead.get((binary, inp))
+        return ready.pop(0) if ready else sandbox.run_with_input(binary, inp, timeout_s=timeout_s)
+
     def _run_user(inp: str) -> dict:
         if user_runtime == "python":
             return _run_py(inp)
         # TLE do bản contest quyết định (quá TL → không chạy bản ASan); bản ASan/coverage chạy với
         # TL nới chỉ để lấy báo cáo sanitizer + profile (chậm vì instrument không phải TLE)
-        fast = sandbox.run_with_input(fast_bin, inp, timeout_s=tl)
+        fast = _once(fast_bin, inp, tl)
         if fast["timed_out"] or user_bin == fast_bin:
             return fast
-        return _merge_builds(fast, sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S), inp)
+        return _merge_builds(fast, _once(user_bin, inp, SAN_TIMEOUT_S), inp)
+
+    def _run_pair(inp: str) -> None:
+        """Bản contest và bản sanitizer của bài nộp trên cùng một input trong một docker exec; _run_user ngay sau đó
+        lấy kết quả ra dùng. Lời giải luôn chạy ở docker exec riêng: tệp kết quả nằm ở nơi bài nộp ghi được, chung một
+        lệnh thì bài nộp sửa được đáp án đúng."""
+        if can_batch and user_bin != fast_bin and not any(ahead.get((b, inp)) for b in (fast_bin, user_bin)):
+            jobs = [(fast_bin, inp, tl), (user_bin, inp, SAN_TIMEOUT_S)]
+            for (b, t, _), r in zip(jobs, sandbox.run_files(jobs, budget_s=tl)):
+                ahead.setdefault((b, t), []).append(r)
 
     def _batch_user(inputs: list[str]) -> list[dict]:
         """_run_user cho cả lô (Docker: mỗi bản một docker exec)."""
@@ -1212,7 +1258,15 @@ def _run(
         """Bản contest (g++ -O2): test lớn (phán TLE) + đo độ phức tạp."""
         if user_runtime == "python":
             return _run_py(inp)
-        return sandbox.run_with_input(fast_bin, inp, timeout_s=tl)
+        return _once(fast_bin, inp, tl)
+
+    def _run_timed(inp: str) -> dict:
+        """Đo độ phức tạp: mọi lần đo cùng một cách (trong container, không tính thời gian docker exec)."""
+        if can_batch and not ahead.get((fast_bin, inp)):
+            one = sandbox.run_files([(fast_bin, inp, tl)])
+            if one:
+                return one[0]
+        return _run_fast(inp)
 
     def _run_brute(inp: str) -> dict:
         if not oracle.binary_path:
@@ -1221,7 +1275,7 @@ def _run(
             from src.sandbox import py_fallback
 
             return py_fallback.run_python(oracle.binary_path, inp)
-        return sandbox.run_with_input(oracle.binary_path, inp)
+        return _once(oracle.binary_path, inp)
 
     def run_user(inp: str) -> str:
         return _run_user(inp)["stdout"]
@@ -1353,6 +1407,7 @@ def _run(
 
     def _minimize(inp: str, original_kind: str) -> str:
         def same_failure(candidate):
+            _run_pair(candidate)
             ur = _run_user(candidate)
             exp = _safe_brute(candidate)
             if exp is None:
@@ -1405,8 +1460,10 @@ def _run(
     )
 
     all_pass = True
+    ran: dict[str, dict] = {}
     if can_batch:
         user_outs = _batch_user(tests_to_run)
+        ran = dict(zip(tests_to_run, user_outs))
         # bản tham chiếu đủ nhanh cho mọi test (như _safe_brute); brute tự sinh chỉ chạy input nhỏ
         # đáp án đã nhớ trong kho test (như _safe_brute): lượt nộp lại không chạy lại lời giải trên các test này
         oid = testbank.oracle_id(oracle.code, oracle.runtime) if bank else None
@@ -1463,6 +1520,7 @@ def _run(
                 all_pass = False
                 continue
             found = time.time() - t0  # độ trễ phát hiện tính tới lần phân loại đầu
+            _run_pair(inp)
             ur_c = _run_user(inp)
             exp_c = _safe_brute(inp)
             kind2 = _classify(
@@ -1576,7 +1634,7 @@ def _run(
 
     for s in problem.samples:
         inp = s.input_text if s.input_text.endswith("\n") else s.input_text + "\n"
-        ur = _run_user(inp)
+        ur = ran.get(inp) or _run_user(inp)
         same = judge(inp, ur["stdout"], s.output_text)[0] if judge else compare_outputs(ur["stdout"], s.output_text)
         if not same:
             all_pass = False
@@ -1600,6 +1658,7 @@ def _run(
     tier_of.update({t.strip(): "max" for t in max_suite if t.strip() not in tier_of})
     max_suite = [t for t in max_suite if tier_of[t.strip()] == "max"]
     failed_tiers: set[str] = set()
+    tiers_ahead: set[str] = set()
     for i, inp in enumerate([*large_suite, *max_suite]):
         tier = tier_of[inp.strip()]
         if fail_fast and _confirmed() and not subtasks:
@@ -1610,10 +1669,21 @@ def _run(
             stress_results.append({"input": inp, "kind": "skipped", "user": "", "brute": None,
                                    "correctness_checked": False, "tier": tier, "time_ms": None})
             continue
+        if can_batch and tier not in tiers_ahead:
+            tiers_ahead.add(tier)
+            group = list(large_suite if tier == "large" else max_suite)
+            outs = _run_ahead(fast_bin, group, tl)
+            group = [t for t, r in zip(group, outs) if not r["timed_out"]]
+            if user_bin != fast_bin and not (subtasks and fail_fast and _confirmed()):
+                _run_ahead(user_bin, group, SAN_TIMEOUT_S)
+            if oracle_mode == "reference":
+                oid = testbank.oracle_id(oracle.code, oracle.runtime) if bank else None
+                _run_ahead(oracle.binary_path, [t for t in group if t.strip() not in sample_expected
+                                                and not (bank and bank.answer(oid, t) is not None)], 2.0)
         ur = _run_fast(inp)
         if not ur["timed_out"] and user_bin != fast_bin and not (subtasks and fail_fast and _confirmed()):
             # Bản contest không TLE → chạy lại bản ASan/UBSan (nới thời gian ×3) chỉ để bắt lỗi bộ nhớ/UB
-            ur = _merge_builds(ur, sandbox.run_with_input(user_bin, inp, timeout_s=SAN_TIMEOUT_S), inp)
+            ur = _merge_builds(ur, _once(user_bin, inp, SAN_TIMEOUT_S), inp)
         kind = classify_failure(ur["exit_code"], ur["stdout"], None,
                                 ur.get("asan_report"), ur["timed_out"])
         exp = None
@@ -1661,7 +1731,7 @@ def _run(
         skipped_fast.append("boundary")  # đo biên chỉ để phân tích, đã có phản ví dụ
     elif user_runtime == "cpp":
         try:
-            built = boundary.build(source_text, str(work))
+            built = boundary.build(source_text, str(work), compiled=bv_compiled)
         except Exception as exc:  # thiếu libclang / parse lỗi → không đo biên, pipeline chạy tiếp
             built = {"binary": None, "points": [], "skipped_points": 0, "note": f"bỏ qua: {exc}"[:200]}
         if built["binary"]:
@@ -2156,7 +2226,9 @@ def _run(
         skipped_fast.append("complexity")  # độ phức tạp chỉ cần để giải thích TLE
     elif os.environ.get("DOANTN_COMPLEXITY", "1") not in ("0", "false", "False"):
         try:
-            result["complexity"] = _estimate_complexity(constraints, _run_fast, seed, log, time_limit_s=tl)
+            result["complexity"] = _estimate_complexity(
+                constraints, _run_timed, seed, log, time_limit_s=tl,
+                ahead=(lambda inputs: _run_ahead(fast_bin, inputs, tl, 1.0)) if can_batch else None)
         except Exception as exc:
             log("complexity", f"skip: {exc}")
     lap("complexity")

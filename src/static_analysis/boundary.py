@@ -90,8 +90,7 @@ def _parse(source: str):
     """Parse kèm bản ghi tiền xử lý chi tiết (cần vùng mở rộng macro); lỗi fatal → RuntimeError."""
     if not ca.available():
         raise RuntimeError("libclang không khả dụng")
-    tu, _ = ca.parse_tu(source, options=ca.ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
-    return tu
+    return ca._parse(source)[0]
 
 
 def _strip(c):
@@ -287,7 +286,9 @@ def instrument(source: str, drop_lines=()) -> tuple[str, list[dict]]:
     body = b"".join(out).decode("utf-8")
     if not points:
         return source, []
-    return _PRELUDE % {"n": len(points), "user": _USER_FILE} + body, points
+    # Đặt bits/stdc++.h lên đầu để trình biên dịch dùng được bản biên dịch sẵn; #include của bài sau đó không đọc lại
+    first = "#include <bits/stdc++.h>\n" if sandbox.bits_first(source) else ""
+    return first + _PRELUDE % {"n": len(points), "user": _USER_FILE} + body, points
 
 
 def error_lines(stderr: str) -> set[int]:
@@ -295,11 +296,26 @@ def error_lines(stderr: str) -> set[int]:
     return {int(m) for m in _ERROR_LINE.findall(stderr or "")}
 
 
-def build(source: str, work_dir: str, max_retries: int = 3) -> dict:
+def write(source: str, work_dir: str) -> str | None:
+    """Ghi bản đo ra work_dir/user_bv.cpp để biên dịch cùng lúc với bài nộp, rồi đưa kết quả cho build(compiled=…).
+    Không có điểm biên hoặc không phân tích được → None."""
+    try:
+        code, points = instrument(source)
+    except Exception:  # build() gặp lại lỗi này và ghi lý do
+        return None
+    if not points:
+        return None
+    path = Path(work_dir) / "user_bv.cpp"
+    path.write_text(code, encoding="utf-8")
+    return str(path)
+
+
+def build(source: str, work_dir: str, max_retries: int = 3, compiled=None) -> dict:
     """Biên dịch bản đo biên như bản contest (g++ -O2, Docker nếu có) → work_dir/user_bv.bin.
 
     Biên dịch lỗi → bỏ các điểm nằm trên dòng lỗi rồi thử lại (≤ max_retries lần); dòng lỗi không
     chứa điểm nào hoặc hết lượt → binary None (tắt mục tiêu biên, lý do trong note).
+    compiled: kết quả biên dịch bản đo đầy đủ đã làm trước (đường dẫn hoặc ngoại lệ), None = biên dịch ở đây.
     → {binary, points, skipped_points, note}; skipped_points = số điểm bị bỏ do lỗi biên dịch."""
     _, first = instrument(source)
     if not first:
@@ -312,7 +328,11 @@ def build(source: str, work_dir: str, max_retries: int = 3) -> dict:
             break
         path.write_text(code, encoding="utf-8")
         try:
-            binary = sandbox.compile_program(str(path), work_dir=str(work_dir))
+            binary, compiled = compiled, None
+            if isinstance(binary, sandbox.CompileError):
+                raise binary
+            if not isinstance(binary, str):
+                binary = sandbox.compile_program(str(path), work_dir=str(work_dir))
             return {"binary": binary, "points": points, "skipped_points": len(first) - len(points), "note": None}
         except sandbox.CompileError as exc:
             lines = error_lines(exc.stderr)

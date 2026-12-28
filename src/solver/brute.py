@@ -812,7 +812,7 @@ def _keep_binary(code: str, binary: str) -> None:
         pass
 
 
-def _compile_saved(src: Path, code: str, work: Path) -> str:
+def compile_saved(src: Path, code: str, work: Path) -> str:
     """Lời giải đã lưu: chép bản chạy đã có vào work, không có thì biên dịch rồi giữ lại cho lượt sau."""
     cached = _bin_cache(code)
     if cached.is_file():
@@ -892,7 +892,7 @@ def reuse_oracle(problem: Problem, tests: list[str], saved: dict | None,
         src = work / f"saved_{i + 1}.cpp"
         src.write_text(code, encoding="utf-8")
         try:
-            binary = _compile_saved(src, code, work)
+            binary = compile_saved(src, code, work)
         except Exception:
             continue
         # đã có kết quả bỏ phiếu: các lời giải này đã qua đúng các ví dụ này (ví dụ nằm trong khóa kho test)

@@ -150,6 +150,9 @@ def _label(slope: float) -> str:
     return "O(1)"
 
 
+LONG_RUN_S = 0.5  # đo lặp để lọc nhiễu vài mili giây; lần chạy dài hơn mức này thì nhiễu không đáng kể, đo một lần
+
+
 def estimate(run, make_input, sizes, repeats: int = 3, min_time_s: float = 0.002) -> dict:
     """Đo thời gian chạy theo kích thước → {points, slope, label, r2, baseline_s}.
 
@@ -166,7 +169,7 @@ def estimate(run, make_input, sizes, repeats: int = 3, min_time_s: float = 0.002
         for _ in range(max(1, repeats)):
             seconds, timed_out = _measure(run, inp)
             best = min(best, seconds)
-            if timed_out:
+            if timed_out or seconds > LONG_RUN_S:
                 break
         points.append({"size": size, "seconds": round(best, 6)})
         if timed_out:

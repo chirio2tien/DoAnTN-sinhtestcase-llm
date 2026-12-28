@@ -1859,6 +1859,9 @@ def main() -> None:
                  "nếu chấp nhận rủi ro.")
     POOL = jobs.JobPool.from_env()
     POOL.warm()
+    from src.static_analysis import clang_ast
+
+    threading.Thread(target=clang_ast.warm, daemon=True, name="clang-warm").start()
     shared = _db_shared()
     if shared:
         print(f"CẢNH BÁO: database này còn được máy {', '.join(shared)} dùng gần đây. Máy phát triển nên dùng "

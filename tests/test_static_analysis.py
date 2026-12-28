@@ -450,11 +450,11 @@ class AnalyzerFallbackTests(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_CLANG, "libclang không khả dụng")
     def test_static_and_boundary_share_one_probe(self):
-        # parse thử tốn ~2 s với bits/stdc++.h; phân tích tĩnh và đo biên parse cùng một source (khác tuỳ chọn), nên
-        # mỗi lượt chấm chỉ parse thử một lần
+        # parse thử tốn ~2 s với bits/stdc++.h; phân tích tĩnh và đo biên parse cùng một source, nên mỗi lượt chấm chỉ
+        # parse thử một lần (source dài hơn SAFE_CHARS: code ngắn không cần parse thử)
         from src.static_analysis import boundary
 
-        src = "int main() { int x; std::cin >> x; if (x > 3) return 1; return 0; } // một lần\n"
+        src = "int main() { int x; std::cin >> x; if (x > 3) return 1; return 0; } // một lần\n" + "// chú thích\n" * 300
         for f in (clang_ast._crash_reason, clang_ast._parse, boundary._parse):
             f.cache_clear()
         with patch.object(clang_ast.subprocess, "run", wraps=clang_ast.subprocess.run) as run:

@@ -1446,12 +1446,12 @@ Test quá giờ bị kill nên không ghi profile — không có phổ SBFL. Tha
 ```text
 THUẬT TOÁN 12 — DòngNóng(x_TLE)                        orchestrator._profile_tle
 1  cur ← x_TLE
-2  lặp tối đa 20 bước:
-3      nếu bản contest chạy xong cur trong TLE_PROBE_S = 0,5 s: thoát vòng
-4      cands ← trong 6 ứng viên đầu tiên của N(cur) (§1.7), giữ ứng viên ngắn hơn cur và hợp lệ
-5      nếu cands rỗng: trả về None
-6      cur ← ứng viên có độ dài gần |cur|/2 nhất         ▹ bỏ nửa test con / nửa mảng
-   (hết 20 bước mà vẫn chậm: trả về None)
+2  dãy ← [cur]; lặp tới khi dãy có 20 input:
+3      cands ← trong 6 ứng viên đầu tiên của N(cur) (§1.7), giữ ứng viên ngắn hơn cur và hợp lệ
+4      nếu cands rỗng: thoát vòng
+5      cur ← ứng viên có độ dài gần |cur|/2 nhất, thêm vào dãy     ▹ bỏ nửa test con / nửa mảng
+6  cur ← input đầu tiên của dãy mà bản contest chạy xong trong TLE_PROBE_S = 0,5 s (tìm nhị phân)
+   (cả dãy đều chậm: trả về None)
 7  hits ← coverage dòng của cur trên bản coverage (TL 6 s)
 8  trả về dòng có số lần chạy lớn nhất (hòa: dòng nhỏ hơn) + 5 dòng nóng nhất
 ```
@@ -1465,8 +1465,10 @@ $1{,}5\cdot 10^5$ ký tự, mỗi test khoảng $8{,}4\cdot 10^6$ vòng lặp) k
 chạy lại trên container chậm hơn, p019 ($10^5$ số, khoảng $10^6$ ký tự, cần 11–12 lần chia đôi) cũng chỉ còn dòng ở 3/18
 lượt. Với 20 bước, p019 báo dòng 6 ở 18/18 lượt và p021 báo dòng 8 ở 9/9 lượt ([`thuc_nghiem.md`](thuc_nghiem.md) §4.7).
 
-**Độ phức tạp.** $\le 20$ bước, mỗi bước $\le 6$ lần validator và một lần chạy $\le 0{,}5$ s; cộng một
-lần chạy có profile.
+**Độ phức tạp.** $\le 20$ input, mỗi input $\le 6$ lần validator; tìm nhị phân cần $\le 5$ lần chạy $\le 0{,}5$ s; cộng
+một lần chạy có profile. Bản trước thử lần lượt từ input dài nhất: p019 chạy 10 lần, bước này mất 6,5 giây; tìm nhị phân
+còn 4 lần, 3,0 giây (đo 28/12/2026). Tìm nhị phân dựa vào việc input ngắn hơn chạy nhanh hơn; hai cách báo cùng một dòng
+trên cả 24 bài.
 
 **Giới hạn.** Dòng nóng là nơi *tốn* thời gian (thường là vòng lặp trong cùng), có thể khác nơi *gây ra*
 nó (ví dụ lời gọi lặp lại một hàm đắt); thu nhỏ có thể làm đổi đường đi chậm; không thu nhỏ được thì
