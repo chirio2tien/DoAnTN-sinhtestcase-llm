@@ -366,7 +366,7 @@ def pool_status() -> list[dict]:
                  "cooldown_s": max(0, round(resting.get(p["name"], 0) - now))} for p in pool()]
 
 
-def _call_pool(system: str | None, prompt: str, temperature: float, purpose: str) -> tuple[str, int]:
+def _call_pool(system: str | None, prompt: str, temperature: float, purpose: str, max_tokens: int = 0) -> tuple[str, int]:
     """Gọi bên ít tải nhất; lỗi → bên đó nghỉ COOLDOWN_S, thử bên kế. Hết bên → ném lỗi cuối cùng; mọi bên đang nghỉ →
     RuntimeError("LLM_COOLDOWN") không gọi."""
     from src import auth
@@ -389,7 +389,8 @@ def _call_pool(system: str | None, prompt: str, temperature: float, purpose: str
         t0 = time.time()
         timeout = LOCAL_TIMEOUT_S if name == "ollama" else QA_TIMEOUT_S if purpose == "qa" else API_TIMEOUT_S
         try:
-            text, tokens = _call_api(prov, system, prompt, temperature, timeout)
+            text, tokens = _call_api(prov, system, prompt, temperature, timeout,
+                                     **({"max_tokens": max_tokens} if max_tokens else {}))
         except Exception as exc:
             last = exc
             _rest(name)
@@ -432,10 +433,13 @@ def pending_path() -> Path:
     return cache_dir() / "pending.jsonl"
 
 
-def cache_key(model: str, system: str | None, prompt: str, temperature: float, sample: int = 0) -> str:
+def cache_key(model: str, system: str | None, prompt: str, temperature: float, sample: int = 0,
+              max_tokens: int = 0) -> str:
     raw = f"{model}|{system or ''}|{prompt}|{temperature}"
     if sample:
         raw += f"|#{sample}"
+    if max_tokens:
+        raw += f"|max{max_tokens}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -537,12 +541,14 @@ def _quota() -> dict | None:
     return auth.llm_quota(_USER.get())
 
 
-def _call_api(prov: dict, system: str | None, prompt: str, temperature: float, timeout: float) -> tuple[str, int]:
+def _call_api(prov: dict, system: str | None, prompt: str, temperature: float, timeout: float,
+              max_tokens: int = 0) -> tuple[str, int]:
     from openai import OpenAI
 
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
     client = OpenAI(api_key=prov["api_key"], base_url=prov["base_url"], timeout=timeout, max_retries=API_RETRIES)
-    extra = {"max_tokens": 4096} if prov["name"] == "anthropic" else {}  # Claude bắt buộc giới hạn độ dài trả lời
+    # Claude bắt buộc giới hạn độ dài trả lời
+    extra = {"max_tokens": max_tokens or 4096} if max_tokens or prov["name"] == "anthropic" else {}
     resp = client.chat.completions.create(model=prov["model"], messages=messages, temperature=temperature, **extra)
     usage = getattr(resp, "usage", None)
     return resp.choices[0].message.content or "", getattr(usage, "total_tokens", 0) or 0
@@ -569,8 +575,9 @@ def chat(
     temperature: float = 0.2,
     purpose: str = "",
     sample: int = 0,
+    max_tokens: int = 0,
 ) -> dict:
-    """Một lượt hỏi → {text, tokens, cached, model, missing}.
+    """Một lượt hỏi → {text, tokens, cached, model, missing}. max_tokens: trần độ dài câu trả lời (0 = của máy chủ LLM).
 
     tokens của câu trả lời lấy từ cache là số token lúc sinh ra nó (để số liệu live/replay khớp).
     Chưa cấu hình provider (live) → RuntimeError("NO_API_KEY"); mode off → RuntimeError("LLM_OFF");
@@ -587,7 +594,7 @@ def chat(
     if purpose in CODE_PURPOSES and _PRIVATE.get():  # chặn cả khi module gọi chat mà không hỏi available trước
         raise RuntimeError(f"LLM_PRIVATE: {purpose}")
     model = _model()
-    key = cache_key(model, system, prompt, temperature, sample)
+    key = cache_key(model, system, prompt, temperature, sample, max_tokens)
     hit = read_cache(key)
     if hit is not None:
         out = {"text": hit.get("text") or "", "tokens": int(hit.get("tokens") or 0),
@@ -608,7 +615,7 @@ def chat(
         budget = 0 if quota and quota["admin"] else daily_budget()  # Quản trị không tính vào trần chung
         if budget and usage_today() >= budget:
             raise RuntimeError(f"LLM_BUDGET: đã dùng hết {budget} token hôm nay")
-        text, tokens = _call_pool(system, prompt, temperature, purpose)
+        text, tokens = _call_pool(system, prompt, temperature, purpose, max_tokens)
         if budget:
             _spend(tokens)
         write_cache(key, {"purpose": purpose, "model": model, "system": system, "prompt": prompt,

@@ -45,7 +45,7 @@ class SuiteVersionTests(unittest.TestCase):
             # LLM giả: mỗi lời hỏi trả một input mới (giá trị chưa có trong bộ sinh từ đề), bộ sinh LLM in 97
             answers = iter(f"```input\n{w}\n```" for w in (91, 93, 95, 99, 89, 87, 85, 83, 81, 79) * 3)
 
-            def ask(prompt):
+            def ask(prompt, max_tokens=0):
                 text = "```gen\nprint(97)\n```" if "test generator" in prompt else next(answers)
                 return {"text": text, "tokens": 5}
             with mock.patch("src.generator.llm_branch.have_llm", return_value=True), \

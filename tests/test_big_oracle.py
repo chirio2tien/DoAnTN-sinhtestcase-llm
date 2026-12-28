@@ -42,7 +42,7 @@ class BigOracleCase(unittest.TestCase):
         self.addCleanup(p.stop)
         self.prompts = []
 
-    def ask(self, prompt):
+    def ask(self, prompt, max_tokens=0):
         self.prompts.append(prompt)
         if "test generator" in prompt:
             return {"text": f"```gen\n{GEN}```", "tokens": 9}
@@ -106,7 +106,7 @@ class GeneratorFeedbackTests(BigOracleCase):
     def gens(self, *programs):
         it = iter(programs)
 
-        def ask(prompt):
+        def ask(prompt, max_tokens=0):
             self.prompts.append(prompt)
             if "test generator" in prompt:
                 return {"text": next(it), "tokens": 9}

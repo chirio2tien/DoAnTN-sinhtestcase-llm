@@ -70,6 +70,26 @@ class PrepareTests(unittest.TestCase):
         # lời giải tham chiếu dán tay là một cách lấy đáp án khác: chưa chuẩn bị
         self.assertFalse(api_run.prepare_state(reference=REF, **problem_args())["ready"])
 
+    def test_statement_only_llm_tests_are_asked_while_preparing(self):
+        """Lượt chấm có test LLM không phải chờ gen và spec nữa: hai lời hỏi đúng chữ đó đã có trả lời từ lúc tải đề."""
+        from src.generator import llm_branch
+        asked, live = {"prepare": [], "check": []}, ["prepare"]
+
+        def ask(prompt, max_tokens=0):
+            asked[live[0]].append(prompt)
+            gen = "You write a test generator" in prompt
+            return {"text": "```gen\nprint(8)\n```" if gen else "```input\n10\n```", "tokens": 1}
+        with mock.patch.object(orchestrator.llm_client, "available", return_value=True), \
+                mock.patch.object(orchestrator, "explain_bug", return_value=""), \
+                mock.patch.object(llm_branch, "have_llm", return_value=True), \
+                mock.patch.object(llm_branch, "call_llm", side_effect=ask):
+            api_run.prepare_live(**problem_args())
+            live[0] = "check"
+            r = api_run.compute_live(code=REF, llm_tests=True, **problem_args())[0]
+        self.assertEqual(len(asked["prepare"]), 2)
+        self.assertTrue(set(asked["prepare"]) <= set(asked["check"]))
+        self.assertGreater(r["llm_branch"]["objectives"]["gen"]["calls"], 0)
+
     def test_check_after_prepare_only_compiles_and_runs_the_submission(self):
         out = api_run.prepare_live(**problem_args())
         self.assertTrue(out["oracle"])

@@ -985,7 +985,7 @@ class RunP001Tests(unittest.TestCase):
         bench = ROOT / "benchmarks" / "p001_example"
         prompts = []
 
-        def ask(prompt):
+        def ask(prompt, max_tokens=0):
             prompts.append(prompt)
             return {"text": "```input\n100\n```\n```input\n4\n```", "tokens": 7}
 

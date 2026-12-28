@@ -462,6 +462,24 @@ class ObjectiveTests(unittest.TestCase):
         self.assertGreater(t_seq, 1.2)
         self.assertLess(t_par, t_seq - 0.45)
 
+    def test_web_caps_the_length_of_answers_that_read_code(self):
+        """gen, spec trả lời đủ dài; hunt, branch, boundary chỉ tới SHORT_TOKENS. Thực nghiệm (prefetch=False) không cắt."""
+        for prefetch in (True, False):
+            caps = {}
+
+            def ask(prompt, max_tokens=0):
+                kind = ("gen" if "write a test generator" in prompt else "spec" if "WITHOUT seeing" in prompt else
+                        "code")
+                caps.setdefault(kind, set()).add(max_tokens)
+                return self.staged_answer(prompt)
+            with patch.object(llm_branch, "call_llm", side_effect=ask):
+                llm_branch.fill_gaps(SRC, CONSTRAINTS, ["3\n"], statement="Print 1 if n is 7.", prefetch=prefetch,
+                                     measure=lambda: {"branches": [{"line": 4, "col": 9, "true_count": 0,
+                                                                    "false_count": 1}], "percent": 50.0},
+                                     try_input=lambda c, o: {"kind": "ok"}, run_gen=lambda c: {"stdout": "13"},
+                                     objectives=["gen", "spec", "hunt", "branch"])
+            self.assertEqual(caps, {"gen": {0}, "spec": {0}, "code": {llm_branch.SHORT_TOKENS if prefetch else 0}})
+
     def test_prefetch_unused_when_an_earlier_objective_finds_the_bug(self):
         out, ran, prompts = self.setup(kinds={"14": "logic_mismatch"}, ask=self.staged_answer, prefetch=True,
                                        objectives=list(llm_branch.STAGED), stop_on_bug=True,

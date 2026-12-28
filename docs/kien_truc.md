@@ -1275,8 +1275,13 @@ giây; code đúng chạy hết 6 loại (11 lời gọi) 11,0 → 9,0 giây (đ
 Trả kết quả trước, lời giải thích sau (góp ý 28/12/2026 "phải nhanh trong 10 s"): web gọi `run_pipeline(llm_later=True)`.
 Lượt chấm không chờ LLM viết lời giải thích và không gọi LLM cho bảng điểm (trang không hiện bảng điểm); `result` có
 `explain_pending`, trang hiện kết quả rồi gửi `POST /api/explain` để lấy lời giải thích. Trang cũng xin chuẩn bị đề 1,5
-giây sau khi tải đề thay vì 20 giây, nên người mở đề mà không nộp bài vẫn tốn token viết lời giải tham chiếu. Thực nghiệm
-không dùng hai đường này.
+giây sau khi tải đề thay vì 20 giây, nên người mở đề mà không nộp bài vẫn tốn token viết lời giải tham chiếu.
+Cùng lúc đó máy chủ hỏi luôn gen và spec, hai loại chỉ đọc đề (`llm_branch.warm`), và chạy bộ sinh: lượt chấm có test LLM
+lấy trả lời từ cache, chỉ còn chờ hunt là loại đọc code. Các loại đọc code (hunt, branch,
+boundary) bị giới hạn 2.000 token mỗi câu trả lời (`SHORT_TOKENS`): trong 2.877 câu trả lời hunt của thực nghiệm 90 đề,
+1.772 câu (62%) không có input nào, phần lớn viết tới trần 8.192 token; trong 1.043 câu có input nằm trọn trong khung,
+khoảng 90% đưa ra input đầu tiên trong 2.100 token đầu. Ước theo thời gian các lượt thực nghiệm, 1.000 token mất khoảng
+2 giây. Thực nghiệm không dùng các đường này.
 
 Bộ lọc của trang Quản lý (góp ý 17/11/2026): `auth.search_activity` lọc nhật ký theo khoảng `ts`, token > 0 và `ms`
 trong SQL, theo email và chi tiết (chứa chuỗi, `casefold` nên đúng cả chữ có dấu, không dùng `LIKE`) và vai trò

@@ -977,6 +977,18 @@ def _run(
     if judge is not None:
         problem.user_checker = True  # không sinh thêm checker bằng LLM
         result["checker"] = {"mode": checker.get("mode"), "eps": checker.get("eps"), "label": checkers.describe(checker)}
+    def _run_gen(code: str) -> dict:
+        """Bộ sinh do LLM viết (gen/perf): output đã có trong kho test thì không chạy lại sandbox."""
+        got = bank.gen_output(code) if bank else None
+        if got is not None:
+            return {"stdout": got, "error": None, "elapsed_s": 0.0}
+        r = sandbox.run_generator(code, str(work))
+        if bank and r.get("stdout") is not None:
+            bank.put_gen(code, r["stdout"])
+        return r
+
+    warming = (llm_branch.warm(getattr(problem, "statement", ""), constraints, sample_tests, k_max=k_max, spec_k=spec_k)
+               if prepare_only and llm_client.available("llm_branch") else None)
     ref_failed: dict = {}
     reused = False
     oracle = (_reference_oracle(reference_source, problem, work, log, match=match, failed=ref_failed,
@@ -1031,6 +1043,11 @@ def _run(
                                                   getattr(problem, "output_match", None))
             bank.mark_ready(ready_mode(reference_source), suite_tag)
         lap("answers")
+        if warming:
+            result["warmed"] = warming(_run_gen)
+            if bank is not None:
+                bank.save()
+            lap("llm_branch")
         timing["total"] = round(time.time() - t0, 3)
         result["timing"] = timing
         result["llm_stats"] = llm_client.stats()
@@ -1738,16 +1755,6 @@ def _run(
         # vào suite + bugs trong finally — không mất lỗi đã xác nhận.
         judged = []
         phase = "llm_branch"
-
-        def _run_gen(code: str) -> dict:
-            """Bộ sinh do LLM viết (gen/perf): output đã có trong kho test thì không chạy lại sandbox."""
-            got = bank.gen_output(code) if bank else None
-            if got is not None:
-                return {"stdout": got, "error": None, "elapsed_s": 0.0}
-            r = sandbox.run_generator(code, str(work))
-            if bank and r.get("stdout") is not None:
-                bank.put_gen(code, r["stdout"])
-            return r
 
         def _try_llm_input(extra: str, objective: str = "branch") -> dict:
             nonlocal phase

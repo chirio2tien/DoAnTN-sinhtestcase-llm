@@ -26,6 +26,7 @@ from __future__ import annotations
 import importlib
 import os
 import re
+from functools import partial
 
 from src.generator.validation import validate_input
 from src.llm import client as llm
@@ -52,9 +53,14 @@ def have_llm() -> bool:
     return llm.available("llm_branch")
 
 
-def call_llm(prompt: str) -> dict:
+# Trần độ dài câu trả lời của các loại đọc code khi chấm trên web. Đo trên 2.877 câu trả lời hunt của thực nghiệm 90 đề:
+# 62% viết lan man tới trần 8.192 token mà không có input nào; trong số có input, khoảng 90% đưa input đầu tiên trong 2.100 token đầu.
+SHORT_TOKENS = 2000
+
+
+def call_llm(prompt: str, max_tokens: int = 0) -> dict:
     """Qua client chung (DeepSeek / OpenAI / Ollama, cache đĩa) — xem src/llm/client.py."""
-    return llm.chat(prompt, temperature=0.4, purpose="llm_branch")
+    return llm.chat(prompt, temperature=0.4, purpose="llm_branch", max_tokens=max_tokens)
 
 
 def objectives_from_env() -> list[str]:
@@ -768,6 +774,25 @@ def _prefetched(ask, prompts: list[str]):
     return wrapped, pending
 
 
+def warm(statement, constraints, samples, *, k_max: int, spec_k: int, ask=None):
+    """Bước chuẩn bị đề (web): gửi ngay lời hỏi của gen và spec, hai loại chỉ đọc đề. → hàm finish(run_gen) gọi ở cuối
+    bước chuẩn bị: chờ trả lời (vào cache LLM), chạy bộ sinh để output vào kho test, hỏi lại nếu bộ sinh hỏng. Lượt chấm
+    có test LLM sau đó không phải chờ hai loại này."""
+    prompts = [_first_prompt(o, statement, "", constraints, samples, k_max=k_max, spec_k=spec_k) for o in ("gen", "spec")]
+    ask, _ = _prefetched(ask or call_llm, prompts)
+
+    def finish(run_gen) -> dict:
+        def fine(_input):
+            return {"kind": "ok"}
+
+        gen = fill_gen(statement, constraints, samples, run_gen, fine, ask=ask, k=spec_k)
+        spec = fill_spec(statement, constraints, samples, fine, ask=ask, k=spec_k)
+        return {"gen": len(gen["added_inputs"]), "spec": len(spec["added_inputs"]),
+                "error": gen["error"] or spec["error"]}
+
+    return finish
+
+
 def _skipped(note: str) -> dict:
     return {"targets": 0, "covered": 0, "added_inputs": [], "rounds": [], "llm_calls": 0, "tokens": 0,
             "context_reduction": None, "error": None, "found_bug": False, "note": note}
@@ -794,6 +819,8 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
     → cùng dạng fill_uncovered (cộng dồn qua các loại; percent_before/after = độ phủ nhánh trước/sau toàn
     bộ vòng LLM) + objectives: {loại: {targets, achieved, calls, tokens, added_inputs (số input),
     found_bug, dropped_targets, context_reduction, note, error}}."""
+    # web: hunt, branch, boundary trả lời ngắn (SHORT_TOKENS)
+    short = ask or (partial(call_llm, max_tokens=SHORT_TOKENS) if prefetch else call_llm)
     ask = ask or call_llm
     skip = dict(skip or {})
     seen = {e.strip() for e in existing}
@@ -802,14 +829,21 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
     added: list[str] = []
     state = {"tle": False, "error": None, "bug": False}
     order = list(objectives) if stop_on_bug else [o for o in (*OBJECTIVES, "hunt", "gen") if o in objectives]
-    pending: dict = {}
+    waiting: list[dict] = []
     early = [o for o in order if o in PREFETCH and o not in skip and (o != "gen" or run_gen is not None)]
     if prefetch and early:
-        prompts = [_first_prompt(o, statement, source, constraints, samples, k_max=k_max, spec_k=spec_k) for o in early]
-        if "hunt" in early:
-            prompts += [build_hunt_prompt(statement, source, constraints, samples, [], i) for i in range(2, k_max + 1)]
-        ask, pending = _prefetched(ask, [t for t in prompts if t])
-        prefetched = len(pending)
+        prompts = [_first_prompt(o, statement, source, constraints, samples, k_max=k_max, spec_k=spec_k)
+                   for o in early if o != "hunt"]
+        hunts = [build_hunt_prompt(statement, source, constraints, samples, [], i)
+                 for i in range(1, k_max + 1)] if "hunt" in early else []
+        waiting = []
+        if prompts:
+            ask, pending = _prefetched(ask, [t for t in prompts if t])
+            waiting.append(pending)
+        if hunts:
+            short, pending = _prefetched(short, hunts)
+            waiting.append(pending)
+        prefetched = sum(map(len, waiting))
     else:
         prefetched = 0
 
@@ -837,11 +871,11 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
             parts[name] = _skipped(note)
             continue
         if name == "branch":
-            out = fill_uncovered(source, constraints, samples, measure, run, ask=ask, k_max=k_max,
+            out = fill_uncovered(source, constraints, samples, measure, run, ask=short, k_max=k_max,
                                  max_targets=max_targets, seen=seen, together=prefetch)
         elif name == "boundary":
             tracker.add(added)
-            out = fill_boundary(source, constraints, samples, tracker, run, ask=ask, k_max=k_max,
+            out = fill_boundary(source, constraints, samples, tracker, run, ask=short, k_max=k_max,
                                 max_targets=max_targets, seen=seen, together=prefetch)
         elif name == "perf":
             out = fill_perf(source, constraints, samples, hot, run_gen, run, ask=ask, k_max=k_max, seen=seen)
@@ -849,7 +883,7 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
             out = fill_gen(statement, constraints, samples, run_gen, run, ask=ask, k=spec_k, seen=seen,
                            stress_small=gen_stress)
         elif name == "hunt":
-            out = fill_hunt(statement, source, constraints, samples, run, ask=ask, k=k_max, seen=seen, together=prefetch)
+            out = fill_hunt(statement, source, constraints, samples, run, ask=short, k=k_max, seen=seen, together=prefetch)
         else:
             out = fill_spec(statement, constraints, samples, run, ask=ask, k=spec_k, seen=seen)
         parts[name] = out
@@ -872,7 +906,7 @@ def fill_gaps(source, constraints, samples, *, measure, try_input, objectives=OB
         "error": state["error"],
         "skipped_input_guards": parts.get("branch", {}).get("skipped_input_guards", []),
         "prefetched": prefetched,
-        "prefetch_unused": len(pending),
+        "prefetch_unused": sum(map(len, waiting)),
         "objectives": {name: {
             "targets": p["targets"], "achieved": p["covered"], "calls": p["llm_calls"], "tokens": p["tokens"],
             "added_inputs": len(p["added_inputs"]), "found_bug": p["found_bug"],
