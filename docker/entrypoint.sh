@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sandbox entrypoint: compile | run | run-python | run-py | batch-run | run-prof | lcov | coverage | version
 # Người chạy (src/sandbox/runner.py): lcov, coverage và biên dịch lời giải chuẩn riêng tư chạy bằng uid của máy chủ;
-# biên dịch code không tin cậy (ghi bản chạy vào /work/out, máy chủ chép sang /work), run, run-python, run-py,
+# biên dịch code không tin cậy chạy bằng uid 65533 / 65532 (ghi bản chạy vào /work/out, máy chủ chép sang /work); run, run-python, run-py,
 # batch-run, run-prof chạy bằng nobody — chỉ ghi được /work/out và /tmp, nên profile coverage và file kết quả của
 # các lệnh đó nằm trong /work/out; lệnh tin cậy chỉ ghi vào /work.
 set -euo pipefail
@@ -12,8 +12,9 @@ if [[ "${DOANTN_PRIVATE:-}" == 1 ]]; then umask 077; fi
 # Code không tin cậy có thể fork rồi setsid để sống tiếp sau khi lệnh của nó hết giờ, rồi sửa tệp kết quả của chương
 # trình chạy sau (cũng là nobody) trước khi máy chủ đọc. Lệnh chạy bằng nobody giết mọi tiến trình nobody còn sót trước
 # khi bắt đầu (trên Linux kill -1 không gửi cho chính tiến trình gọi); lệnh của máy chủ không làm.
-# 65533: làn biên dịch thứ hai (runner.compile_many) có uid riêng nên hai lệnh biên dịch song song không giết nhau.
-if (( EUID == 65534 || EUID == 65533 )); then kill -9 -1 2>/dev/null || true; fi
+# 65533, 65532: uid của trình biên dịch (runner.COMPILE_USERS), nên biên dịch song song không giết nhau và không giết
+# chương trình đang chạy bằng nobody.
+if (( EUID >= 65532 && EUID <= 65534 )); then kill -9 -1 2>/dev/null || true; fi
 
 cmd="${1:-help}"
 shift || true

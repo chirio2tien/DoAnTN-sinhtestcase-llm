@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures as cf
 import hashlib
 import itertools
 import json
@@ -55,6 +56,7 @@ SBFL_MAX_TESTS = 60  # số test tối đa đo coverage dòng từng test cho SB
 # Bản ASan+UBSan+coverage chậm ~2-3× bản contest: TL nới (3× TL 2 s) chỉ để lấy sanitizer/profile,
 # TLE luôn do bản contest (g++ -O2) quyết định
 SAN_TIMEOUT_S = 6.0
+OVERLAP_CPUS = 3  # hai trình biên dịch ở nền + một CPU cho lời giải / phân tích code
 TLE_PROBE_S = 0.5  # input TLE thu nhỏ tới khi bản contest chạy xong trong ngần này rồi mới đo profile
 TLE_INPUT_KEEP = 64 * 1024  # tle_profile.input giữ tối đa ngần này ký tự (UI tải/hiện lại input đã đo)
 CONTEST_TL_S = 2.0  # TL bản contest khi đề không ghi giới hạn (sandbox.run_with_input mặc định)
@@ -752,6 +754,7 @@ def run_pipeline(
         else:
             log("solver", "DOANTN_ORACLE=reference nhưng thiếu reference.cpp — dùng oracle auto")
 
+    compiling: list[cf.Future] = []
     try:
         return _run(
             root, problem, constraints, buggy, work, result, log,
@@ -760,8 +763,10 @@ def run_pipeline(
             checker=checker, subtasks=subtasks, consensus=consensus, official_tests=official_tests,
             reference_private=reference_private, print_summary=print_summary, branch_sbfl=branch_sbfl,
             progress=progress, save_report=save_report, prepare_only=prepare_only, llm_later=llm_later,
+            compiling=compiling,
         )
     finally:
+        cf.wait(compiling)  # thoát sớm (lỗi, CE) khi trình biên dịch còn chạy thì chưa xóa thư mục của nó
         shutil.rmtree(work, ignore_errors=True)
 
 
@@ -775,6 +780,7 @@ def _run(
     print_summary: bool = True, branch_sbfl: bool = False, progress=None, save_report: bool = True,
     prepare_only: bool = False,
     llm_later: bool = False,
+    compiling: list | None = None,
 ) -> dict:
     t0 = t0 or time.time()
     timing: dict[str, float] = {}
@@ -815,6 +821,17 @@ def _run(
 
     # Source gốc user — mọi bước sau phải bám file này, cấm rewrite/đoán
     source_text = Path(buggy).read_text(encoding="utf-8", errors="replace")
+    # Từ 3 CPU: biên dịch bài nộp ở nền trong lúc phân tích code, sinh test và dựng lời giải; bước biên dịch chỉ còn chờ
+    # phần chưa xong. Máy ít CPU hơn thì trình biên dịch giành CPU của lời giải đang chạy ví dụ, dễ thành quá giờ.
+    user_src = work / "user.cpp"
+    jobs = [{"source_path": str(user_src), "work_dir": str(work), "mode": m}
+            for m in [None, *([compile_mode] if compile_mode else [])]]
+    overlap = language != "python" and not prepare_only and float(sandbox.CPUS) >= OVERLAP_CPUS \
+        and not sandbox.lint_cpp_syntax(source_text)
+    compiling = compiling if compiling is not None else []
+    if overlap:
+        user_src.write_text(source_text, encoding="utf-8")
+        compiling += sandbox.compile_ahead(jobs)
     analysis = analyze_file(str(buggy))
     # Phân tích phải đọc đúng nội dung vừa nộp
     if analysis.get("source") != source_text:
@@ -848,6 +865,11 @@ def _run(
         source_text, language=language, executed_exact=False, runtime="pending"
     )
     log("judge", f"submission sha256={result['submission']['sha256'][:16]}… exact-source-only")
+    # bản đo biên cần cây cú pháp của bước phân tích
+    bv_src = None
+    if overlap and compile_mode and (bv_src := boundary.write(source_text, str(work))):
+        jobs.append({"source_path": bv_src, "work_dir": str(work), "mode": None})
+        compiling += sandbox.compile_ahead(jobs[-1:])
     lap("static")
 
     code_tests: list[str] = []  # test sinh từ hằng số trong code nộp, ngoài bộ test cố định của đề (L08)
@@ -1088,9 +1110,9 @@ def _run(
         )
         log("sandbox", "execute exact user.py (no rewrite)")
     else:
-        user_src = work / "user.cpp"
         bv_compiled = None
-        user_src.write_text(source_text, encoding="utf-8")
+        if not overlap:
+            user_src.write_text(source_text, encoding="utf-8")
         assert_file_matches_source(user_src, source_text)
 
         lint_msg = sandbox.lint_cpp_syntax(source_text)
@@ -1104,13 +1126,11 @@ def _run(
             # Biên dịch đúng file user.cpp vừa ghi từ submission — bản contest (g++ -O2 như
             # Codeforces) quyết định CE và dùng đo TLE/độ phức tạp
             assert_file_matches_source(user_src, source_text)
-            jobs = [{"source_path": str(user_src), "work_dir": str(work), "mode": m}
-                    for m in [None, *([compile_mode] if compile_mode else [])]]
             # bản đo biên biên dịch luôn ở làn còn rảnh trong lúc chờ bản sanitizer
-            bv_src = boundary.write(source_text, str(work)) if compile_mode and float(sandbox.CPUS) >= 2 else None
-            if bv_src:
+            if not overlap and compile_mode and float(sandbox.CPUS) >= 2 \
+                    and (bv_src := boundary.write(source_text, str(work))):
                 jobs.append({"source_path": bv_src, "work_dir": str(work), "mode": None})
-            fast_bin, *instr = sandbox.compile_many(jobs)
+            fast_bin, *instr = sandbox.compile_done(compiling, jobs) if overlap else sandbox.compile_many(jobs)
             if bv_src:
                 bv_compiled = instr.pop()
             if isinstance(fast_bin, Exception):

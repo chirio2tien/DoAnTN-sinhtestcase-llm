@@ -9,6 +9,7 @@ import contextlib
 import functools
 import json
 import os
+import queue
 import re
 import shutil
 import socket
@@ -64,9 +65,14 @@ _SAFE_VARS = {"PATH", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", 
 # Nhờ vậy code nộp không cắm được symlink để tiến trình máy chủ ghi / đọc theo nó ra ngoài container, và không đọc được
 # lời giải chuẩn. Máy chủ chỉ đọc /work/out qua _read_out (không theo symlink, chỉ nhận tệp thường).
 UNTRUSTED_USER = "65534:65534"
-# Làn biên dịch thứ hai: entrypoint giết mọi tiến trình cùng uid trước mỗi lệnh, nên hai lệnh song song phải khác uid.
-# Chỉ trình biên dịch chạy ở làn này; code nộp và code LLM viết luôn chạy lần lượt bằng nobody.
-COMPILE_USERS = (UNTRUSTED_USER, "65533:65533")
+# uid của trình biên dịch code không tin cậy. entrypoint giết mọi tiến trình cùng uid trước mỗi lệnh, nên mỗi lệnh chạy
+# song song phải có uid riêng, khác cả nobody (compile_ahead biên dịch trong lúc lời giải của đề đang chạy). Code nộp và
+# code LLM viết luôn chạy lần lượt bằng nobody. Hai uid = hai lần biên dịch cùng lúc: một lần g++ / clang++ với
+# bits/stdc++.h tốn 130-190 MB, container mặc định có 512 MB.
+COMPILE_USERS = ("65533:65533", "65532:65532")
+_SLOTS: queue.Queue = queue.Queue()
+for _user in COMPILE_USERS:
+    _SLOTS.put(_user)
 OUT_DIR = "out"
 OUT_READ_CAP = 64 << 20
 
@@ -437,10 +443,8 @@ def compile_program(
     work_dir: str | None = None,
     mode: str | None = None,
     private: bool = False,
-    lane: int = 0,
 ) -> str:
     """
-    lane: làn biên dịch (COMPILE_USERS), khác 0 chỉ khi gọi song song qua compile_many.
     mode: None | "cov" | "asan"
     instrumented=True giữ tương thích cũ → asan.
     private: nguồn ghi bằng write_private (lời giải chuẩn của gói CLB) → bản chạy 0700, chạy bằng uid máy chủ. Báo
@@ -478,16 +482,20 @@ def compile_program(
             r = _exec(cid, ["compile", src_arg, f"/work/{binary.name}", *extra],
                       timeout=COMPILE_TIMEOUT, env={"DOANTN_PRIVATE": "1"})
         else:
-            # Code không tin cậy biên dịch bằng nobody: #include / asm(".incbin") không đọc được tệp riêng tư (lời giải
-            # chuẩn 0600, bản chạy 0700). Bản chạy ghi vào /work/out rồi máy chủ chép sang /work: chủ là máy chủ, nên
-            # chương trình chạy sau (cũng là nobody) không sửa được bản chạy của chương trình khác
+            # Code không tin cậy biên dịch bằng uid của COMPILE_USERS: #include / asm(".incbin") không đọc được tệp riêng
+            # tư (lời giải chuẩn 0600, bản chạy 0700). Bản chạy ghi vào /work/out rồi máy chủ chép sang /work: chủ là
+            # máy chủ, nên chương trình chạy sau (nobody) không sửa được bản chạy của chương trình khác
             os.chmod(work_src, 0o644)
             if work_src.parent != out_dir:
                 os.chmod(work_src.parent, 0o755)
             tmp = f"{binary.name}.{uuid.uuid4().hex[:8]}"
             binary.unlink(missing_ok=True)  # không đọc lại được bản mới thì báo lỗi, không dùng bản chạy cũ
-            r = _exec(cid, ["compile", src_arg, f"/work/{OUT_DIR}/{tmp}", *extra],
-                      timeout=COMPILE_TIMEOUT, untrusted=True, user=COMPILE_USERS[lane])
+            user = _SLOTS.get()
+            try:
+                r = _exec(cid, ["compile", src_arg, f"/work/{OUT_DIR}/{tmp}", *extra],
+                          timeout=COMPILE_TIMEOUT, untrusted=True, user=user)
+            finally:
+                _SLOTS.put(user)
             data = _read_out_bytes(out_dir, tmp) if r.returncode == 0 else None
             (out_dir / OUT_DIR / tmp).unlink(missing_ok=True)
             if data is not None:
@@ -533,28 +541,45 @@ def compile_program(
     return str(binary)
 
 
-def compile_many(jobs: list[dict]) -> list:
-    """Biên dịch các việc {source_path, work_dir, mode} trên hai làn → [đường dẫn bản chạy | ngoại lệ] theo thứ tự.
-    Hai làn vì một lần g++ / clang++ với bits/stdc++.h tốn khoảng 200 MB, container mặc định có 512 MB. Trình biên dịch
-    bị giết (hết bộ nhớ) thì biên dịch lại một mình: không báo CE cho code đúng."""
+def compile_ahead(jobs: list[dict]) -> list:
+    """Bắt đầu biên dịch {source_path, work_dir, mode} ở nền → [Future]. Tối đa len(COMPILE_USERS) lần cùng lúc, tính cả
+    compile_program gọi trực tiếp (_SLOTS)."""
     import concurrent.futures as cf
 
-    def one(k: int, lane: int):
-        job = dict(jobs[k])
-        try:
-            return compile_program(job.pop("source_path"), **job, **({"lane": lane} if lane else {}))
-        except Exception as exc:
-            return exc
+    def one(job: dict) -> str:
+        job = dict(job)
+        return compile_program(job.pop("source_path"), **job)
 
-    def run(lane: int) -> list:
-        return [(k, one(k, lane)) for k in range(lane, len(jobs), lanes)]
+    pool = cf.ThreadPoolExecutor(max_workers=len(COMPILE_USERS))
+    futures = [pool.submit(one, job) for job in jobs]
+    pool.shutdown(wait=False)
+    return futures
 
-    lanes = min(len(COMPILE_USERS), len(jobs))
-    if lanes < 2 or float(CPUS) < 2:
-        return [one(k, 0) for k in range(len(jobs))]
-    with cf.ThreadPoolExecutor(max_workers=lanes) as pool:
-        out = dict(kv for part in pool.map(run, range(lanes)) for kv in part)
-    return [one(k, 0) if isinstance(out[k], Exception) and "illed" in str(out[k]) else out[k] for k in range(len(jobs))]
+
+def compile_done(futures: list, jobs: list[dict]) -> list:
+    """Chờ compile_ahead → [đường dẫn bản chạy | ngoại lệ] theo thứ tự. Trình biên dịch bị giết (hết bộ nhớ) thì biên
+    dịch lại sau khi mọi việc khác đã xong: không báo CE cho code đúng."""
+    out = [f.exception() or f.result() for f in futures]
+    for k, job in enumerate(jobs):
+        if isinstance(out[k], Exception) and "illed" in str(out[k]):
+            out[k] = _compile_one(job)
+    return out
+
+
+def _compile_one(job: dict):
+    job = dict(job)
+    try:
+        return compile_program(job.pop("source_path"), **job)
+    except Exception as exc:
+        return exc
+
+
+def compile_many(jobs: list[dict]) -> list:
+    """Biên dịch các việc {source_path, work_dir, mode}, hai việc một lúc → [đường dẫn bản chạy | ngoại lệ] theo thứ
+    tự."""
+    if float(CPUS) < 2 or len(jobs) < 2:
+        return [_compile_one(job) for job in jobs]
+    return compile_done(compile_ahead(jobs), jobs)
 
 
 @contextlib.contextmanager

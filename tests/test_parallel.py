@@ -27,19 +27,20 @@ class CompileManyTests(unittest.TestCase):
     def test_two_lanes_together_results_in_order(self):
         both = threading.Barrier(2, timeout=5)  # chạy lần lượt thì hết giờ, thành ngoại lệ
 
-        def fake(source_path, lane=0):
+        def fake(source_path):
             if source_path != "c.cpp":
                 both.wait()
-            return f"{source_path}@{lane}"
-        self.assertEqual(self.compile_many(fake), ["a.cpp@0", "b.cpp@1", "c.cpp@0"])
+            return source_path
+        self.assertEqual(self.compile_many(fake), ["a.cpp", "b.cpp", "c.cpp"])
 
     def test_one_cpu_compiles_one_at_a_time(self):
-        self.assertEqual(self.compile_many(lambda source_path, lane=0: lane, cpus="1"), [0, 0, 0])
+        main = threading.get_ident()
+        self.assertEqual(self.compile_many(lambda source_path: threading.get_ident(), cpus="1"), [main] * 3)
 
     def test_error_is_returned_and_out_of_memory_is_retried_alone(self):
         calls = []
 
-        def fake(source_path, lane=0):
+        def fake(source_path):
             calls.append(source_path)
             if source_path == "a.cpp":
                 raise runner.CompileError("error: expected ';'")
@@ -65,6 +66,58 @@ class DockerLaneTests(unittest.TestCase):
         with mock.patch.object(runner, "CPUS", "2"):
             bins = runner.compile_many(jobs)
         self.assertEqual([runner.run_with_input(b, "", timeout_s=5)["stdout"] for b in bins], ["0", "1", "2", "3"])
+
+
+    def test_solution_keeps_running_while_the_submission_compiles(self):
+        """Biên dịch bài nộp ở nền trong lúc lời giải của đề chạy bằng nobody: không bên nào giết bên kia."""
+        work = Path(tempfile.mkdtemp(prefix="doantn_lane_"))
+        self.addCleanup(shutil.rmtree, work, True)
+        self.addCleanup(runner._stop_session)
+        (work / "slow.cpp").write_text("#include <bits/stdc++.h>\n#include <unistd.h>\nint main(){usleep(300000);"
+                                       "std::cout<<7;}\n", encoding="utf-8")
+        slow = runner.compile_program(str(work / "slow.cpp"), work_dir=str(work))
+        jobs = []
+        for k in range(4):
+            (work / f"q{k}.cpp").write_text(f"#include <iostream>\n#include <bits/stdc++.h>\nint main(){{std::cout<<{k};}}\n",
+                                            encoding="utf-8")
+            jobs.append({"source_path": str(work / f"q{k}.cpp"), "work_dir": str(work)})
+        futures = runner.compile_ahead(jobs)
+        seen = []
+        while not all(f.done() for f in futures):
+            seen.append(runner.run_with_input(slow, "", timeout_s=5)["stdout"])
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {"7"})
+        bins = runner.compile_done(futures, jobs)
+        self.assertEqual([runner.run_with_input(b, "", timeout_s=5)["stdout"] for b in bins], ["0", "1", "2", "3"])
+
+
+@unittest.skipUnless(shutil.which("g++"), "cần g++")
+class OverlapTests(unittest.TestCase):
+    def grade(self, code, cpus):
+        """→ (kết quả, đã bắt đầu biên dịch bài nộp trước khi dựng lời giải chưa)."""
+        from src import orchestrator
+
+        tmp = Path(tempfile.mkdtemp(prefix="doantn_ov_"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        shutil.copytree(P001, tmp / "p")
+        (tmp / "p" / "buggy.cpp").write_text(code, encoding="utf-8")
+        ahead, before = [], []
+        real, solve = runner.compile_ahead, orchestrator._reference_oracle
+        with mock.patch.dict(os.environ, {"DOANTN_LLM_MODE": "off", "DOANTN_REPORT_DIR": str(tmp),
+                                          "DOANTN_ORACLE": "reference"}), \
+                mock.patch.object(runner, "USE_DOCKER", False), mock.patch.object(runner, "CPUS", cpus), \
+                mock.patch.object(runner, "compile_ahead", side_effect=lambda jobs: ahead.append(len(jobs)) or real(jobs)), \
+                mock.patch.object(orchestrator, "_reference_oracle",
+                                  side_effect=lambda *a, **k: before.append(bool(ahead)) or solve(*a, **k)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return orchestrator.run_pipeline(str(tmp / "p"), save_report=False), before[0]
+
+    def test_same_result_with_and_without_overlap(self):
+        for code in (RIGHT, LUCKY, "#include <iostream>\nint main() { std::cout << x; }\n"):
+            (on, early), (off, late) = self.grade(code, "4"), self.grade(code, "2")
+            self.assertEqual((early, late), (True, False))
+            on, off = ((r["icpc"]["verdict"], [b["input"] for b in r["bugs"]]) for r in (on, off))
+            self.assertEqual(on, off)
 
 
 @unittest.skipUnless(shutil.which("g++"), "cần g++")

@@ -641,7 +641,7 @@ của tệp nguồn: máy chủ chạy với umask 027 hay 077 thì `user.cpp` c
 chương trình khác không ghi đè được; tệp đáp án của lô không còn lại; máy chủ chạy với umask 077 thì bài nộp vẫn chạy
 bằng nobody; server chạy bằng uid 1000 vẫn biên dịch và chạy được).
 
-Trình biên dịch đọc được mọi tệp mà người chạy nó đọc được, nên code không tin cậy cũng biên dịch bằng nobody:
+Trình biên dịch đọc được mọi tệp mà người chạy nó đọc được, nên code không tin cậy cũng không biên dịch bằng uid máy chủ:
 `#include` hay `asm(".incbin …")` không nhúng được lời giải chuẩn riêng tư. Bản chạy ghi vào `/work/out`, máy chủ đọc
 bằng `_read_out_bytes` rồi ghi sang `/work` dưới quyền của mình (`0755`), nên chương trình chạy sau, cũng là nobody,
 không sửa được bản chạy của oracle. `entrypoint.sh` tự đặt `umask 022` (lời giải chuẩn riêng tư: `077`): tiến trình
@@ -649,8 +649,10 @@ không sửa được bản chạy của oracle. `entrypoint.sh` tự đặt `um
 chuẩn chạy theo lô với `DOANTN_PRIVATE=1`, tệp kết quả (đáp án đúng của mọi test) bị xóa ngay sau khi máy chủ đọc;
 stderr từng test ghi vào tệp `mktemp` riêng của lần chạy. Lệnh chạy bằng nobody giết mọi tiến trình nobody còn sót
 trước khi bắt đầu, nên tiến trình nền mà code nộp để lại (fork rồi `setsid`) không sửa được kết quả của chương trình
-chạy sau. Vì vậy hai lệnh nobody không chạy cùng lúc được. `compile_many` biên dịch hai bản song song bằng cách cho làn
-thứ hai một uid riêng (65533); làn đó chỉ chạy trình biên dịch, code nộp và code LLM viết vẫn chạy lần lượt bằng nobody.
+chạy sau. Vì vậy hai lệnh nobody không chạy cùng lúc được. Trình biên dịch chạy bằng hai uid riêng (65533, 65532, mỗi lúc tối đa
+hai lần biên dịch): biên dịch song song không giết nhau và không giết lời giải đang chạy bằng nobody. Nhờ vậy, khi
+sandbox có từ 3 CPU, bài nộp được biên dịch ở nền từ đầu lượt chấm (`compile_ahead`), cùng lúc với phân tích code và dựng
+lời giải; mốc "biên dịch" trong bảng thời gian chỉ còn là phần phải chờ thêm. Code nộp và code LLM viết vẫn chạy lần lượt.
 Server không được chạy bằng uid 65534: khi đó nó và code nộp cùng một uid. Máy chấm DMOJ chạy riêng trên máy
 chủ, không thấy `/work`.
 
