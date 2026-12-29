@@ -475,7 +475,9 @@ def parse_pasted(text: str) -> Problem:
 
 
 _TL_RE = re.compile(r"(?i)\b(?:time limit(?: per test)?|time|giới hạn thời gian)\s*:?\s*(\d+(?:[.,]\d+)?)\s*"
-                    r"(milliseconds?|ms|seconds?|s\b|giây)")
+                    r"(milliseconds?|ms|minutes?|mins?\b|phút|seconds?|s\b|giây)")
+# Trần mỗi test: đề ghi 10 phút, 10 GB thì một code lặp vô hạn chiếm máy chấm cả lượt
+MAX_TL_S, MAX_ML_MB = 10.0, 1024
 _ML_RE = re.compile(r"(?i)\b(?:memory limit(?: per test)?|memory|giới hạn bộ nhớ)\s*:?\s*(\d+(?:[.,]\d+)?)\s*"
                     r"(megabytes?|mb|gigabytes?|gb|kilobytes?|kb)\b")
 
@@ -483,16 +485,18 @@ _ML_RE = re.compile(r"(?i)\b(?:memory limit(?: per test)?|memory|giới hạn b�
 def parse_limits(text: str) -> dict:
     """Giới hạn thời gian (giây) và bộ nhớ (MB) ghi trong đề: dòng "Time: 1 second · Memory: 64 megabytes" mà
     parse_codeforces_html giữ từ phần đầu đề Codeforces, "Time limit: 2 seconds." của benchmark, hay "Giới hạn thời
-    gian: 1 giây" của đề dán tay. Không ghi → None (máy chấm dùng mặc định). Báo cáo kiểm thử 03/12/2026, L07."""
+    gian: 1 giây" của đề dán tay. Không ghi → None (máy chấm dùng mặc định). Báo cáo kiểm thử 03/12/2026, L07. Đề ghi quá
+    trần → lấy MAX_TL_S, MAX_ML_MB."""
     tl = ml = None
     m = _TL_RE.search(text or "")
     if m:
         v = float(m.group(1).replace(",", "."))
-        tl = v / 1000 if m.group(2).lower().startswith("m") else v
+        unit = m.group(2).lower()
+        tl = min(MAX_TL_S, v * 60 if unit.startswith(("min", "ph")) else v / 1000 if unit.startswith("m") else v)
     m = _ML_RE.search(text or "")
     if m:
         v, unit = float(m.group(1).replace(",", ".")), m.group(2).lower()
-        ml = int(v * 1024 if unit.startswith("g") else v / 1024 if unit.startswith("k") else v)
+        ml = min(MAX_ML_MB, int(v * 1024 if unit.startswith("g") else v / 1024 if unit.startswith("k") else v))
     return {"time_limit_s": tl, "memory_limit_mb": ml}
 
 

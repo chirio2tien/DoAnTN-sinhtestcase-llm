@@ -47,6 +47,11 @@ class ParseLimitsTests(unittest.TestCase):
         for text, (tl, ml) in cases.items():
             self.assertEqual(ingest.parse_limits(text), {"time_limit_s": tl, "memory_limit_mb": ml}, text)
 
+    def test_very_long_limits_are_capped(self):
+        for text in ("Time limit: 10 minutes\nMemory limit: 10 GB", "Giới hạn thời gian: 10 phút\nGiới hạn bộ nhớ: 10 GB",
+                     "Time limit: 600 seconds\nMemory limit: 10240 MB"):
+            self.assertEqual(ingest.parse_limits(text), {"time_limit_s": 10.0, "memory_limit_mb": 1024}, text)
+
 
 @unittest.skipUnless(shutil.which("g++") or shutil.which("clang++"), "cần trình biên dịch C++")
 class PipelineUsesProblemLimitsTests(unittest.TestCase):

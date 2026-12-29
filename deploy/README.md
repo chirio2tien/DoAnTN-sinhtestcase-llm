@@ -21,7 +21,7 @@ Chỉ code của sinh viên và code LLM viết chạy trong container.
 ## Dựng lần đầu
 
 Cần: tên miền trỏ về máy chủ, cổng 80 và 443 mở, tối thiểu 2 CPU và 4 GB RAM (mỗi lượt chấm chạy cùng lúc dùng tới
-1 CPU và 512 MB; số lượt cùng lúc đặt ở `DOANTN_WORKERS`). Một lớp 40 sinh viên: xem mục "Sức tải" bên dưới.
+1 CPU và 1 GB; số lượt cùng lúc đặt ở `DOANTN_WORKERS`). Một lớp 40 sinh viên: xem mục "Sức tải" bên dưới.
 
 ```bash
 # 1. Gói hệ thống và người dùng chạy dịch vụ
@@ -204,7 +204,7 @@ lúc có kết quả, gồm thời gian xếp hàng.
 | 2 | 6,9 | 214 s | 358 s | 17,4 s | 2,2 GB | 0 |
 | 4 | 10,1 | 82 s | 131 s | 23,2 s | 2,7 GB | 0 |
 
-Container sandbox nằm ngoài cột RAM, mỗi cái tối đa `DOANTN_MEMORY` (512 MB), nên với 4 worker cần khoảng
+Container sandbox nằm ngoài cột RAM, mỗi cái tối đa `DOANTN_MEMORY` (1 GB), nên với 4 worker cần khoảng
 2,7 + 4 × 0,5 ≈ 4,7 GB. 120 lượt trong 10 phút là 12 lượt/phút, hơn sức chấm của cả hai cấu hình, nên hàng tồn kéo
 dài: hết việc sau 715 giây (4 worker) và 1048 giây (2 worker). Hỏi đáp không qua hàng đợi chấm: 240/240 câu có trả lời,
 chậm nhất 5,7 giây. Số liệu từng lượt: `experiments/report/load_plan_w4.csv`, `load_plan_w2.csv`.

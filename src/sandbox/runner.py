@@ -29,7 +29,7 @@ IMAGE = os.environ.get("DOANTN_SANDBOX_IMAGE", "doantn-sandbox")
 if ":" not in IMAGE.rsplit("/", 1)[-1] and "@" not in IMAGE:
     IMAGE += ":latest"
 USE_DOCKER = os.environ.get("DOANTN_USE_DOCKER", "1") not in ("0", "false", "False")
-MEMORY = os.environ.get("DOANTN_MEMORY", "512m")
+MEMORY = os.environ.get("DOANTN_MEMORY", "1g")
 CPUS = os.environ.get("DOANTN_CPUS") or str(os.cpu_count() or 1)  # mặc định: mọi CPU của máy
 PIDS = os.environ.get("DOANTN_PIDS", "128")
 COMPILE_TIMEOUT = int(os.environ.get("DOANTN_DOCKER_COMPILE_TIMEOUT", "90"))

@@ -1186,7 +1186,7 @@ Mã nguồn: `src/sandbox/runner.py`, `docker/entrypoint.sh`, `docker/Dockerfile
 | Đo biên (`user_bv.bin`) | Như bản contest | Chỉ đo độ phủ biên (§4) |
 
 **Sandbox Docker** (`runner._start_session`): một container mỗi phiên với `--network=none`,
-`--memory=512m` (`DOANTN_MEMORY`), `--cpus=1`, `--pids-limit=128`, `--cap-drop ALL`,
+`--memory=1g` (`DOANTN_MEMORY`), `--cpus=1`, `--pids-limit=128`, `--cap-drop ALL`,
 `no-new-privileges`, `/tmp` là tmpfs `noexec`. Biên dịch chạy bằng uid của máy chủ; bài nộp và code LLM viết chạy
 bằng nobody, chỉ ghi được `/work/out` (`docs/kien_truc.md` mục 8.4). Mỗi lần chạy dùng `timeout -k 1 <TL>`: quá giờ ⇒ mã 124
 ⇒ TLE, còn chạy sau 1 s thì bị KILL. `ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:halt_on_error=0`,
@@ -1305,7 +1305,7 @@ Expected ở một test *khác* không được che các lỗi chắc chắn đ�
 nhận nào.
 
 *Ghi chú:* MLE có trong bảng ưu tiên nhưng bộ phân loại hiện **không** sinh loại `mle` riêng. Trong
-sandbox Docker (giới hạn 512 MB), tiến trình vượt bộ nhớ bị dừng với mã thoát khác 0 (hoặc ASan báo lỗi
+sandbox Docker (giới hạn 1 GB), tiến trình vượt bộ nhớ bị dừng với mã thoát khác 0 (hoặc ASan báo lỗi
 cấp phát) và được xếp vào RE; chạy cục bộ không qua Docker thì không có giới hạn bộ nhớ.
 
 **Báo cáo lỗi.** Danh sách lỗi giữ tối đa 5 lỗi khác input, lỗi thật (WA/RE/TLE/sanitizer) đứng trước
@@ -1681,7 +1681,7 @@ này không đưa con số nào ngoài các số đã đo ở đó.
 | Vòng guided (không LLM) | $\le 5$, dừng khi $\ge 90\%$ hoặc không tăng | `orchestrator._run` |
 | Độ phức tạp thực nghiệm | kích thước $\times4$, 3 lần đo, ngưỡng 2 ms, dừng khi > 1 s hoặc tổng > 3 s | `_estimate_complexity`, `estimate` |
 | Chương trình sinh của `perf` | 5 s, 4 MB | `runner.run_generator` |
-| Sandbox Docker | không mạng, 512 MB, mọi CPU của máy, 128 tiến trình | `DOANTN_MEMORY`, `DOANTN_CPUS`, `DOANTN_PIDS` |
+| Sandbox Docker | không mạng, 1 GB, mọi CPU của máy, 128 tiến trình | `DOANTN_MEMORY`, `DOANTN_CPUS`, `DOANTN_PIDS` |
 | Số lần biên dịch lại bản đo biên | 3 | `boundary.build(max_retries=3)` |
 
 ---

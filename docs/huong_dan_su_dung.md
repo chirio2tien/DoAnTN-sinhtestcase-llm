@@ -166,7 +166,7 @@ Giá trị mặc định dưới đây lấy từ mã (`os.environ.get(...)`):
 |---|---|---|
 | `DOANTN_USE_DOCKER` | `1` | `0`/`false`/`False` → không dùng Docker, chạy bằng trình biên dịch local (không cô lập; chỉ bỏ các biến môi trường có tên chứa `KEY`/`TOKEN`/`SECRET`… khỏi chương trình được chạy) |
 | `DOANTN_SANDBOX_IMAGE` | `doantn-sandbox` | Tên image |
-| `DOANTN_MEMORY` | `512m` | `docker run --memory` |
+| `DOANTN_MEMORY` | `1g` | `docker run --memory` |
 | `DOANTN_CPUS` | trống | `docker run --cpus`; trống = mọi CPU của máy. Từ 2 trở lên thì biên dịch hai bản cùng lúc |
 | `DOANTN_PIDS` | `128` | `docker run --pids-limit` |
 | `DOANTN_DOCKER_COMPILE_TIMEOUT` | `90` | Giây tối đa cho một lần biên dịch trong Docker |

@@ -600,7 +600,7 @@ mình rồi thoát theo (`jobs._exit_with_parent`), không nằm chờ việc m�
 | Cờ `docker run` | Giá trị | Mục đích | Cấu hình |
 |---|---|---|---|
 | `--network=none` | — | Mã không tin cậy không gọi mạng, không tải/đẩy dữ liệu | cố định |
-| `--memory` | `512m` | Giới hạn RAM của cả container | `DOANTN_MEMORY` |
+| `--memory` | `1g` | Giới hạn RAM của cả container | `DOANTN_MEMORY` |
 | `--cpus` | mọi CPU | Giới hạn CPU của một lượt chấm; đặt `1` để đo TLE ổn định hơn khi nhiều lượt chạy cùng lúc | `DOANTN_CPUS` |
 | `--pids-limit` | `128` | Chặn fork bomb | `DOANTN_PIDS` |
 | `--cap-drop ALL` | — | Bỏ mọi Linux capability | cố định |
